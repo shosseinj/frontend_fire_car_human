@@ -1,0 +1,17 @@
+{
+  "packageName": "@nikan/ag-grid-table",
+  "rcVersion": "1.0.0-rc.8",
+  "changeType": "stability-responsive-layout",
+  "summary": "Stabilizes grid sizing by removing aggressive auto-fit loops, improves responsive scale, fixes header/body alignment risk, improves custom Pivot button contrast, and localizes the column chooser menu label.",
+  "importantFiles": [
+    "index.tsx",
+    "components.tsx",
+    "utils.ts",
+    "styles.ts",
+    "version.ts",
+    "package.json",
+    "README.md",
+    "CHANGELOG.md"
+  ],
+  "rollbackPlan": "rollback consuming projects to 1.0.0-rc.7 or the previously approved package version; restore the previous ag-grid-table folder and redeploy the last known-good frontend bundle."
+}

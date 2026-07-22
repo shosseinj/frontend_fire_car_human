@@ -1,0 +1,618 @@
+// src/app/components/panels/PersonCard.tsx
+
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useTheme } from "../../providers/ThemeProvider";
+import { logFaceUrl, LogMediaLike, withMediaVersion } from "../../utils/logMedia";
+import { isJalaliDateTimeValue, jalaliToGregorian, parseDateTimeValue } from "../../utils/dateUtils";
+
+const WEBSOCKET_JALALI_TIME_ZONE = "Asia/Tehran";
+const JALALI_DATE_TIME_PARTS_PATTERN =
+  /^(1[2-5]\d{2})[/-](\d{1,2})[/-](\d{1,2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?$/;
+
+const getTimeZoneOffsetMilliseconds = (date: Date, timeZone: string): number | null => {
+  try {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
+    }).formatToParts(date);
+
+    const values: Partial<Record<Intl.DateTimeFormatPartTypes, number>> = {};
+    parts.forEach((part) => {
+      if (part.type !== "literal") values[part.type] = Number(part.value);
+    });
+
+    const { year, month, day, hour, minute, second } = values;
+    if (
+      year === undefined ||
+      month === undefined ||
+      day === undefined ||
+      hour === undefined ||
+      minute === undefined ||
+      second === undefined
+    ) {
+      return null;
+    }
+
+    const equivalentUtc = Date.UTC(year, month - 1, day, hour, minute, second);
+    const roundedTimestamp = Math.floor(date.getTime() / 1000) * 1000;
+    return equivalentUtc - roundedTimestamp;
+  } catch {
+    return null;
+  }
+};
+
+const parseWebSocketJalaliDateTime = (value: string): Date | null => {
+  const match = value.match(JALALI_DATE_TIME_PARTS_PATTERN);
+  if (!match) return null;
+
+  const [, jalaliYear, jalaliMonth, jalaliDay, hour, minute, second = "0"] = match;
+  const [gregorianYear, gregorianMonth, gregorianDay] = jalaliToGregorian(
+    Number(jalaliYear),
+    Number(jalaliMonth),
+    Number(jalaliDay),
+  );
+
+  const wallClockTimestamp = Date.UTC(
+    gregorianYear,
+    gregorianMonth - 1,
+    gregorianDay,
+    Number(hour),
+    Number(minute),
+    Number(second),
+  );
+
+  // Resolve the named backend timezone dynamically instead of hard-coding +03:30.
+  // The second pass handles timezone-offset transitions safely.
+  let instantTimestamp = wallClockTimestamp;
+  for (let pass = 0; pass < 2; pass += 1) {
+    const offset = getTimeZoneOffsetMilliseconds(
+      new Date(instantTimestamp),
+      WEBSOCKET_JALALI_TIME_ZONE,
+    );
+    if (offset === null) return null;
+    instantTimestamp = wallClockTimestamp - offset;
+  }
+
+  const parsed = new Date(instantTimestamp);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+};
+
+type PersonCardProps = {
+  person: {
+    id: number;
+    person: string;
+    full_name?: string;
+    area?: string;
+    confidence: number;
+    detection_time: string;
+    type: "guest" | "employee";
+    face_image_url?: string;
+    face_image_path?: string | null;
+    face_thumbnail?: string | null;
+    body_image_url?: string | null;
+    body_image_path?: string | null;
+    body_thumbnail?: string | null;
+    full_frame_url?: string | null;
+    full_frame_path?: string | null;
+    image_url?: string | null;
+    image_path?: string | null;
+    video_url?: string | null;
+    video_path?: string | null;
+    unknown_faces_url?: string | null;
+    unknown_faces_path?: string | null;
+    access_granted?: boolean | null;
+    room_id?: number | null;
+    room_name?: string | null;
+    camera_name?: string | null;
+    section_name?: string | null;
+    building_name?: string | null;
+    log_type?: string | null;
+    ref_img_id?: number | null;
+    updated_at?: string | null;
+    updated_at_utc?: string | null;
+    media_version?: string | number | null;
+    logId?: number;
+  };
+  isLatest?: boolean;
+  isHovered?: boolean;
+  onClick?: (personName: string, logId?: number) => void;
+  onShowImage?: (imageUrl: string, personName: string) => void;
+  onShowVideo?: (videoUrl: string, personName: string) => void;
+  onShowDetails?: (person: PersonCardProps["person"]) => void;
+  imageWidth?: number;
+  scale?: number;
+};
+
+const PersonCard: React.FC<PersonCardProps> = ({ person, isLatest = false, isHovered = false, onClick, onShowImage, onShowVideo, onShowDetails, imageWidth = 60, scale = 1 }) => {
+  const router = useRouter();
+  const { theme } = useTheme();
+  const [imageStatus, setImageStatus] = useState({
+    url: "",
+    loaded: false,
+    error: false,
+  });
+  const [localHovered, setLocalHovered] = useState(false);
+
+  const hovered = isHovered || localHovered;
+  const CARD_HEIGHT = 110 * scale;
+  const rawDisplayImageUrl = person.face_image_url || logFaceUrl(person as LogMediaLike) || "";
+  const displayImageUrl = withMediaVersion(
+    rawDisplayImageUrl,
+    person.media_version ?? person.updated_at_utc ?? person.updated_at ?? person.ref_img_id,
+  );
+  const imageLoaded = imageStatus.url === displayImageUrl && imageStatus.loaded;
+  const imageError = imageStatus.url === displayImageUrl && imageStatus.error;
+
+  const getLocalDetectionDateTime = (timeValue: string) => {
+    const rawValue = timeValue?.trim();
+    if (!rawValue) return { date: "", time: "" };
+
+    // WebSocket cards receive a Jalali wall-clock value generated in Asia/Tehran.
+    // Convert that source-zone value to an absolute instant before formatting it in
+    // the user's browser timezone. Date-only Jalali values remain literal.
+    const isJalaliValue = isJalaliDateTimeValue(rawValue);
+    const parsedDate = isJalaliValue
+      ? parseWebSocketJalaliDateTime(rawValue)
+      : parseDateTimeValue(rawValue);
+
+    if (!parsedDate) {
+      if (isJalaliValue) {
+        const [date = "", time = ""] = rawValue.replace("T", " ").split(/\s+/, 2);
+        return { date, time };
+      }
+      return { date: "", time: "" };
+    }
+
+    // `parseWebSocketJalaliDateTime` removes the erroneous +03:30 that the
+    // WebSocket payload has already added. Format that corrected instant in UTC
+    // so the browser timezone does not add +03:30 again. Canonical ISO values
+    // still use the browser's local timezone.
+    const displayTimeZone = isJalaliValue ? "UTC" : undefined;
+
+    return {
+      date: new Intl.DateTimeFormat("fa-IR-u-ca-persian-nu-latn", {
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        timeZone: displayTimeZone,
+      }).format(parsedDate),
+      time: new Intl.DateTimeFormat("fa-IR-u-nu-latn", {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hourCycle: "h23",
+        timeZone: displayTimeZone,
+      }).format(parsedDate),
+    };
+  };
+
+  const localDetectionDateTime = getLocalDetectionDateTime(person.detection_time);
+
+  const handleClick = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (onClick) {
+      onClick(person.person, person.logId);
+    } else {
+      router.push(`/person/${encodeURIComponent(person.person)}`);
+    }
+  };
+
+  const handleDetailClick = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (onShowDetails) {
+      onShowDetails(person);
+      return;
+    }
+    if (onClick) {
+      onClick(person.person, person.logId);
+      return;
+    }
+    router.push(`/person/${encodeURIComponent(person.person)}`);
+  };
+
+  const getGlassStyle = () => {
+    if (theme === "dark") {
+      return {
+        background: hovered ? "linear-gradient(145deg, rgba(30, 35, 50, 0.98), rgba(20, 25, 40, 0.95))" : "linear-gradient(145deg, rgba(20, 25, 35, 0.9), rgba(15, 20, 30, 0.85))",
+        backdropFilter: "blur(16px)",
+        WebkitBackdropFilter: "blur(16px)",
+        border: hovered ? "1px solid rgba(var(--accent-rgb), 0.6)" : "1px solid rgba(var(--accent-rgb), 0.25)",
+        boxShadow: hovered ? "0 20px 40px rgba(var(--accent-rgb), 0.2), 0 0 0 1px rgba(var(--accent-rgb), 0.3) inset, 0 0 20px var(--accent-glow)" : "0 10px 30px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.08) inset",
+      };
+    }
+    return {
+      background: hovered ? "linear-gradient(145deg, rgba(255, 255, 255, 0.99), rgba(245, 250, 255, 0.97))" : "linear-gradient(145deg, rgba(255, 255, 255, 0.95), rgba(250, 252, 255, 0.9))",
+      backdropFilter: "blur(16px)",
+      WebkitBackdropFilter: "blur(16px)",
+      border: hovered ? "1px solid rgba(var(--accent-rgb), 0.6)" : "1px solid rgba(var(--accent-rgb), 0.25)",
+      boxShadow: hovered ? "0 20px 40px rgba(var(--accent-rgb), 0.15), 0 0 0 1px rgba(var(--accent-rgb), 0.2) inset" : "0 10px 30px rgba(0, 0, 0, 0.08), 0 0 0 1px rgba(255, 255, 255, 0.6) inset",
+    };
+  };
+
+  const glassStyle = getGlassStyle();
+
+  const displayName = (() => {
+    const fullName = person?.full_name || person?.person || "Unknown";
+    if (fullName && typeof fullName === "string") {
+      if (fullName.match(/Unknown #\d+/)) {
+        return fullName.replace(/Unknown #(\d+)/, (match, number) => `ناشناس ${number}#`);
+      }
+    }
+    return fullName;
+  })();
+
+  const getConfidenceColor = () => {
+    if (person.confidence > 0.7) return "#10b981";
+    if (person.confidence > 0.4) return "#f59e0b";
+    return "#ef4444";
+  };
+
+  const getConfidenceLabel = () => {
+    if (person.confidence > 0.7) return "عالی";
+    if (person.confidence > 0.4) return "خوب";
+    return "پایین";
+  };
+
+  return (
+    <div
+      onClick={handleClick}
+      onMouseEnter={() => setLocalHovered(true)}
+      onMouseLeave={() => setLocalHovered(false)}
+      style={{
+        cursor: "pointer",
+        position: "relative",
+        overflow: "hidden",
+        height: `${CARD_HEIGHT}px`,
+        display: "flex",
+        alignItems: "center",
+        transition: "all 300ms cubic-bezier(0.4, 0, 0.2, 1)",
+        direction: "rtl",
+        borderRadius: `${16 * scale}px`,
+        ...glassStyle,
+        transform: hovered ? `translateY(-${3 * scale}px) scale(1.01)` : "translateY(0) scale(1)",
+      }}
+    >
+      {/* Image Section with Enhanced Effects */}
+      <div
+        style={{
+          position: "relative",
+          width: `${imageWidth}px`,
+          height: "100%",
+          background: theme === "dark" ? "linear-gradient(145deg, rgba(var(--accent-rgb), 0.2), rgba(0,0,0,0.4))" : "linear-gradient(145deg, rgba(var(--accent-rgb), 0.15), rgba(255,255,255,0.4))",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          flexShrink: 0,
+          overflow: "hidden",
+          backdropFilter: "blur(8px)",
+          borderRight: "1px solid rgba(var(--accent-rgb), 0.25)",
+        }}
+      >
+        {displayImageUrl && !imageError ? (
+          <>
+            <img
+              key={displayImageUrl}
+              src={displayImageUrl}
+              alt={displayName}
+              style={{
+                width: "100%",
+                height: "100%",
+                objectFit: "cover",
+                display: imageLoaded ? "block" : "none",
+                transition: "transform 400ms ease, filter 300ms ease",
+                transform: hovered ? "scale(1.15) rotate(0.5deg)" : "scale(1)",
+                filter: hovered ? "brightness(1.15) saturate(1.1)" : "brightness(1) saturate(1)",
+              }}
+              onLoad={() =>
+                setImageStatus({ url: displayImageUrl, loaded: true, error: false })
+              }
+              onError={() => {
+                setImageStatus({ url: displayImageUrl, loaded: false, error: true });
+              }}
+            />
+            {!imageLoaded && (
+              <div
+                style={{
+                  position: "absolute",
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  background: theme === "dark" ? "rgba(0, 0, 0, 0.6)" : "rgba(255, 255, 255, 0.6)",
+                  backdropFilter: "blur(6px)",
+                  zIndex: 2,
+                }}
+              >
+                <div
+                  style={{
+                    width: `${24 * scale}px`,
+                    height: `${24 * scale}px`,
+                    border: "2px solid var(--accent)",
+                    borderTop: `2px solid transparent`,
+                    borderRadius: "50%",
+                    animation: "spin 1s linear infinite",
+                  }}
+                />
+              </div>
+            )}
+          </>
+        ) : (
+          <div
+            style={{
+              fontSize: `${2 * scale}rem`,
+              filter: "drop-shadow(0 4px 8px rgba(0,0,0,0.3))",
+              opacity: hovered ? 1 : 0.8,
+              transition: "all 300ms ease",
+            }}
+          >
+            {person.type === "employee" ? "💼" : "👤"}
+          </div>
+        )}
+
+        {/* Confidence Indicator Dot - Enhanced */}
+        <div
+          style={{
+            position: "absolute",
+            top: `${10 * scale}px`,
+            right: `${10 * scale}px`,
+            width: `${12 * scale}px`,
+            height: `${12 * scale}px`,
+            borderRadius: "50%",
+            background: getConfidenceColor(),
+            zIndex: 3,
+            boxShadow: `0 0 ${18 * scale}px ${getConfidenceColor()}, 0 0 ${8 * scale}px rgba(0,0,0,0.4)`,
+            border: `2px solid rgba(255,255,255,0.4)`,
+            animation: person.confidence > 0.7 ? "pulse 2s ease-in-out infinite" : "none",
+          }}
+        />
+      </div>
+
+      {/* Content Section */}
+      <div
+        style={{
+          flex: 1,
+          height: "100%",
+          display: "flex",
+          flexDirection: "column",
+          justifyContent: "space-between",
+          padding: `${12 * scale}px ${14 * scale}px`,
+          minWidth: 0,
+        }}
+      >
+        {/* Name Section */}
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: `${8 * scale}px`,
+          }}
+        >
+          <h4
+            style={{
+              fontWeight: "700",
+              fontSize: `${1 * scale}rem`,
+              color: theme === "dark" ? "#ffffff" : "#1e293b",
+              margin: 0,
+              lineHeight: 1.3,
+              textAlign: "right",
+              flex: 1,
+              wordBreak: "break-word",
+            }}
+          >
+            {displayName}
+          </h4>
+
+          {/* Type Badge */}
+          <span
+            style={{
+              padding: `${2 * scale}px ${8 * scale}px`,
+              borderRadius: `${12 * scale}px`,
+              fontSize: `${0.65 * scale}rem`,
+              fontWeight: "700",
+              background: person.type === "employee" ? "var(--hover-bg)" : "rgba(168, 85, 247, 0.15)",
+              color: person.type === "employee" ? "var(--accent)" : "var(--accent-2)",
+              whiteSpace: "nowrap",
+              flexShrink: 0,
+            }}
+          >
+            {person.type === "employee" ? "کارمند" : "مهمان"}
+          </span>
+        </div>
+
+        {/* Detail action */}
+        {hovered && (
+          <div
+            onMouseDown={(event) => event.stopPropagation()}
+            onClick={(event) => event.stopPropagation()}
+            style={{
+              display: "flex",
+              gap: `${6 * scale}px`,
+              marginTop: `${4 * scale}px`,
+              marginBottom: `${4 * scale}px`,
+              animation: "slideInUp 250ms ease-out",
+            }}
+          >
+            <button
+              onClick={handleDetailClick}
+              onMouseDown={(event) => event.stopPropagation()}
+              onPointerDown={(event) => event.stopPropagation()}
+              type="button"
+              style={{
+                background: "var(--accent-gradient)",
+                color: "white",
+                border: "none",
+                padding: `${6 * scale}px ${12 * scale}px`,
+                borderRadius: `${8 * scale}px`,
+                cursor: "pointer",
+                fontSize: `${0.68 * scale}rem`,
+                fontWeight: "700",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: `${5 * scale}px`,
+                transition: "all 200ms ease",
+                width: "100%",
+                minHeight: `${30 * scale}px`,
+                boxShadow: "0 4px 12px rgba(var(--accent-rgb), 0.28)",
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.transform = "scale(1.02) translateY(-1px)";
+                e.currentTarget.style.boxShadow = "0 6px 16px rgba(var(--accent-rgb), 0.38)";
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.transform = "translateY(0)";
+                e.currentTarget.style.boxShadow = "0 4px 12px rgba(var(--accent-rgb), 0.28)";
+              }}
+            >
+              <span style={{ fontSize: `${0.8 * scale}rem` }}>جزئیات</span>
+            </button>
+          </div>
+        )}
+
+        {/* Bottom Info Row */}
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: `${6 * scale}px`,
+            flexWrap: "wrap",
+            marginTop: "auto",
+          }}
+        >
+          {/* Area Badge */}
+          <span
+            style={{
+              fontSize: `${0.7 * scale}rem`,
+              color: "var(--accent)",
+              fontWeight: "700",
+              background: "var(--hover-bg)",
+              padding: `${4 * scale}px ${8 * scale}px`,
+              borderRadius: `${20 * scale}px`,
+              border: "1px solid rgba(var(--accent-rgb), 0.2)",
+            }}
+          >
+            {person.area}
+          </span>
+
+          {/* Time Display - Jalali local value or browser-local conversion */}
+          <div
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              background: "rgba(var(--accent-rgb), 0.08)",
+              padding: `${3 * scale}px ${8 * scale}px`,
+              borderRadius: `${14 * scale}px`,
+              border: "1px solid rgba(var(--accent-rgb), 0.15)",
+            }}
+          >
+            <span
+              style={{
+                fontSize: `${0.75 * scale}rem`,
+                color: "var(--accent)",
+                fontWeight: "700",
+                direction: "ltr",
+              }}
+            >
+              {localDetectionDateTime.time}
+            </span>
+            <span
+              style={{
+                fontSize: `${0.55 * scale}rem`,
+                color: theme === "dark" ? "#94a3b8" : "#64748b",
+                fontWeight: "500",
+              }}
+            >
+              {localDetectionDateTime.date}
+            </span>
+          </div>
+
+          {/* Confidence Ring */}
+          {person.confidence > 0 && (
+            <div style={{ display: "flex", alignItems: "center", gap: `${4 * scale}px` }}>
+              <div
+                style={{
+                  width: `${48 * scale}px`,
+                  height: `${6 * scale}px`,
+                  background: theme === "dark" ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.08)",
+                  borderRadius: `${3 * scale}px`,
+                  overflow: "hidden",
+                  border: "1px solid rgba(var(--accent-rgb), 0.1)",
+                }}
+              >
+                <div
+                  style={{
+                    width: `${person.confidence * 100}%`,
+                    height: "100%",
+                    background: `linear-gradient(90deg, ${getConfidenceColor()}, ${getConfidenceColor()}ee)`,
+                    borderRadius: `${3 * scale}px`,
+                    transition: "width 400ms ease",
+                    boxShadow: `0 0 8px ${getConfidenceColor()}80`,
+                  }}
+                />
+              </div>
+              <span
+                style={{
+                  fontSize: `${0.75 * scale}rem`,
+                  fontWeight: "700",
+                  color: getConfidenceColor(),
+                  minWidth: `${35 * scale}px`,
+                  textAlign: "center",
+                }}
+              >
+                {(person.confidence * 100).toFixed(0)}%
+              </span>
+            </div>
+          )}
+        </div>
+      </div>
+
+      <style>{`
+        @keyframes spin {
+          0% { transform: rotate(0deg); }
+          100% { transform: rotate(360deg); }
+        }
+
+        @keyframes pulse {
+          0%, 100% { 
+            opacity: 1;
+            transform: scale(1);
+          }
+          50% { 
+            opacity: 0.7;
+            transform: scale(1.1);
+          }
+        }
+
+        @keyframes slideInUp {
+          from {
+            opacity: 0;
+            transform: translateY(8px);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0);
+          }
+        }
+      `}</style>
+    </div>
+  );
+};
+
+export default PersonCard;

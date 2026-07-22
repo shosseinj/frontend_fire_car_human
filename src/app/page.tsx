@@ -1,0 +1,540 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useRouter } from "next/navigation";
+import PersonPanel from "./components/panels/PersonPanel";
+import VideoPlayer from "./components/video/VideoPlayer";
+import Layout from "./components/layout/Layout";
+import { useDetections, type DetectionPerson } from "./components/hooks/useDetections";
+import { updateDetectionInStore, type Detection } from "./components/hooks/useVideoStream";
+import { useEffectiveConfidenceThresholds } from "./components/hooks/useEffectiveConfidenceThresholds";
+import CameraSelector from "./components/ui/CameraSelector";
+import ComboBox from "./components/ui/ComboBox";
+import { URLs } from "./config/urls";
+import { authFetch } from "./providers/AuthProvider";
+import { toastError, toastInfo, toastSuccess } from "./utils/alerts";
+import { formatConfidenceThreshold, type LogCategory } from "./utils/logConfidence";
+import { buildDetectionPatchFromLogResponse, updateLogPerson } from "./utils/logReclassification";
+import { matchLogPersonToPersonnel } from "./utils/logPersonSelection";
+import { parseCameraResponseList } from "./types/camera";
+import styles from "./Dashboard.module.css";
+import modalStyles from "./components/modals/AppModal.module.css";
+
+interface SelectorCamera {
+  id: string;
+  wsId: string;
+  name: string;
+  location: string;
+}
+
+interface PersonnelOptionSource {
+  id: number;
+  fname?: string;
+  lname?: string;
+  national_code: string;
+}
+
+type ManualTarget = Exclude<LogCategory, "middle">;
+type DragState = { person: DetectionPerson; category: LogCategory } | null;
+
+const MAX_CAMERAS_LIMIT = 16;
+const STORAGE_KEY = "user_selected_cameras";
+const COLLAPSED_WIDTH = "46px";
+
+export default function Home() {
+  const router = useRouter();
+  const [spotlightCameraId, setSpotlightCameraId] = useState<string | null>(null);
+  const [isKnownPanelVisible, setIsKnownPanelVisible] = useState(true);
+  const [isUnknownPanelVisible, setIsUnknownPanelVisible] = useState(true);
+  const [selectedCameraIds, setSelectedCameraIds] = useState<string[]>([]);
+  const [isSelectorOpen, setIsSelectorOpen] = useState(false);
+  const [isLoadingStorage, setIsLoadingStorage] = useState(true);
+  const [cameras, setCameras] = useState<SelectorCamera[]>([]);
+  const [isLoadingCameras, setIsLoadingCameras] = useState(true);
+  const [cameraError, setCameraError] = useState<string | null>(null);
+  const [personnelList, setPersonnelList] = useState<PersonnelOptionSource[]>([]);
+  const [selectedPersonnelId, setSelectedPersonnelId] = useState<number>(0);
+  const [pendingKnownLog, setPendingKnownLog] = useState<DetectionPerson | null>(null);
+  const [dragState, setDragState] = useState<DragState>(null);
+  const [moveBusyId, setMoveBusyId] = useState<number | null>(null);
+
+  const loadSavedSelections = useCallback((availableCameras: SelectorCamera[]) => {
+    try {
+      const savedCameras = localStorage.getItem(STORAGE_KEY);
+      if (savedCameras && availableCameras.length > 0) {
+        const parsed: unknown = JSON.parse(savedCameras);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const validCameras = parsed.filter((id): id is string => typeof id === "string").filter((id) => availableCameras.some((camera) => camera.id === id));
+          setSelectedCameraIds(validCameras.length > 0 ? validCameras : [availableCameras[0].id]);
+        } else {
+          setSelectedCameraIds([availableCameras[0].id]);
+        }
+      } else if (availableCameras.length > 0) {
+        setSelectedCameraIds([availableCameras[0].id]);
+      }
+    } catch (error) {
+      console.error("Error loading saved cameras:", error);
+      if (availableCameras.length > 0) setSelectedCameraIds([availableCameras[0].id]);
+    } finally {
+      setIsLoadingStorage(false);
+    }
+  }, []);
+
+  const fetchCameras = useCallback(async () => {
+    try {
+      setIsLoadingCameras(true);
+      setCameraError(null);
+      const response = await authFetch(URLs.fastapi.cameras, { cache: "no-store" });
+      if (!response.ok) throw new Error(`Failed to fetch cameras: ${response.status}`);
+
+      const payload = (await response.json()) as unknown;
+      const data = parseCameraResponseList(payload).filter((camera) => camera.enabled);
+      if (data.length > 0) {
+        const selectorCameras = data.map((camera) => ({
+          id: camera.camera_id,
+          wsId: camera.camera_id,
+          name: camera.name || `دوربین ${camera.camera_id}`,
+          location:
+            camera.tasks.length > 0
+              ? camera.tasks.join("، ")
+              : `${camera.frame_width}×${camera.frame_height}`,
+        }));
+        setCameras(selectorCameras);
+        loadSavedSelections(selectorCameras);
+      } else {
+        setCameraError("هیچ دوربین فعالی یافت نشد");
+        setCameras([]);
+        setIsLoadingStorage(false);
+      }
+    } catch (error) {
+      console.error("Error fetching cameras:", error);
+      setCameraError(error instanceof Error ? error.message : "خطا در دریافت لیست دوربین‌ها");
+      setCameras([]);
+      setIsLoadingStorage(false);
+    } finally {
+      setIsLoadingCameras(false);
+    }
+  }, [loadSavedSelections]);
+
+  useEffect(() => {
+    const initializationTimer = window.setTimeout(() => {
+      void fetchCameras();
+      void (async () => {
+        try {
+          const response = await authFetch(`${URLs.fastapi.personnel}/?skip=0&limit=1000`, {
+            cache: "no-store",
+          });
+          if (!response.ok) return;
+          const data = (await response.json()) as PersonnelOptionSource[];
+          setPersonnelList(Array.isArray(data) ? data : []);
+        } catch (error) {
+          console.error("Failed to preload personnel for dashboard moves:", error);
+        }
+      })();
+    }, 0);
+
+    return () => window.clearTimeout(initializationTimer);
+  }, [fetchCameras]);
+
+  useEffect(() => {
+    if (!isLoadingStorage && selectedCameraIds.length > 0 && cameras.length > 0) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(selectedCameraIds));
+    }
+  }, [selectedCameraIds, isLoadingStorage, cameras.length]);
+
+  const allCameras = useMemo(() => cameras.filter((camera) => selectedCameraIds.includes(camera.id)), [cameras, selectedCameraIds]);
+
+  const resolvedSpotlightCameraId = spotlightCameraId && allCameras.some((camera) => camera.id === spotlightCameraId) ? spotlightCameraId : (allCameras[0]?.id ?? null);
+  const spotlightCamera = resolvedSpotlightCameraId ? (allCameras.find((camera) => camera.id === resolvedSpotlightCameraId) ?? null) : null;
+  const otherCameras = resolvedSpotlightCameraId ? allCameras.filter((camera) => camera.id !== resolvedSpotlightCameraId) : [];
+  const leftPreviewCameras = otherCameras.filter((_, index) => index % 2 === 0);
+  const rightPreviewCameras = otherCameras.filter((_, index) => index % 2 === 1);
+  const selectedCameraCount = allCameras.length;
+  const previewCameraCount = otherCameras.length;
+  const hasMultipleSelectedCameras = selectedCameraCount > 1;
+  const hasLeftPreviewCameras = leftPreviewCameras.length > 0;
+  const hasRightPreviewCameras = rightPreviewCameras.length > 0;
+  const videoGridLayoutClass = hasLeftPreviewCameras && hasRightPreviewCameras ? styles.videoGridBoth : hasLeftPreviewCameras ? styles.videoGridLeftOnly : styles.videoGridRightOnly;
+
+  const { thresholds } = useEffectiveConfidenceThresholds(resolvedSpotlightCameraId);
+
+  const {
+    leftLogs,
+    rightLogs,
+    middleLogs,
+    isLoading: personsLoading,
+    error: personsError,
+    refresh: refreshPersons,
+  } = useDetections({
+    fallbackThresholds: thresholds,
+    preferEffectiveThresholds: selectedCameraCount === 1,
+  });
+
+  const personnelOptions = useMemo(
+    () =>
+      personnelList.map((person) => ({
+        value: person.id,
+        label: `${person.fname || ""} ${person.lname || ""} (${person.national_code})`.trim(),
+      })),
+    [personnelList],
+  );
+
+  const handlePersonClick = (personName: string, logId?: number) => {
+    const params = new URLSearchParams();
+    if (logId) params.set("logId", logId.toString());
+    router.push(`/person/${encodeURIComponent(personName)}${params.toString() ? `?${params.toString()}` : ""}`);
+  };
+
+  const handleCameraSelectionChange = (selectedIds: string[]) => {
+    setSelectedCameraIds(selectedIds);
+    if (spotlightCameraId && !selectedIds.includes(spotlightCameraId)) {
+      setSpotlightCameraId(selectedIds[0] || null);
+    }
+  };
+
+  const openKnownLogModal = (person: DetectionPerson) => {
+    const currentPersonnelId = matchLogPersonToPersonnel(person, personnelList);
+    setSelectedPersonnelId(currentPersonnelId);
+    setPendingKnownLog(person);
+  };
+
+  const applyMove = async (person: DetectionPerson, target: ManualTarget, selectedPerson?: PersonnelOptionSource) => {
+    if (target === "left" && !selectedPerson) {
+      openKnownLogModal(person);
+      return;
+    }
+
+    if (moveBusyId !== null) return;
+    setMoveBusyId(person.id);
+    try {
+      const payload = target === "right" ? { person: "Unknown", confidence: 0 } : { person: selectedPerson!.national_code, confidence: 1 };
+      const updated = await updateLogPerson(person.id, payload);
+
+      const selectedFullName = target === "left" ? `${selectedPerson?.fname || ""} ${selectedPerson?.lname || ""}`.trim() : undefined;
+
+      updateDetectionInStore(
+        person.id,
+        buildDetectionPatchFromLogResponse(updated, {
+          fallback: person as Detection,
+          classification: target === "left" ? "known" : "unknown",
+          personnelId: target === "left" ? (selectedPerson?.id ?? null) : null,
+          fullNameFallback: selectedFullName,
+        }),
+      );
+
+      toastSuccess(target === "left" ? "لاگ به بخش افراد شناخته‌شده منتقل شد." : "لاگ به بخش افراد ناشناس منتقل شد.");
+      setPendingKnownLog(null);
+      setSelectedPersonnelId(0);
+    } catch (error) {
+      console.error("Dashboard log move failed:", error);
+      toastError(error instanceof Error ? error.message : "انتقال لاگ انجام نشد.", "خطا در انتقال");
+    } finally {
+      setMoveBusyId(null);
+      setDragState(null);
+    }
+  };
+
+  const requestMove = (person: DetectionPerson, target: ManualTarget) => {
+    setDragState(null);
+    if (target === "left") {
+      if (personnelList.length === 0) {
+        toastInfo("لیست پرسنل هنوز آماده نیست. چند لحظه بعد دوباره تلاش کنید.");
+        return;
+      }
+      openKnownLogModal(person);
+      return;
+    }
+    void applyMove(person, target);
+  };
+
+  const handleCardDragStart = (event: React.DragEvent<HTMLDivElement>, person: DetectionPerson, category: LogCategory) => {
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", String(person.id));
+    setDragState({ person, category });
+  };
+
+  const handleCardDragEnd = () => setDragState(null);
+
+  const handleDrop = (event: React.DragEvent<HTMLElement>, target: ManualTarget) => {
+    event.preventDefault();
+    if (!dragState || dragState.category === target || moveBusyId !== null) {
+      setDragState(null);
+      return;
+    }
+    requestMove(dragState.person, target);
+  };
+
+  const dashboardVariables = {
+    "--known-width": isKnownPanelVisible ? "clamp(252px, 20vw, 326px)" : COLLAPSED_WIDTH,
+    "--unknown-width": isUnknownPanelVisible ? "clamp(252px, 20vw, 326px)" : COLLAPSED_WIDTH,
+  } as CSSProperties;
+
+  if (isLoadingCameras || (isLoadingStorage && cameras.length === 0)) {
+    return (
+      <Layout title="🧠 هوش مصنوعی نیکان" showHeader showFooter>
+        <div className={styles.loadingScreen}>
+          <div className={styles.spinner} />
+          <span>در حال بارگذاری داشبورد و دوربین‌ها...</span>
+        </div>
+      </Layout>
+    );
+  }
+
+  if (cameraError && cameras.length === 0) {
+    return (
+      <Layout title="🧠 هوش مصنوعی نیکان" showHeader showFooter>
+        <div className={styles.errorScreen}>
+          <span style={{ fontSize: "2.8rem" }}>⚠️</span>
+          <span>{cameraError}</span>
+          <button className={styles.primaryButton} onClick={() => void fetchCameras()}>
+            تلاش مجدد
+          </button>
+        </div>
+      </Layout>
+    );
+  }
+
+  return (
+    <Layout title="🧠 هوش مصنوعی نیکان" subtitle="پایش زنده تشخیص‌های قطعی، احتمالی و ناشناس" showHeader showFooter>
+      <div className={styles.dashboard} style={dashboardVariables}>
+        <aside className={`${styles.sideRail} ${styles.knownRail}`} onDragOver={(event) => dragState && event.preventDefault()} onDrop={(event) => handleDrop(event, "left")}>
+          {isKnownPanelVisible ? (
+            <div className={`${styles.panelFrame} ${dragState && dragState.category !== "left" ? styles.dropReady : ""}`} data-drop-label="رها کنید تا به شناخته‌شده منتقل شود">
+              <PersonPanel
+                title="شناخته‌شده‌ها"
+                subtitle={`${leftLogs.length} مورد · اطمینان ≥ ${formatConfidenceThreshold(thresholds.highLevel)}`}
+                persons={leftLogs}
+                isLoading={personsLoading && leftLogs.length === 0}
+                error={personsError}
+                onRefresh={refreshPersons}
+                onPersonClick={handlePersonClick}
+                emptyMessage="تشخیص قطعی جدیدی ثبت نشده است"
+                maxVisibleCards={100}
+                height="100%"
+                scale={0.74}
+                imageWidth={180}
+                category="left"
+                draggableCards
+                draggedPersonId={dragState?.person.id}
+                onCardDragStart={handleCardDragStart}
+                onCardDragEnd={handleCardDragEnd}
+              />
+              <button className={styles.collapseButton} onClick={() => setIsKnownPanelVisible(false)}>
+                جمع کردن
+              </button>
+            </div>
+          ) : (
+            <div className={styles.collapsedRail}>
+              <button className={styles.expandButton} onClick={() => setIsKnownPanelVisible(true)} aria-label="نمایش پنل شناخته‌شده‌ها">
+                ›
+              </button>
+              <span className={styles.collapsedLabel}>شناخته‌شده‌ها</span>
+              <span className={styles.collapsedCount}>{leftLogs.length}</span>
+            </div>
+          )}
+        </aside>
+
+        <section className={styles.centerColumn}>
+          <div className={styles.selectorBar}>
+            <CameraSelector
+              availableCameras={cameras.map((camera) => ({
+                id: camera.id,
+                name: camera.name,
+                location: camera.location,
+              }))}
+              selectedCameraIds={selectedCameraIds}
+              onSelectionChange={handleCameraSelectionChange}
+              isOpen={isSelectorOpen}
+              onOpenChange={setIsSelectorOpen}
+              maxSelection={MAX_CAMERAS_LIMIT}
+            />
+          </div>
+
+          <div className={styles.videoStage}>
+            {selectedCameraCount === 0 ? (
+              <div className={styles.emptyVideo}>
+                <span className={styles.emptyVideoIcon}>🎥</span>
+                <span>لطفاً حداقل یک دوربین را انتخاب کنید</span>
+                {cameras.length > 0 && (
+                  <button className={styles.primaryButton} onClick={() => setSelectedCameraIds([cameras[0].id])}>
+                    انتخاب دوربین پیش‌فرض
+                  </button>
+                )}
+              </div>
+            ) : hasMultipleSelectedCameras && spotlightCamera ? (
+              <div className={`${styles.videoGrid} ${videoGridLayoutClass}`} aria-label={`${previewCameraCount} پیش‌نمایش پیرامون دوربین منتخب`}>
+                {hasLeftPreviewCameras && (
+                  <div className={`${styles.cameraRail} ${styles.leftCameraRail}`} aria-label="پیش‌نمایش دوربین‌های سمت چپ">
+                    {leftPreviewCameras.map((camera) => (
+                      <div className={styles.cameraTile} key={camera.id}>
+                        <VideoPlayer cameraId={camera.wsId} title={camera.name} compact onClick={() => setSpotlightCameraId(camera.id)} />
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <div className={styles.spotlight}>
+                  <VideoPlayer cameraId={spotlightCamera.wsId} title={`${spotlightCamera.name} - ${spotlightCamera.location}`} isSpotlight />
+                </div>
+                {hasRightPreviewCameras && (
+                  <div className={`${styles.cameraRail} ${styles.rightCameraRail}`} aria-label="پیش‌نمایش دوربین‌های سمت راست">
+                    {rightPreviewCameras.map((camera) => (
+                      <div className={styles.cameraTile} key={camera.id}>
+                        <VideoPlayer cameraId={camera.wsId} title={camera.name} compact onClick={() => setSpotlightCameraId(camera.id)} />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : spotlightCamera ? (
+              <div className={styles.singleCameraStage}>
+                <VideoPlayer cameraId={spotlightCamera.wsId} title={`${spotlightCamera.name} - ${spotlightCamera.location}`} isSpotlight />
+              </div>
+            ) : null}
+
+            <div className={styles.statusBar}>
+              <span className={styles.statusItem}>📹 {selectedCameraCount} دوربین</span>
+              <span className={styles.statusItem}>✓ {leftLogs.length} شناخته‌شده</span>
+              <span className={styles.statusItem}>؟ {middleLogs.length} نامطمئن</span>
+              <span className={styles.statusItem}>× {rightLogs.length} ناشناس</span>
+            </div>
+          </div>
+
+          <div className={`${styles.unsureFrame} ${dragState ? styles.dropBlocked : ""}`} data-drop-label="بخش نامطمئن فقط به‌صورت خودکار تعیین می‌شود">
+            <PersonPanel
+              title="لاگ‌های نامطمئن"
+              subtitle={`${formatConfidenceThreshold(thresholds.lowLevel)} < اطمینان < ${formatConfidenceThreshold(thresholds.highLevel)}`}
+              persons={middleLogs}
+              isLoading={personsLoading && middleLogs.length === 0}
+              error={personsError}
+              onRefresh={refreshPersons}
+              onPersonClick={handlePersonClick}
+              emptyMessage="تشخیص نامطمئنی در این بازه وجود ندارد"
+              maxVisibleCards={100}
+              height="auto"
+              scale={0.7}
+              imageWidth={120}
+              orientation="horizontal"
+              headerPlacement="inline"
+              compactEmptyState
+              showFooter={false}
+              category="middle"
+              draggableCards
+              draggedPersonId={dragState?.person.id}
+              onCardDragStart={handleCardDragStart}
+              onCardDragEnd={handleCardDragEnd}
+            />
+          </div>
+        </section>
+
+        <aside className={`${styles.sideRail} ${styles.unknownRail}`} onDragOver={(event) => dragState && event.preventDefault()} onDrop={(event) => handleDrop(event, "right")}>
+          {isUnknownPanelVisible ? (
+            <div className={`${styles.panelFrame} ${dragState && dragState.category !== "right" ? styles.dropReady : ""}`} data-drop-label="رها کنید تا به ناشناس منتقل شود">
+              <PersonPanel
+                title="ناشناس‌ها"
+                subtitle={`${rightLogs.length} مورد · اطمینان ≤ ${formatConfidenceThreshold(thresholds.lowLevel)}`}
+                persons={rightLogs}
+                isLoading={personsLoading && rightLogs.length === 0}
+                error={personsError}
+                onRefresh={refreshPersons}
+                onPersonClick={handlePersonClick}
+                emptyMessage="تشخیص ناشناس جدیدی ثبت نشده است"
+                maxVisibleCards={100}
+                height="100%"
+                scale={0.74}
+                imageWidth={126}
+                category="right"
+                draggableCards
+                draggedPersonId={dragState?.person.id}
+                onCardDragStart={handleCardDragStart}
+                onCardDragEnd={handleCardDragEnd}
+              />
+              <button className={styles.collapseButton} onClick={() => setIsUnknownPanelVisible(false)}>
+                جمع کردن
+              </button>
+            </div>
+          ) : (
+            <div className={styles.collapsedRail}>
+              <button className={styles.expandButton} onClick={() => setIsUnknownPanelVisible(true)} aria-label="نمایش پنل ناشناس‌ها">
+                ‹
+              </button>
+              <span className={styles.collapsedLabel}>ناشناس‌ها</span>
+              <span className={styles.collapsedCount}>{rightLogs.length}</span>
+            </div>
+          )}
+        </aside>
+      </div>
+
+      {pendingKnownLog && (
+        <div
+          className={modalStyles.overlay}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="known-log-modal-title"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && moveBusyId === null) {
+              setPendingKnownLog(null);
+              setSelectedPersonnelId(0);
+            }
+          }}
+        >
+          <section className={`${modalStyles.modalCard} ${styles.knownLogModalCard}`} dir="rtl">
+            <header className={modalStyles.header}>
+              <div className={modalStyles.headerCopy}>
+                <span className={modalStyles.eyebrow}>تغییر وضعیت لاگ</span>
+                <h2 id="known-log-modal-title" className={modalStyles.title}>
+                  انتقال به افراد شناخته‌شده
+                </h2>
+                <p className={modalStyles.subtitle}>برای تأیید این لاگ، فرد صحیح را انتخاب کنید. بخش نامطمئن به‌عنوان مقصد دستی در دسترس نیست.</p>
+              </div>
+              <button
+                type="button"
+                className={modalStyles.closeButton}
+                aria-label="بستن"
+                disabled={moveBusyId !== null}
+                onClick={() => {
+                  setPendingKnownLog(null);
+                  setSelectedPersonnelId(0);
+                }}
+              >
+                ×
+              </button>
+            </header>
+
+            <div className={`${modalStyles.body} ${styles.knownLogModalBody}`}>
+              <ComboBox options={personnelOptions} value={selectedPersonnelId} onChange={setSelectedPersonnelId} placeholder="انتخاب پرسنل..." icon="👤" width="100%" />
+            </div>
+
+            <footer className={modalStyles.footer}>
+              <button
+                type="button"
+                className="app-secondary-action"
+                onClick={() => {
+                  setPendingKnownLog(null);
+                  setSelectedPersonnelId(0);
+                }}
+                disabled={moveBusyId !== null}
+              >
+                انصراف
+              </button>
+              <button
+                type="button"
+                className="app-primary-action"
+                onClick={() => {
+                  const selectedPerson = personnelList.find((person) => person.id === selectedPersonnelId);
+                  if (!selectedPerson) {
+                    toastInfo("لطفاً یک پرسنل را انتخاب کنید.");
+                    return;
+                  }
+                  void applyMove(pendingKnownLog, "left", selectedPerson);
+                }}
+                disabled={moveBusyId !== null}
+              >
+                {moveBusyId !== null ? "در حال ثبت…" : "تأیید انتقال"}
+              </button>
+            </footer>
+          </section>
+        </div>
+      )}
+    </Layout>
+  );
+}

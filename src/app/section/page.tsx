@@ -1,0 +1,496 @@
+"use client";
+
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import type { ICellRendererParams } from "ag-grid-community";
+import Layout from "../components/layout/Layout";
+import AGGridTable from "../components/ui/ag-grid-table";
+import type { AGGridColumn } from "../components/ui/ag-grid-table/types";
+import { TableActionButton } from "../components/ui/TableActionButton";
+import SectionModal from "../components/modals/SectionModal";
+import { URLs, buildUrl } from "../config/urls";
+import { authFetch, useAuth } from "../providers/AuthProvider";
+import { useTheme } from "../providers/ThemeProvider";
+import { readApiResponseError } from "../utils/apiError";
+import { alertSuccess, confirmApp, toastError } from "../utils/alerts";
+import { formatLocalDateTime, formatNullableText, maskCameraUrl } from "../utils/locationGrid";
+import { nullableTrimmed, parsePaginatedResponse } from "../utils/locationApi";
+import {
+  adminOnlyMessage,
+  canDeleteSections,
+  canManageSections,
+  readOnlyRoleMessage,
+} from "../utils/permissions";
+import {
+  type BuildingResponse,
+  type SectionCreateRequest,
+  type SectionResponse,
+  type SectionUpdateRequest,
+  isBuildingResponse,
+  isSectionResponse,
+} from "../types/location";
+import {
+  getCameraSectionId,
+  parseCameraResponseList,
+  type CameraResponse,
+} from "../types/camera";
+
+type SectionRow = SectionResponse & {
+  building_name: string | null;
+  cameras: CameraResponse[];
+};
+
+function SectionsPageContent() {
+  const searchParams = useSearchParams();
+  const { user } = useAuth();
+  const { theme } = useTheme();
+  const isDark = theme === "dark";
+  const canWrite = canManageSections(user);
+  const canDelete = canDeleteSections(user);
+
+  const initialBuildingId = Number(searchParams.get("building_id"));
+  const [sections, setSections] = useState<SectionRow[]>([]);
+  const [totalSections, setTotalSections] = useState(0);
+  const [buildings, setBuildings] = useState<BuildingResponse[]>([]);
+  const [loading, setLoading] = useState(true);
+  const buildingFilter = Number.isInteger(initialBuildingId) && initialBuildingId > 0 ? initialBuildingId : 0;
+  const [modalOpen, setModalOpen] = useState(false);
+  const [modalMode, setModalMode] = useState<"create" | "edit">("create");
+  const [editingSection, setEditingSection] = useState<SectionResponse | null>(null);
+
+  const fetchBuildings = useCallback(async () => {
+    const response = await authFetch(buildUrl(`${URLs.fastapi.buildings}/`, { offset: 0, limit: 1000 }));
+    if (!response.ok) throw await readApiResponseError(response, "خطا در دریافت ساختمان‌ها");
+    const payload: unknown = await response.json();
+    setBuildings(parsePaginatedResponse(payload, isBuildingResponse).items);
+  }, []);
+
+  const fetchSections = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [sectionResponse, cameraResponse] = await Promise.all([
+        authFetch(
+          buildUrl(`${URLs.fastapi.sections}/`, {
+            offset: 0,
+            limit: 1000,
+            building_id: buildingFilter || undefined,
+          }),
+        ),
+        authFetch(URLs.fastapi.cameras),
+      ]);
+      if (!sectionResponse.ok) throw await readApiResponseError(sectionResponse, "خطا در دریافت بخش‌ها");
+      if (!cameraResponse.ok) throw await readApiResponseError(cameraResponse, "خطا در دریافت دوربین‌ها");
+
+      const [sectionPayload, cameraPayload] = await Promise.all([
+        sectionResponse.json(),
+        cameraResponse.json(),
+      ]);
+      const sectionPage = parsePaginatedResponse(sectionPayload, isSectionResponse);
+      const cameras = parseCameraResponseList(cameraPayload);
+      const buildingNames = new Map(buildings.map((building) => [building.id, building.name]));
+
+      setTotalSections(sectionPage.total);
+      setSections(
+        sectionPage.items.map((section) => ({
+          ...section,
+          building_name: section.building_id ? buildingNames.get(section.building_id) ?? null : null,
+          cameras: cameras.filter((camera) => getCameraSectionId(camera) === section.id),
+        })),
+      );
+    } catch (error) {
+      setSections([]);
+      setTotalSections(0);
+      toastError(error instanceof Error ? error.message : "خطا در دریافت بخش‌ها", "خطا");
+    } finally {
+      setLoading(false);
+    }
+  }, [buildingFilter, buildings]);
+
+  useEffect(() => {
+    void fetchBuildings().catch((error: unknown) => {
+      toastError(error instanceof Error ? error.message : "خطا در دریافت ساختمان‌ها", "خطا");
+      setBuildings([]);
+    });
+  }, [fetchBuildings]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => void fetchSections(), 250);
+    return () => window.clearTimeout(timer);
+  }, [fetchSections]);
+
+  const createSection = async (formData: FormData) => {
+    if (!canWrite) throw new Error(adminOnlyMessage);
+    const buildingId = String(formData.get("building_id") ?? "").trim();
+    const payload: SectionCreateRequest = {
+      name: String(formData.get("name") ?? "").trim(),
+      building_id: buildingId ? Number(buildingId) : null,
+      description: nullableTrimmed(formData.get("description")),
+    };
+    const response = await authFetch(`${URLs.fastapi.sections}/`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (!response.ok) throw await readApiResponseError(response, "خطا در ایجاد بخش");
+    setModalOpen(false);
+    await fetchSections();
+    await alertSuccess("بخش با موفقیت ایجاد شد", "ثبت موفق");
+  };
+
+  const updateSection = async (formData: FormData) => {
+    if (!canWrite) throw new Error(adminOnlyMessage);
+    if (!editingSection) return;
+    const buildingId = String(formData.get("building_id") ?? "").trim();
+    const payload: SectionUpdateRequest = {
+      name: String(formData.get("name") ?? "").trim(),
+      building_id: buildingId ? Number(buildingId) : null,
+      description: nullableTrimmed(formData.get("description")),
+    };
+    const response = await authFetch(URLs.fastapi.sectionById(editingSection.id), {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (!response.ok) throw await readApiResponseError(response, "خطا در ویرایش بخش");
+    setModalOpen(false);
+    setEditingSection(null);
+    await fetchSections();
+    await alertSuccess("بخش با موفقیت ویرایش شد", "ویرایش موفق");
+  };
+
+  const deleteSection = async (section: SectionResponse) => {
+    if (!canDelete) {
+      toastError(adminOnlyMessage, "دسترسی محدود");
+      return;
+    }
+    const confirmed = await confirmApp(`آیا از حذف بخش «${section.name}» اطمینان دارید؟`, "تأیید حذف بخش");
+    if (!confirmed) return;
+    const response = await authFetch(URLs.fastapi.sectionById(section.id), { method: "DELETE" });
+    if (!response.ok) {
+      toastError((await readApiResponseError(response, "خطا در حذف بخش")).message, "خطا");
+      return;
+    }
+    await fetchSections();
+    await alertSuccess("بخش حذف شد", "حذف موفق");
+  };
+
+  const columns = useMemo<AGGridColumn<SectionRow>[]>(
+    () => [
+      { field: "id", headerName: "شناسه", width: 80, fieldType: "number" },
+      { field: "name", headerName: "نام بخش", minWidth: 190, flex: 1, tooltipField: "name" },
+      {
+        field: "building_name",
+        headerName: "ساختمان",
+        minWidth: 180,
+        valueFormatter: (params) => formatNullableText(params.value),
+      },
+      {
+        field: "description",
+        headerName: "توضیحات",
+        minWidth: 220,
+        flex: 1,
+        wrapText: true,
+        autoHeight: true,
+        valueFormatter: (params) => formatNullableText(params.value),
+      },
+      {
+        field: "created_at_utc",
+        headerName: "تاریخ ایجاد",
+        minWidth: 170,
+        fieldType: "date",
+        valueFormatter: (params) => formatLocalDateTime(params.value),
+      },
+      {
+        field: "updated_at_utc",
+        headerName: "آخرین بروزرسانی",
+        minWidth: 170,
+        fieldType: "date",
+        valueFormatter: (params) => formatLocalDateTime(params.value),
+      },
+      {
+        field: "actions",
+        headerName: "عملیات",
+        width: 130,
+        pinned: "left",
+        sortable: false,
+        filter: false,
+        cellRenderer: (params: ICellRendererParams<SectionRow>) => {
+          const section = params.data;
+          if (!section) return null;
+          if (!canWrite && !canDelete) {
+            return <span style={{ color: "var(--text-muted)", fontSize: "12px" }}>فقط مشاهده</span>;
+          }
+          return (
+            <div style={{ display: "flex", gap: "8px", alignItems: "center", justifyContent: "center", height: "100%" }}>
+              {canWrite && (
+                <TableActionButton
+                  action="edit"
+                  onClick={() => {
+                    setEditingSection(section);
+                    setModalMode("edit");
+                    setModalOpen(true);
+                  }}
+                />
+              )}
+              {canDelete && (
+                <TableActionButton action="delete" onClick={() => void deleteSection(section)} />
+              )}
+            </div>
+          );
+        },
+      },
+    ],
+    [canDelete, canWrite],
+  );
+
+  const cameraColumns = useMemo<AGGridColumn<CameraResponse>[]>(
+    () => [
+      { field: "camera_id", headerName: "شناسه دوربین", minWidth: 170, flex: 1 },
+      { field: "name", headerName: "نام دوربین", minWidth: 180, flex: 1 },
+      {
+        field: "source_uri",
+        headerName: "منبع",
+        minWidth: 240,
+        valueFormatter: (params) => maskCameraUrl(params.value),
+      },
+      {
+        field: "enabled",
+        headerName: "وضعیت",
+        width: 110,
+        fieldType: "boolean",
+        valueFormatter: (params) => (params.value ? "فعال" : "غیرفعال"),
+      },
+      {
+        field: "tasks",
+        headerName: "وظایف",
+        minWidth: 220,
+        valueFormatter: (params) =>
+          Array.isArray(params.value) && params.value.length > 0
+            ? params.value.join("، ")
+            : "فقط پخش",
+      },
+    ],
+    [],
+  );
+
+  const tableDataVersion = useMemo(
+    () => sections.map((section) => `${section.id}:${section.updated_at_utc}`).join("|"),
+    [sections],
+  );
+
+  return (
+    <Layout
+      title="📍 مدیریت بخش‌ها"
+      subtitle="مدیریت بخش‌های ساختمان‌ها"
+      showHeader={true}
+      showFooter={true}
+    >
+      <style>{`
+        .hover-effect:hover {
+          transform: translateY(-2px);
+          box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+        }
+      `}</style>
+
+      <div
+        dir="rtl"
+        style={{
+          width: "100%",
+          flex: 1,
+          minHeight: 0,
+          display: "flex",
+          flexDirection: "column",
+          gap: "6px",
+          height: "100%",
+        }}
+      >
+        <div
+          style={{
+            background: isDark ? "rgba(16, 18, 27, 0.7)" : "rgba(255, 255, 255, 0.9)",
+            backdropFilter: "blur(12px)",
+            border: isDark
+              ? "1px solid rgba(255, 255, 255, 0.1)"
+              : "1px solid rgba(0, 0, 0, 0.1)",
+            boxShadow: isDark
+              ? "0 8px 32px rgba(0, 0, 0, 0.3)"
+              : "0 8px 32px rgba(0, 0, 0, 0.1)",
+            borderRadius: "16px",
+            flex: 1,
+            minHeight: 0,
+            display: "flex",
+            flexDirection: "column",
+          }}
+        >
+          <div style={{ padding: "10px 12px", flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                marginBottom: "8px",
+                flexWrap: "wrap",
+                gap: "12px",
+                flexShrink: 0,
+              }}
+            >
+              <div>
+                <h2
+                  style={{
+                    fontSize: "1.3rem",
+                    fontWeight: 700,
+                    color: "var(--accent)",
+                    margin: 0,
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "8px",
+                  }}
+                >
+                  <span>📋</span>
+                  <span>لیست بخش‌ها</span>
+                </h2>
+                <p style={{ fontSize: "0.85rem", color: isDark ? "#94a3b8" : "#64748b", marginTop: "4px" }}>
+                  مجموعاً {totalSections.toLocaleString("fa-IR")} بخش در سیستم ثبت شده است
+                </p>
+              </div>
+
+              <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+                {!canWrite && (
+                  <span style={{ color: "var(--text-muted)", fontSize: "0.8rem" }}>
+                    {readOnlyRoleMessage}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  className="hover-effect"
+                  disabled={!canWrite}
+                  title={canWrite ? "افزودن بخش جدید" : adminOnlyMessage}
+                  onClick={() => {
+                    setEditingSection(null);
+                    setModalMode("create");
+                    setModalOpen(true);
+                  }}
+                  style={{
+                    padding: "12px 24px",
+                    background: "linear-gradient(135deg, #10b981, #059669)",
+                    color: "white",
+                    border: "none",
+                    borderRadius: "10px",
+                    cursor: canWrite ? "pointer" : "not-allowed",
+                    fontWeight: 600,
+                    fontSize: "0.95rem",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "8px",
+                    transition: "all 0.3s ease",
+                    opacity: canWrite ? 1 : 0.55,
+                    fontFamily: "var(--app-font-family)",
+                  }}
+                >
+                  <span>➕</span>
+                  <span>افزودن بخش جدید</span>
+                </button>
+              </div>
+            </div>
+
+            <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
+              <AGGridTable<SectionRow, CameraResponse>
+                key={`sections-grid-${tableDataVersion || "empty"}`}
+                data={sections}
+                dataVersion={tableDataVersion}
+                columns={columns}
+                title=""
+                getRowId={(row) => row.id}
+                masterDetail={{
+                  enabled: true,
+                  detailColumns: cameraColumns,
+                  getDetailRows: (section) => section.cameras,
+                  isRowMaster: () => true,
+                  getDetailRowId: (camera) => camera.camera_id,
+                  emptyMessage: "دوربینی به این بخش اختصاص داده نشده است",
+                  detailTitle: (section) => `دوربین‌های بخش «${section.name}»`,
+                  detailDescription: (section) =>
+                    section.building_name
+                      ? `دوربین‌های مرتبط در ساختمان ${section.building_name}`
+                      : "فهرست دوربین‌های وابسته به این بخش",
+                  detailEntityLabel: "دوربین",
+                  getDetailCount: (section) => section.cameras.length,
+                  detailIcon: "camera",
+                  detailRowAutoHeight: true,
+                }}
+                loading={loading}
+                lang="fa"
+                showGridWhenEmpty={true}
+                minGridHeight={420}
+                withPagination={true}
+                pageSize={20}
+                pageSizeOptions={[10, 20, 50, 100]}
+                withSearch={true}
+                withExcelExport={true}
+                withCsvExport={true}
+                withRefresh={true}
+                withColumnFit={true}
+                withSidebar={true}
+                withGrouping={true}
+                withSelection={false}
+                withStats={false}
+                withPivot={false}
+                customStats={<span style={{ display: "none" }} aria-hidden="true" />}
+                showLayoutControls={false}
+                withSavedViews={false}
+                rowHeight={42}
+                headerHeight={34}
+                className="flex-1 min-h-0"
+                onRefresh={fetchSections}
+                storageKey="sections-table-page-v4"
+                autoPersistColumnState={false}
+                autoRestoreColumnState={false}
+                themeMode={isDark ? "dark" : "light"}
+                visualDensity="compact"
+                designVariant="minimal"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <SectionModal
+        isOpen={modalOpen}
+        onClose={() => {
+          setModalOpen(false);
+          setEditingSection(null);
+        }}
+        onSubmit={modalMode === "create" ? createSection : updateSection}
+        mode={modalMode}
+        buildings={buildings.map(({ id, name }) => ({ id, name }))}
+        initialData={
+          editingSection
+            ? {
+                id: editingSection.id,
+                name: editingSection.name,
+                building_id: editingSection.building_id,
+                description: editingSection.description,
+              }
+            : buildingFilter
+              ? { building_id: buildingFilter }
+              : null
+        }
+      />
+    </Layout>
+  );
+}
+
+export default function SectionsPage() {
+  return (
+    <Suspense
+      fallback={
+        <Layout title="مدیریت بخش‌ها" subtitle="در حال آماده‌سازی صفحه">
+          <div style={{ minHeight: "60vh", display: "grid", placeItems: "center", color: "var(--text-secondary)" }}>
+            در حال بارگذاری بخش‌ها...
+          </div>
+        </Layout>
+      }
+    >
+      <SectionsPageContent />
+    </Suspense>
+  );
+}

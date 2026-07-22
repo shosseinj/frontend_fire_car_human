@@ -1,0 +1,683 @@
+"use client";
+import { useState, useEffect } from "react";
+import Layout from "../components/layout/Layout";
+import PersonCard from "../components/panels/PersonCard";
+import LogDetailModal from "../components/modals/LogDetailModal";
+import { useDetections, type DetectionPerson } from "../components/hooks/useDetections";
+import {
+  updateDetectionInStore,
+  useVideoStream,
+  type Detection,
+} from "../components/hooks/useVideoStream";
+import { useTheme } from "../providers/ThemeProvider";
+import { useRouter } from "next/navigation";
+import { URLs } from "../config/urls";
+import { authFetch } from "../providers/AuthProvider";
+import ComboBox from "../components/ui/ComboBox";
+import { alertInfo } from "../utils/alerts";
+import {
+  buildDetectionPatchFromLogResponse,
+  updateLogPerson,
+} from "../utils/logReclassification";
+import { resolvePersonSelection } from "../utils/logPersonSelection";
+
+type LogCategory = "left" | "middle" | "right";
+
+type Personnel = {
+  id: number;
+  fname: string;
+  lname: string;
+  national_code: string;
+};
+
+type DetectionLog = DetectionPerson;
+
+type DragPayload = {
+  person: DetectionLog;
+  category: LogCategory;
+};
+
+const isLogCategory = (value: unknown): value is LogCategory =>
+  value === "left" || value === "middle" || value === "right";
+
+const parseDragPayload = (rawValue: string): DragPayload => {
+  const parsed: unknown = JSON.parse(rawValue);
+  if (!parsed || typeof parsed !== "object") {
+    throw new Error("داده کارت کشیده‌شده معتبر نیست.");
+  }
+
+  const payload = parsed as Partial<DragPayload>;
+  if (
+    !payload.person ||
+    typeof payload.person !== "object" ||
+    typeof payload.person.id !== "number" ||
+    !isLogCategory(payload.category)
+  ) {
+    throw new Error("اطلاعات کارت کشیده‌شده ناقص است.");
+  }
+
+  return payload as DragPayload;
+};
+
+export default function LogsPage() {
+  const [personnelList, setPersonnelList] = useState<Personnel[]>([]);
+  const [selectedPersonnelId, setSelectedPersonnelId] = useState<number>(0);
+  const [userChangedPersonnelSelection, setUserChangedPersonnelSelection] = useState(false);
+  const [isPersonnelLoading, setIsPersonnelLoading] = useState(true);
+  const [personnelLoadError, setPersonnelLoadError] = useState<string | null>(null);
+  const [isConfirmingDrop, setIsConfirmingDrop] = useState(false);
+  const { theme } = useTheme();
+  const router = useRouter();
+
+  useVideoStream("0");
+
+  const { leftLogs, middleLogs, rightLogs, isLoading } = useDetections();
+  const [activeTab, setActiveTab] = useState<LogCategory | "all">("all");
+  const [isDragging, setIsDragging] = useState(false);
+  const [dragError, setDragError] = useState<string | null>(null);
+
+  // Detail modal state
+  const [selectedLogDetail, setSelectedLogDetail] = useState<DetectionLog | null>(null);
+
+  // Local state for drag-and-drop
+  const [draggedItem, setDraggedItem] = useState<DetectionLog | null>(null);
+
+  // Personnel selection modal state
+  const [showNationalCodeModal, setShowNationalCodeModal] = useState(false);
+  const [pendingDrop, setPendingDrop] = useState<{
+    person: DetectionLog;
+    targetCategory: LogCategory;
+  } | null>(null);
+
+  const handlePersonClick = (personName: string, logId?: number) => {
+    const params = new URLSearchParams();
+    if (logId) params.set("logId", logId.toString());
+    router.push(`/person/${encodeURIComponent(personName)}${params.toString() ? `?${params.toString()}` : ""}`);
+  };
+
+  const handleShowDetails = (
+    person: React.ComponentProps<typeof PersonCard>["person"],
+  ) => {
+    // LogDetailModal owns GET /api/v1/logs/{log_id}, including loading, retry, and media hydration.
+    setSelectedLogDetail(person as DetectionLog);
+  };
+
+  const handleCloseDetails = () => {
+    setSelectedLogDetail(null);
+  };
+
+  // Drag handlers
+  const handleDragStart = (e: React.DragEvent, person: DetectionLog, category: LogCategory) => {
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", JSON.stringify({ person, category }));
+    setDraggedItem(person);
+    setIsDragging(true);
+
+    // Add a slight delay to show the drag effect
+    setTimeout(() => {
+      const target = e.target as HTMLElement;
+      target.style.opacity = "0.5";
+    }, 0);
+  };
+
+  const handleDragEnd = (e: React.DragEvent) => {
+    setIsDragging(false);
+    setDraggedItem(null);
+    const target = e.target as HTMLElement;
+    target.style.opacity = "1";
+
+    // Remove drag ghost
+    const ghost = document.querySelector(".drag-ghost");
+    if (ghost) ghost.remove();
+  };
+
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+  };
+
+  const handleDrop = async (
+    e: React.DragEvent,
+    targetCategory: LogCategory,
+  ) => {
+    e.preventDefault();
+    setIsDragging(false);
+
+    if (targetCategory === "middle") {
+      setDraggedItem(null);
+      return;
+    }
+
+    try {
+      const { person, category: sourceCategory } = parseDragPayload(
+        e.dataTransfer.getData("text/plain"),
+      );
+
+      if (sourceCategory === targetCategory) {
+        setDraggedItem(null);
+        return;
+      }
+
+      if (targetCategory === "right") {
+        const updated = await updateLogPerson(person.id, {
+          person: "Unknown",
+          confidence: 0,
+        });
+        updateDetectionInStore(
+          person.id,
+          buildDetectionPatchFromLogResponse(updated, {
+            fallback: person as Detection,
+            classification: "unknown",
+            personnelId: null,
+          }),
+        );
+        setDragError(null);
+        setDraggedItem(null);
+        return;
+      }
+
+      setPendingDrop({ person, targetCategory });
+      setSelectedPersonnelId(0);
+      setUserChangedPersonnelSelection(false);
+      setShowNationalCodeModal(true);
+      setDraggedItem(null);
+    } catch (error) {
+      console.error("Drop error:", error);
+      setDragError(
+        error instanceof Error && error.message
+          ? error.message
+          : "خطا در به‌روزرسانی تشخیص.",
+      );
+      setDraggedItem(null);
+    }
+  };
+
+  const columns = [
+    {
+      key: "left" as LogCategory,
+      title: "تشخیص قطعی",
+      icon: "🟢",
+      color: "#10b981",
+      data: leftLogs,
+      description: "دقت بالای ۶۰٪",
+    },
+    {
+      key: "middle" as LogCategory,
+      title: "تشخیص احتمالی",
+      icon: "🟡",
+      color: "#f59e0b",
+      data: middleLogs,
+      description: "دقت ۳۰ تا ۶۰٪",
+    },
+    {
+      key: "right" as LogCategory,
+      title: "ناشناس مطلق",
+      icon: "🔴",
+      color: "#ef4444",
+      data: rightLogs,
+      description: "دقت زیر ۳۰٪",
+    },
+  ];
+
+  const glassStyle = {
+    background: theme === "dark" ? "rgba(16, 18, 27, 0.8)" : "rgba(255, 255, 255, 0.8)",
+    backdropFilter: "blur(20px)",
+    border: theme === "dark" ? "1px solid rgba(255, 255, 255, 0.1)" : "1px solid rgba(0, 0, 0, 0.05)",
+    boxShadow: theme === "dark" ? "0 20px 40px rgba(0,0,0,0.3)" : "0 20px 40px rgba(0,0,0,0.05)",
+  };
+  useEffect(() => {
+    console.log("🔄 [LogsPage] Component mounted. Fetching personnel...");
+    const fetchPersonnel = async () => {
+      setIsPersonnelLoading(true);
+      setPersonnelLoadError(null);
+      try {
+        const url = `${URLs.fastapi.personnel}/?limit=1000`;
+        console.log("🌐 [LogsPage] Requesting URL:", url);
+
+        const response = await authFetch(url);
+        console.log("📥 [LogsPage] Response received. Status:", response.status);
+
+        if (response.ok) {
+          const data: unknown = await response.json();
+          if (!Array.isArray(data)) {
+            throw new Error("ساختار پاسخ لیست پرسنل معتبر نیست.");
+          }
+          console.log("✅ [LogsPage] Personnel data loaded successfully:", data);
+          setPersonnelList(data as Personnel[]);
+        } else {
+          // ✅ Log the exact error if the API returns 404, 500, etc.
+          const errorText = await response.text();
+          console.error("❌ [LogsPage] API returned error status:", response.status, "Response:", errorText);
+          setPersonnelLoadError(`خطا در دریافت لیست پرسنل (${response.status})`);
+        }
+      } catch (error) {
+        console.error("💥 [LogsPage] Exception during fetch:", error);
+        setPersonnelLoadError("خطا در دریافت لیست پرسنل.");
+      } finally {
+        setIsPersonnelLoading(false);
+      }
+    };
+    fetchPersonnel();
+  }, []);
+
+  // Map personnel to ComboBox options
+  const personnelOptions = personnelList.map((p) => ({
+    value: p.id,
+    label: `${p.fname} ${p.lname} (${p.national_code})`,
+  }));
+
+  const effectiveSelectedPersonnelId = pendingDrop
+    ? resolvePersonSelection({
+        log: pendingDrop.person,
+        personnelList,
+        currentSelection: selectedPersonnelId,
+        userChangedSelection: userChangedPersonnelSelection,
+      })
+    : selectedPersonnelId;
+
+  // ✅ Debug log to verify options are being prepared for the ComboBox
+  if (personnelOptions.length > 0) {
+    console.log(`📋 [LogsPage] ComboBox options prepared: ${personnelOptions.length} items`);
+  }
+
+  return (
+    <Layout title="📋 گزارشات و لاگ‌ها" subtitle="بررسی دقیق تشخیص‌های چهره بر اساس دقت" showHeader={true} showFooter={true}>
+      {/* Error notification */}
+      {dragError && (
+        <div
+          style={{
+            backgroundColor: "#ef4444",
+            color: "white",
+            padding: "12px 20px",
+            borderRadius: "12px",
+            marginBottom: "16px",
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+          }}
+        >
+          <span>{dragError}</span>
+          <button
+            onClick={() => setDragError(null)}
+            style={{
+              background: "transparent",
+              border: "none",
+              color: "white",
+              cursor: "pointer",
+              fontSize: "1.2rem",
+            }}
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
+      {/* Top Filter Tabs */}
+      <div style={{ display: "flex", gap: "12px", marginBottom: "20px", flexWrap: "wrap" }}>
+        {[
+          { key: "all", label: "همه موارد", icon: "📊" },
+          { key: "left", label: "تشخیص قوی", icon: "🟢", color: "#10b981" },
+          { key: "middle", label: "تشخیص متوسط", icon: "🟡", color: "#f59e0b" },
+          { key: "right", label: "تشخیص ضعیف", icon: "🔴", color: "#ef4444" },
+        ].map((tab) => (
+          <button
+            key={tab.key}
+            onClick={() => setActiveTab(tab.key as LogCategory | "all")}
+            style={{
+              padding: "10px 20px",
+              borderRadius: "12px",
+              border: "none",
+              cursor: "pointer",
+              fontWeight: "600",
+              fontSize: "0.9rem",
+              display: "flex",
+              alignItems: "center",
+              gap: "8px",
+              transition: "all 0.3s ease",
+              background: activeTab === tab.key ? (theme === "dark" ? "rgba(var(--accent-rgb), 0.2)" : "rgba(var(--accent-rgb), 0.1)") : theme === "dark" ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.03)",
+              color: activeTab === tab.key ? (theme === "dark" ? "var(--accent)" : "var(--accent)") : theme === "dark" ? "#94a3b8" : "#64748b",
+              boxShadow: activeTab === tab.key ? "0 4px 12px rgba(var(--accent-rgb), 0.2)" : "none",
+              borderLeft: tab.color && activeTab === tab.key ? `3px solid ${tab.color}` : "3px solid transparent",
+            }}
+          >
+            <span>{tab.icon}</span>
+            <span>{tab.label}</span>
+          </button>
+        ))}
+      </div>
+
+      {/* Columns Grid */}
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: activeTab === "all" ? "repeat(3, 1fr)" : "1fr",
+          gap: "20px",
+          height: "calc(100vh - 220px)",
+          minHeight: "600px",
+          transition: "all 0.4s cubic-bezier(0.4, 0, 0.2, 1)",
+        }}
+      >
+        {columns.map((col) => {
+          if (activeTab !== "all" && activeTab !== col.key) return null;
+
+          return (
+            <div
+              key={col.key}
+              style={{
+                ...glassStyle,
+                borderRadius: "20px",
+                display: "flex",
+                flexDirection: "column",
+                overflow: "hidden",
+                height: "100%",
+                position: "relative",
+                transition: "all 0.3s ease",
+                ...(isDragging && {
+                  borderColor: col.key === "middle" ? "#64748b" : col.color,
+                  borderWidth: "2px",
+                  borderStyle: col.key === "middle" ? "solid" : "dashed",
+                  opacity: col.key === "middle" ? 0.6 : 1,
+                }),
+              }}
+              onDragOver={(e) => {
+                if (col.key === "middle") {
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = "none";
+                } else {
+                  handleDragOver(e);
+                }
+              }}
+              onDrop={(e) => void handleDrop(e, col.key)}
+            >
+              {/* Drop zone indicator when dragging */}
+              {isDragging && col.key !== "middle" && (
+                <div
+                  style={{
+                    position: "absolute",
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    background: `${col.color}15`,
+                    pointerEvents: "none",
+                    zIndex: 5,
+                    borderRadius: "20px",
+                    border: `2px dashed ${col.color}`,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    fontSize: "1.2rem",
+                    color: col.color,
+                    fontWeight: "600",
+                    backdropFilter: "blur(4px)",
+                  }}
+                >
+                  <span style={{ background: "rgba(0,0,0,0.7)", padding: "12px 24px", borderRadius: "12px" }}>رها کنید</span>
+                </div>
+              )}
+
+              {/* Disabled indicator for middle column */}
+              {isDragging && col.key === "middle" && (
+                <div
+                  style={{
+                    position: "absolute",
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    background: `rgba(100, 116, 139, 0.1)`,
+                    pointerEvents: "none",
+                    zIndex: 5,
+                    borderRadius: "20px",
+                    border: `2px solid #64748b`,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    fontSize: "1.2rem",
+                    color: "#64748b",
+                    fontWeight: "600",
+                    backdropFilter: "blur(4px)",
+                  }}
+                >
+                  <span style={{ background: "rgba(0,0,0,0.7)", padding: "12px 24px", borderRadius: "12px" }}>غیرقابل رها کردن</span>
+                </div>
+              )}
+
+              {/* Column Header */}
+              <div
+                style={{
+                  padding: "16px 20px",
+                  borderBottom: `1px solid ${col.color}30`,
+                  background: `linear-gradient(135deg, ${col.color}15, transparent)`,
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  flexShrink: 0,
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                  <span style={{ fontSize: "1.5rem" }}>{col.icon}</span>
+                  <div>
+                    <h3 style={{ fontSize: "1.1rem", fontWeight: "700", color: col.color, margin: 0 }}>{col.title}</h3>
+                    <span style={{ fontSize: "0.7rem", color: theme === "dark" ? "#94a3b8" : "#64748b" }}>{col.description}</span>
+                  </div>
+                </div>
+                <span
+                  style={{
+                    background: `${col.color}20`,
+                    color: col.color,
+                    padding: "4px 12px",
+                    borderRadius: "20px",
+                    fontSize: "0.8rem",
+                    fontWeight: "700",
+                  }}
+                >
+                  {col.data.length} مورد
+                </span>
+              </div>
+
+              {/* Column Content */}
+              <div
+                style={{
+                  flex: 1,
+                  overflowY: "auto",
+                  overflowX: "hidden",
+                  padding: "16px",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "12px",
+                  minHeight: 0,
+                }}
+              >
+                {isLoading && col.data.length === 0 ? (
+                  <div style={{ textAlign: "center", padding: "40px", color: theme === "dark" ? "#64748b" : "#94a3b8" }}>در حال بارگذاری...</div>
+                ) : col.data.length === 0 ? (
+                  <div style={{ textAlign: "center", padding: "40px", color: theme === "dark" ? "#64748b" : "#94a3b8" }}>
+                    <div style={{ fontSize: "2rem", marginBottom: "10px", opacity: 0.5 }}>📭</div>
+                    <p>موردی یافت نشد</p>
+                  </div>
+                ) : (
+                  col.data.map((person) => (
+                    <div
+                      key={person.id}
+                      draggable
+                      onDragStart={(e) => handleDragStart(e, person, col.key)}
+                      onDragEnd={handleDragEnd}
+                      style={{
+                        cursor: "grab",
+                        flexShrink: 0,
+                        transition: "all 0.3s ease",
+                        opacity: draggedItem?.id === person.id ? 0.5 : 1,
+                        transform: draggedItem?.id === person.id ? "scale(0.95)" : "scale(1)",
+                      }}
+                    >
+                      <PersonCard person={person} onClick={handlePersonClick} onShowDetails={handleShowDetails} scale={0.9} imageWidth={160} />
+                    </div>
+                  ))
+                )}
+              </div>
+
+              {/* Drag hint */}
+              {!isDragging && col.data.length > 0 && (
+                <div
+                  style={{
+                    padding: "8px",
+                    textAlign: "center",
+                    fontSize: "0.7rem",
+                    color: theme === "dark" ? "#64748b" : "#94a3b8",
+                    borderTop: `1px solid ${col.color}15`,
+                    opacity: 0.6,
+                  }}
+                >
+                  🔄 برای جابجایی کارت را بکشید
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      <LogDetailModal
+        isOpen={Boolean(selectedLogDetail)}
+        log={selectedLogDetail}
+        onClose={handleCloseDetails}
+        title="جزئیات کامل لاگ"
+      />
+
+      {/* National Code Modal */}
+      {showNationalCodeModal && pendingDrop && (
+        <div
+          style={{
+            position: "fixed",
+            top: 0,
+            left: 0,
+            width: "100vw",
+            height: "100vh",
+            backgroundColor: "rgba(0,0,0,0.6)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 2000,
+          }}
+        >
+          <div
+            style={{
+              ...glassStyle,
+              padding: "24px",
+              borderRadius: "16px",
+              width: "400px",
+              maxWidth: "90vw",
+              direction: "rtl",
+            }}
+          >
+            <h3 style={{ margin: "0 0 16px 0", textAlign: "center", color: theme === "dark" ? "#fff" : "#000" }}>انتخاب پرسنل</h3>
+            <p style={{ marginBottom: "16px", color: theme === "dark" ? "#cbd5e1" : "#475569", textAlign: "center" }}>لطفاً فرد مورد نظر را از لیست پرسنل انتخاب کنید:</p>
+
+            {/* ✅ Replace the old input with ComboBox */}
+            <ComboBox
+              options={personnelOptions}
+              value={effectiveSelectedPersonnelId}
+              onChange={(value) => {
+                setSelectedPersonnelId(value);
+                setUserChangedPersonnelSelection(true);
+              }}
+              placeholder="انتخاب پرسنل..."
+              icon="👤"
+              width="100%"
+              loading={isPersonnelLoading}
+              disabled={isConfirmingDrop}
+              error={personnelLoadError ?? undefined}
+              emptyMessage="پرسنلی برای انتخاب یافت نشد"
+              ariaLabel="انتخاب پرسنل برای ثبت لاگ"
+            />
+
+            <div style={{ display: "flex", gap: "10px", justifyContent: "center", marginTop: "20px" }}>
+              <button
+                onClick={() => {
+                  setShowNationalCodeModal(false);
+                  setPendingDrop(null);
+                  setSelectedPersonnelId(0); // Reset selection
+                  setUserChangedPersonnelSelection(false);
+                }}
+                disabled={isConfirmingDrop}
+                style={{
+                  padding: "8px 20px",
+                  background: "#ef4444",
+                  color: "white",
+                  border: "none",
+                  borderRadius: "6px",
+                  cursor: isConfirmingDrop ? "not-allowed" : "pointer",
+                  opacity: isConfirmingDrop ? 0.65 : 1,
+                }}
+              >
+                انصراف
+              </button>
+              <button
+                onClick={async () => {
+                  if (!effectiveSelectedPersonnelId) {
+                    void alertInfo("لطفاً یک فرد را از لیست انتخاب کنید.");
+                    return;
+                  }
+
+                  const selectedPerson = personnelList.find(
+                    (p) => p.id === effectiveSelectedPersonnelId,
+                  );
+                  if (!selectedPerson) return;
+
+                  setIsConfirmingDrop(true);
+                  try {
+                    const updated = await updateLogPerson(pendingDrop.person.id, {
+                      person: selectedPerson.national_code,
+                      confidence: 1,
+                    });
+                    updateDetectionInStore(
+                      pendingDrop.person.id,
+                      buildDetectionPatchFromLogResponse(updated, {
+                        fallback: pendingDrop.person as Detection,
+                        classification: "known",
+                        personnelId: selectedPerson.id,
+                        fullNameFallback: `${selectedPerson.fname} ${selectedPerson.lname}`.trim(),
+                      }),
+                    );
+                    setDragError(null);
+                  } catch (err) {
+                    console.error("Modal submit error:", err);
+                    setDragError(
+                      err instanceof Error && err.message
+                        ? err.message
+                        : "خطا در ثبت انتخاب.",
+                    );
+                  } finally {
+                    setIsConfirmingDrop(false);
+                    setShowNationalCodeModal(false);
+                    setPendingDrop(null);
+                    setSelectedPersonnelId(0); // Reset selection
+                    setUserChangedPersonnelSelection(false);
+                  }
+                }}
+                disabled={isConfirmingDrop || isPersonnelLoading || Boolean(personnelLoadError)}
+                style={{
+                  padding: "8px 20px",
+                  background: "#10b981",
+                  color: "white",
+                  border: "none",
+                  borderRadius: "6px",
+                  cursor:
+                    isConfirmingDrop || isPersonnelLoading || personnelLoadError
+                      ? "not-allowed"
+                      : "pointer",
+                  opacity:
+                    isConfirmingDrop || isPersonnelLoading || personnelLoadError
+                      ? 0.65
+                      : 1,
+                }}
+              >
+                {isConfirmingDrop ? "در حال ثبت..." : "تأیید"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </Layout>
+  );
+}

@@ -1,0 +1,87 @@
+.group {
+  display: inline-flex;
+  min-height: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  direction: rtl;
+  white-space: nowrap;
+}
+
+.button {
+  --table-action-color: var(--accent);
+  --table-action-rgb: var(--accent-rgb, 59, 130, 246);
+  display: inline-flex;
+  width: 30px;
+  height: 28px;
+  flex: 0 0 30px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid rgba(var(--table-action-rgb), 0.24);
+  border-radius: 8px;
+  background: rgba(var(--table-action-rgb), 0.09);
+  color: var(--table-action-color);
+  cursor: pointer;
+  font: inherit;
+  line-height: 1;
+  transition:
+    transform 150ms ease,
+    border-color 150ms ease,
+    background-color 150ms ease,
+    box-shadow 150ms ease,
+    opacity 150ms ease;
+}
+
+.button svg {
+  width: 15px;
+  height: 15px;
+  pointer-events: none;
+  stroke-width: 2;
+}
+
+.button:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: rgba(var(--table-action-rgb), 0.52);
+  background: rgba(var(--table-action-rgb), 0.16);
+  box-shadow: 0 5px 14px rgba(var(--table-action-rgb), 0.14);
+}
+
+.button:active:not(:disabled) {
+  transform: translateY(0) scale(0.96);
+  box-shadow: none;
+}
+
+.button:focus-visible {
+  outline: 2px solid rgba(var(--table-action-rgb), 0.52);
+  outline-offset: 2px;
+}
+
+.button:disabled {
+  cursor: not-allowed;
+  opacity: 0.38;
+  transform: none;
+  box-shadow: none;
+}
+
+.edit {
+  --table-action-color: var(--accent);
+  --table-action-rgb: var(--accent-rgb, 59, 130, 246);
+}
+
+.delete {
+  --table-action-color: #ef4444;
+  --table-action-rgb: 239, 68, 68;
+}
+
+:global([data-theme="dark"]) .button,
+:global(.dark) .button {
+  background: rgba(var(--table-action-rgb), 0.13);
+  border-color: rgba(var(--table-action-rgb), 0.3);
+}
+
+:global([data-theme="dark"]) .button:hover:not(:disabled),
+:global(.dark) .button:hover:not(:disabled) {
+  background: rgba(var(--table-action-rgb), 0.22);
+  border-color: rgba(var(--table-action-rgb), 0.6);
+}

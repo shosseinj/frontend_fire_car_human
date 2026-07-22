@@ -1,0 +1,561 @@
+.dashboard {
+  --known-width: clamp(252px, 20vw, 326px);
+  --unknown-width: clamp(252px, 20vw, 326px);
+  display: grid;
+  grid-template-columns: var(--known-width) minmax(0, 1fr) var(--unknown-width);
+  gap: 12px;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  direction: ltr;
+}
+
+.sideRail,
+.centerColumn,
+.panelFrame,
+.videoStage,
+.unsureFrame {
+  min-width: 0;
+  min-height: 0;
+}
+
+.sideRail {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  direction: rtl;
+  transition: width 240ms ease, opacity 240ms ease;
+}
+
+.panelFrame,
+.unsureFrame {
+  position: relative;
+  border-radius: 24px;
+  isolation: isolate;
+}
+
+.panelFrame {
+  height: 100%;
+}
+
+.unsureFrame {
+  height: auto;
+  overflow: hidden;
+}
+
+.centerColumn {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 8px;
+  height: 100%;
+  overflow: hidden;
+  direction: rtl;
+}
+
+.selectorBar {
+  position: relative;
+  z-index: 30;
+  width: 100%;
+}
+
+.videoStage {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  padding: 7px;
+  border: 1px solid var(--card-border);
+  border-radius: 22px;
+  background:
+    radial-gradient(circle at 50% 0%, rgba(var(--accent-rgb), 0.12), transparent 52%),
+    color-mix(in srgb, var(--card-bg) 94%, #070b14 6%);
+  box-shadow: 0 18px 44px rgba(2, 6, 23, 0.18), 0 0 0 1px rgba(var(--accent-rgb), 0.05) inset;
+}
+
+.videoGrid {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  direction: ltr;
+}
+
+.videoGridBoth {
+  grid-template-columns: minmax(118px, 0.22fr) minmax(0, 1fr) minmax(118px, 0.22fr);
+  grid-template-areas: "left spotlight right";
+}
+
+.videoGridLeftOnly {
+  grid-template-columns: minmax(118px, 0.22fr) minmax(0, 1fr);
+  grid-template-areas: "left spotlight";
+}
+
+.videoGridRightOnly {
+  grid-template-columns: minmax(0, 1fr) minmax(118px, 0.22fr);
+  grid-template-areas: "spotlight right";
+}
+
+.spotlight,
+.singleCameraStage {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.spotlight {
+  grid-area: spotlight;
+}
+
+.singleCameraStage {
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+}
+
+.cameraRail {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 1px 4px 1px 1px;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+  direction: rtl;
+}
+
+.leftCameraRail {
+  grid-area: left;
+}
+
+.rightCameraRail {
+  grid-area: right;
+}
+
+.cameraTile {
+  flex: 0 0 clamp(96px, 14vh, 142px);
+  min-height: 96px;
+  width: 100%;
+}
+
+.cameraRail::-webkit-scrollbar {
+  width: 6px;
+}
+
+.cameraRail::-webkit-scrollbar-track {
+  border-radius: 999px;
+  background: rgba(var(--accent-rgb), 0.05);
+}
+
+.cameraRail::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(var(--accent-rgb), 0.42);
+}
+
+.cameraRail::-webkit-scrollbar-thumb:hover {
+  background: rgba(var(--accent-rgb), 0.62);
+}
+
+.emptyVideo {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #0f172a, #111827);
+  color: #94a3b8;
+  text-align: center;
+}
+
+.emptyVideoIcon {
+  font-size: 2.8rem;
+}
+
+.primaryButton,
+.collapseButton,
+.expandButton,
+.modalButton {
+  border: 0;
+  font-family: inherit;
+  cursor: pointer;
+  transition: transform 180ms ease, box-shadow 180ms ease, background 180ms ease;
+}
+
+.primaryButton {
+  padding: 8px 18px;
+  border-radius: 10px;
+  background: var(--accent-gradient);
+  color: white;
+  font-weight: 800;
+  box-shadow: 0 8px 20px rgba(var(--accent-rgb), 0.25);
+}
+
+.primaryButton:hover,
+.modalButton:hover,
+.collapseButton:hover,
+.expandButton:hover {
+  transform: translateY(-1px);
+}
+
+.collapseButton {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  z-index: 40;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(var(--accent-rgb), 0.24);
+  background: color-mix(in srgb, var(--card-bg) 86%, transparent);
+  color: var(--text-secondary);
+  font-size: 0.68rem;
+  font-weight: 700;
+  backdrop-filter: blur(14px);
+  box-shadow: 0 8px 20px rgba(2, 6, 23, 0.12);
+}
+
+.collapseButton:hover {
+  transform: translateX(-50%) translateY(-1px);
+  color: var(--accent);
+  border-color: rgba(var(--accent-rgb), 0.45);
+}
+
+.collapsedRail {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  border: 1px solid var(--card-border);
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(var(--accent-rgb), 0.09), var(--card-bg));
+  box-shadow: 0 12px 30px rgba(2, 6, 23, 0.1);
+}
+
+.expandButton {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(var(--accent-rgb), 0.3);
+  background: rgba(var(--accent-rgb), 0.12);
+  color: var(--accent);
+  font-size: 1rem;
+  font-weight: 900;
+}
+
+.collapsedLabel {
+  writing-mode: vertical-rl;
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 1px;
+}
+
+.collapsedCount {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 27px;
+  height: 27px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(var(--accent-rgb), 0.1);
+  color: var(--accent);
+  font-size: 0.7rem;
+  font-weight: 900;
+}
+
+.dropReady::after,
+.dropBlocked::after {
+  content: attr(data-drop-label);
+  position: absolute;
+  inset: 6px;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 20px;
+  font-size: 0.9rem;
+  font-weight: 900;
+  pointer-events: none;
+  backdrop-filter: blur(5px);
+}
+
+.dropReady::after {
+  border: 2px dashed rgba(16, 185, 129, 0.8);
+  background: rgba(16, 185, 129, 0.16);
+  color: #10b981;
+}
+
+.dropBlocked::after {
+  border: 2px dashed rgba(245, 158, 11, 0.7);
+  background: rgba(245, 158, 11, 0.14);
+  color: #f59e0b;
+}
+
+.statusBar {
+  position: absolute;
+  right: 12px;
+  bottom: 10px;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  max-width: calc(100% - 24px);
+  padding: 5px 9px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
+  background: rgba(2, 6, 23, 0.72);
+  color: white;
+  font-size: 0.66rem;
+  backdrop-filter: blur(12px);
+  overflow-x: auto;
+}
+
+.statusItem {
+  white-space: nowrap;
+}
+
+.modalBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 4000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(2, 6, 23, 0.68);
+  backdrop-filter: blur(8px);
+}
+
+.modalCard {
+  width: min(440px, 100%);
+  padding: 24px;
+  border: 1px solid var(--card-border);
+  border-radius: 22px;
+  background: var(--card-bg);
+  color: var(--foreground);
+  box-shadow: 0 30px 80px rgba(2, 6, 23, 0.35);
+  direction: rtl;
+}
+
+.modalTitle {
+  margin: 0 0 8px;
+  font-size: 1.15rem;
+  font-weight: 900;
+}
+
+.modalDescription {
+  margin: 0 0 18px;
+  color: var(--text-secondary);
+  font-size: 0.83rem;
+  line-height: 1.8;
+}
+
+.modalActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 9px;
+  margin-top: 20px;
+}
+
+.modalButton {
+  min-width: 92px;
+  min-height: 38px;
+  padding: 7px 15px;
+  border-radius: 10px;
+  font-weight: 800;
+}
+
+.modalButtonPrimary {
+  background: #10b981;
+  color: white;
+  box-shadow: 0 8px 20px rgba(16, 185, 129, 0.22);
+}
+
+.modalButtonGhost {
+  border: 1px solid var(--card-border);
+  background: rgba(148, 163, 184, 0.1);
+  color: var(--text-secondary);
+}
+
+.loadingScreen,
+.errorScreen {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  color: var(--text-secondary);
+}
+
+.errorScreen {
+  color: #ef4444;
+}
+
+.spinner {
+  width: 38px;
+  height: 38px;
+  border: 3px solid rgba(var(--accent-rgb), 0.18);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: dashboardSpin 800ms linear infinite;
+}
+
+@keyframes dashboardSpin {
+  to { transform: rotate(360deg); }
+}
+
+@media (max-width: 1320px) {
+  .dashboard {
+    --known-width: clamp(220px, 19vw, 270px);
+    --unknown-width: clamp(220px, 19vw, 270px);
+    gap: 9px;
+  }
+
+  .videoGrid {
+    gap: 8px;
+  }
+
+  .videoGridBoth {
+    grid-template-columns: minmax(104px, 0.2fr) minmax(0, 1fr) minmax(104px, 0.2fr);
+  }
+
+  .videoGridLeftOnly {
+    grid-template-columns: minmax(104px, 0.2fr) minmax(0, 1fr);
+  }
+
+  .videoGridRightOnly {
+    grid-template-columns: minmax(0, 1fr) minmax(104px, 0.2fr);
+  }
+
+  .cameraTile {
+    flex-basis: clamp(90px, 13vh, 126px);
+    min-height: 90px;
+  }
+}
+
+@media (max-width: 1040px) {
+  .dashboard {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(680px, 80vh) minmax(390px, 48vh) minmax(390px, 48vh);
+    height: auto;
+    overflow-y: auto;
+    padding-left: 2px;
+  }
+
+  .centerColumn {
+    order: 1;
+    min-height: 680px;
+  }
+
+  .knownRail {
+    order: 2;
+  }
+
+  .unknownRail {
+    order: 3;
+  }
+
+  .sideRail {
+    height: 100%;
+  }
+
+  .collapseButton,
+  .collapsedRail {
+    display: none;
+  }
+}
+
+@media (max-width: 680px) {
+  .dashboard {
+    grid-template-rows: auto 390px 390px;
+    gap: 10px;
+    overflow-x: hidden;
+  }
+
+  .centerColumn {
+    grid-template-rows: auto minmax(330px, 50vh) auto;
+    min-height: 0;
+    height: auto;
+    overflow: visible;
+  }
+
+  .videoGrid,
+  .videoGridBoth,
+  .videoGridLeftOnly,
+  .videoGridRightOnly {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: minmax(300px, 48vh) 118px;
+    gap: 8px;
+  }
+
+  .videoGridBoth {
+    grid-template-areas:
+      "spotlight spotlight"
+      "left right";
+  }
+
+  .videoGridLeftOnly {
+    grid-template-areas:
+      "spotlight spotlight"
+      "left left";
+  }
+
+  .videoGridRightOnly {
+    grid-template-areas:
+      "spotlight spotlight"
+      "right right";
+  }
+
+  .cameraRail {
+    height: 118px;
+    flex-direction: row;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 1px 1px 5px;
+    scrollbar-gutter: auto;
+  }
+
+  .cameraTile {
+    flex: 0 0 168px;
+    min-height: 108px;
+  }
+
+  .statusBar {
+    position: static;
+    max-width: 100%;
+    border-radius: 12px;
+    margin-top: 7px;
+  }
+}
+
+.knownLogModalCard {
+  width: min(560px, 100%);
+}
+
+.knownLogModalBody {
+  padding: clamp(20px, 3vw, 30px);
+}
+
+@media (max-width: 640px) {
+  .knownLogModalCard {
+    width: 100%;
+    max-height: calc(100dvh - 20px);
+    border-radius: 22px;
+  }
+}

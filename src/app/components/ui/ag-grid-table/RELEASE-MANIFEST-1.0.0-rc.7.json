@@ -1,0 +1,29 @@
+{
+  "packageName": "@nikan/ag-grid-table",
+  "rcVersion": "1.0.0-rc.8",
+  "targetVersion": "1.0.0",
+  "releaseChannel": "stable-release-candidate",
+  "date": "2026-06-29",
+  "summary": "Responsive stable grid sizing, header/body alignment fixes, custom Pivot contrast polish and Persian Choose Columns localization.",
+  "requiredQualityGates": [
+    "quality:package",
+    "quality:api",
+    "quality:docs",
+    "quality:a11y",
+    "quality:security",
+    "quality:runtime",
+    "quality:large-data",
+    "quality:design",
+    "quality:backend",
+    "quality:performance",
+    "quality:rc",
+    "quality:final-release"
+  ],
+  "requiredManualSignoffs": [
+    "frontend-owner",
+    "qa-owner",
+    "security-owner",
+    "release-manager"
+  ],
+  "rollbackPlan": "rollback consuming projects to 1.0.0-rc.6 or the previously approved package version; revert package lockfile changes and redeploy the last known-good frontend bundle."
+}

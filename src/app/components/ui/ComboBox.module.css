@@ -1,0 +1,300 @@
+.root {
+  width: var(--combobox-width, 100%);
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+  font-family: var(--app-font-family, inherit);
+}
+
+.label {
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  font-weight: 750;
+  line-height: 1.45;
+}
+
+.required {
+  color: #ef4444;
+}
+
+.trigger {
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  padding: 9px 13px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border: 1px solid color-mix(in srgb, var(--card-border) 62%, var(--text-secondary) 38%);
+  border-radius: 11px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.68), rgba(255, 255, 255, 0.38)),
+    color-mix(in srgb, var(--card-bg) 92%, white 8%);
+  color: var(--text-primary);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72), 0 5px 16px rgba(15, 23, 42, 0.06);
+  font: inherit;
+  font-size: 0.88rem;
+  text-align: start;
+  cursor: pointer;
+  transition: border-color 160ms ease, background 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+
+.root[data-theme="dark"] .trigger {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0.025)),
+    color-mix(in srgb, var(--card-bg) 66%, #64748b 34%);
+  border-color: color-mix(in srgb, var(--card-border) 35%, rgba(226, 232, 240, 0.62) 65%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 8px 22px rgba(0, 0, 0, 0.2);
+}
+
+.trigger:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent) 56%, var(--text-secondary) 44%);
+  background:
+    linear-gradient(180deg, rgba(var(--accent-rgb), 0.05), transparent),
+    color-mix(in srgb, var(--card-bg) 88%, white 12%);
+}
+
+.root[data-theme="dark"] .trigger:hover:not(:disabled) {
+  background:
+    linear-gradient(180deg, rgba(var(--accent-rgb), 0.12), rgba(255, 255, 255, 0.035)),
+    color-mix(in srgb, var(--card-bg) 58%, #64748b 42%);
+}
+
+.trigger:focus-visible,
+.trigger[aria-expanded="true"] {
+  outline: none;
+  border-color: rgba(var(--accent-rgb), 0.82);
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.root[data-invalid="true"] .trigger {
+  border-color: rgba(239, 68, 68, 0.82);
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.13);
+}
+
+.trigger:disabled {
+  cursor: not-allowed;
+  opacity: 0.58;
+  filter: saturate(0.7);
+}
+
+.triggerContent {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow: hidden;
+}
+
+.icon {
+  flex: 0 0 auto;
+  color: var(--accent);
+  font-size: 0.86rem;
+  font-weight: 800;
+}
+
+.value,
+.placeholder {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.value {
+  color: var(--text-primary);
+  font-weight: 650;
+}
+
+.placeholder {
+  color: color-mix(in srgb, var(--text-secondary) 82%, transparent);
+}
+
+.chevron {
+  flex: 0 0 auto;
+  color: var(--accent);
+  font-size: 1.05rem;
+  line-height: 1;
+  transform: rotate(0deg);
+  transition: transform 180ms ease;
+}
+
+.chevron[data-open="true"] {
+  transform: rotate(180deg);
+}
+
+.errorText {
+  color: #ef4444;
+  font-size: 0.72rem;
+  font-weight: 650;
+  line-height: 1.6;
+}
+
+.dropdown {
+  position: fixed;
+  z-index: 1000000;
+  min-width: 220px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--card-border) 58%, var(--text-secondary) 42%);
+  border-radius: 13px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0.42)),
+    color-mix(in srgb, var(--card-bg) 94%, white 6%);
+  color: var(--text-primary);
+  box-shadow: 0 24px 70px rgba(15, 23, 42, 0.2), 0 0 0 1px rgba(var(--accent-rgb), 0.08);
+  backdrop-filter: blur(18px) saturate(1.15);
+  font-family: var(--app-font-family, inherit);
+  direction: rtl;
+}
+
+.dropdown[data-theme="dark"] {
+  border-color: color-mix(in srgb, var(--card-border) 28%, rgba(226, 232, 240, 0.68) 72%);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.085), rgba(255, 255, 255, 0.025)),
+    color-mix(in srgb, var(--card-bg) 58%, #475569 42%);
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(var(--accent-rgb), 0.18);
+}
+
+.dropdown[data-dir="ltr"] {
+  direction: ltr;
+}
+
+.searchWrap {
+  padding: 2px;
+}
+
+.searchInput {
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 11px;
+  border: 1px solid color-mix(in srgb, var(--card-border) 60%, var(--text-secondary) 40%);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--card-bg) 90%, white 10%);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.82rem;
+  outline: none;
+}
+
+.dropdown[data-theme="dark"] .searchInput {
+  border-color: color-mix(in srgb, var(--card-border) 32%, rgba(226, 232, 240, 0.58) 68%);
+  background: color-mix(in srgb, var(--card-bg) 60%, #64748b 40%);
+}
+
+.searchInput::placeholder {
+  color: color-mix(in srgb, var(--text-secondary) 82%, transparent);
+}
+
+.searchInput:focus {
+  border-color: rgba(var(--accent-rgb), 0.8);
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.16);
+}
+
+.optionsList {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(var(--accent-rgb), 0.45) transparent;
+}
+
+.option {
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 11px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 620;
+  text-align: start;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.option:hover:not(:disabled),
+.option[data-active="true"]:not(:disabled) {
+  border-color: rgba(var(--accent-rgb), 0.22);
+  background: rgba(var(--accent-rgb), 0.1);
+}
+
+.dropdown[data-theme="dark"] .option:hover:not(:disabled),
+.dropdown[data-theme="dark"] .option[data-active="true"]:not(:disabled) {
+  background: color-mix(in srgb, rgba(var(--accent-rgb), 0.22) 66%, rgba(255, 255, 255, 0.08) 34%);
+}
+
+.option[data-selected="true"] {
+  border-color: rgba(var(--accent-rgb), 0.58);
+  background: linear-gradient(135deg, rgba(var(--accent-rgb), 0.22), rgba(var(--accent-rgb), 0.12));
+  color: var(--accent);
+  font-weight: 800;
+}
+
+.option:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px rgba(var(--accent-rgb), 0.55);
+}
+
+.option:disabled {
+  cursor: not-allowed;
+  opacity: 0.48;
+}
+
+.optionLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+
+.dropdown[data-wrap-options="true"] .option {
+  align-items: flex-start;
+}
+
+.dropdown[data-wrap-options="true"] .optionLabel {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.checkMark {
+  flex: 0 0 auto;
+  color: var(--accent);
+  font-size: 0.95rem;
+  font-weight: 900;
+}
+
+.stateMessage {
+  padding: 18px 12px;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  font-weight: 650;
+  text-align: center;
+  line-height: 1.7;
+}
+
+@media (max-width: 520px) {
+  .trigger {
+    min-height: 40px;
+    padding-inline: 11px;
+  }
+
+  .dropdown {
+    min-width: min(220px, calc(100vw - 24px));
+  }
+}

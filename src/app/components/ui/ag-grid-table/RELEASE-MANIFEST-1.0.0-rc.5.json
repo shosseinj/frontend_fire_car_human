@@ -1,0 +1,35 @@
+{
+  "packageName": "@nikan/ag-grid-table",
+  "rcVersion": "1.0.0-rc.5",
+  "previousVersion": "1.0.0-rc.4",
+  "targetVersion": "1.0.0",
+  "releaseChannel": "stable-rc",
+  "generatedAt": "2026-06-29T12:20:00+04:00",
+  "changeScope": [
+    "custom Pivot runtime crash fix",
+    "smart AG Grid column auto-fit",
+    "header-aware initial sizing",
+    "post-action table reflow",
+    "Pivot/detail grid auto-fit"
+  ],
+  "requiredQualityGates": [
+    "npm run typecheck",
+    "npm test",
+    "npm run build",
+    "npm run quality:design",
+    "npm run quality:pivot",
+    "npm run quality:pivot-async",
+    "npm run quality:pivot-server"
+  ],
+  "rollbackPlan": "rollback consuming projects to 1.0.0-rc.4 or the previously approved package version; revert package lockfile changes and redeploy the last known-good frontend bundle.",
+  "notes": "No host-app backend, branding, seed or مدیریت نسخه و تغییرات database files were present in the uploaded ZIP; version registration is recorded in package metadata, version.ts, README and CHANGELOG.",
+  "name": "Custom Pivot Runtime Fix / Smart Column Auto-Fit",
+  "summary": "Fixes custom Pivot heatmap initialization and makes normal, Pivot and detail grids automatically size columns after load and UI actions.",
+  "highlights": [
+    "Fixed Cannot access heatmapBounds before initialization",
+    "Header-aware auto sizing on initial load",
+    "Auto-fit after refresh/filter/sort/column visibility/saved-view actions",
+    "Custom Pivot and drill-down detail grid smart sizing",
+    "Persian native side-bar labels preserved"
+  ]
+}

@@ -1,0 +1,93 @@
+name: AGGridTable CI
+
+on:
+  pull_request:
+    paths:
+      - '**/*.ts'
+      - '**/*.tsx'
+      - 'package.json'
+      - 'tsconfig.json'
+      - 'vitest.config.ts'
+      - 'tsup.config.ts'
+      - 'scripts/**'
+      - '.storybook/**'
+      - 'stories/**'
+      - 'tests/e2e/**'
+      - 'playwright.config.ts'
+      - 'ACCESSIBILITY-CHECKLIST.md'
+      - 'TEST-AUTOMATION.md'
+      - 'README-STAGE-14.md'
+      - 'README-STAGE-20.md'
+      - 'RELEASE-NOTES-1.0.0-rc.1.md'
+      - 'MIGRATION-1.0.0-rc.1.md'
+      - 'RELEASE-NOTES-1.0.0.md'
+      - 'MIGRATION-1.0.0.md'
+      - 'FINAL-RELEASE-CHECKLIST.md'
+      - 'RC-ACCEPTANCE-CHECKLIST.md'
+      - 'API-STABILITY.md'
+      - 'README-STAGE-15.md'
+      - 'RUNTIME-INTEGRATION.md'
+      - 'SECURITY-AUDIT-CHECKLIST.md'
+      - 'SUPPLY-CHAIN-SECURITY.md'
+      - 'LICENSE-COMPLIANCE.md'
+      - 'DEPENDENCY-POLICY.md'
+      - 'DOCS-PREVIEW-CHECKLIST.md'
+      - '.github/workflows/ag-grid-table-ci.yml'
+  push:
+    branches:
+      - main
+      - develop
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: Typecheck, test, docs, build and package dry-run
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: [20, 22]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium
+
+      - name: Run security quality gate
+        run: npm run quality:security
+
+      - name: Run runtime integration quality gate
+        run: npm run quality:runtime
+
+      - name: Run aggregate release quality gate
+        run: npm run quality:release
+
+      - name: Run quality gates
+        run: npm run quality
+
+      - name: Build package
+        run: npm run build
+
+      - name: Build Storybook
+        run: npm run build:storybook
+
+      - name: Run accessibility smoke tests
+        run: npm run test:a11y
+
+      - name: Generate SBOM snapshot
+        run: npm run security:sbom > sbom.ag-grid-table.json
+
+      - name: Validate package contents
+        run: npm pack --dry-run

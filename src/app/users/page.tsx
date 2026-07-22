@@ -1,0 +1,477 @@
+// src/app/users/page.tsx
+"use client";
+
+import { useState, useEffect, useCallback } from "react";
+import Layout from "../components/layout/Layout";
+import AGGridTable from "../components/ui/ag-grid-table";
+import { TableActionButton } from "../components/ui/TableActionButton";
+import { AGGridColumn } from "../components/ui/ag-grid-table/types";
+import UserModal from "../components/modals/UserModal";
+import ChangePasswordModal from "../components/modals/ChangePasswordModal"; // Add this import
+import { useTheme } from "../providers/ThemeProvider";
+import { authFetch } from "../providers/AuthProvider";
+import { alertSuccess, confirmApp, toastError } from "../utils/alerts";
+import { URLs } from "../config/urls";
+import { formatBrowserLocalDateTime } from "../utils/dateUtils";
+
+type User = {
+  id: number;
+  username: string;
+  email: string;
+  full_name: string;
+  role: string;
+  is_active: boolean;
+  created_at: string;
+};
+
+export default function UsersPage() {
+  const { theme } = useTheme();
+  const [users, setUsers] = useState<User[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [isChangePasswordModalOpen, setIsChangePasswordModalOpen] = useState(false); // Add this state
+
+  const fetchUsers = useCallback(async () => {
+    try {
+      setLoading(true);
+      const response = await authFetch(URLs.fastapi.auth.users);
+      if (!response.ok) throw new Error("Failed to fetch users");
+      const data = await response.json();
+      setUsers(Array.isArray(data) ? data : []);
+    } catch (err) {
+      toastError("خطا در دریافت لیست کاربران", "خطا");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchUsers();
+  }, [fetchUsers]);
+
+  const handleCreateUser = async (formData: any) => {
+    try {
+      const endpoint = formData.role === "admin" ? URLs.fastapi.auth.createAdmin : URLs.fastapi.auth.createUser;
+      const { role, ...userData } = formData;
+
+      const response = await authFetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(userData),
+      });
+
+      if (!response.ok) {
+        const err = await response.json();
+        throw err;
+      }
+
+      await fetchUsers();
+      void alertSuccess("کاربر با موفقیت ایجاد شد!", "ثبت موفق");
+      return true;
+    } catch (err: any) {
+      console.error("Create user error:", err);
+      throw err;
+    }
+  };
+
+  // Add this handler for changing password
+  const handleChangePassword = async (formData: { old_password: string; new_password: string; confirm_new_password: string }) => {
+    try {
+      const response = await authFetch(URLs.fastapi.auth.changePassword, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(formData),
+      });
+
+      if (!response.ok) {
+        const err = await response.json();
+        throw err;
+      }
+
+      void alertSuccess("رمز عبور با موفقیت تغییر کرد! لطفاً دوباره وارد شوید.", "تغییر رمز موفق");
+
+      // Optional: Clear tokens and redirect to login after 3 seconds
+      setTimeout(() => {
+        localStorage.removeItem("access_token");
+        localStorage.removeItem("refresh_token");
+        window.location.href = "/login";
+      }, 3000);
+
+      return true;
+    } catch (err: any) {
+      console.error("Change password error:", err);
+      throw err;
+    }
+  };
+
+  const handleToggleRole = async (user: User) => {
+    const newRole = user.role === "admin" ? "user" : "admin";
+    try {
+      const response = await authFetch(URLs.fastapi.auth.updateUserRole(user.id, newRole), {
+        method: "PUT",
+      });
+      if (!response.ok) throw new Error("Failed to update role");
+      await fetchUsers();
+      void alertSuccess(`نقش کاربر "${user.username}" به ${newRole} تغییر کرد!`, "تغییر نقش موفق");
+    } catch (err) {
+      toastError("خطا در تغییر نقش کاربر", "خطا");
+    }
+  };
+
+  const handleDeleteUser = async (userId: number, username: string) => {
+    const confirmed = await confirmApp(`آیا از حذف کاربر "${username}" اطمینان دارید؟`);
+    if (!confirmed) return;
+    try {
+      const response = await authFetch(URLs.fastapi.auth.deleteUser(userId), {
+        method: "DELETE",
+      });
+      if (!response.ok) throw new Error("Failed to delete user");
+      await fetchUsers();
+      void alertSuccess(`کاربر "${username}" با موفقیت حذف شد!`, "حذف موفق");
+    } catch (err) {
+      toastError("خطا در حذف کاربر", "خطا");
+    }
+  };
+
+  // ============================================================
+  // تعریف ستون‌ها با AGGridColumn و JSX
+  // ============================================================
+  const columns: AGGridColumn<User>[] = [
+    {
+      field: "id",
+      headerName: "شناسه",
+      width: 80,
+      filter: true,
+      sortable: true,
+    },
+    {
+      field: "username",
+      headerName: "نام کاربری",
+      width: 150,
+      filter: true,
+      sortable: true,
+    },
+    {
+      field: "full_name",
+      headerName: "نام کامل",
+      width: 180,
+      filter: true,
+      sortable: true,
+    },
+    {
+      field: "email",
+      headerName: "ایمیل",
+      width: 220,
+      filter: true,
+      sortable: true,
+    },
+    {
+      field: "role",
+      headerName: "نقش",
+      width: 120,
+      filter: true,
+      sortable: true,
+      cellRenderer: (params: any) => {
+        const role = params.value;
+        if (role === "admin" || role === "superuser") {
+          return <span style={{ color: "#f59e0b" }}>👑 {role}</span>;
+        }
+        return <span style={{ color: "var(--accent)" }}>👤 {role}</span>;
+      },
+    },
+    {
+      field: "is_active",
+      headerName: "وضعیت",
+      width: 100,
+      filter: true,
+      sortable: true,
+      cellRenderer: (params: any) => {
+        return params.value ? <span style={{ color: "#22c55e" }}>🟢 فعال</span> : <span style={{ color: "#ef4444" }}>🔴 غیرفعال</span>;
+      },
+    },
+    {
+      field: "created_at",
+      headerName: "تاریخ ایجاد",
+      width: 180,
+      filter: true,
+      sortable: true,
+      fieldType: "date",
+      valueFormatter: (params: any) =>
+        formatBrowserLocalDateTime(params.value, {
+          placeholder: "",
+          options: { year: "numeric", month: "numeric", day: "numeric" },
+        }),
+    },
+    {
+      field: "actions",
+      headerName: "عملیات",
+      width: 210,
+      filter: false,
+      sortable: false,
+      pinned: "left",
+      cellRenderer: (params: any) => {
+        const user = params.data as User;
+        if (!user) return null;
+        const isSuperuser = user.role === "superuser";
+
+        if (isSuperuser) {
+          return (
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                height: "100%",
+              }}
+            >
+              <span style={{ color: "#94a3b8", fontSize: "11px" }}>🔒 غیرقابل تغییر</span>
+            </div>
+          );
+        }
+
+        return (
+          <div
+            style={{
+              display: "flex",
+              gap: "8px",
+              alignItems: "center",
+              justifyContent: "center",
+              height: "100%",
+            }}
+          >
+            <button
+              className="toggle-role-btn"
+              data-user-id={user.id}
+              style={{
+                background: "rgba(245, 158, 11, 0.1)",
+                border: "none",
+                borderRadius: "8px",
+                padding: "6px 12px",
+                color: "#f59e0b",
+                cursor: "pointer",
+                fontFamily: "var(--app-font-family)",
+                fontSize: "12px",
+              }}
+            >
+              {user.role === "admin" ? "👤 تبدیل به کاربر" : "👑 تبدیل به ادمین"}
+            </button>
+            <TableActionButton action="delete" className="delete-user-btn" data-user-id={user.id} data-username={user.username} />
+          </div>
+        );
+      },
+    },
+  ];
+
+  // Handle button clicks in grid
+  useEffect(() => {
+    const handleGridClick = (e: MouseEvent) => {
+      const target = e.target as HTMLElement;
+
+      if (target.classList.contains("toggle-role-btn")) {
+        const userId = Number(target.getAttribute("data-user-id"));
+        const user = users.find((u) => u.id === userId);
+        if (user) handleToggleRole(user);
+      }
+
+      if (target.classList.contains("delete-user-btn")) {
+        const userId = Number(target.getAttribute("data-user-id"));
+        const username = target.getAttribute("data-username") || "";
+        handleDeleteUser(userId, username);
+      }
+    };
+
+    document.addEventListener("click", handleGridClick);
+    return () => document.removeEventListener("click", handleGridClick);
+  }, [users]);
+
+  const isDark = theme === "dark";
+
+  return (
+    <Layout title="👥 مدیریت کاربران" subtitle="ایجاد و مدیریت کاربران سیستم" showHeader={true} showFooter={true}>
+      <style>
+        {`
+          @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+          }
+          .hover-effect:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+          }
+          .fade-in {
+            animation: slideIn 0.3s ease-out;
+          }
+          @keyframes slideIn {
+            from { opacity: 0; transform: translateY(-10px); }
+            to { opacity: 1; transform: translateY(0); }
+          }
+        `}
+      </style>
+
+      <div
+        style={{
+          width: "100%",
+          flex: 1,
+          minHeight: 0,
+          display: "flex",
+          flexDirection: "column",
+          gap: "6px",
+          height: "100%",
+        }}
+      >
+        <div
+          style={{
+            background: isDark ? "rgba(16, 18, 27, 0.7)" : "rgba(255, 255, 255, 0.95)",
+            backdropFilter: "blur(12px)",
+            border: isDark ? "1px solid rgba(255, 255, 255, 0.1)" : "1px solid rgba(0, 0, 0, 0.1)",
+            borderRadius: "16px",
+            flex: 1,
+            minHeight: 0,
+            display: "flex",
+            flexDirection: "column",
+          }}
+        >
+          <div
+            style={{
+              padding: "10px 12px",
+              flex: 1,
+              minHeight: 0,
+              display: "flex",
+              flexDirection: "column",
+            }}
+          >
+            {/* Header */}
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                marginBottom: "8px",
+                flexWrap: "wrap",
+                gap: "12px",
+                flexShrink: 0,
+              }}
+            >
+              <div>
+                <h2
+                  style={{
+                    fontSize: "1.3rem",
+                    fontWeight: "700",
+                    color: isDark ? "var(--accent)" : "var(--accent)",
+                    margin: 0,
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "8px",
+                  }}
+                >
+                  <span>📋</span>
+                  <span>لیست کاربران</span>
+                </h2>
+                <p
+                  style={{
+                    fontSize: "0.85rem",
+                    color: isDark ? "#94a3b8" : "#64748b",
+                    marginTop: "4px",
+                  }}
+                >
+                  مجموعاً {users.length} کاربر در سیستم ثبت شده است
+                </p>
+              </div>
+
+              {/* Buttons - Added Change Password button */}
+              <div style={{ display: "flex", gap: "12px", flexWrap: "wrap" }}>
+                <button
+                  onClick={() => setIsChangePasswordModalOpen(true)}
+                  className="hover-effect"
+                  style={{
+                    padding: "12px 24px",
+                    background: "linear-gradient(135deg, #f59e0b, #d97706)",
+                    color: "white",
+                    border: "none",
+                    borderRadius: "12px",
+                    cursor: "pointer",
+                    fontWeight: "600",
+                    fontSize: "0.95rem",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "8px",
+                  }}
+                >
+                  <span>🔑</span>
+                  <span>تغییر رمز عبور</span>
+                </button>
+                <button
+                  onClick={() => setIsCreateModalOpen(true)}
+                  className="hover-effect"
+                  style={{
+                    padding: "12px 24px",
+                    background: "linear-gradient(135deg, #10b981, #059669)",
+                    color: "white",
+                    border: "none",
+                    borderRadius: "12px",
+                    cursor: "pointer",
+                    fontWeight: "600",
+                    fontSize: "0.95rem",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "8px",
+                  }}
+                >
+                  <span>➕</span>
+                  <span>افزودن کاربر جدید</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Messages */}
+
+            {/* Grid */}
+            <div
+              style={{
+                flex: 1,
+                minHeight: 0,
+                display: "flex",
+                flexDirection: "column",
+              }}
+            >
+              <AGGridTable<User>
+                data={users}
+                columns={columns}
+                title=""
+                loading={loading}
+                lang="fa"
+                withPagination={true}
+                pageSize={20}
+                pageSizeOptions={[10, 20, 50, 100]}
+                withSearch={true}
+                withExcelExport={true}
+                withCsvExport={true}
+                withRefresh={true}
+                withColumnFit={true}
+                withSidebar={true}
+                withGrouping={true}
+                withSelection={false}
+                withStats={false}
+                rowHeight={42}
+                headerHeight={34}
+                className="flex-1 min-h-0"
+                onRefresh={fetchUsers}
+                storageKey="users-table"
+                autoPersistColumnState={true}
+                autoRestoreColumnState={true}
+                themeMode={isDark ? "dark" : "light"}
+                visualDensity="compact"
+                designVariant="minimal"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <UserModal isOpen={isCreateModalOpen} onClose={() => setIsCreateModalOpen(false)} onSubmit={handleCreateUser} />
+
+      {/* Add ChangePasswordModal */}
+      <ChangePasswordModal isOpen={isChangePasswordModalOpen} onClose={() => setIsChangePasswordModalOpen(false)} onSubmit={handleChangePassword} />
+    </Layout>
+  );
+}

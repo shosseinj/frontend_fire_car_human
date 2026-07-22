@@ -1,0 +1,36 @@
+{
+  "packageName": "@nikan/ag-grid-table",
+  "rcVersion": "1.0.0-rc.4",
+  "previousVersion": "1.0.0-rc.3",
+  "targetVersion": "1.0.0",
+  "releaseChannel": "stable-rc",
+  "generatedAt": "2026-06-29T11:30:00+04:00",
+  "changeScope": [
+    "Persian native AG Grid side-bar labels",
+    "fullscreen custom Pivot workspace",
+    "custom Pivot enterprise AG Grid result matrix",
+    "professional Pivot drill-down detail grid",
+    "theme-aware Pivot UI polish"
+  ],
+  "requiredQualityGates": [
+    "npm run typecheck",
+    "npm test",
+    "npm run build",
+    "npm run quality:design",
+    "npm run quality:pivot",
+    "npm run quality:pivot-async",
+    "npm run quality:pivot-server"
+  ],
+  "rollbackPlan": "rollback consuming projects to 1.0.0-rc.3 or the previously approved package version; revert package lockfile changes and redeploy the last known-good frontend bundle.",
+  "notes": "No host-app backend, branding, seed or مدیریت نسخه و تغییرات database files were present in the uploaded ZIP; version registration is recorded in package metadata, version.ts, README and CHANGELOG.",
+  "name": "Enterprise Custom Pivot Fullscreen UX / Persian Side-Bar Labels",
+  "summary": "Localizes native right-edge AG Grid side-bar labels and upgrades the custom Pivot workspace into a fullscreen, theme-aware, AG Grid-powered enterprise experience.",
+  "highlights": [
+    "Persian side-bar labels: ستون‌ها، فیلترها، پیوت",
+    "Custom Pivot opens fullscreen by default",
+    "No shortcut/help overlay or draggable small-window behavior in custom Pivot",
+    "Custom Pivot result matrix uses AG Grid capabilities",
+    "Professional fullscreen drill-down detail grid",
+    "Theme-aware custom Pivot surfaces and controls"
+  ]
+}

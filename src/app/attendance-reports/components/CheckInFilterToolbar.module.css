@@ -1,0 +1,376 @@
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  padding: 2px 0;
+  color: var(--foreground);
+  font-family: inherit;
+  overflow: hidden;
+}
+
+.filterButton,
+.importButton,
+.createButton,
+.secondaryButton,
+.ghostButton,
+.applyButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 140ms ease, border-color 140ms ease, background 140ms ease, color 140ms ease;
+}
+
+.filterButton {
+  padding: 0 11px;
+  border: 1px solid var(--card-border, var(--app-border));
+  background: color-mix(in srgb, var(--card-bg, var(--app-surface)) 90%, transparent);
+  color: var(--foreground);
+}
+
+.filterButton:hover,
+.activeButton {
+  border-color: color-mix(in srgb, var(--accent) 64%, var(--card-border));
+  background: color-mix(in srgb, var(--accent) 10%, var(--card-bg, var(--app-surface)));
+  color: var(--accent);
+}
+
+.filterButton b {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 10px;
+  line-height: 1;
+}
+
+.iconButton,
+.resetButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--card-border, var(--app-border));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--card-bg, var(--app-surface)) 90%, transparent);
+  color: var(--text-secondary, var(--app-muted));
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+}
+
+.iconButton:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.iconButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.resetButton {
+  border-color: color-mix(in srgb, var(--danger, #ef4444) 36%, var(--card-border));
+  color: var(--danger, #ef4444);
+}
+
+.resetButton:hover {
+  background: color-mix(in srgb, var(--danger, #ef4444) 11%, transparent);
+  border-color: var(--danger, #ef4444);
+}
+
+.importButton {
+  padding: 0 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 48%, var(--card-border, var(--app-border)));
+  background: color-mix(in srgb, var(--accent) 9%, var(--card-bg, var(--app-surface)));
+  color: var(--accent);
+}
+
+.importButton:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--card-bg, var(--app-surface)));
+}
+
+.importButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.createButton {
+  padding: 0 13px;
+  border: 1px solid color-mix(in srgb, #10b981 72%, transparent);
+  background: linear-gradient(135deg, #10b981, #059669);
+  color: #fff;
+  box-shadow: 0 5px 14px -9px rgba(5, 150, 105, 0.9);
+}
+
+.createButton:hover {
+  transform: translateY(-1px);
+}
+
+.separator {
+  margin-inline-start: auto;
+  width: 1px;
+  height: 24px;
+  flex: 0 0 1px;
+  background: var(--card-border, var(--app-border));
+}
+
+.chips {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  max-width: min(52vw, 560px);
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  padding: 1px 0;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 27px;
+  max-width: 190px;
+  flex: 0 0 auto;
+  padding: 0 8px;
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--card-border));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 10.5px;
+  cursor: pointer;
+}
+
+.chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chip:hover {
+  border-color: var(--danger, #ef4444);
+  color: var(--danger, #ef4444);
+  background: color-mix(in srgb, var(--danger, #ef4444) 8%, transparent);
+}
+
+.panel {
+  position: fixed;
+  z-index: 999990; /* Below portaled ComboBox (1000010) and PersianDatePicker (999999). */
+  display: flex;
+  flex-direction: column;
+  max-height: min(660px, calc(100vh - 24px));
+  overflow: visible;
+  border: 1px solid color-mix(in srgb, var(--card-border, var(--app-border)) 88%, var(--accent) 12%);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--card-bg, var(--app-surface)) 97%, transparent);
+  color: var(--foreground);
+  box-shadow: 0 24px 64px -20px rgba(2, 6, 23, 0.44), 0 7px 22px -12px rgba(2, 6, 23, 0.28);
+  backdrop-filter: blur(18px);
+  direction: rtl;
+  font-family: inherit;
+}
+
+.panelHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex: 0 0 auto;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--card-border, var(--app-border));
+}
+
+.panelHeader > div {
+  display: grid;
+  gap: 2px;
+}
+
+.panelHeader strong {
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.panelHeader span {
+  color: var(--text-secondary, var(--app-muted));
+  font-size: 10.5px;
+}
+
+.panelBody {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  padding: 13px 14px;
+  overflow: auto;
+}
+
+.field {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  min-width: 0;
+}
+
+.field > span {
+  color: var(--text-secondary, var(--app-muted));
+  font-size: 10.5px;
+  font-weight: 650;
+}
+
+.field > input {
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  padding: 0 11px;
+  border: 1px solid var(--card-border, var(--app-border));
+  border-radius: 10px;
+  outline: 0;
+  background: var(--card-bg, var(--app-surface));
+  color: var(--foreground);
+  font: inherit;
+  font-size: 12px;
+  direction: ltr;
+  text-align: right;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.field > input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.panelMessage {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 14px 10px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--danger, #ef4444) 34%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--danger, #ef4444) 8%, transparent);
+  color: var(--danger, #ef4444);
+  font-size: 11px;
+}
+
+.panelMessage button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.panelFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex: 0 0 auto;
+  padding: 10px 14px 12px;
+  border-top: 1px solid var(--card-border, var(--app-border));
+}
+
+.panelFooter > div {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.secondaryButton,
+.ghostButton,
+.applyButton {
+  height: 34px;
+  padding: 0 11px;
+}
+
+.secondaryButton,
+.ghostButton {
+  border: 1px solid var(--card-border, var(--app-border));
+  background: transparent;
+  color: var(--text-secondary, var(--app-muted));
+}
+
+.secondaryButton:hover,
+.ghostButton:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.applyButton {
+  border: 1px solid var(--accent);
+  background: var(--accent-gradient, var(--accent));
+  color: #fff;
+}
+
+.spinning {
+  animation: checkin-filter-spin 0.85s linear infinite;
+}
+
+@keyframes checkin-filter-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (max-width: 1100px) {
+  .chips { max-width: 240px; }
+}
+
+@media (max-width: 760px) {
+  .panelMobile {
+    top: auto !important;
+    bottom: 8px;
+    max-height: calc(100vh - 16px);
+    border-radius: 17px;
+  }
+
+  .panelBody {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .panelHeader span {
+    display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .panelBody {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .panelFooter {
+    align-items: stretch;
+  }
+
+  .panelFooter > div {
+    flex: 1;
+  }
+
+  .ghostButton,
+  .applyButton {
+    flex: 1;
+  }
+}

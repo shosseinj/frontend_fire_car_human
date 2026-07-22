@@ -1,0 +1,105 @@
+import { URLs } from "../config/urls";
+import { safeMediaUrl, isSafeImageDataUrl } from "./safeMediaUrl";
+
+export type LogMediaLike = {
+  id?: number | string | null;
+  logId?: number | string | null;
+  face_image_url?: string | null;
+  face_image_path?: string | null;
+  face_thumbnail?: string | null;
+  face_image_base64?: string | null;
+  face_image?: string | null;
+  body_image_url?: string | null;
+  body_image_path?: string | null;
+  body_thumbnail?: string | null;
+  body_image?: string | null;
+  snapshot_image_url?: string | null;
+  snapshot_thumbnail?: string | null;
+  snapshot_image?: string | null;
+  reference_image?: string | null;
+  full_frame_url?: string | null;
+  full_frame_path?: string | null;
+  image_url?: string | null;
+  image_path?: string | null;
+  unknown_faces_url?: string | null;
+  unknown_faces_path?: string | null;
+  video_url?: string | null;
+  video_path?: string | null;
+  face_video_url?: string | null;
+};
+
+
+export const withMediaVersion = (
+  url: string,
+  version?: string | number | null,
+): string => {
+  if (!url || version === null || version === undefined || version === "") return url;
+  if (url.startsWith("data:") || url.startsWith("blob:")) return url;
+  const separator = url.includes("?") ? "&" : "?";
+  return `${url}${separator}v=${encodeURIComponent(String(version))}`;
+};
+
+const looksLikeLocalFileSystemPath = (value: string) =>
+  /^[a-zA-Z]:[\\/]/.test(value) || value.startsWith("/home/") || value.startsWith("/mnt/") || value.startsWith("/var/");
+
+export const getLogId = (log: LogMediaLike): number | null => {
+  const raw = log.id ?? log.logId;
+  if (raw === null || raw === undefined || raw === "") return null;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) ? parsed : null;
+};
+
+export const base64ToDataUrl = (value?: string | null, mimeType = "image/jpeg"): string | null => {
+  if (!value) return null;
+  if (value.startsWith("data:")) return isSafeImageDataUrl(value) ? value : null;
+  if (value.startsWith("blob:") || value.startsWith("http")) return safeMediaUrl(value);
+  const dataUrl = `data:${mimeType};base64,${value}`;
+  return isSafeImageDataUrl(dataUrl) ? dataUrl : null;
+};
+
+export const resolveMediaPath = (value?: string | null): string | null => {
+  if (!value) return null;
+  const clean = String(value).trim();
+  if (!clean) return null;
+  if (looksLikeLocalFileSystemPath(clean)) return null;
+  return safeMediaUrl(clean, { fallbackBaseUrl: URLs.fastapi.base });
+};
+
+export const logFaceUrl = (log: LogMediaLike): string | null => {
+  const explicit = resolveMediaPath(log.face_image) || resolveMediaPath(log.face_thumbnail) || resolveMediaPath(log.face_image_url) || base64ToDataUrl(log.face_image_base64) || resolveMediaPath(log.face_image_path);
+  if (explicit) return explicit;
+  const id = getLogId(log);
+  return id ? `${URLs.fastapi.logs}/${id}/face` : null;
+};
+
+export const logBodyUrl = (log: LogMediaLike): string | null =>
+  resolveMediaPath(log.body_image) ||
+  resolveMediaPath(log.body_thumbnail) ||
+  resolveMediaPath(log.body_image_url) ||
+  resolveMediaPath(log.body_image_path) ||
+  resolveMediaPath(log.full_frame_url) ||
+  resolveMediaPath(log.full_frame_path) ||
+  resolveMediaPath(log.image_url) ||
+  resolveMediaPath(log.image_path) ||
+  null;
+
+export const logVideoUrl = (log: LogMediaLike): string | null => {
+  const explicit = resolveMediaPath(log.video_url) || resolveMediaPath(log.video_path);
+  if (explicit) return explicit;
+  const id = getLogId(log);
+  return id ? `${URLs.fastapi.logs}/${id}/video` : null;
+};
+
+export const logUnknownFacesUrl = (log: LogMediaLike): string | null =>
+  resolveMediaPath(log.unknown_faces_url) || resolveMediaPath(log.unknown_faces_path);
+export const logSnapshotUrl = (log: LogMediaLike): string | null =>
+  resolveMediaPath(log.snapshot_image) ||
+  resolveMediaPath(log.snapshot_thumbnail) ||
+  resolveMediaPath(log.snapshot_image_url);
+
+export const logReferenceUrl = (log: LogMediaLike): string | null =>
+  resolveMediaPath(log.reference_image);
+
+export const logFaceVideoUrl = (log: LogMediaLike): string | null =>
+  resolveMediaPath(log.face_video_url);
+

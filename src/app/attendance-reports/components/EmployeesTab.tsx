@@ -1,0 +1,908 @@
+// src/app/attendance-reports/components/EmployeesTab.tsx
+"use client";
+
+import { useState, useEffect, useCallback, useMemo, memo, useContext } from "react";
+import type { ICellRendererParams, ValueFormatterParams, ValueGetterParams } from "ag-grid-community";
+import AGGridTable from "../../components/ui/ag-grid-table";
+import { TableActionButton } from "../../components/ui/TableActionButton";
+import { AGGridColumn } from "../../components/ui/ag-grid-table/types";
+import PersonModal from "../../components/modals/PersonModal";
+import ImageModal, { type PersonnelImage, type PersonnelWithImages } from "../../components/modals/ImageModal";
+import ImportModal from "../../components/modals/ImportModal";
+import Layout from "../../components/layout/Layout";
+import { URLs } from "../../config/urls";
+import { authFetch } from "../../providers/AuthProvider";
+import { Card, ActionBtn, DeleteModal } from "./UI";
+import { token, topBarStyle } from "../utils/shared";
+import { toastError } from "../../utils/alerts";
+import { ThemeCtx } from "../utils/shared";
+import { useAlerts } from "../hooks";
+import { formatBrowserLocalDateTime } from "../../utils/dateUtils";
+
+// Types
+type Personnel = {
+  id: number;
+  fname: string;
+  lname: string;
+  national_code: string;
+  employee_type: string;
+  department_id: number | null;
+  department_name?: string | null;
+  department: Department | null;
+  created_at: string;
+  degree?: string | null;
+  shift_id: number | null;
+  shift_name?: string | null;
+};
+
+type PersonnelApiResponse = Omit<Personnel, "department_id" | "department" | "shift_id"> & {
+  department_id?: number | Department | null;
+  department?: Department | null;
+  shift_id?: number | null;
+};
+
+type CreatedPersonnelResponse = {
+  id: number;
+};
+
+type PersonnelUpdatePayload = {
+  fname: string;
+  lname: string;
+  national_code: string;
+  employee_type: string;
+  department_id: number | null;
+  shift_id: number | null;
+};
+
+type Department = {
+  id: number;
+  section_name: string;
+  floor?: string;
+  description?: string;
+  is_active?: boolean;
+  building_id?: number;
+};
+
+const parseNullableId = (value: FormDataEntryValue | null): number | null => {
+  if (typeof value !== "string" || value.trim() === "") return null;
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+};
+
+const normalizePersonnel = (raw: PersonnelApiResponse): Personnel => {
+  const nestedDepartment = raw.department ?? (typeof raw.department_id === "object" ? raw.department_id : null);
+
+  return {
+    ...raw,
+    department_id: typeof raw.department_id === "number" ? raw.department_id : (nestedDepartment?.id ?? null),
+    department_name: raw.department_name ?? nestedDepartment?.section_name ?? null,
+    department: nestedDepartment,
+    shift_id: raw.shift_id ?? null,
+  };
+};
+
+const readResponseError = async (response: Response, fallback: string): Promise<string> => {
+  const payload: unknown = await response.json().catch(() => null);
+  if (!payload || typeof payload !== "object") return fallback;
+
+  const record = payload as Record<string, unknown>;
+  if (typeof record.detail === "string") return record.detail;
+  if (typeof record.message === "string") return record.message;
+  if (typeof record.error === "string") return record.error;
+
+  const validationErrors = Array.isArray(record.errors) ? record.errors : Array.isArray(record.detail) ? record.detail : [];
+
+  const messages = validationErrors
+    .map((item) => {
+      if (!item || typeof item !== "object") return null;
+      const errorItem = item as Record<string, unknown>;
+      if (typeof errorItem.message === "string") return errorItem.message;
+      if (typeof errorItem.msg === "string") return errorItem.msg;
+      return null;
+    })
+    .filter((message): message is string => Boolean(message));
+
+  return messages.length > 0 ? messages.join("، ") : fallback;
+};
+
+// Helpers
+const getEmployeeTypeLabel = (type: string): string => {
+  const labels: Record<string, string> = {
+    contractor: "پیمانکار",
+    customer: "مشتری",
+    guest: "مهمان",
+    employee: "کارمند",
+    unknown: "ناشناس",
+  };
+  return labels[type] || type;
+};
+
+const getEmployeeTypeStyle = (type: string): { icon: string; color: string; bgColor: string } => {
+  const styles: Record<string, { icon: string; color: string; bgColor: string }> = {
+    contractor: {
+      icon: "🔧",
+      color: "#f59e0b",
+      bgColor: "rgba(245, 158, 11, 0.15)",
+    },
+    customer: {
+      icon: "🤝",
+      color: "#10b981",
+      bgColor: "rgba(16, 185, 129, 0.15)",
+    },
+    guest: {
+      icon: "👥",
+      color: "var(--accent-2)",
+      bgColor: "rgba(var(--accent-rgb), 0.15)",
+    },
+    employee: {
+      icon: "👨‍💼",
+      color: "var(--accent)",
+      bgColor: "rgba(var(--accent-rgb), 0.15)",
+    },
+    unknown: {
+      icon: "❓",
+      color: "#6b7280",
+      bgColor: "rgba(107, 114, 128, 0.15)",
+    },
+  };
+  return styles[type] || styles.unknown;
+};
+
+type EmployeesTabProps = {
+  embedded?: boolean;
+};
+
+const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
+  const { isDark } = useContext(ThemeCtx);
+  const { showSuccess, showError, AlertsUI } = useAlerts();
+
+  const [personnel, setPersonnel] = useState<Personnel[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const [isPersonModalOpen, setIsPersonModalOpen] = useState(false);
+  const [isImageModalOpen, setIsImageModalOpen] = useState(false);
+  const [selectedPersonnel, setSelectedPersonnel] = useState<PersonnelWithImages | null>(null);
+  const [editingPerson, setEditingPerson] = useState<Personnel | null>(null);
+  const [modalMode, setModalMode] = useState<"create" | "edit">("create");
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+
+  const [deleteConfirm, setDeleteConfirm] = useState<{
+    show: boolean;
+    personnelId: number | null;
+    personnelName: string;
+    type: "person" | "image";
+    imageId?: number;
+  }>({
+    show: false,
+    personnelId: null,
+    personnelName: "",
+    type: "person",
+  });
+
+  const BASE_URL = URLs.fastapi.api;
+
+  // Fetch all personnel
+  const fetchPersonnel = useCallback(async () => {
+    try {
+      setLoading(true);
+      const response = await authFetch(`${BASE_URL}/personnel`, {
+        method: "GET",
+        headers: { "Content-Type": "application/json" },
+      });
+      if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+      const data: unknown = await response.json();
+      setPersonnel(Array.isArray(data) ? (data as PersonnelApiResponse[]).map(normalizePersonnel) : []);
+    } catch (err) {
+      console.error("Error fetching personnel:", err);
+      toastError("خطا در دریافت لیست افراد", "خطا");
+    } finally {
+      setLoading(false);
+    }
+  }, [BASE_URL]);
+
+  useEffect(() => {
+    fetchPersonnel();
+  }, [fetchPersonnel]);
+
+  const fetchPersonnelWithImages = useCallback(
+    async (id: number) => {
+      try {
+        const person = personnel.find((item) => item.id === id);
+        if (!person) {
+          throw new Error("Personnel record was not found in the current list");
+        }
+
+        const response = await authFetch(`${BASE_URL}/personnel/${id}/images`, {
+          method: "GET",
+          headers: { Accept: "application/json" },
+        });
+        if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+
+        const images: PersonnelImage[] = await response.json();
+        setSelectedPersonnel({ ...person, images });
+        setIsImageModalOpen(true);
+      } catch (err) {
+        console.error("Error fetching personnel images:", err);
+        toastError("خطا در دریافت تصاویر", "خطا");
+      }
+    },
+    [personnel, BASE_URL],
+  );
+
+  const handleImportSuccess = () => {
+    fetchPersonnel();
+    showSuccess("لیست اشخاص با موفقیت به‌روزرسانی شد!");
+  };
+
+  const handleCreatePersonnel = async (formData: FormData) => {
+    try {
+      const departmentId = parseNullableId(formData.get("department_id"));
+      const shiftId = parseNullableId(formData.get("shift_id"));
+
+      // The current backend create-with-images route exposes the department
+      // field as `departmen_id`. Keep the correct frontend field and add the
+      // compatibility alias only for this request.
+      if (departmentId !== null) {
+        formData.set("departmen_id", departmentId.toString());
+      }
+
+      const response = await authFetch(`${BASE_URL}/personnel/with-images`, {
+        method: "POST",
+        body: formData,
+      });
+      if (!response.ok) {
+        throw new Error(await readResponseError(response, `HTTP error! status: ${response.status}`));
+      }
+
+      const created = (await response.json()) as CreatedPersonnelResponse;
+
+      // The create-with-images route currently has no shift_id form
+      // parameter. Synchronize both relations through the canonical personnel
+      // update route after the image transaction succeeds.
+      if (created.id && (departmentId !== null || shiftId !== null)) {
+        const relationResponse = await authFetch(`${BASE_URL}/personnel/${created.id}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            department_id: departmentId,
+            shift_id: shiftId,
+          }),
+        });
+
+        if (!relationResponse.ok) {
+          const relationError = await readResponseError(relationResponse, "شخص ایجاد شد اما ثبت شیفت یا محل خدمت کامل نشد");
+          setIsPersonModalOpen(false);
+          await fetchPersonnel();
+          showError(`شخص ایجاد شد، اما ${relationError}`);
+          return true;
+        }
+      }
+
+      showSuccess("شخص با موفقیت ایجاد شد!");
+      setIsPersonModalOpen(false);
+      await fetchPersonnel();
+      return true;
+    } catch (err: unknown) {
+      showError(err instanceof Error ? err.message : "خطا در ایجاد شخص");
+      throw err;
+    }
+  };
+
+  const handleUpdatePersonnel = async (formData: FormData) => {
+    if (!editingPerson) return;
+    try {
+      const fname = formData.get("fname") as string;
+      const lname = formData.get("lname") as string;
+      const national_code = formData.get("national_code") as string;
+      const employee_type = formData.get("employee_type") as string;
+      const departmentId = parseNullableId(formData.get("department_id"));
+      const shiftId = parseNullableId(formData.get("shift_id"));
+
+      if (!fname || !lname || !national_code) {
+        throw new Error("فیلدهای نام، نام خانوادگی و کد ملی الزامی هستند");
+      }
+
+      const payload: PersonnelUpdatePayload = {
+        fname,
+        lname,
+        national_code,
+        employee_type: employee_type || "employee",
+        department_id: departmentId,
+        shift_id: shiftId,
+      };
+
+      const response = await authFetch(`${BASE_URL}/personnel/${editingPerson.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!response.ok) {
+        throw new Error(await readResponseError(response, `HTTP error! status: ${response.status}`));
+      }
+      showSuccess("شخص با موفقیت به‌روزرسانی شد!");
+      setIsPersonModalOpen(false);
+      setEditingPerson(null);
+      await fetchPersonnel();
+      return true;
+    } catch (err: unknown) {
+      showError(err instanceof Error ? err.message : "خطا در به‌روزرسانی شخص");
+      throw err;
+    }
+  };
+
+  const handleAddImages = async (formData: FormData) => {
+    if (!selectedPersonnel) return;
+    try {
+      const response = await authFetch(`${BASE_URL}/personnel/${selectedPersonnel.id}/with-images`, {
+        method: "POST",
+        body: formData,
+      });
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.detail || `HTTP error! status: ${response.status}`);
+      }
+      showSuccess("تصاویر با موفقیت اضافه شدند!");
+      await fetchPersonnelWithImages(selectedPersonnel.id);
+      return true;
+    } catch (err: unknown) {
+      showError(err instanceof Error ? err.message : "خطا در افزودن تصاویر");
+      throw err;
+    }
+  };
+
+  const handleDeletePersonnel = useCallback(async () => {
+    if (!deleteConfirm.personnelId) return;
+    try {
+      const response = await authFetch(`${BASE_URL}/personnel/${deleteConfirm.personnelId}`, {
+        method: "DELETE",
+      });
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.detail || `HTTP error! status: ${response.status}`);
+      }
+      showSuccess(`شخص "${deleteConfirm.personnelName}" با موفقیت حذف شد!`);
+      setDeleteConfirm({
+        show: false,
+        personnelId: null,
+        personnelName: "",
+        type: "person",
+      });
+      fetchPersonnel();
+    } catch (err: unknown) {
+      showError(err instanceof Error ? err.message : "خطا در حذف شخص");
+      setDeleteConfirm({
+        show: false,
+        personnelId: null,
+        personnelName: "",
+        type: "person",
+      });
+    }
+  }, [deleteConfirm, BASE_URL, showSuccess, showError, fetchPersonnel]);
+
+  const handleDeleteImage = useCallback(async (imageId: number) => {
+    const response = await authFetch(URLs.fastapi.personnelImage(imageId), { method: "DELETE" });
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.detail || `HTTP error! status: ${response.status}`);
+    }
+
+    // The backend returns 204 No Content. Keep the open modal in sync
+    // immediately instead of waiting for it to close and reload.
+    setSelectedPersonnel((current) =>
+      current
+        ? {
+            ...current,
+            images: current.images.filter((image) => image.id !== imageId),
+          }
+        : current,
+    );
+  }, []);
+
+  const openCreateModal = () => {
+    setModalMode("create");
+    setEditingPerson(null);
+    setIsPersonModalOpen(true);
+  };
+
+  const openEditModal = (person: Personnel) => {
+    setModalMode("edit");
+    setEditingPerson(person);
+    setIsPersonModalOpen(true);
+  };
+
+  const openImagesModal = useCallback(
+    (person: Personnel) => {
+      void fetchPersonnelWithImages(person.id);
+    },
+    [fetchPersonnelWithImages],
+  );
+
+  const openDeletePersonnelConfirm = (person: Personnel) => {
+    setDeleteConfirm({
+      show: true,
+      personnelId: person.id,
+      personnelName: `${person.fname} ${person.lname}`.trim(),
+      type: "person",
+    });
+  };
+
+  // Columns
+  const columns = useMemo<AGGridColumn<Personnel>[]>(
+    () => [
+      {
+        field: "fullName",
+        headerName: "نام و نام خانوادگی",
+        width: 200,
+        filter: true,
+        sortable: true,
+        valueGetter: (params: ValueGetterParams<Personnel>) => {
+          const data = params.data;
+          if (!data) return "";
+          return `${data.fname || ""} ${data.lname || ""}`.trim();
+        },
+      },
+      {
+        field: "national_code",
+        headerName: "کد ملی",
+        width: 120,
+        filter: true,
+        sortable: true,
+        enableValue: true,
+        aggFunc: "count",
+        allowedAggFuncs: ["count"],
+      },
+      {
+        field: "employee_type",
+        headerName: "نوع",
+        width: 130,
+        filter: true,
+        sortable: true,
+        valueGetter: (params: ValueGetterParams<Personnel>) =>
+          getEmployeeTypeLabel(params.data?.employee_type || "unknown"),
+        cellRenderer: (params: ICellRendererParams<Personnel, string>) => {
+          const type = params.data?.employee_type || "unknown";
+          const { icon, color, bgColor } = getEmployeeTypeStyle(type);
+          const label = getEmployeeTypeLabel(type);
+          return (
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "6px",
+                justifyContent: "center",
+              }}
+            >
+              <span style={{ fontSize: "16px" }}>{icon}</span>
+              <span
+                style={{
+                  color,
+                  background: bgColor,
+                  padding: "4px 8px",
+                  borderRadius: "6px",
+                  fontWeight: 500,
+                }}
+              >
+                {label}
+              </span>
+            </div>
+          );
+        },
+      },
+      {
+        field: "department_name",
+        headerName: "محل خدمت",
+        width: 150,
+        filter: true,
+        sortable: true,
+        valueGetter: (params: ValueGetterParams<Personnel>) => params.data?.department_name || params.data?.department?.section_name || "—",
+      },
+      {
+        field: "shift_name",
+        headerName: "شیفت",
+        width: 150,
+        filter: true,
+        sortable: true,
+        valueGetter: (params: ValueGetterParams<Personnel>) => params.data?.shift_name || "—",
+      },
+      {
+        field: "images",
+        headerName: "تصاویر",
+        width: 100,
+        filter: false,
+        sortable: false,
+        cellRenderer: (params: ICellRendererParams<Personnel>) => {
+          const person = params.data;
+          if (!person) return null;
+          return (
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                height: "100%",
+              }}
+            >
+              <button
+                className="images-btn"
+                data-person-id={person.id}
+                style={{
+                  background: "rgba(var(--accent-rgb), 0.2)",
+                  border: "none",
+                  borderRadius: "4px",
+                  padding: "4px 8px",
+                  color: "var(--accent-2)",
+                  cursor: "pointer",
+                  fontSize: "12px",
+                  fontWeight: 500,
+                }}
+              >
+                🖼️ تصاویر
+              </button>
+            </div>
+          );
+        },
+      },
+      {
+        field: "created_at",
+        headerName: "تاریخ ایجاد",
+        width: 150,
+        filter: true,
+        sortable: true,
+        fieldType: "date",
+        valueFormatter: (params: ValueFormatterParams<Personnel, string>) => formatBrowserLocalDateTime(params.value, { placeholder: "" }),
+      },
+      {
+        field: "id",
+        headerName: "عملیات",
+        width: 200,
+        filter: false,
+        sortable: false,
+        pinned: "left",
+        cellRenderer: (params: ICellRendererParams<Personnel>) => {
+          const person = params.data;
+          if (!person) return null;
+          return (
+            <div
+              style={{
+                display: "flex",
+                gap: "8px",
+                alignItems: "center",
+                justifyContent: "center",
+                height: "100%",
+              }}
+            >
+              <TableActionButton action="edit" className="edit-btn" data-person-id={person.id} />
+              <TableActionButton action="delete" className="delete-btn" data-person-id={person.id} data-person-name={`${person.fname || ""} ${person.lname || ""}`.trim()} />
+            </div>
+          );
+        },
+      },
+    ],
+    [],
+  );
+
+  // Event delegation
+  useEffect(() => {
+    const handleGridClick = (e: MouseEvent) => {
+      const target = e.target as HTMLElement;
+
+      if (target.classList.contains("edit-btn")) {
+        const personId = target.getAttribute("data-person-id");
+        if (personId) {
+          const person = personnel.find((p) => p.id === Number(personId));
+          if (person) openEditModal(person);
+        }
+      }
+
+      if (target.classList.contains("delete-btn")) {
+        const personId = target.getAttribute("data-person-id");
+        const personName = target.getAttribute("data-person-name");
+        if (personId && personName) {
+          const person = personnel.find((p) => p.id === Number(personId));
+          if (person) openDeletePersonnelConfirm(person);
+        }
+      }
+
+      if (target.classList.contains("images-btn")) {
+        const personId = target.getAttribute("data-person-id");
+        if (personId) {
+          const person = personnel.find((p) => p.id === Number(personId));
+          if (person) openImagesModal(person);
+        }
+      }
+    };
+
+    document.addEventListener("click", handleGridClick);
+    return () => document.removeEventListener("click", handleGridClick);
+  }, [personnel, openImagesModal]);
+
+  // ─── Content (بدون Layout) ──────────────────────────────────────
+  const content = (
+    <div className="employees-tab-root">
+      <style>{`
+        .employees-tab-root {
+          height: 100%;
+          min-height: 0;
+          display: flex;
+          flex-direction: column;
+          gap: ${token.gap};
+          overflow: hidden;
+        }
+
+        .employees-topbar {
+          flex-shrink: 0;
+          width: 100%;
+        }
+
+        .employees-topbar__content {
+          width: 100%;
+          min-width: 0;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 14px;
+        }
+
+        .employees-topbar__title-block {
+          min-width: 0;
+          flex: 1;
+        }
+
+        .employees-topbar__title {
+          margin: 0;
+          font-size: clamp(0.96rem, 1.2vw, 1.1rem);
+          font-weight: 800;
+          line-height: 1.6;
+          color: ${isDark ? "#f1f5f9" : "#0f172a"};
+        }
+
+        .employees-topbar__subtitle {
+          margin: 2px 0 0;
+          font-size: clamp(0.72rem, 1vw, 0.8rem);
+          line-height: 1.7;
+          color: ${token.muted};
+        }
+
+        .employees-topbar__actions {
+          flex: 0 0 auto;
+          display: flex;
+          align-items: center;
+          justify-content: flex-end;
+          flex-wrap: wrap;
+          gap: 10px;
+        }
+
+        .employees-grid-card {
+          min-height: clamp(420px, calc(100vh - 310px), 760px);
+          overflow: hidden;
+        }
+
+        .employees-grid-card :global(.ag-root-wrapper),
+        .employees-grid-card :global(.ag-theme-quartz),
+        .employees-grid-card :global(.ag-theme-alpine) {
+          min-width: 0;
+        }
+
+        .employees-grid-card :global(.ag-header-cell-label) {
+          min-width: 0;
+        }
+
+        .employees-grid-card :global(.ag-cell) {
+          min-width: 0;
+        }
+
+        @media (max-width: 1200px) {
+          .employees-grid-card {
+            min-height: clamp(400px, calc(100vh - 330px), 680px);
+          }
+        }
+
+        @media (max-width: 900px) {
+          .employees-tab-root {
+            gap: 10px;
+          }
+
+          .employees-topbar__content {
+            align-items: stretch;
+            flex-direction: column;
+          }
+
+          .employees-topbar__actions {
+            width: 100%;
+            justify-content: stretch;
+          }
+
+          .employees-topbar__actions > * {
+            flex: 1 1 220px;
+          }
+
+          .employees-grid-card {
+            padding: 10px !important;
+            min-height: clamp(420px, calc(100vh - 360px), 640px);
+          }
+        }
+
+        @media (max-width: 640px) {
+          .employees-tab-root {
+            overflow: visible;
+          }
+
+          .employees-topbar__actions {
+            flex-direction: column;
+          }
+
+          .employees-topbar__actions > * {
+            width: 100%;
+            flex: 0 0 auto;
+          }
+
+          .employees-grid-card {
+            padding: 8px !important;
+            min-height: 520px;
+            border-radius: 14px !important;
+          }
+        }
+
+        @media (max-width: 420px) {
+          .employees-topbar__title {
+            font-size: 0.92rem;
+          }
+
+          .employees-topbar__subtitle {
+            font-size: 0.7rem;
+          }
+
+          .employees-grid-card {
+            min-height: 560px;
+          }
+        }
+      `}</style>
+
+      {AlertsUI}
+      {/* هدر داخلی (فقط در حالت embedded) */}
+      {embedded && (
+        <div className="employees-topbar" style={topBarStyle(isDark)}>
+          <div className="employees-topbar__content">
+            <div className="employees-topbar__actions">
+              <ActionBtn gradient="linear-gradient(135deg, #8b5cf6, #6d28d9)" shadow="rgba(139, 92, 246, 0.30)" onClick={() => setIsImportModalOpen(true)}>
+                📊 وارد کردن گروهی
+              </ActionBtn>
+              <ActionBtn gradient="linear-gradient(135deg, #10b981, #059669)" shadow="rgba(16, 185, 129, 0.30)" onClick={openCreateModal}>
+                ➕ افزودن شخص جدید
+              </ActionBtn>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <Card className="employees-grid-card" style={{ padding: "12px", flex: 1, minHeight: 0 }}>
+        <AGGridTable<Personnel>
+          data={personnel}
+          columns={columns}
+          title=""
+          loading={loading}
+          lang="fa"
+          withPagination
+          pageSize={20}
+          pageSizeOptions={[10, 20, 50, 100]}
+          withSearch
+          withExcelExport
+          withCsvExport
+          withRefresh
+          withColumnFit
+          withSidebar
+          withGrouping
+          withSelection
+          withStats={false}
+          rowHeight={56}
+          headerHeight={40}
+          className="h-full"
+          onRefresh={fetchPersonnel}
+          storageKey="employees-tab-table"
+          autoPersistColumnState
+          autoRestoreColumnState
+          themeMode={isDark ? "dark" : "light"}
+          visualDensity="comfortable"
+          designVariant="elevated"
+        />
+      </Card>
+
+      {/* Modals */}
+      <PersonModal
+        isOpen={isPersonModalOpen}
+        onClose={() => {
+          setIsPersonModalOpen(false);
+          setEditingPerson(null);
+        }}
+        onSubmit={async (formData) => {
+          const isAddImagesOnly = formData.get("isAddImagesOnly") === "true";
+          if (isAddImagesOnly) {
+            const resultStr = formData.get("result");
+            if (resultStr) {
+              const result = JSON.parse(resultStr as string);
+              showSuccess(`✅ ${result.images?.length || 0} تصویر با موفقیت به پرسنل اضافه شد!`);
+            } else {
+              showSuccess("✅ تصاویر با موفقیت به پرسنل اضافه شد!");
+            }
+            return;
+          }
+          if (modalMode === "create") {
+            return handleCreatePersonnel(formData);
+          } else {
+            return handleUpdatePersonnel(formData);
+          }
+        }}
+        mode={modalMode}
+        initialData={
+          editingPerson
+            ? {
+                id: editingPerson.id,
+                fname: editingPerson.fname,
+                lname: editingPerson.lname,
+                national_code: editingPerson.national_code,
+                employee_type: editingPerson.employee_type,
+                department_id: editingPerson.department_id,
+                department_name: editingPerson.department_name || null,
+                created_at: editingPerson.created_at,
+                shift_id: editingPerson.shift_id,
+                shift_name: editingPerson.shift_name || null,
+              }
+            : null
+        }
+      />
+
+      {selectedPersonnel && (
+        <ImageModal
+          isOpen={isImageModalOpen}
+          onClose={() => {
+            setIsImageModalOpen(false);
+            setSelectedPersonnel(null);
+          }}
+          personnel={selectedPersonnel}
+          onAddImages={handleAddImages}
+          onDeleteImage={handleDeleteImage}
+          baseUrl={BASE_URL}
+          onImageAdded={() => {
+            if (selectedPersonnel) {
+              fetchPersonnelWithImages(selectedPersonnel.id);
+            }
+          }}
+        />
+      )}
+
+      <ImportModal isOpen={isImportModalOpen} onClose={() => setIsImportModalOpen(false)} onImportSuccess={handleImportSuccess} baseUrl={BASE_URL} updateExisting={false} skipInvalidRows />
+
+      {deleteConfirm.show && deleteConfirm.type === "person" && (
+        <DeleteModal
+          show={deleteConfirm.show}
+          name={deleteConfirm.personnelName}
+          entity="شخص"
+          onConfirm={handleDeletePersonnel}
+          onCancel={() =>
+            setDeleteConfirm({
+              show: false,
+              personnelId: null,
+              personnelName: "",
+              type: "person",
+            })
+          }
+        />
+      )}
+    </div>
+  );
+
+  // اگر embedded=false باشد، با Layout برگردان (برای استفاده مستقل)
+  if (!embedded) {
+    return (
+      <Layout title="➕ مدیریت اشخاص" subtitle="ایجاد، ویرایش و حذف اشخاص در سیستم تشخیص چهره" showHeader showFooter={false}>
+        {content}
+      </Layout>
+    );
+  }
+
+  return content;
+});
+
+EmployeesTab.displayName = "EmployeesTab";
+export default EmployeesTab;

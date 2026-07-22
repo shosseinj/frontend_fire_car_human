@@ -1,0 +1,22 @@
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    groups:
+      storybook:
+        patterns:
+          - "storybook"
+          - "@storybook/*"
+      playwright-accessibility:
+        patterns:
+          - "@playwright/test"
+          - "@axe-core/playwright"
+      ag-grid:
+        patterns:
+          - "ag-grid-*"
+          - "ag-charts-*"
+    commit-message:
+      prefix: "deps"
