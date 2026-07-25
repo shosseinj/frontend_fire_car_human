@@ -1,0 +1,48 @@
+import { URLs } from "../config/urls";
+import { authFetch } from "../providers/AuthProvider";
+import {
+  mergeCameraSourceState,
+  parseCameraResponseList,
+  type CameraResponse,
+} from "../types/camera";
+
+export interface FetchCameraRecordsOptions {
+  signal?: AbortSignal;
+  cache?: RequestCache;
+}
+
+/**
+ * Loads camera records and resolves their runtime source key.
+ *
+ * The camera list owns the numeric database `id`, but it redacts RTSP
+ * credentials. The preview-source contract supplies the original source URI
+ * used by REST mutations and WebSocket frame headers.
+ */
+export async function fetchCameraRecords(
+  options: FetchCameraRecordsOptions = {},
+): Promise<CameraResponse[]> {
+  const requestInit: RequestInit = {
+    cache: options.cache ?? "no-store",
+    signal: options.signal,
+  };
+
+  const [cameraResponse, previewResponse] = await Promise.all([
+    authFetch(URLs.fastapi.cameras, requestInit),
+    authFetch(URLs.fastapi.sourcePreviewConfig, requestInit).catch(() => null),
+  ]);
+
+  if (!cameraResponse.ok) {
+    throw new Error(`Camera request failed with status ${cameraResponse.status}`);
+  }
+
+  const cameraPayload = (await cameraResponse.json()) as unknown;
+  let previewPayload: unknown = null;
+  if (previewResponse?.ok) {
+    previewPayload = (await previewResponse.json()) as unknown;
+  }
+
+  return mergeCameraSourceState(
+    parseCameraResponseList(cameraPayload),
+    previewPayload,
+  );
+}
