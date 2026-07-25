@@ -183,13 +183,13 @@ export default function ImportModal({
     const fileExtension = `.${file.name.split(".").pop()?.toLowerCase()}`;
     const isValid =
       importType === "excel"
-        ? [".xlsx", ".xls"].includes(fileExtension)
+        ? [".xlsx", ".xlsm"].includes(fileExtension)
         : fileExtension === ".zip";
 
     if (!isValid) {
       toastError(
         importType === "excel"
-          ? "لطفاً فایل اکسل معتبر (xlsx یا xls) انتخاب کنید"
+          ? "لطفاً فایل اکسل معتبر (xlsx یا xlsm) انتخاب کنید"
           : "لطفاً فایل ZIP معتبر انتخاب کنید",
       );
       setSelectedFile(null);
@@ -231,17 +231,11 @@ export default function ImportModal({
       let url: URL;
       if (importType === "excel") {
         url = new URL(`${baseUrl}/personnel/import-excel`);
-        url.searchParams.append("update_existing", String(excelUpdateExisting));
-        url.searchParams.append(
-          "skip_invalid_rows",
-          String(excelSkipInvalidRows),
-        );
+        formData.append("update_existing", String(excelUpdateExisting));
+        formData.append("skip_invalid_rows", String(excelSkipInvalidRows));
       } else {
         url = new URL(`${baseUrl}/personnel/upload-personnel-zip`);
-        url.searchParams.append(
-          "skip_invalid_national_codes",
-          String(skipInvalidCodes),
-        );
+        formData.append("skip_invalid_national_codes", String(skipInvalidCodes));
       }
 
       setLifecycle("uploading");

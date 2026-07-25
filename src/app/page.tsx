@@ -207,7 +207,14 @@ export default function Home() {
     if (moveBusyId !== null) return;
     setMoveBusyId(person.id);
     try {
-      const payload = target === "right" ? { person: "Unknown", confidence: 0 } : { person: selectedPerson!.national_code, confidence: 1 };
+      const payload =
+        target === "right"
+          ? { person: "Unknown", confidence: 0 }
+          : {
+              personnel_id: selectedPerson!.id,
+              person: selectedPerson!.national_code,
+              confidence: 1,
+            };
       const updated = await updateLogPerson(person.id, payload);
 
       const selectedFullName = target === "left" ? `${selectedPerson?.fname || ""} ${selectedPerson?.lname || ""}`.trim() : undefined;

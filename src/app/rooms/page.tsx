@@ -16,7 +16,7 @@ import { useTheme } from "../providers/ThemeProvider";
 import { readApiResponseError } from "../utils/apiError";
 import { alertSuccess, confirmApp, toastError } from "../utils/alerts";
 import { formatLocalDateTime, formatNullableText } from "../utils/locationGrid";
-import { parsePaginatedResponse, parsePolygonJson } from "../utils/locationApi";
+import { parsePaginatedResponse, parsePolygonJson, parsePolygonPoints } from "../utils/locationApi";
 import {
   adminOnlyMessage,
   canDeleteRooms,
@@ -29,8 +29,8 @@ import {
   type RoomResponse,
   type RoomUpdateRequest,
   type SectionResponse,
-  isRoomResponse,
-  isSectionResponse,
+  parseRoomResponse,
+  parseSectionResponse,
 } from "../types/location";
 
 type RoomRow = RoomResponse & { section_name: string | null };
@@ -59,8 +59,8 @@ export default function RoomsPage() {
     setLoading(true);
     try {
       const [roomResponse, sectionResponse] = await Promise.all([
-        authFetch(buildUrl(`${URLs.fastapi.rooms}/`, { offset: 0, limit: 1000 })),
-        authFetch(buildUrl(`${URLs.fastapi.sections}/`, { offset: 0, limit: 1000 })),
+        authFetch(buildUrl(`${URLs.fastapi.rooms}/`, { skip: 0, limit: 1000 })),
+        authFetch(buildUrl(`${URLs.fastapi.sections}/`, { skip: 0, limit: 1000 })),
       ]);
       if (!roomResponse.ok) throw await readApiResponseError(roomResponse, "خطا در دریافت اماکن");
       if (!sectionResponse.ok) throw await readApiResponseError(sectionResponse, "خطا در دریافت بخش‌ها");
@@ -68,10 +68,10 @@ export default function RoomsPage() {
         roomResponse.json(),
         sectionResponse.json(),
       ]);
-      const sectionRows = parsePaginatedResponse(sectionPayload, isSectionResponse).items;
+      const sectionRows = parsePaginatedResponse(sectionPayload, parseSectionResponse).items;
       const names = new Map(sectionRows.map((section) => [section.id, section.name]));
       setSections(sectionRows);
-      const roomPage = parsePaginatedResponse(roomPayload, isRoomResponse);
+      const roomPage = parsePaginatedResponse(roomPayload, parseRoomResponse);
       setTotalRooms(roomPage.total);
       setRooms(
         roomPage.items.map((room) => ({
@@ -98,7 +98,12 @@ export default function RoomsPage() {
     setSubmitting(true);
     try {
       if (modalMode === "create") {
-        const payload: RoomCreateRequest = formData;
+        const payload: RoomCreateRequest = {
+          room_name: formData.name,
+          section_id: formData.section_id,
+          description: formData.description,
+          polygon_points: parsePolygonPoints(formData.polygon_json),
+        };
         const response = await authFetch(`${URLs.fastapi.rooms}/`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -107,7 +112,12 @@ export default function RoomsPage() {
         if (!response.ok) throw await readApiResponseError(response, "خطا در ایجاد اماکن");
         await alertSuccess("اماکن با موفقیت ایجاد شد", "ثبت موفق");
       } else if (editingRoom) {
-        const payload: RoomUpdateRequest = formData;
+        const payload: RoomUpdateRequest = {
+          room_name: formData.name,
+          section_id: formData.section_id,
+          description: formData.description,
+          polygon_points: parsePolygonPoints(formData.polygon_json),
+        };
         const response = await authFetch(URLs.fastapi.roomById(editingRoom.id), {
           method: "PUT",
           headers: { "Content-Type": "application/json" },

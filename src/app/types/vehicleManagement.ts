@@ -1,69 +1,37 @@
-export type ModelExportState = "queued" | "running" | "succeeded" | "failed";
-export type ModelSourceType = "detection" | "recognition" | "fire_smoke" | "plate";
-export type ModelExportFormat = "onnx" | "engine";
-export type ModelPrecision = "fp_16" | "fp_32";
+export type ModelExportState = "queued" | "running" | "completed" | "completed_with_fallback" | "failed";
+export type ModelSourceType = "fire_smoke" | "vehicle_detector" | "plate_detector";
 
-export type ModelExportRequest = {
-  name: string;
-  source_type: ModelSourceType;
-  model_family: "auto" | "yolo";
-  task: "auto" | "detect";
-  format: ModelExportFormat;
-  imgsz: number | [number, number];
+export type ModelExportOptions = {
+  imgsz: number;
   batch: number;
+  workspace: number;
+  half: boolean;
   dynamic: boolean;
-  precision: ModelPrecision;
   device: string;
-  workspace: number | null;
-  opset: number | null;
-  simplify: boolean;
-  nms: boolean;
-  end2end: boolean | null;
-  verbose: boolean;
+  create_onnx_fallback: boolean;
   overwrite: boolean;
-  write_manifest: boolean;
+  timeout_seconds: number;
+  select_when_ready: boolean;
 };
 
-export type ModelExportArtifact = {
-  format: ModelExportFormat;
-  path: string;
-  filename: string;
-  size_bytes: number;
-  sha256: string;
-};
-
-export type ModelExportResult = {
-  original_upload_filename: string | null;
-  output_directory: string;
-  model_family: "auto" | "yolo";
-  task: "auto" | "detect";
-  requested_dynamic: boolean;
-  effective_dynamic: boolean;
-  precision: ModelPrecision;
-  artifacts: ModelExportArtifact[];
-  manifest_path: string | null;
-  elapsed_seconds: number;
+export type ModelExportError = {
+  format: string;
+  error: string;
 };
 
 export type ModelExportJob = {
-  id: number;
-  source_type: ModelSourceType;
-  state: ModelExportState;
-  uploaded_filename: string;
-  output_filename: string;
-  request: ModelExportRequest;
-  result: ModelExportResult | null;
-  file_path: string | null;
-  error: string | null;
-  created_at: string;
-  started_at: string | null;
-  finished_at: string | null;
-  created_by: number | null;
-};
-
-export type ModelExportListResponse = {
-  total: number;
-  items: ModelExportJob[];
+  job_id: string;
+  role: ModelSourceType;
+  source_model: string;
+  output_directory: string;
+  status: ModelExportState;
+  created_at_utc: string;
+  updated_at_utc: string;
+  options: ModelExportOptions;
+  artifacts: string[];
+  artifact_urls: string[];
+  errors: ModelExportError[];
+  status_url: string;
 };
 
 export type PlateFormat = "standard" | "motorcycle" | "diplomatic" | "temporary" | "free_zone" | "historical";
@@ -114,8 +82,12 @@ export type CarPlatePayload = {
 
 export type CarPlate = CarPlatePayload & {
   id: number;
-  created_at: string;
-  updated_at: string;
+  created_at_utc: string | null;
+  updated_at_utc: string | null;
+  deleted_at_utc: string | null;
+  /** UI compatibility aliases normalized by the API service. */
+  created_at: string | null;
+  updated_at: string | null;
   deleted_at: string | null;
   created_by: number | null;
   updated_by: number | null;
@@ -131,7 +103,7 @@ export type PlateLogPayload = {
   plate_full_number: string;
   raw_plate_text: string | null;
   detection_time: string;
-  camera_id: number;
+  camera_id: string;
   confidence: number | null;
   direction: PlateLogDirection;
   source_type: PlateLogSourceType;
@@ -151,7 +123,8 @@ export type PlateLog = PlateLogPayload & {
 };
 
 export type CameraOption = {
-  id: number;
+  id: string;
+  camera_id: string;
   camera_name?: string | null;
   name?: string | null;
 };
@@ -161,7 +134,7 @@ export type FireLogSeverity = "low" | "medium" | "high";
 
 export type FireLogPayload = {
   detection_time: string;
-  camera_id: number;
+  camera_id: string;
   hazard_type: FireLogHazardType;
   severity: FireLogSeverity;
   confidence: number | null;
@@ -177,7 +150,7 @@ export type FireLog = FireLogPayload & {
 };
 
 export type FireLogListFilters = {
-  camera_id?: number;
+  camera_id?: string;
   hazard_type?: FireLogHazardType;
   severity?: FireLogSeverity;
   detected_from?: string;

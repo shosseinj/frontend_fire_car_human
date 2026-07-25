@@ -119,9 +119,9 @@ function createLogImportSummary(
   const importedRows = asArray(result.imported_rows);
   const failedRows = asArray(result.failed_rows);
   const skippedRows = asArray(result.skipped_rows);
-  const importedCount = toCount(result.imported_count, importedRows.length);
-  const failedCount = toCount(result.failed_count, failedRows.length);
-  const skippedCount = toCount(result.skipped_count, skippedRows.length);
+  const importedCount = toCount(result.imported_count ?? result.imported_rows, importedRows.length);
+  const failedCount = toCount(result.failed_count ?? result.failed_rows, failedRows.length);
+  const skippedCount = toCount(result.skipped_count ?? result.skipped_rows, skippedRows.length);
 
   return {
     id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,

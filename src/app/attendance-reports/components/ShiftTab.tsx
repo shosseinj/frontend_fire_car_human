@@ -152,7 +152,7 @@ export default function ShiftTab() {
     if (!confirmed) return;
     try {
       const response = await authFetch(
-        `${BASE_URL}/shifts/${shift.id}?force=true`,
+        `${BASE_URL}/shifts/${shift.id}`,
         {
           method: "DELETE",
         },

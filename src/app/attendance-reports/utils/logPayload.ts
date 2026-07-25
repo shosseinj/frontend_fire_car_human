@@ -1,12 +1,12 @@
 export type DetectionLogCreatePayload = {
+  personnel_id: number;
   person: string;
   log_type: "manual";
-  access_granted: boolean;
   counts_for_attendance: boolean;
   confidence?: number;
   detection_time?: string;
   room_id?: number;
-  camera_id?: number;
+  camera_id?: string;
 };
 
 const readString = (formData: FormData, key: string): string => {
@@ -49,15 +49,20 @@ const readBoolean = (
 export const buildDetectionLogCreatePayload = (
   formData: FormData,
 ): DetectionLogCreatePayload => {
+  const personnelId = readOptionalPositiveInteger(formData, "personnel_id");
   const confidence = readOptionalNumber(formData, "confidence");
   const detectionTime = readString(formData, "detection_time");
   const roomId = readOptionalPositiveInteger(formData, "room_id");
-  const cameraId = readOptionalPositiveInteger(formData, "camera_id");
+  const cameraId = readString(formData, "camera_id") || undefined;
+
+  if (personnelId === undefined) {
+    throw new Error("شناسه پرسنل برای ثبت لاگ الزامی است.");
+  }
 
   return {
+    personnel_id: personnelId,
     person: readString(formData, "person"),
     log_type: "manual",
-    access_granted: readBoolean(formData, "access_granted", true),
     counts_for_attendance: readBoolean(
       formData,
       "counts_for_attendance",

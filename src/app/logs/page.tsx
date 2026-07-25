@@ -627,6 +627,7 @@ export default function LogsPage() {
                   setIsConfirmingDrop(true);
                   try {
                     const updated = await updateLogPerson(pendingDrop.person.id, {
+                      personnel_id: selectedPerson.id,
                       person: selectedPerson.national_code,
                       confidence: 1,
                     });

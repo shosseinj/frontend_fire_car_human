@@ -306,7 +306,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const response = await authFetch(URLs.fastapi.auth.changePassword, {
         method: "PUT",
         headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ old_password: currentPassword, new_password: newPassword }),
+        body: JSON.stringify({
+          old_password: currentPassword,
+          new_password: newPassword,
+          confirm_new_password: newPassword,
+        }),
       });
       return response.ok;
     } catch (error) {

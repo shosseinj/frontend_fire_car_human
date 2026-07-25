@@ -198,6 +198,14 @@ export default function CreatePersonPage() {
   // Handle create personnel
   const handleCreatePersonnel = async (formData: FormData) => {
     try {
+      const departmentIdValue = formData.get("department_id");
+      const shiftIdValue = formData.get("shift_id");
+      const departmentId = typeof departmentIdValue === "string" && departmentIdValue.trim()
+        ? Number(departmentIdValue)
+        : null;
+      const shiftId = typeof shiftIdValue === "string" && shiftIdValue.trim()
+        ? Number(shiftIdValue)
+        : null;
       const response = await authFetch(`${BASE_URL}/personnel/with-images`, {
         method: "POST",
         body: formData,
@@ -211,6 +219,20 @@ export default function CreatePersonPage() {
       }
 
       const result = await response.json();
+      if (result.id && (Number.isInteger(departmentId) || Number.isInteger(shiftId))) {
+        const relationResponse = await authFetch(`${BASE_URL}/personnel/${result.id}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            department_id: Number.isInteger(departmentId) ? departmentId : null,
+            shift_id: Number.isInteger(shiftId) ? shiftId : null,
+          }),
+        });
+        if (!relationResponse.ok) {
+          const relationError = await relationResponse.json().catch(() => ({}));
+          throw new Error(relationError.detail || "شخص ایجاد شد اما ثبت شیفت یا محل خدمت کامل نشد");
+        }
+      }
       console.log("Personnel created:", result);
 
       setIsPersonModalOpen(false);
@@ -235,6 +257,7 @@ export default function CreatePersonPage() {
       const national_code = formData.get("national_code");
       const employee_type = formData.get("employee_type");
       const department_id = formData.get("department_id"); // <-- Read department_id
+      const shift_id = formData.get("shift_id");
 
       if (!fname || !lname || !national_code) {
         toastError(
@@ -253,6 +276,10 @@ export default function CreatePersonPage() {
         department_id:
           department_id && department_id.toString() !== ""
             ? parseInt(department_id.toString())
+            : null,
+        shift_id:
+          shift_id && shift_id.toString() !== ""
+            ? parseInt(shift_id.toString())
             : null,
       };
 
@@ -335,12 +362,9 @@ export default function CreatePersonPage() {
     if (!confirmed) return;
 
     try {
-      const response = await authFetch(
-        `${BASE_URL}/personnel/images/${imageId}`,
-        {
-          method: "DELETE",
-        },
-      );
+      const response = await authFetch(URLs.fastapi.personnelImage(imageId), {
+        method: "DELETE",
+      });
 
       if (!response.ok) {
         const errorData = await response.json();
@@ -368,13 +392,12 @@ export default function CreatePersonPage() {
     if (!selectedPersonnel) return;
 
     try {
-      const response = await authFetch(
-        `${BASE_URL}/personnel/${selectedPersonnel.id}/with-images`,
-        {
-          method: "POST",
-          body: formData,
-        },
-      );
+      const uploadData = new FormData();
+      formData.forEach((value, key) => uploadData.append(key === "images" ? "files" : key, value));
+      const response = await authFetch(`${BASE_URL}/personnel/${selectedPersonnel.id}/images`, {
+        method: "POST",
+        body: uploadData,
+      });
 
       if (!response.ok) {
         const errorData = await response.json();

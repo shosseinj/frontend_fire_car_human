@@ -185,7 +185,7 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
   const fetchPersonnel = useCallback(async () => {
     try {
       setLoading(true);
-      const response = await authFetch(`${BASE_URL}/personnel`, {
+      const response = await authFetch(`${BASE_URL}/personnel/`, {
         method: "GET",
         headers: { "Content-Type": "application/json" },
       });
@@ -333,9 +333,11 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
   const handleAddImages = async (formData: FormData) => {
     if (!selectedPersonnel) return;
     try {
-      const response = await authFetch(`${BASE_URL}/personnel/${selectedPersonnel.id}/with-images`, {
+      const uploadData = new FormData();
+      formData.forEach((value, key) => uploadData.append(key === "images" ? "files" : key, value));
+      const response = await authFetch(`${BASE_URL}/personnel/${selectedPersonnel.id}/images`, {
         method: "POST",
-        body: formData,
+        body: uploadData,
       });
       if (!response.ok) {
         const errorData = await response.json();

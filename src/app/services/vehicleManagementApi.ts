@@ -21,24 +21,81 @@ async function request<T>(url: string, init?: RequestInit, fallback = "خطا د
   return (await response.json()) as T;
 }
 
+const asRecord = (value: unknown): Record<string, unknown> =>
+  value && typeof value === "object" ? (value as Record<string, unknown>) : {};
+
+const normalizeCarPlate = (value: CarPlate): CarPlate => {
+  const record = asRecord(value);
+  const createdAt = (record.created_at_utc ?? record.created_at ?? null) as string | null;
+  const updatedAt = (record.updated_at_utc ?? record.updated_at ?? null) as string | null;
+  const deletedAt = (record.deleted_at_utc ?? record.deleted_at ?? null) as string | null;
+  return {
+    ...value,
+    created_at_utc: createdAt,
+    updated_at_utc: updatedAt,
+    deleted_at_utc: deletedAt,
+    created_at: createdAt,
+    updated_at: updatedAt,
+    deleted_at: deletedAt,
+  };
+};
+
+const normalizeCameraOption = (value: unknown): CameraOption | null => {
+  const record = asRecord(value);
+  const cameraId = String(record.camera_id ?? record.id ?? "").trim();
+  if (!cameraId) return null;
+  return {
+    id: cameraId,
+    camera_id: cameraId,
+    camera_name: typeof record.camera_name === "string" ? record.camera_name : null,
+    name: typeof record.name === "string" ? record.name : null,
+  };
+};
+
+const normalizeFireLog = (value: unknown): FireLog => {
+  const record = asRecord(value);
+  const fireCount = Number(record.fire_count ?? 0);
+  const smokeCount = Number(record.smoke_count ?? 0);
+  const hazardType =
+    typeof record.hazard_type === "string"
+      ? record.hazard_type
+      : fireCount > 0 && smokeCount > 0
+        ? "fire_and_smoke"
+        : smokeCount > 0
+          ? "smoke"
+          : "fire";
+  const confidence =
+    record.confidence == null
+      ? Math.max(Number(record.fire_confidence ?? 0), Number(record.smoke_confidence ?? 0)) || null
+      : Number(record.confidence);
+  return {
+    ...(record as unknown as FireLog),
+    id: Number(record.id),
+    camera_id: String(record.camera_id ?? record.camera ?? ""),
+    detection_time: String(record.detection_time ?? record.time ?? ""),
+    hazard_type: hazardType as FireLog["hazard_type"],
+    severity: String(record.severity ?? "medium") as FireLog["severity"],
+    confidence,
+    snapshot_url: (record.snapshot_url as string | null | undefined) ?? null,
+    video_url: (record.video_url as string | null | undefined) ?? null,
+    thumbnail_url: (record.thumbnail_url as string | null | undefined) ?? null,
+    created_at: String(record.created_at ?? record.time ?? ""),
+    updated_at: String(record.updated_at ?? record.time ?? ""),
+  };
+};
+
 export const modelExportsApi = {
   list: async (signal?: AbortSignal) => {
-    const payload = await request<unknown>(
-      buildUrl(URLs.fastapi.modelExports, { skip: 0, limit: 500 }),
-      { signal },
-      "خطا در دریافت خروجی‌های مدل",
-    );
+    const payload = await request<unknown>(URLs.fastapi.modelExports, { signal }, "خطا در دریافت خروجی‌های مدل");
     return normalizeApiList<ModelExportJob>(payload, ["items"]);
   },
   create: (payload: FormData) =>
-    request<{ id: number; state: string }>(
-      URLs.fastapi.modelExports,
+    request<ModelExportJob>(
+      URLs.fastapi.modelEngineExports,
       { method: "POST", body: payload },
       "خطا در ایجاد خروجی مدل",
     ),
-  remove: (id: number) =>
-    request<void>(URLs.fastapi.modelExportById(id), { method: "DELETE" }, "خطا در حذف خروجی مدل"),
-  read: (id: number, signal?: AbortSignal) =>
+  read: (id: string, signal?: AbortSignal) =>
     request<ModelExportJob>(URLs.fastapi.modelExportById(id), { signal }, "خطا در دریافت جزئیات خروجی مدل"),
 };
 
@@ -49,20 +106,20 @@ export const carPlatesApi = {
       { signal },
       "خطا در دریافت پلاک‌ها",
     );
-    return normalizeApiList<CarPlate>(payload, ["items"]);
+    return normalizeApiList<CarPlate>(payload, ["items"]).map(normalizeCarPlate);
   },
-  create: (payload: CarPlatePayload) =>
-    request<CarPlate>(
+  create: async (payload: CarPlatePayload) =>
+    normalizeCarPlate(await request<CarPlate>(
       `${URLs.fastapi.carPlates}/`,
       { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) },
       "خطا در ثبت پلاک",
-    ),
-  update: (id: number, payload: Partial<CarPlatePayload>) =>
-    request<CarPlate>(
+    )),
+  update: async (id: number, payload: Partial<CarPlatePayload>) =>
+    normalizeCarPlate(await request<CarPlate>(
       URLs.fastapi.carPlateById(id),
       { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) },
       "خطا در ویرایش پلاک",
-    ),
+    )),
   remove: (id: number) =>
     request<{ message: string }>(URLs.fastapi.carPlateById(id), { method: "DELETE" }, "خطا در حذف پلاک"),
 };
@@ -107,22 +164,22 @@ export const fireLogsApi = {
       { signal },
       "خطا در دریافت لاگ‌های حریق و دود",
     );
-    return normalizeApiList<FireLog>(payload, ["items"]);
+    return normalizeApiList<unknown>(payload, ["items"]).map(normalizeFireLog);
   },
-  read: (id: number, signal?: AbortSignal) =>
-    request<FireLog>(URLs.fastapi.fireLogById(id), { signal }, "خطا در دریافت جزئیات لاگ حریق و دود"),
-  create: (payload: FireLogPayload) =>
-    request<FireLog>(
+  read: async (id: number, signal?: AbortSignal) =>
+    normalizeFireLog(await request<unknown>(URLs.fastapi.fireLogById(id), { signal }, "خطا در دریافت جزئیات لاگ حریق و دود")),
+  create: async (payload: FireLogPayload) =>
+    normalizeFireLog(await request<unknown>(
       `${URLs.fastapi.fireLogs}/`,
       { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) },
       "خطا در ثبت لاگ حریق و دود",
-    ),
-  update: (id: number, payload: Partial<FireLogPayload>) =>
-    request<FireLog>(
+    )),
+  update: async (id: number, payload: Partial<FireLogPayload>) =>
+    normalizeFireLog(await request<unknown>(
       URLs.fastapi.fireLogById(id),
       { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) },
       "خطا در ویرایش لاگ حریق و دود",
-    ),
+    )),
   remove: (id: number) =>
     request<{ message: string }>(URLs.fastapi.fireLogById(id), { method: "DELETE" }, "خطا در حذف لاگ حریق و دود"),
 };
@@ -130,10 +187,12 @@ export const fireLogsApi = {
 export const cameraOptionsApi = {
   list: async (signal?: AbortSignal) => {
     const payload = await request<unknown>(
-      buildUrl(URLs.fastapi.cameras, { skip: 0, limit: 1000 }),
+      URLs.fastapi.cameras,
       { signal },
       "خطا در دریافت دوربین‌ها",
     );
-    return normalizeApiList<CameraOption>(payload, ["cameras"]);
+    return normalizeApiList<unknown>(payload, ["cameras"])
+      .map(normalizeCameraOption)
+      .filter((camera): camera is CameraOption => camera !== null);
   },
 };

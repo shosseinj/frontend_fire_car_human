@@ -13,7 +13,7 @@ import { authFetch, useAuth } from "../providers/AuthProvider";
 import { useTheme } from "../providers/ThemeProvider";
 import { readApiResponseError } from "../utils/apiError";
 import { alertSuccess, confirmApp, toastError } from "../utils/alerts";
-import { parsePaginatedResponse, parsePolygonJson, serializePolygon } from "../utils/locationApi";
+import { parsePaginatedResponse, parsePolygonJson, parsePolygonPoints, serializePolygon } from "../utils/locationApi";
 import { canDeleteRooms, canManageRooms } from "../utils/permissions";
 import {
   type Point,
@@ -21,8 +21,8 @@ import {
   type RoomResponse,
   type RoomUpdateRequest,
   type SectionResponse,
-  isRoomResponse,
-  isSectionResponse,
+  parseRoomResponse,
+  parseSectionResponse,
 } from "../types/location";
 import {
   getCameraSectionId,
@@ -70,8 +70,8 @@ export default function AreaManagementPage() {
     try {
       const [cameraResponse, sectionResponse, roomResponse] = await Promise.all([
         authFetch(URLs.fastapi.cameras),
-        authFetch(buildUrl(`${URLs.fastapi.sections}/`, { offset: 0, limit: 1000 })),
-        authFetch(buildUrl(`${URLs.fastapi.rooms}/`, { offset: 0, limit: 1000 })),
+        authFetch(buildUrl(`${URLs.fastapi.sections}/`, { skip: 0, limit: 1000 })),
+        authFetch(buildUrl(`${URLs.fastapi.rooms}/`, { skip: 0, limit: 1000 })),
       ]);
       if (!cameraResponse.ok) throw await readApiResponseError(cameraResponse, "خطا در دریافت دوربین‌ها");
       if (!sectionResponse.ok) throw await readApiResponseError(sectionResponse, "خطا در دریافت بخش‌ها");
@@ -83,8 +83,8 @@ export default function AreaManagementPage() {
         roomResponse.json(),
       ]);
       const cameraRows = parseCameraResponseList(cameraPayload);
-      const sectionRows = parsePaginatedResponse(sectionPayload, isSectionResponse).items;
-      const roomRows = parsePaginatedResponse(roomPayload, isRoomResponse).items;
+      const sectionRows = parsePaginatedResponse(sectionPayload, parseSectionResponse).items;
+      const roomRows = parsePaginatedResponse(roomPayload, parseRoomResponse).items;
       setCameras(cameraRows);
       setSections(sectionRows);
       setRooms(roomRows);
@@ -338,10 +338,10 @@ export default function AreaManagementPage() {
         : formData.polygon_json;
       if (modalMode === "create") {
         const payload: RoomCreateRequest = {
-          name: formData.name,
+          room_name: formData.name,
           section_id: selectedSectionId,
           description: formData.description,
-          polygon_json: polygonJson,
+          polygon_points: parsePolygonPoints(polygonJson),
         };
         const response = await authFetch(`${URLs.fastapi.rooms}/`, {
           method: "POST",
@@ -352,10 +352,10 @@ export default function AreaManagementPage() {
         await alertSuccess("اماکن با موفقیت ایجاد شد", "ثبت موفق");
       } else if (editingRoom) {
         const payload: RoomUpdateRequest = {
-          name: formData.name,
+          room_name: formData.name,
           section_id: formData.section_id ?? editingRoom.section_id,
           description: formData.description,
-          polygon_json: polygonJson,
+          polygon_points: parsePolygonPoints(polygonJson),
         };
         const response = await authFetch(URLs.fastapi.roomById(editingRoom.id), {
           method: "PUT",

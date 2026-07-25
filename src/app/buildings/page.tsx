@@ -28,8 +28,8 @@ import {
   type BuildingUpdateRequest,
   type SectionCreateRequest,
   type SectionResponse,
-  isBuildingResponse,
-  isSectionResponse,
+  parseBuildingResponse,
+  parseSectionResponse,
 } from "../types/location";
 
 type BuildingRow = BuildingResponse & { sections: SectionResponse[] };
@@ -57,11 +57,11 @@ export default function BuildingsPage() {
       const [buildingResponse, sectionResponse] = await Promise.all([
         authFetch(
           buildUrl(`${URLs.fastapi.buildings}/`, {
-            offset: 0,
+            skip: 0,
             limit: 1000,
           }),
         ),
-        authFetch(buildUrl(`${URLs.fastapi.sections}/`, { offset: 0, limit: 1000 })),
+        authFetch(buildUrl(`${URLs.fastapi.sections}/`, { skip: 0, limit: 1000 })),
       ]);
 
       if (!buildingResponse.ok) {
@@ -75,8 +75,8 @@ export default function BuildingsPage() {
         buildingResponse.json(),
         sectionResponse.json(),
       ]);
-      const buildingPage = parsePaginatedResponse(buildingPayload, isBuildingResponse);
-      const sections = parsePaginatedResponse(sectionPayload, isSectionResponse).items;
+      const buildingPage = parsePaginatedResponse(buildingPayload, parseBuildingResponse);
+      const sections = parsePaginatedResponse(sectionPayload, parseSectionResponse).items;
 
       setTotalBuildings(buildingPage.total);
       setBuildings(
@@ -126,7 +126,7 @@ export default function BuildingsPage() {
       description: nullableTrimmed(formData.get("description")),
     };
     const response = await authFetch(URLs.fastapi.buildingById(editingBuilding.id), {
-      method: "PUT",
+      method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
@@ -140,9 +140,13 @@ export default function BuildingsPage() {
   const createSection = async (formData: FormData) => {
     if (!canCreateSection) throw new Error(adminOnlyMessage);
     const buildingId = String(formData.get("building_id") ?? "").trim();
+    const parsedBuildingId = Number(buildingId);
+    if (!Number.isInteger(parsedBuildingId) || parsedBuildingId <= 0) {
+      throw new Error("انتخاب ساختمان برای ایجاد بخش الزامی است.");
+    }
     const payload: SectionCreateRequest = {
-      name: String(formData.get("name") ?? "").trim(),
-      building_id: buildingId ? Number(buildingId) : null,
+      section_name: String(formData.get("name") ?? "").trim(),
+      building_id: parsedBuildingId,
       description: nullableTrimmed(formData.get("description")),
     };
     const response = await authFetch(`${URLs.fastapi.sections}/`, {

@@ -8,7 +8,7 @@ import { normalizeApiList } from "../../utils/apiResponse";
 import { parsePaginatedResponse } from "../../utils/locationApi";
 import { readApiResponseError } from "../../utils/apiError";
 import { toastError, toastSuccess } from "../../utils/alerts";
-import { isRoomResponse, type RoomResponse } from "../../types/location";
+import { parseRoomResponse, type RoomResponse } from "../../types/location";
 import styles from "./AppModal.module.css";
 
 interface Personnel {
@@ -47,8 +47,8 @@ export default function GrantMultipleAccessModal({
     setLoading(true);
     try {
       const [personnelResponse, roomResponse] = await Promise.all([
-        authFetch(buildUrl(`${URLs.fastapi.personnel}/`, { offset: 0, limit: 1000, contract: "current" })),
-        authFetch(buildUrl(`${URLs.fastapi.rooms}/`, { offset: 0, limit: 1000 })),
+        authFetch(buildUrl(`${URLs.fastapi.personnel}/`, { skip: 0, limit: 1000 })),
+        authFetch(buildUrl(`${URLs.fastapi.rooms}/`, { skip: 0, limit: 1000 })),
       ]);
       if (!personnelResponse.ok) throw await readApiResponseError(personnelResponse, "خطا در دریافت پرسنل");
       if (!roomResponse.ok) throw await readApiResponseError(roomResponse, "خطا در دریافت اماکن");
@@ -57,7 +57,7 @@ export default function GrantMultipleAccessModal({
         roomResponse.json(),
       ]);
       setPersonnel(normalizeApiList<Personnel>(personnelPayload, ["items"]));
-      setRooms(parsePaginatedResponse(roomPayload, isRoomResponse).items);
+      setRooms(parsePaginatedResponse(roomPayload, parseRoomResponse).items);
     } catch (error) {
       toastError(error instanceof Error ? error.message : "خطا در بارگذاری اطلاعات", "خطا");
       setPersonnel([]);
@@ -75,7 +75,7 @@ export default function GrantMultipleAccessModal({
       );
       if (!response.ok) throw await readApiResponseError(response, "خطا در دریافت دسترسی‌ها");
       const payload: unknown = await response.json();
-      const roomRows = parsePaginatedResponse(payload, isRoomResponse).items;
+      const roomRows = parsePaginatedResponse(payload, parseRoomResponse).items;
       setPersonnelRooms(new Set(roomRows.map((room) => room.id)));
     } catch (error) {
       toastError(error instanceof Error ? error.message : "خطا در دریافت دسترسی‌ها", "خطا");

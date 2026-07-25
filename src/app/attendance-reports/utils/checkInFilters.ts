@@ -7,7 +7,7 @@ export type CheckInFilters = {
   toDateJalali?: string;
   personnelId?: number;
   roomId?: number;
-  cameraId?: number;
+  cameraId?: string;
   sectionId?: number;
   buildingId?: number;
   accessGranted?: boolean;
@@ -50,8 +50,8 @@ export const normalizeCheckInFilters = (
         ? filters.roomId
         : undefined,
     cameraId:
-      typeof filters.cameraId === "number" && filters.cameraId > 0
-        ? filters.cameraId
+      typeof filters.cameraId === "string" && filters.cameraId.trim()
+        ? filters.cameraId.trim()
         : undefined,
     sectionId:
       typeof filters.sectionId === "number" && filters.sectionId > 0

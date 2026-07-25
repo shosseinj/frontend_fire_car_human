@@ -51,7 +51,9 @@ type SectionRecord = {
   building_name?: string | null;
 };
 type CameraRecord = {
-  id: number;
+  id?: string | number;
+  camera_id: string;
+  name?: string | null;
   camera_name?: string | null;
   camera_full_name?: string | null;
   section_id?: number | null;
@@ -133,8 +135,8 @@ const LOG_TYPE_OPTIONS: ComboBoxOption<string>[] = [
   { value: "excel_import", label: "ورود اکسل" },
 ];
 
-const toPersianNumber = (value: number): string =>
-  value.toLocaleString("fa-IR");
+const toPersianNumber = (value: number | string): string =>
+  typeof value === "number" ? value.toLocaleString("fa-IR") : value;
 
 const boolToComboValue = (value: boolean | undefined): string =>
   value === undefined ? "" : String(value);
@@ -189,9 +191,9 @@ const labelForLogType = (value: CheckInLogType): string =>
       ? "ورود اکسل"
       : "دوربین";
 
-const optionLabel = (
-  options: ComboBoxOption<number>[],
-  value: number | undefined,
+const optionLabel = <T extends number | string>(
+  options: ComboBoxOption<T>[],
+  value: T | undefined,
   fallback: string,
 ): string =>
   options.find((option) => option.value === value)?.label ??
@@ -275,15 +277,15 @@ export default function CheckInFilterToolbar({
     [draftFilters.sectionId, options.cameras],
   );
 
-  const cameraOptions = useMemo<ComboBoxOption<number>[]>(
+  const cameraOptions = useMemo<ComboBoxOption<string>[]>(
     () => [
-      { value: 0, label: "همه دوربین‌ها" },
+      { value: "", label: "همه دوربین‌ها" },
       ...visibleCameras.map((camera) => ({
-        value: camera.id,
+        value: camera.camera_id,
         label:
           camera.camera_full_name ||
-          [camera.camera_name, camera.section_name].filter(Boolean).join(" — ") ||
-          `دوربین ${toPersianNumber(camera.id)}`,
+          [camera.name || camera.camera_name, camera.section_name].filter(Boolean).join(" — ") ||
+          `دوربین ${toPersianNumber(camera.camera_id)}`,
       })),
     ],
     [visibleCameras],
@@ -293,7 +295,7 @@ export default function CheckInFilterToolbar({
     () =>
       draftFilters.cameraId
         ? options.rooms.filter(
-            (room) => Number(room.camera_id) === draftFilters.cameraId,
+            (room) => String(room.camera_id ?? "") === draftFilters.cameraId,
           )
         : options.rooms,
     [draftFilters.cameraId, options.rooms],
@@ -345,7 +347,7 @@ export default function CheckInFilterToolbar({
         controller.signal,
       ),
       requestList<CameraRecord>(
-        buildUrl(`${URLs.fastapi.cameras}/`, { skip: 0, limit: 1000 }),
+        URLs.fastapi.cameras,
         controller.signal,
       ),
       requestList<RoomRecord>(
@@ -743,9 +745,9 @@ export default function CheckInFilterToolbar({
 
               <div className={styles.field} style={fieldStyle}>
                 <span>دوربین</span>
-                <ComboBox<number>
+                <ComboBox<string>
                   options={cameraOptions}
-                  value={draftFilters.cameraId ?? 0}
+                  value={draftFilters.cameraId ?? ""}
                   onChange={(value) =>
                     setDraftFilters((current) => ({
                       ...current,

@@ -5,7 +5,6 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import Layout from "../components/layout/Layout";
 import AGGridTable from "../components/ui/ag-grid-table";
 import ComboBox from "../components/ui/ComboBox";
-import { TableActionButton, TableActionGroup } from "../components/ui/TableActionButton";
 import type { AGGridColumn } from "../components/ui/ag-grid-table/types";
 import { AccessDenied, PageLoading } from "../components/management/ManagementStates";
 import ManagementModal from "../components/management/ManagementModal";
@@ -15,24 +14,22 @@ import type { ModelExportJob } from "../types/vehicleManagement";
 import { useAuth } from "../providers/AuthProvider";
 import { useTheme } from "../providers/ThemeProvider";
 import { isSuperuserRole } from "../utils/permissions";
-import { alertSuccess, showAppAlert, toastApiError, toastError, toastSuccess } from "../utils/alerts";
+import { toastApiError, toastError, toastSuccess } from "../utils/alerts";
 
 const sourceLabels: Record<string, string> = {
-  detection: "تشخیص چهره",
-  recognition: "شناسایی چهره",
   fire_smoke: "آتش و دود",
-  plate: "تشخیص پلاک",
+  vehicle_detector: "تشخیص خودرو",
+  plate_detector: "تشخیص پلاک",
 };
 
 const stateLabels: Record<string, string> = {
   queued: "در صف",
   running: "در حال اجرا",
-  succeeded: "موفق",
+  completed: "موفق",
+  completed_with_fallback: "موفق با خروجی جایگزین",
   failed: "ناموفق",
 };
 
-const formatLabels: Record<string, string> = { onnx: "ONNX", engine: "TensorRT Engine" };
-const precisionLabels: Record<string, string> = { fp_16: "FP16", fp_32: "FP32" };
 
 const formatDateTime = (value?: string | null) => {
   if (!value) return "—";
@@ -46,7 +43,7 @@ const formatDateTime = (value?: string | null) => {
 };
 
 const badgeClass = (state: string) => {
-  if (state === "succeeded") return `${styles.badge} ${styles.badgeSuccess}`;
+  if (state === "completed" || state === "completed_with_fallback") return `${styles.badge} ${styles.badgeSuccess}`;
   if (state === "failed") return `${styles.badge} ${styles.badgeDanger}`;
   if (state === "running") return `${styles.badge} ${styles.badgeInfo}`;
   return `${styles.badge} ${styles.badgeWarning}`;
@@ -63,10 +60,8 @@ export default function ModelExportsPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [sourceType, setSourceType] = useState("detection");
-  const [exportFormat, setExportFormat] = useState("onnx");
-  const [modelFamily, setModelFamily] = useState("auto");
-  const [modelTask, setModelTask] = useState("auto");
+  const [sourceType, setSourceType] = useState("vehicle_detector");
+  const [exportFormat, setExportFormat] = useState("engine_with_onnx");
   const [precision, setPrecision] = useState("fp_16");
 
   const fetchRows = useCallback(async (signal?: AbortSignal) => {
@@ -98,120 +93,71 @@ export default function ModelExportsPage() {
   }, [canAccess, fetchRows]);
 
   useEffect(() => {
-    if (!canAccess || !rows.some((row) => row.state === "queued" || row.state === "running")) return;
+    if (!canAccess || !rows.some((row) => row.status === "queued" || row.status === "running")) return;
     const interval = window.setInterval(() => void fetchRows(), 5000);
     return () => window.clearInterval(interval);
   }, [canAccess, rows, fetchRows]);
 
-  const handleDelete = useCallback(async (row: ModelExportJob) => {
-    if (row.state === "running") {
-      toastError("خروجی در حال اجرا قابل حذف نیست.", "عملیات نامعتبر");
-      return;
-    }
-    const confirmed = await showAppAlert({
-      type: "warning",
-      title: "حذف خروجی مدل",
-      message: `رکورد «${row.output_filename}» و فایل‌های خروجی مرتبط حذف شوند؟`,
-      confirmText: "حذف",
-      cancelText: "انصراف",
-      showCancel: true,
-    });
-    if (!confirmed) return;
-
-    try {
-      await modelExportsApi.remove(row.id);
-      setRows((current) => current.filter((item) => item.id !== row.id));
-      await alertSuccess("رکورد خروجی مدل با موفقیت حذف شد.", "حذف موفق");
-    } catch (error) {
-      toastApiError(error, "خطا در حذف خروجی مدل");
-    }
-  }, []);
 
   const columns = useMemo<AGGridColumn<ModelExportJob>[]>(() => [
-    { field: "id", headerName: "شناسه", width: 90, fieldType: "number" },
+    { field: "job_id", headerName: "شناسه", minWidth: 210 },
     {
-      field: "state",
+      field: "status",
       headerName: "وضعیت",
-      minWidth: 120,
+      minWidth: 145,
       cellRenderer: ({ value }) => <span className={badgeClass(String(value))}>{stateLabels[String(value)] ?? String(value)}</span>,
     },
     {
-      field: "source_type",
+      field: "role",
       headerName: "کاربرد مدل",
-      minWidth: 140,
+      minWidth: 145,
       valueFormatter: ({ value }) => sourceLabels[String(value)] ?? String(value ?? "—"),
     },
-    { field: "uploaded_filename", headerName: "فایل ورودی", minWidth: 180, tooltipField: "uploaded_filename" },
-    { field: "output_filename", headerName: "فایل خروجی", minWidth: 220, tooltipField: "output_filename" },
+    { field: "source_model", headerName: "فایل ورودی", minWidth: 220, tooltipField: "source_model" },
+    { field: "output_directory", headerName: "مسیر خروجی", minWidth: 220, tooltipField: "output_directory" },
     {
-      field: "request.format",
-      headerName: "فرمت",
-      minWidth: 110,
-      valueGetter: ({ data }) => data?.request?.format,
-      valueFormatter: ({ value }) => formatLabels[String(value)] ?? String(value ?? "—"),
+      field: "artifacts",
+      headerName: "خروجی‌ها",
+      minWidth: 220,
+      valueFormatter: ({ value }) => Array.isArray(value) && value.length ? value.join("، ") : "—",
     },
     {
-      field: "request.precision",
+      field: "options.half",
       headerName: "دقت",
       minWidth: 95,
-      valueGetter: ({ data }) => data?.request?.precision,
-      valueFormatter: ({ value }) => precisionLabels[String(value)] ?? String(value ?? "—"),
+      valueGetter: ({ data }) => data?.options?.half,
+      valueFormatter: ({ value }) => value ? "FP16" : "FP32",
     },
+    { field: "options.imgsz", headerName: "ابعاد تصویر", minWidth: 115, valueGetter: ({ data }) => data?.options?.imgsz, fieldType: "number" },
+    { field: "options.batch", headerName: "Batch", width: 95, valueGetter: ({ data }) => data?.options?.batch, fieldType: "number" },
     {
-      field: "request.imgsz",
-      headerName: "ابعاد تصویر",
-      minWidth: 115,
-      valueGetter: ({ data }) => Array.isArray(data?.request?.imgsz) ? data?.request?.imgsz.join(" × ") : data?.request?.imgsz,
-    },
-    { field: "request.batch", headerName: "Batch", width: 95, valueGetter: ({ data }) => data?.request?.batch, fieldType: "number" },
-    {
-      field: "result.elapsed_seconds",
-      headerName: "مدت اجرا",
-      minWidth: 110,
-      valueGetter: ({ data }) => data?.result?.elapsed_seconds,
-      valueFormatter: ({ value }) => typeof value === "number" ? `${value.toLocaleString("fa-IR", { maximumFractionDigits: 1 })} ثانیه` : "—",
-    },
-    {
-      field: "created_at",
+      field: "created_at_utc",
       headerName: "زمان ایجاد",
       minWidth: 175,
       fieldType: "jalaliDate",
       valueFormatter: ({ value }) => formatDateTime(String(value ?? "")),
     },
     {
-      field: "error",
-      headerName: "خطا",
-      minWidth: 190,
-      tooltipField: "error",
-      valueFormatter: ({ value }) => String(value || "—"),
+      field: "updated_at_utc",
+      headerName: "آخرین تغییر",
+      minWidth: 175,
+      fieldType: "jalaliDate",
+      valueFormatter: ({ value }) => formatDateTime(String(value ?? "")),
     },
     {
-      field: "actions",
-      headerName: "عملیات",
-      width: 92,
-      pinned: "left",
-      sortable: false,
-      filter: false,
-      enableRowGroup: false,
-      cellRenderer: ({ data }) => data ? (
-        <TableActionGroup>
-          <TableActionButton
-            action="delete"
-            onClick={() => void handleDelete(data)}
-            disabled={data.state === "running"}
-            title={data.state === "running" ? "خروجی در حال اجرا قابل حذف نیست" : "حذف"}
-          />
-        </TableActionGroup>
-      ) : null,
+      field: "errors",
+      headerName: "خطا",
+      minWidth: 230,
+      valueFormatter: ({ value }) => Array.isArray(value) && value.length
+        ? value.map((item) => item?.error ?? String(item)).join(" | ")
+        : "—",
     },
-  ], [handleDelete]);
+  ], []);
 
 
   const openCreateModal = () => {
-    setSourceType("detection");
-    setExportFormat("onnx");
-    setModelFamily("auto");
-    setModelTask("auto");
+    setSourceType("vehicle_detector");
+    setExportFormat("engine_with_onnx");
     setPrecision("fp_16");
     setModalOpen(true);
   };
@@ -226,31 +172,35 @@ export default function ModelExportsPage() {
       toastError("یک فایل مدل با پسوند .pt انتخاب کنید.", "فایل نامعتبر");
       return;
     }
-    if (!name || /[\\/]/.test(name) || name.includes(".")) {
-      toastError("نام خروجی نباید خالی باشد، پسوند داشته باشد یا شامل مسیر باشد.", "نام نامعتبر");
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name)) {
+      toastError("نام خروجی باید با حرف یا عدد شروع شود و فقط شامل حروف، اعداد، نقطه، خط تیره یا زیرخط باشد.", "نام نامعتبر");
       return;
     }
 
     const payload = new FormData();
-    const textFields = ["name", "source_type", "model_family", "task", "format", "imgsz", "batch", "precision", "device", "workspace", "opset"];
-    for (const field of textFields) {
-      const value = raw.get(field);
-      if (value !== null && String(value).trim() !== "") payload.append(field, String(value));
-    }
-    for (const field of ["dynamic", "simplify", "nms", "end2end", "verbose", "overwrite", "write_manifest"]) {
-      payload.append(field, raw.get(field) === "on" ? "true" : "false");
-    }
-    payload.append("file", file);
+    payload.set("file", file);
+    payload.set("role", sourceType);
+    payload.set("output_name", name);
+    payload.set("imgsz", String(raw.get("imgsz") ?? 640));
+    payload.set("batch", String(raw.get("batch") ?? 1));
+    payload.set("device", String(raw.get("device") ?? "0"));
+    const workspace = String(raw.get("workspace_gb") ?? "").trim();
+    if (workspace) payload.set("workspace_gb", workspace);
+    const timeout = String(raw.get("timeout_seconds") ?? "").trim();
+    if (timeout) payload.set("timeout_seconds", timeout);
+    payload.set("half", precision === "fp_16" ? "true" : "false");
+    payload.set("dynamic", raw.get("dynamic") === "on" ? "true" : "false");
+    payload.set("create_onnx_fallback", exportFormat === "engine_with_onnx" ? "true" : "false");
+    payload.set("select_when_ready", raw.get("select_when_ready") === "on" ? "true" : "false");
+    payload.set("overwrite", raw.get("overwrite") === "on" ? "true" : "false");
 
     setSubmitting(true);
     try {
       await modelExportsApi.create(payload);
       setModalOpen(false);
       form.reset();
-      setSourceType("detection");
-      setExportFormat("onnx");
-      setModelFamily("auto");
-      setModelTask("auto");
+      setSourceType("vehicle_detector");
+      setExportFormat("engine_with_onnx");
       setPrecision("fp_16");
       toastSuccess("درخواست خروجی مدل ثبت شد و در صف پردازش قرار گرفت.", "ثبت موفق");
       await fetchRows();
@@ -278,7 +228,7 @@ export default function ModelExportsPage() {
             <span className={styles.heroIcon}><Boxes size={23} /></span>
             <div>
               <h1>مدیریت خروجی مدل‌ها</h1>
-              <p>ثبت فایل مدل، پیگیری وضعیت پردازش و حذف خروجی‌های پایان‌یافته</p>
+              <p>ثبت فایل مدل و پیگیری وضعیت تبدیل TensorRT و خروجی جایگزین ONNX</p>
             </div>
           </div>
           <div className={styles.heroActions}>
@@ -316,7 +266,7 @@ export default function ModelExportsPage() {
             minGridHeight={520}
             rowHeight={42}
             headerHeight={36}
-            getRowId={(row) => row.id}
+            getRowId={(row) => row.job_id}
             storageKey="model-exports-grid"
             autoPersistColumnState
             autoRestoreColumnState
@@ -346,23 +296,15 @@ export default function ModelExportsPage() {
           </div>
           <div className={styles.field}>
             <label className={styles.required}>نام خروجی</label>
-            <input name="name" required placeholder="مثال: face_detector_v2" pattern="[^./\\]+" />
+            <input name="name" required placeholder="مثال: vehicle_detector_v2" pattern="[A-Za-z0-9][A-Za-z0-9._-]*" />
           </div>
           <div className={styles.field}>
             <label className={styles.required}>کاربرد مدل</label>
             <ComboBox<string> name="source_type" options={Object.entries(sourceLabels).map(([value, label]) => ({ value, label }))} value={sourceType} onChange={setSourceType} required searchable={false} ariaLabel="کاربرد مدل" />
           </div>
           <div className={styles.field}>
-            <label>فرمت خروجی</label>
-            <ComboBox<string> name="format" options={[{ value: "onnx", label: "ONNX" }, { value: "engine", label: "TensorRT Engine" }]} value={exportFormat} onChange={setExportFormat} searchable={false} ariaLabel="فرمت خروجی" />
-          </div>
-          <div className={styles.field}>
-            <label>خانواده مدل</label>
-            <ComboBox<string> name="model_family" options={[{ value: "auto", label: "تشخیص خودکار" }, { value: "yolo", label: "YOLO" }]} value={modelFamily} onChange={setModelFamily} searchable={false} ariaLabel="خانواده مدل" />
-          </div>
-          <div className={styles.field}>
-            <label>وظیفه YOLO</label>
-            <ComboBox<string> name="task" options={[{ value: "auto", label: "تشخیص خودکار" }, { value: "detect", label: "Detect" }]} value={modelTask} onChange={setModelTask} searchable={false} ariaLabel="وظیفه YOLO" />
+            <label>نوع خروجی</label>
+            <ComboBox<string> name="format" options={[{ value: "engine_with_onnx", label: "TensorRT با ONNX جایگزین" }, { value: "engine_only", label: "فقط TensorRT Engine" }]} value={exportFormat} onChange={setExportFormat} searchable={false} ariaLabel="نوع خروجی" />
           </div>
           <div className={styles.field}>
             <label>دقت محاسبات</label>
@@ -374,7 +316,7 @@ export default function ModelExportsPage() {
           </div>
           <div className={styles.field}>
             <label>Batch</label>
-            <input name="batch" type="number" min={1} max={256} defaultValue={1} required />
+            <input name="batch" type="number" min={1} max={128} defaultValue={1} required />
           </div>
           <div className={styles.field}>
             <label>دستگاه</label>
@@ -382,20 +324,16 @@ export default function ModelExportsPage() {
           </div>
           <div className={styles.field}>
             <label>Workspace (GB)</label>
-            <input name="workspace" type="number" min="0.1" step="0.1" defaultValue="4" />
+            <input name="workspace_gb" type="number" min="0.25" max="128" step="0.25" defaultValue="4" />
           </div>
           <div className={styles.field}>
-            <label>ONNX Opset</label>
-            <input name="opset" type="number" min={11} max={21} placeholder="پیش‌فرض بک‌اند" />
+            <label>مهلت پردازش (ثانیه)</label>
+            <input name="timeout_seconds" type="number" min={30} max={7200} placeholder="پیش‌فرض بک‌اند" />
           </div>
           <div className={styles.checkboxGrid}>
-            <label className={styles.checkboxCard}><input name="dynamic" type="checkbox" defaultChecked /> ابعاد پویا</label>
-            <label className={styles.checkboxCard}><input name="simplify" type="checkbox" defaultChecked /> ساده‌سازی مدل</label>
-            <label className={styles.checkboxCard}><input name="nms" type="checkbox" /> NMS داخلی</label>
-            <label className={styles.checkboxCard}><input name="end2end" type="checkbox" /> خروجی End-to-End</label>
-            <label className={styles.checkboxCard}><input name="overwrite" type="checkbox" /> بازنویسی فایل</label>
-            <label className={styles.checkboxCard}><input name="write_manifest" type="checkbox" defaultChecked /> ساخت Manifest</label>
-            <label className={styles.checkboxCard}><input name="verbose" type="checkbox" /> گزارش جزئیات</label>
+            <label className={styles.checkboxCard}><input name="dynamic" type="checkbox" /> ابعاد پویا</label>
+            <label className={styles.checkboxCard}><input name="select_when_ready" type="checkbox" defaultChecked /> انتخاب خودکار پس از آماده‌شدن</label>
+            <label className={styles.checkboxCard}><input name="overwrite" type="checkbox" /> بازنویسی فایل موجود</label>
           </div>
         </div>
       </ManagementModal>

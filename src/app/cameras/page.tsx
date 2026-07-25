@@ -21,7 +21,7 @@ import {
   canManageCameras,
   readOnlyRoleMessage,
 } from "../utils/permissions";
-import { isSectionResponse, type SectionResponse } from "../types/location";
+import { parseSectionResponse, type SectionResponse } from "../types/location";
 import {
   getCameraSectionId,
   isCameraTask,
@@ -83,7 +83,7 @@ export default function CamerasPage() {
     try {
       const [cameraResponse, sectionResponse] = await Promise.all([
         authFetch(URLs.fastapi.cameras),
-        authFetch(buildUrl(`${URLs.fastapi.sections}/`, { offset: 0, limit: 1000 })),
+        authFetch(buildUrl(`${URLs.fastapi.sections}/`, { skip: 0, limit: 1000 })),
       ]);
       if (!cameraResponse.ok) throw await readApiResponseError(cameraResponse, "خطا در دریافت دوربین‌ها");
       if (!sectionResponse.ok) throw await readApiResponseError(sectionResponse, "خطا در دریافت بخش‌ها");
@@ -93,7 +93,7 @@ export default function CamerasPage() {
         sectionResponse.json(),
       ]);
       setCameras(parseCameraResponseList(cameraPayload));
-      setSections(parsePaginatedResponse(sectionPayload, isSectionResponse).items);
+      setSections(parsePaginatedResponse(sectionPayload, parseSectionResponse).items);
     } catch (error) {
       setCameras([]);
       setSections([]);
@@ -106,13 +106,6 @@ export default function CamerasPage() {
   useEffect(() => {
     void fetchData();
   }, [fetchData]);
-
-  const assignCamera = async (cameraId: string, sectionId: number) => {
-    const response = await authFetch(URLs.fastapi.assignCameraToSection(sectionId, cameraId), {
-      method: "POST",
-    });
-    if (!response.ok) throw await readApiResponseError(response, "خطا در تخصیص دوربین به بخش");
-  };
 
   const createCamera = async (formData: FormData) => {
     if (!canWrite) throw new Error(adminOnlyMessage);
@@ -127,7 +120,7 @@ export default function CamerasPage() {
       source_uri: sourceUri || null,
       frame_width: readNumber(formData.get("frame_width"), 640),
       frame_height: readNumber(formData.get("frame_height"), 640),
-      metadata: {},
+      metadata: Number.isInteger(sectionId) && sectionId > 0 ? { section_id: sectionId } : {},
     };
 
     const response = await authFetch(URLs.fastapi.cameras, {
@@ -137,24 +130,8 @@ export default function CamerasPage() {
     });
     if (!response.ok) throw await readApiResponseError(response, "خطا در ایجاد دوربین");
 
-    let assignmentError: Error | null = null;
-    if (Number.isInteger(sectionId) && sectionId > 0) {
-      try {
-        await assignCamera(cameraId, sectionId);
-      } catch (error) {
-        assignmentError = error instanceof Error ? error : new Error("خطا در تخصیص بخش");
-      }
-    }
-
     setModalOpen(false);
     await fetchData();
-    if (assignmentError) {
-      toastError(
-        `دوربین ایجاد شد، اما تخصیص آن به بخش انجام نشد: ${assignmentError.message}`,
-        "ایجاد ناقص",
-      );
-      return;
-    }
     await alertSuccess("دوربین با موفقیت ایجاد شد", "ثبت موفق");
   };
 
@@ -176,12 +153,10 @@ export default function CamerasPage() {
       payload.source_uri = null;
     }
 
-    const currentSectionId = getCameraSectionId(editingCamera);
-    if (currentSectionId && (!Number.isInteger(sectionId) || sectionId <= 0)) {
-      const nextMetadata = { ...editingCamera.metadata };
-      delete nextMetadata.section_id;
-      payload.metadata = nextMetadata;
-    }
+    const nextMetadata = { ...editingCamera.metadata };
+    if (Number.isInteger(sectionId) && sectionId > 0) nextMetadata.section_id = sectionId;
+    else delete nextMetadata.section_id;
+    payload.metadata = nextMetadata;
 
     const response = await authFetch(URLs.fastapi.cameraById(editingCamera.camera_id), {
       method: "PATCH",
@@ -190,25 +165,9 @@ export default function CamerasPage() {
     });
     if (!response.ok) throw await readApiResponseError(response, "خطا در ویرایش دوربین");
 
-    let assignmentError: Error | null = null;
-    if (Number.isInteger(sectionId) && sectionId > 0 && sectionId !== currentSectionId) {
-      try {
-        await assignCamera(editingCamera.camera_id, sectionId);
-      } catch (error) {
-        assignmentError = error instanceof Error ? error : new Error("خطا در تخصیص بخش");
-      }
-    }
-
     setModalOpen(false);
     setEditingCamera(null);
     await fetchData();
-    if (assignmentError) {
-      toastError(
-        `اطلاعات دوربین ویرایش شد، اما تغییر بخش انجام نشد: ${assignmentError.message}`,
-        "ویرایش ناقص",
-      );
-      return;
-    }
     await alertSuccess("دوربین با موفقیت ویرایش شد", "ویرایش موفق");
   };
 

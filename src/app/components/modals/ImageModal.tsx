@@ -228,7 +228,7 @@ export default function ImageModal({ isOpen, onClose, personnel, onDeleteImage, 
     try {
       setIsSubmitting(true);
       const formData = new FormData();
-      selectedFiles.forEach((file) => formData.append("images", file));
+      selectedFiles.forEach((file) => formData.append("files", file));
       formData.append("enable_cropping", "true");
 
       const response = await authFetch(`${URLs.fastapi.personnel}/${personnel.id}/images`, {

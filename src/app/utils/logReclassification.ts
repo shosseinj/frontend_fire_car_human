@@ -6,6 +6,7 @@ import type { LogConfidenceGroup } from "./logConfidence";
 export type LogPersonUpdatePayload = {
   person: string;
   confidence: number;
+  personnel_id?: number;
 };
 
 export type BuildDetectionPatchOptions = {
@@ -115,7 +116,7 @@ export function buildDetectionPatchFromLogResponse(
     }
   });
 
-  const numberFields: Array<keyof Detection> = ["ref_img_id", "room_id", "camera_id"];
+  const numberFields: Array<keyof Detection> = ["ref_img_id", "room_id"];
   numberFields.forEach((field) => {
     if (!hasOwn(response, field)) return;
     const value = nullableNumber(response[field]);
@@ -123,6 +124,13 @@ export function buildDetectionPatchFromLogResponse(
       (patch as Record<string, unknown>)[field] = value;
     }
   });
+
+  if (hasOwn(response, "camera_id")) {
+    const cameraId = response.camera_id;
+    if (cameraId === null || typeof cameraId === "string" || typeof cameraId === "number") {
+      patch.camera_id = cameraId;
+    }
+  }
 
   if (hasOwn(response, "access_granted")) {
     const value = nullableBoolean(response.access_granted);

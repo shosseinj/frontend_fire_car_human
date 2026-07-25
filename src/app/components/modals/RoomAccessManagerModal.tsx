@@ -10,7 +10,7 @@ import { readApiResponseError } from "../../utils/apiError";
 import { toastError, toastSuccess } from "../../utils/alerts";
 import {
   isPersonnelRoomAccessRecord,
-  isRoomResponse,
+  parseRoomResponse,
   type RoomResponse,
 } from "../../types/location";
 import styles from "./AppModal.module.css";
@@ -52,8 +52,8 @@ export default function RoomAccessManagerModal({
     setLoading(true);
     try {
       const [roomsResponse, personnelResponse] = await Promise.all([
-        authFetch(buildUrl(URLs.fastapi.rooms, { offset: 0, limit: 1000 })),
-        authFetch(buildUrl(`${URLs.fastapi.personnel}/`, { offset: 0, limit: 1000, contract: "current" })),
+        authFetch(buildUrl(`${URLs.fastapi.rooms}/`, { skip: 0, limit: 1000 })),
+        authFetch(buildUrl(`${URLs.fastapi.personnel}/`, { skip: 0, limit: 1000 })),
       ]);
 
       if (!roomsResponse.ok) throw await readApiResponseError(roomsResponse, "خطا در دریافت اماکن");
@@ -63,7 +63,7 @@ export default function RoomAccessManagerModal({
         roomsResponse.json(),
         personnelResponse.json(),
       ]);
-      setRooms(parsePaginatedResponse(roomPayload, isRoomResponse).items);
+      setRooms(parsePaginatedResponse(roomPayload, parseRoomResponse).items);
       setPersonnel(normalizeApiList<Personnel>(personnelPayload, ["items"]));
     } catch (error) {
       toastError(error instanceof Error ? error.message : "خطا در بارگذاری اطلاعات", "خطا");
@@ -80,7 +80,10 @@ export default function RoomAccessManagerModal({
       const response = await authFetch(URLs.fastapi.roomPersonnel(roomId));
       if (!response.ok) throw await readApiResponseError(response, "خطا در دریافت دسترسی‌ها");
       const payload: unknown = await response.json();
-      const records = parsePaginatedResponse(payload, isPersonnelRoomAccessRecord).items;
+      const records = parsePaginatedResponse(
+        payload,
+        (value) => (isPersonnelRoomAccessRecord(value) ? value : null),
+      ).items;
       setRoomPersonnel(new Set(records.map((record) => record.personnel_id)));
     } catch (error) {
       toastError(error instanceof Error ? error.message : "خطا در دریافت دسترسی‌ها", "خطا");

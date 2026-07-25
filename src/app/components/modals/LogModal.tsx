@@ -66,7 +66,7 @@ const parsePersonnelResponse = (value: unknown): PersonnelRecord[] => {
   });
 };
 
-const parseEntityOptions = (
+const parseNumericEntityOptions = (
   value: unknown,
   labelKeys: string[],
   fallbackLabel: string,
@@ -84,6 +84,19 @@ const parseEntityOptions = (
       .find(Boolean);
 
     return [{ value: id, label: label || `${fallbackLabel} ${id}` }];
+  });
+};
+
+const parseCameraOptions = (value: unknown): ComboBoxOption<string>[] => {
+  if (!Array.isArray(value)) return [];
+
+  return value.flatMap((item) => {
+    if (!item || typeof item !== "object") return [];
+    const record = item as ApiRecord;
+    const cameraId = normalizeText(record.camera_id ?? record.id);
+    if (!cameraId) return [];
+    const label = normalizeText(record.name ?? record.camera_name) || `دوربین ${cameraId}`;
+    return [{ value: cameraId, label }];
   });
 };
 
@@ -204,7 +217,7 @@ const LogModal: React.FC<LogModalProps> = ({
   const [detectionDate, setDetectionDate] = useState("");
   const [detectionTime, setDetectionTime] = useState("");
   const [roomId, setRoomId] = useState<number | null>(null);
-  const [cameraId, setCameraId] = useState<number | null>(null);
+  const [cameraId, setCameraId] = useState<string | null>(null);
   const [accessGranted, setAccessGranted] = useState(true);
   const [countsForAttendance, setCountsForAttendance] = useState(true);
 
@@ -216,7 +229,7 @@ const LogModal: React.FC<LogModalProps> = ({
   const [personFieldError, setPersonFieldError] = useState("");
 
   const [cameraOptions, setCameraOptions] = useState<
-    ComboBoxOption<number>[]
+    ComboBoxOption<string>[]
   >([]);
   const [roomOptions, setRoomOptions] = useState<ComboBoxOption<number>[]>([]);
   const [loadingOptions, setLoadingOptions] = useState(false);
@@ -339,11 +352,11 @@ const LogModal: React.FC<LogModalProps> = ({
 
       try {
         const [camerasResponse, roomsResponse] = await Promise.all([
-          authFetch(buildUrl(`${apiBaseUrl}/cameras/`), {
+          authFetch(URLs.fastapi.cameras, {
             signal: controller.signal,
             cache: "no-store",
           }),
-          authFetch(buildUrl(`${apiBaseUrl}/rooms/`), {
+          authFetch(buildUrl(`${URLs.fastapi.rooms}/`, { skip: 0, limit: 1000 }), {
             signal: controller.signal,
             cache: "no-store",
           }),
@@ -360,14 +373,10 @@ const LogModal: React.FC<LogModalProps> = ({
 
         if (!controller.signal.aborted) {
           setCameraOptions(
-            parseEntityOptions(
-              cameras,
-              ["camera_name", "name"],
-              "دوربین",
-            ),
+            parseCameraOptions(cameras),
           );
           setRoomOptions(
-            parseEntityOptions(
+            parseNumericEntityOptions(
               rooms,
               ["room_full_name", "room_name", "room_number", "name"],
               "اتاق",
@@ -464,7 +473,10 @@ const LogModal: React.FC<LogModalProps> = ({
           {
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ person: selectedNationalCode }),
+            body: JSON.stringify({
+              personnel_id: selectedPersonnel.id,
+              person: selectedNationalCode,
+            }),
           },
         );
 
@@ -482,9 +494,9 @@ const LogModal: React.FC<LogModalProps> = ({
       }
 
       const formData = new FormData();
+      formData.set("personnel_id", String(selectedPersonnel.id));
       formData.set("person", selectedNationalCode);
       formData.set("log_type", "manual");
-      formData.set("access_granted", String(accessGranted));
       formData.set(
         "counts_for_attendance",
         String(countsForAttendance),
@@ -754,7 +766,7 @@ const LogModal: React.FC<LogModalProps> = ({
                         </button>
                       )}
                     </div>
-                    <ComboBox<number>
+                    <ComboBox<string>
                       options={cameraOptions}
                       value={cameraId}
                       onChange={setCameraId}
@@ -816,7 +828,7 @@ const LogModal: React.FC<LogModalProps> = ({
                       تنظیمات حضور و دسترسی
                     </h3>
                     <p className={logStyles.sectionDescription}>
-                      وضعیت دسترسی و اثر این تردد در محاسبات را تعیین کنید.
+                      نتیجه دسترسی توسط بک‌اند محاسبه می‌شود؛ فقط اثر تردد در حضور و غیاب قابل تنظیم است.
                     </p>
                   </div>
                 </div>
@@ -828,17 +840,15 @@ const LogModal: React.FC<LogModalProps> = ({
                     <span className={logStyles.switchText}>
                       <strong>دسترسی مجاز</strong>
                       <span>
-                        نتیجه دسترسی ثبت‌شده برای این رویداد را مشخص می‌کند.
+                        این مقدار بر اساس پرسنل و اتاق، هنگام ثبت توسط بک‌اند محاسبه می‌شود.
                       </span>
                     </span>
                     <input
                       className={appStyles.switchInput}
                       type="checkbox"
                       checked={accessGranted}
-                      onChange={(event) =>
-                        setAccessGranted(event.target.checked)
-                      }
-                      disabled={isSubmitting}
+                      onChange={() => undefined}
+                      disabled
                     />
                     <span className={appStyles.switchTrack} aria-hidden="true">
                       <span className={appStyles.switchThumb} />

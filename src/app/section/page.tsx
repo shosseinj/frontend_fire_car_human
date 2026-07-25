@@ -26,8 +26,8 @@ import {
   type SectionCreateRequest,
   type SectionResponse,
   type SectionUpdateRequest,
-  isBuildingResponse,
-  isSectionResponse,
+  parseBuildingResponse,
+  parseSectionResponse,
 } from "../types/location";
 import {
   getCameraSectionId,
@@ -59,10 +59,10 @@ function SectionsPageContent() {
   const [editingSection, setEditingSection] = useState<SectionResponse | null>(null);
 
   const fetchBuildings = useCallback(async () => {
-    const response = await authFetch(buildUrl(`${URLs.fastapi.buildings}/`, { offset: 0, limit: 1000 }));
+    const response = await authFetch(buildUrl(`${URLs.fastapi.buildings}/`, { skip: 0, limit: 1000 }));
     if (!response.ok) throw await readApiResponseError(response, "خطا در دریافت ساختمان‌ها");
     const payload: unknown = await response.json();
-    setBuildings(parsePaginatedResponse(payload, isBuildingResponse).items);
+    setBuildings(parsePaginatedResponse(payload, parseBuildingResponse).items);
   }, []);
 
   const fetchSections = useCallback(async () => {
@@ -71,7 +71,7 @@ function SectionsPageContent() {
       const [sectionResponse, cameraResponse] = await Promise.all([
         authFetch(
           buildUrl(`${URLs.fastapi.sections}/`, {
-            offset: 0,
+            skip: 0,
             limit: 1000,
             building_id: buildingFilter || undefined,
           }),
@@ -85,7 +85,7 @@ function SectionsPageContent() {
         sectionResponse.json(),
         cameraResponse.json(),
       ]);
-      const sectionPage = parsePaginatedResponse(sectionPayload, isSectionResponse);
+      const sectionPage = parsePaginatedResponse(sectionPayload, parseSectionResponse);
       const cameras = parseCameraResponseList(cameraPayload);
       const buildingNames = new Map(buildings.map((building) => [building.id, building.name]));
 
@@ -121,9 +121,13 @@ function SectionsPageContent() {
   const createSection = async (formData: FormData) => {
     if (!canWrite) throw new Error(adminOnlyMessage);
     const buildingId = String(formData.get("building_id") ?? "").trim();
+    const parsedBuildingId = Number(buildingId);
+    if (!Number.isInteger(parsedBuildingId) || parsedBuildingId <= 0) {
+      throw new Error("انتخاب ساختمان برای ایجاد بخش الزامی است.");
+    }
     const payload: SectionCreateRequest = {
-      name: String(formData.get("name") ?? "").trim(),
-      building_id: buildingId ? Number(buildingId) : null,
+      section_name: String(formData.get("name") ?? "").trim(),
+      building_id: parsedBuildingId,
       description: nullableTrimmed(formData.get("description")),
     };
     const response = await authFetch(`${URLs.fastapi.sections}/`, {
@@ -142,12 +146,12 @@ function SectionsPageContent() {
     if (!editingSection) return;
     const buildingId = String(formData.get("building_id") ?? "").trim();
     const payload: SectionUpdateRequest = {
-      name: String(formData.get("name") ?? "").trim(),
+      section_name: String(formData.get("name") ?? "").trim(),
       building_id: buildingId ? Number(buildingId) : null,
       description: nullableTrimmed(formData.get("description")),
     };
     const response = await authFetch(URLs.fastapi.sectionById(editingSection.id), {
-      method: "PUT",
+      method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });

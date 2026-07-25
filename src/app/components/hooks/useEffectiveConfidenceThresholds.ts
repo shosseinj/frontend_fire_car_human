@@ -8,23 +8,28 @@ import {
 } from "../../utils/logConfidence";
 
 type EffectiveSettingsResponse = {
-  face_rec_score?: number;
-  confirmation_threshold?: number;
+  face_recognition_threshold?: number;
+  effective_settings?: {
+    face_recognition_threshold?: number;
+  };
+  operational?: {
+    face_recognition_threshold?: number;
+  };
 };
 
 async function requestThresholds(cameraId: string | number | null) {
   const url = cameraId
     ? URLs.fastapi.cameraEffectiveSettings(cameraId)
-    : `${URLs.fastapi.generalSettings}/`;
+    : URLs.fastapi.generalSettings;
   const response = await authFetch(url, { cache: "no-store" });
   if (!response.ok) {
     throw new Error(`Threshold request failed with status ${response.status}`);
   }
   const data = (await response.json()) as EffectiveSettingsResponse;
-  return normalizeConfidenceThresholds({
-    lowLevel: data.face_rec_score,
-    highLevel: data.confirmation_threshold,
-  });
+  const threshold = data.effective_settings?.face_recognition_threshold
+    ?? data.operational?.face_recognition_threshold
+    ?? data.face_recognition_threshold;
+  return normalizeConfidenceThresholds({ lowLevel: threshold, highLevel: threshold });
 }
 
 export function useEffectiveConfidenceThresholds(cameraId: string | number | null) {

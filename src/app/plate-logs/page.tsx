@@ -91,7 +91,7 @@ export default function PlateLogsPage() {
   const [submitting, setSubmitting] = useState(false);
   const [selectedPlateId, setSelectedPlateId] = useState<string>("");
   const [plateNumber, setPlateNumber] = useState("");
-  const [selectedCameraId, setSelectedCameraId] = useState<number | null>(null);
+  const [selectedCameraId, setSelectedCameraId] = useState<string | null>(null);
   const [direction, setDirection] = useState<PlateLogDirection>("unknown");
   const [sourceType, setSourceType] = useState<PlateLogSourceType>("manual");
 
@@ -306,7 +306,7 @@ export default function PlateLogsPage() {
       toastError("زمان تشخیص الزامی است.", "اطلاعات ناقص");
       return;
     }
-    if (selectedCameraId === null || !Number.isFinite(selectedCameraId)) {
+    if (!selectedCameraId?.trim()) {
       toastError("انتخاب دوربین الزامی است.", "اطلاعات ناقص");
       return;
     }
@@ -316,7 +316,7 @@ export default function PlateLogsPage() {
       plate_full_number: plateNumber.trim(),
       raw_plate_text: read("raw_plate_text") || null,
       detection_time: fromTehranDateTimeLocal(detectionLocal),
-      camera_id: Number(read("camera_id")),
+      camera_id: selectedCameraId,
       confidence: confidenceRaw ? Number(confidenceRaw) : null,
       direction: read("direction") as PlateLogDirection,
       source_type: (editing?.source_type ?? read("source_type")) as PlateLogSourceType,
@@ -445,7 +445,7 @@ export default function PlateLogsPage() {
           </div>
           <div className={styles.field}>
             <label className={styles.required}>دوربین</label>
-            <ComboBox<number> name="camera_id" options={cameras.map((camera) => ({ value: camera.id, label: getCameraLabel(camera) }))} value={selectedCameraId} onChange={setSelectedCameraId} placeholder="انتخاب دوربین" required ariaLabel="دوربین" />
+            <ComboBox<string> name="camera_id" options={cameras.map((camera) => ({ value: camera.id, label: getCameraLabel(camera) }))} value={selectedCameraId} onChange={setSelectedCameraId} placeholder="انتخاب دوربین" required ariaLabel="دوربین" />
           </div>
           <div className={styles.field}>
             <label>میزان اطمینان</label>

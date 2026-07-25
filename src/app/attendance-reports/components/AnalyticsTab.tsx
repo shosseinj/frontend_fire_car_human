@@ -17,37 +17,33 @@ import TimelineModal from "@/app/components/reports/TimelineModal";
 // Types
 // ============================================================
 type AttendanceData = {
+  personnel_id: number;
   person: string;
-  fname: string;
-  lname: string;
   full_name: string;
+  detection_count: number;
+  first_seen_local: string | null;
+  last_seen_local: string | null;
+  total_seconds: number;
+  present: boolean;
   date: string;
   date_jalali: string;
   first_detection: string | null;
   last_detection: string | null;
-  delay_minutes?: number;
-  early_leave_minutes?: number;
-  overtime_minutes?: number;
-  absence_minutes?: number;
-  total_span_minutes?: number;
-  regular_work_time?: number;
+  delay_minutes: number;
+  early_leave_minutes: number;
+  overtime_minutes: number;
+  absence_minutes: number;
 };
 
 type MonthlySummaryData = {
+  personnel_id: number;
   person: string;
   full_name: string;
-  month_working_days: number;
-  worked_days: number;
-  absent_days: number;
-  earned_leave_days: number;
-  sick_leave_days: number;
-  unpaid_leave_days: number;
-  mission_days: number;
-  approved_overtime: number;
-  total_regular_minutes: number;
-  total_overtime_minutes: number;
-  total_delay_minutes: number;
-  total_absence_minutes: number;
+  total_detections: number;
+  attendance_count: number;
+  access_count: number;
+  year: number;
+  month: number;
 };
 
 type DateRange = {
@@ -173,16 +169,10 @@ export default function AnalyticsPage() {
     })),
   ];
 
-  const getPersonnelCode = useCallback((): string => {
-    if (selectedPersonnelId === 0) return "";
-    const selected = personnelOptions.find((p) => p.id === selectedPersonnelId);
-    return selected?.national_code || "";
-  }, [selectedPersonnelId, personnelOptions]);
 
   // ---------- Build API params ----------
   const getApiParams = useCallback(() => {
     const params: Record<string, string> = {};
-    const personnelCode = getPersonnelCode();
 
     if (reportType === "daily") {
       params.period = "custom";
@@ -191,19 +181,18 @@ export default function AnalyticsPage() {
     } else if (reportType === "monthly") {
       params.jalali_year = monthlyFilter.jalaliYear.toString();
       params.jalali_month = monthlyFilter.jalaliMonth.toString();
-      if (personnelCode) params.personnel_id = personnelCode;
+      if (selectedPersonnelId > 0) {
+        params.personnel_id = String(selectedPersonnelId);
+      }
       return params;
-    } else if (reportType === "range") {
+    } else {
       params.period = "custom";
       params.from_date_jalali = normalizeDate(dateRange.from);
       params.to_date_jalali = normalizeDate(dateRange.to);
     }
 
-    if (personnelCode) {
-      params.personnel_id = personnelCode;
-    }
     return params;
-  }, [reportType, selectedDate, monthlyFilter, dateRange, getPersonnelCode]);
+  }, [reportType, selectedDate, monthlyFilter, dateRange, selectedPersonnelId]);
 
   const getDateTitle = useCallback((): string => {
     if (reportType === "daily") return normalizeDate(selectedDate);
@@ -248,27 +237,81 @@ export default function AnalyticsPage() {
         throw new Error(errorData.detail || "خطا در دریافت گزارش");
       }
 
-      const data = await response.json();
+      const payload: unknown = await response.json();
       if (controller.signal.aborted) return;
 
-      setAttendanceData(data || []);
+      const rows = Array.isArray(payload)
+        ? payload.filter(
+            (item): item is Record<string, unknown> =>
+              typeof item === "object" && item !== null,
+          )
+        : [];
+
+      const normalizedData =
+        reportType === "monthly"
+          ? rows.map((item): MonthlySummaryData => {
+              const personnelId = Number(item.personnel_id) || 0;
+              return {
+                personnel_id: personnelId,
+                person: String(personnelId || ""),
+                full_name: String(item.full_name ?? ""),
+                total_detections: Number(item.total_detections) || 0,
+                attendance_count: Number(item.attendance_count) || 0,
+                access_count: Number(item.access_count) || 0,
+                year: Number(item.year) || monthlyFilter.jalaliYear,
+                month: Number(item.month) || monthlyFilter.jalaliMonth,
+              };
+            })
+          : rows
+              .map((item): AttendanceData => {
+                const personnelId = Number(item.personnel_id) || 0;
+                const firstSeen = item.first_seen_local
+                  ? String(item.first_seen_local)
+                  : null;
+                const lastSeen = item.last_seen_local
+                  ? String(item.last_seen_local)
+                  : null;
+                const totalSeconds = Number(item.total_seconds) || 0;
+                return {
+                  personnel_id: personnelId,
+                  person: String(personnelId || ""),
+                  full_name: String(item.full_name ?? ""),
+                  detection_count: Number(item.detection_count) || 0,
+                  first_seen_local: firstSeen,
+                  last_seen_local: lastSeen,
+                  total_seconds: totalSeconds,
+                  present: Boolean(item.present),
+                  date: "",
+                  date_jalali: getDateTitle(),
+                  first_detection: firstSeen,
+                  last_detection: lastSeen,
+                  delay_minutes: 0,
+                  early_leave_minutes: 0,
+                  overtime_minutes: 0,
+                  absence_minutes: 0,
+                };
+              })
+              .filter(
+                (item) =>
+                  selectedPersonnelId === 0 ||
+                  item.personnel_id === selectedPersonnelId,
+              );
+
+      setAttendanceData(normalizedData);
       setDateRangeTitle(getDateTitle());
 
-      const totalPersonnel = data?.length || 0;
-      let totalDetections = 0;
-      if (reportType !== "monthly") {
-        totalDetections = data?.reduce((sum: number, item: any) => {
-          let count = 0;
-          if (item.first_detection) count++;
-          if (item.last_detection) count++;
-          return sum + count;
-        }, 0) || 0;
-      } else {
-        totalDetections = data?.reduce((sum: number, item: any) => {
-          return sum + (item.worked_days || 0);
-        }, 0) || 0;
-      }
-      setStats({ totalPersonnel, totalDetections });
+      const totalDetections = normalizedData.reduce(
+        (sum, item) =>
+          sum +
+          (reportType === "monthly"
+            ? (item as MonthlySummaryData).total_detections
+            : (item as AttendanceData).detection_count),
+        0,
+      );
+      setStats({
+        totalPersonnel: normalizedData.length,
+        totalDetections,
+      });
     } catch (err: any) {
       if (err.name === "AbortError") return;
       console.error("Error fetching report:", err);
@@ -278,7 +321,7 @@ export default function AnalyticsPage() {
     } finally {
       setIsLoading(false);
     }
-  }, [getApiParams, getDateTitle, reportType]);
+  }, [getApiParams, getDateTitle, monthlyFilter, reportType, selectedPersonnelId]);
 
   // Auto-fetch with debounce
   useEffect(() => {
@@ -326,7 +369,7 @@ export default function AnalyticsPage() {
                   color: isDark ? "#94a3b8" : "#64748b",
                 }}
               >
-                {data.person || "---"}
+                شناسه: {data.personnel_id || "---"}
               </span>
             </div>
           );
@@ -335,315 +378,145 @@ export default function AnalyticsPage() {
     ];
 
     if (reportType === "monthly") {
-      const monthlyColumns: AGGridColumn<any>[] = [
+      return [
         ...baseColumns,
-        { field: "month_working_days", headerName: "روز کاری ماه", width: 120, filter: true, sortable: true },
-        { field: "worked_days", headerName: "روز کارکرد", width: 120, filter: true, sortable: true },
-        { field: "absent_days", headerName: "روز غیبت", width: 120, filter: true, sortable: true },
-        { field: "earned_leave_days", headerName: "مرخصی استحقاقی (روز)", width: 170, filter: true, sortable: true },
-        { field: "sick_leave_days", headerName: "مرخصی استعلاجی (روز)", width: 170, filter: true, sortable: true },
-        { field: "unpaid_leave_days", headerName: "مرخصی بدون حقوق (روز)", width: 190, filter: true, sortable: true },
-        { field: "mission_days", headerName: "ماموریت (روز)", width: 140, filter: true, sortable: true },
-        {
-          field: "approved_overtime",
-          headerName: "اضافه‌کاری مصوب",
-          width: 150,
-          filter: true,
-          sortable: true,
-          valueFormatter: (params: any) => params.value?.toFixed(1) || "۰",
-        },
-        {
-          field: "total_regular_minutes",
-          headerName: "ساعت عادی",
-          width: 130,
-          filter: true,
-          sortable: true,
-          valueFormatter: (params: any) => formatMinutes(params.value || 0),
-        },
-        {
-          field: "total_overtime_minutes",
-          headerName: "اضافه‌کاری (دقیقه)",
-          width: 150,
-          filter: true,
-          sortable: true,
-          valueFormatter: (params: any) => formatMinutes(params.value || 0),
-        },
-        {
-          field: "total_delay_minutes",
-          headerName: "تأخیر (دقیقه)",
-          width: 140,
-          filter: true,
-          sortable: true,
-          valueFormatter: (params: any) => formatMinutes(params.value || 0),
-        },
-        {
-          field: "total_absence_minutes",
-          headerName: "غیبت (دقیقه)",
-          width: 140,
-          filter: true,
-          sortable: true,
-          valueFormatter: (params: any) => formatMinutes(params.value || 0),
-        },
-        // دکمه‌ی یکسان با روزانه و بازه‌ای
-        {
-          field: "actions",
-          headerName: "عملیات",
-          width: 120,
-          filter: false,
-          sortable: false,
-          pinned: "left",
-          cellRenderer: (params: any) => {
-            const data = params.data as MonthlySummaryData;
-            if (!data) return null;
-            // ساخت تاریخ شروع ماه
-            const monthStr = String(monthlyFilter.jalaliMonth).padStart(2, "0");
-            const dayStr = "01";
-            const jalaliDate = `${monthlyFilter.jalaliYear}-${monthStr}-${dayStr}`;
-            return (
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  height: "100%",
-                  width: "100%",
-                }}
-              >
-                <button
-                  className="timeline-btn"
-                  data-person={data.person}
-                  data-full-name={data.full_name}
-                  data-date={data.person} // برای شناسایی
-                  data-jalali-date={jalaliDate}
-                  data-first-log="" // خالی – از سرور پر می‌شود
-                  data-last-log=""
-                  data-delay={data.total_delay_minutes || 0}
-                  data-early={0}
-                  data-overtime={data.total_overtime_minutes || 0}
-                  data-absence={data.total_absence_minutes || 0}
-                  style={{
-                    background: "linear-gradient(135deg, #8b5cf6, #6d28d9)",
-                    color: "white",
-                    border: "none",
-                    borderRadius: "20px",
-                    padding: "6px 12px",
-                    fontSize: "0.8rem",
-                    fontWeight: 500,
-                    cursor: "pointer",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "6px",
-                    transition: "all 0.2s ease",
-                    boxShadow: "0 2px 8px rgba(139, 92, 246, 0.3)",
-                  }}
-                >
-                  📊 نمایش نموداری
-                </button>
-              </div>
-            );
-          },
-        },
+        { field: "year", headerName: "سال", width: 100, filter: true, sortable: true },
+        { field: "month", headerName: "ماه", width: 90, filter: true, sortable: true },
+        { field: "total_detections", headerName: "کل تشخیص‌ها", width: 135, filter: true, sortable: true },
+        { field: "attendance_count", headerName: "تردد حضور و غیاب", width: 170, filter: true, sortable: true },
+        { field: "access_count", headerName: "دسترسی مجاز", width: 140, filter: true, sortable: true },
       ];
-      return monthlyColumns;
-    } else {
-      const dailyColumns: AGGridColumn<any>[] = [
-        ...baseColumns,
-        {
-          field: "date_jalali",
-          headerName: "تاریخ",
-          width: 110,
-          filter: true,
-          sortable: true,
-        },
-        {
-          field: "first_detection",
-          headerName: "ورود",
-          width: 100,
-          filter: false,
-          sortable: true,
-          valueFormatter: (params: any) => formatTime(params.value),
-          cellStyle: { color: "#22c55e", fontWeight: "600" },
-        },
-        {
-          field: "last_detection",
-          headerName: "خروج",
-          width: 100,
-          filter: false,
-          sortable: true,
-          valueFormatter: (params: any) => formatTime(params.value),
-          cellStyle: { color: "#ef4444", fontWeight: "600" },
-        },
-        {
-          field: "delay_minutes",
-          headerName: "تاخیر (دقیقه)",
-          width: 120,
-          filter: true,
-          sortable: true,
-          valueFormatter: (params: any) => params.value ?? 0,
-          cellStyle: (params: any) => ({
-            color: params.value > 0 ? "#ef4444" : "#94a3b8",
-            fontWeight: "600",
-            textAlign: "center",
-          }),
-        },
-        {
-          field: "overtime_minutes",
-          headerName: "اضافه‌کاری (دقیقه)",
-          width: 140,
-          filter: true,
-          sortable: true,
-          valueFormatter: (params: any) => params.value ?? 0,
-          cellStyle: (params: any) => ({
-            color: params.value > 0 ? "#059669" : "#94a3b8",
-            fontWeight: "600",
-            textAlign: "center",
-          }),
-        },
-        {
-          field: "absence_minutes",
-          headerName: "غیبت (دقیقه)",
-          width: 120,
-          filter: true,
-          sortable: true,
-          valueFormatter: (params: any) => params.value ?? 0,
-          cellStyle: (params: any) => ({
-            color: params.value > 0 ? "#ef4444" : "#94a3b8",
-            fontWeight: "600",
-            textAlign: "center",
-          }),
-        },
-        {
-          field: "actions",
-          headerName: "عملیات",
-          width: 120,
-          filter: false,
-          sortable: false,
-          pinned: "left",
-          cellRenderer: (params: any) => {
-            const data = params.data as AttendanceData;
-            if (!data) return null;
-            return (
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  height: "100%",
-                  width: "100%",
-                }}
-              >
-                <button
-                  className="timeline-btn"
-                  data-person={data.person}
-                  data-full-name={data.full_name}
-                  data-date={data.date}
-                  data-jalali-date={data.date_jalali}
-                  data-first-log={data.first_detection || ""}
-                  data-last-log={data.last_detection || ""}
-                  data-delay={data.delay_minutes ?? 0}
-                  data-early={data.early_leave_minutes ?? 0}
-                  data-overtime={data.overtime_minutes ?? 0}
-                  data-absence={data.absence_minutes ?? 0}
-                  style={{
-                    background: "linear-gradient(135deg, #8b5cf6, #6d28d9)",
-                    color: "white",
-                    border: "none",
-                    borderRadius: "20px",
-                    padding: "6px 12px",
-                    fontSize: "0.8rem",
-                    fontWeight: 500,
-                    cursor: "pointer",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "6px",
-                    transition: "all 0.2s ease",
-                    boxShadow: "0 2px 8px rgba(139, 92, 246, 0.3)",
-                  }}
-                >
-                  📊 نمایش نموداری
-                </button>
-              </div>
-            );
-          },
-        },
-      ];
-      return dailyColumns;
     }
-  }, [reportType, isDark, monthlyFilter]);
 
-  // ---------- Click handler for timeline button (for all report types) ----------
+    return [
+      ...baseColumns,
+      {
+        field: "detection_count",
+        headerName: "تعداد تشخیص",
+        width: 130,
+        filter: "agNumberColumnFilter",
+        sortable: true,
+      },
+      {
+        field: "first_seen_local",
+        headerName: "اولین مشاهده",
+        width: 190,
+        filter: true,
+        sortable: true,
+        valueFormatter: (params: any) => formatTime(params.value),
+        cellStyle: { color: "#22c55e", fontWeight: "600" },
+      },
+      {
+        field: "last_seen_local",
+        headerName: "آخرین مشاهده",
+        width: 190,
+        filter: true,
+        sortable: true,
+        valueFormatter: (params: any) => formatTime(params.value),
+        cellStyle: { color: "#ef4444", fontWeight: "600" },
+      },
+      {
+        field: "total_seconds",
+        headerName: "بازه حضور",
+        width: 130,
+        filter: "agNumberColumnFilter",
+        sortable: true,
+        valueFormatter: (params: any) =>
+          formatMinutes(Math.floor((Number(params.value) || 0) / 60)),
+      },
+      {
+        field: "present",
+        headerName: "وضعیت",
+        width: 105,
+        filter: true,
+        sortable: true,
+        valueFormatter: (params: any) => (params.value ? "حاضر" : "غایب"),
+      },
+      {
+        field: "actions",
+        headerName: "عملیات",
+        width: 120,
+        filter: false,
+        sortable: false,
+        pinned: "left",
+        cellRenderer: (params: any) => {
+          const data = params.data as AttendanceData;
+          if (!data) return null;
+          return (
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100%", width: "100%" }}>
+              <button
+                className="timeline-btn"
+                data-person={data.person}
+                data-full-name={data.full_name}
+                data-date={data.date}
+                data-jalali-date={data.date_jalali}
+                data-first-log={data.first_detection || ""}
+                data-last-log={data.last_detection || ""}
+                data-delay="0"
+                data-early="0"
+                data-overtime="0"
+                data-absence="0"
+                style={{
+                  background: "linear-gradient(135deg, #8b5cf6, #6d28d9)",
+                  color: "white",
+                  border: "none",
+                  borderRadius: "20px",
+                  padding: "6px 12px",
+                  fontSize: "0.8rem",
+                  fontWeight: 500,
+                  cursor: "pointer",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "6px",
+                  transition: "all 0.2s ease",
+                  boxShadow: "0 2px 8px rgba(139, 92, 246, 0.3)",
+                }}
+              >
+                📊 نمایش نموداری
+              </button>
+            </div>
+          );
+        },
+      },
+    ];
+  }, [reportType, isDark]);
+
+  // ---------- Click handler for timeline button ----------
   useEffect(() => {
-    const handleGridClick = async (e: MouseEvent) => {
-      const target = e.target as HTMLElement;
-      const timelineBtn = target.closest(".timeline-btn") as HTMLElement;
-      if (!timelineBtn) return;
+    const handleGridClick = (event: MouseEvent) => {
+      const target = event.target as HTMLElement;
+      const timelineButton = target.closest(".timeline-btn") as HTMLElement | null;
+      if (!timelineButton) return;
 
-      e.stopPropagation();
+      event.stopPropagation();
 
-      const person = timelineBtn.dataset.person || "";
-      const fullName = timelineBtn.dataset.fullName || "";
-      const date = timelineBtn.dataset.date || "";
-      const jalaliDate = timelineBtn.dataset.jalaliDate || "";
-      const delay = parseInt(timelineBtn.dataset.delay || "0");
-      const early = parseInt(timelineBtn.dataset.early || "0");
-      const overtime = parseInt(timelineBtn.dataset.overtime || "0");
-      const absence = parseInt(timelineBtn.dataset.absence || "0");
+      const person = timelineButton.dataset.person || "";
+      const firstLog = timelineButton.dataset.firstLog || "";
+      const lastLog = timelineButton.dataset.lastLog || "";
 
-      let firstLog = timelineBtn.dataset.firstLog || "";
-      let lastLog = timelineBtn.dataset.lastLog || "";
-
-      // اگر در حالت ماهانه هستیم و داده‌های روزانه موجود نیست، از سرور واکشی می‌کنیم
-      if (reportType === "monthly" && person) {
-        try {
-          const jYear = monthlyFilter.jalaliYear;
-          const jMonth = monthlyFilter.jalaliMonth;
-          const fromDate = `${jYear}-${String(jMonth).padStart(2, "0")}-01`;
-          const daysInMonth = [31, 31, 31, 31, 31, 31, 30, 30, 30, 30, 30, 29];
-          const toDate = `${jYear}-${String(jMonth).padStart(2, "0")}-${String(daysInMonth[jMonth - 1]).padStart(2, "0")}`;
-
-          const params = new URLSearchParams({
-            period: "custom",
-            from_date_jalali: fromDate,
-            to_date_jalali: toDate,
-            personnel_id: person,
-          });
-          const url = `${URLs.fastapi.logs}/daily-summary?${params.toString()}`;
-          const response = await authFetch(url);
-          if (response.ok) {
-            const dailyData = await response.json();
-            if (dailyData && dailyData.length > 0) {
-              // اولین رکورد را انتخاب می‌کنیم (یا هر کدام که مناسب است)
-              const firstRecord = dailyData[0];
-              firstLog = firstRecord.first_detection || "";
-              lastLog = firstRecord.last_detection || "";
-            }
-          }
-        } catch (err) {
-          console.error("Error fetching daily data for timeline:", err);
-        }
-      }
-
-      const rowData: AttendanceData = {
+      setSelectedTimeline({
+        personnel_id: Number(person) || 0,
         person,
-        fname: "",
-        lname: "",
-        full_name: fullName,
-        date,
-        date_jalali: jalaliDate,
+        full_name: timelineButton.dataset.fullName || "",
+        detection_count: 0,
+        first_seen_local: firstLog || null,
+        last_seen_local: lastLog || null,
+        total_seconds: 0,
+        present: true,
+        date: timelineButton.dataset.date || "",
+        date_jalali: timelineButton.dataset.jalaliDate || "",
         first_detection: firstLog || null,
         last_detection: lastLog || null,
-        delay_minutes: delay,
-        early_leave_minutes: early,
-        overtime_minutes: overtime,
-        absence_minutes: absence,
-      };
-
-      setSelectedTimeline(rowData);
+        delay_minutes: 0,
+        early_leave_minutes: 0,
+        overtime_minutes: 0,
+        absence_minutes: 0,
+      });
     };
 
     document.addEventListener("click", handleGridClick);
     return () => document.removeEventListener("click", handleGridClick);
-  }, [reportType, monthlyFilter]);
+  }, []);
 
   // ---------- Styles ----------
   const styles = {

@@ -9,6 +9,8 @@ import ComboBox from "../ui/ComboBox";
 import * as faceapi from "face-api.js";
 import { URLs, buildUrl } from "../../config/urls";
 import { authFetch } from "@/app/providers/AuthProvider";
+import { parseSectionResponse, type SectionResponse } from "../../types/location";
+import { parsePaginatedResponse } from "../../utils/locationApi";
 import styles from "./AppModal.module.css";
 import personStyles from "./PersonModal.module.css";
 
@@ -59,11 +61,7 @@ type ShiftOption = {
   shift_name: string;
 };
 
-type DepartmentOption = {
-  id: number;
-  section_name: string;
-  is_active?: boolean;
-};
+type DepartmentOption = Pick<SectionResponse, "id" | "name">;
 
 const normalizeRelationName = (value?: string | null) =>
   value?.trim().replace(/\s+/g, " ") ?? "";
@@ -782,7 +780,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
         const byteArray = new Uint8Array(byteNumbers);
         const blob = new Blob([byteArray], { type: "image/jpeg" });
 
-        formData.append("images", blob, `frame_${i}.jpg`);
+        formData.append("files", blob, `frame_${i}.jpg`);
       }
 
       const url = `${URLs.fastapi.personnel}/${existingPersonId}/images`;
@@ -964,7 +962,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
             byteNumbers[j] = byteCharacters.charCodeAt(j);
           const byteArray = new Uint8Array(byteNumbers);
           const blob = new Blob([byteArray], { type: "image/jpeg" });
-          formData.append("images", blob, `image_${i}.jpg`);
+          formData.append("files", blob, `image_${i}.jpg`);
         }
 
         await onSubmit(formData);
@@ -1062,7 +1060,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
         const byteArray = new Uint8Array(byteNumbers);
         const blob = new Blob([byteArray], { type: "image/jpeg" });
 
-        formData.append("images", blob, `frame_${i}.jpg`);
+        formData.append(selectedAction === "new" ? "images" : "files", blob, `frame_${i}.jpg`);
       }
 
       let url = "";
@@ -1294,7 +1292,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
       initialData.department_id ??
       departments.find(
         (item) =>
-          normalizeRelationName(item.section_name) === requestedDepartmentName,
+          normalizeRelationName(item.name) === requestedDepartmentName,
       )?.id ??
       null;
 
@@ -1383,35 +1381,22 @@ const PersonModal: React.FC<PersonModalProps> = ({
         setIsLoadingDepartments(true);
         try {
           const res = await authFetch(
-            buildUrl(`${URLs.fastapi.sections}/`, { active_only: false }),
+            buildUrl(`${URLs.fastapi.sections}/`, { skip: 0, limit: 1000 }),
           );
           if (!res.ok) {
             throw new Error(`HTTP ${res.status}`);
           }
 
           const data: unknown = await res.json();
+          const sectionResponse = parsePaginatedResponse(
+            data,
+            parseSectionResponse,
+          );
           setDepartments(
-            Array.isArray(data)
-              ? data
-                  .filter((item): item is DepartmentOption =>
-                    Boolean(
-                      item &&
-                      typeof item === "object" &&
-                      typeof (item as DepartmentOption).id === "number" &&
-                      typeof (item as DepartmentOption).section_name ===
-                        "string",
-                    ),
-                  )
-                  .map((item) => ({
-                    id: item.id,
-                    section_name: item.section_name,
-                    is_active:
-                      typeof (item as { is_active?: unknown }).is_active ===
-                      "boolean"
-                        ? (item as { is_active: boolean }).is_active
-                        : true,
-                  }))
-              : [],
+            sectionResponse.items.map((section) => ({
+              id: section.id,
+              name: section.name,
+            })),
           );
         } catch (err) {
           console.error("Error fetching departments:", err);
@@ -1432,19 +1417,10 @@ const PersonModal: React.FC<PersonModalProps> = ({
       value: 0,
       label: isLoadingDepartments ? "در حال بارگذاری..." : "انتخاب نشده",
     },
-    ...departments
-      .filter(
-        (departmentOption) =>
-          departmentOption.is_active !== false ||
-          (mode === "edit" && departmentOption.id === departmentId),
-      )
-      .map((departmentOption) => ({
-        value: departmentOption.id,
-        label:
-          departmentOption.is_active === false
-            ? `${departmentOption.section_name} (غیرفعال)`
-            : departmentOption.section_name,
-      })),
+    ...departments.map((departmentOption) => ({
+      value: departmentOption.id,
+      label: departmentOption.name,
+    })),
   ];
 
   const shiftComboOptions = [

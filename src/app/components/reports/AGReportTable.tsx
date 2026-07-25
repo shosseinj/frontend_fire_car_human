@@ -4,7 +4,7 @@ import React, { useMemo, useState, useEffect } from "react";
 import AGGridTable from "../ui/AGGridTable";
 import { useTheme } from "../../providers/ThemeProvider";
 import { authFetch } from "@/app/providers/AuthProvider";
-import { URLs, buildUrl } from "../../config/urls";
+import { URLs } from "../../config/urls";
 import LogDetailModal from "../modals/LogDetailModal";
 import { logFaceUrl } from "../../utils/logMedia";
 import { compareDateTimeValues, formatBrowserLocalDateTime } from "../../utils/dateUtils";
@@ -59,7 +59,7 @@ const ImageModal = ({ logId, onClose, theme }: { logId: number; onClose: () => v
       setError(null);
 
       try {
-        const url = buildUrl(`${URLs.fastapi.api}/logs/${logId}/face`, { detection_id: logId });
+        const url = `${URLs.fastapi.api}/logs/${logId}/face`;
         const response = await authFetch(url, {
           method: "GET",
           headers: {
@@ -170,7 +170,7 @@ const VideoModal = ({ logId, onClose, theme }: { logId: number; onClose: () => v
       setError(null);
 
       try {
-        const url = buildUrl(`${URLs.fastapi.api}/logs/${logId}/video`, { detection_id: logId });
+        const url = `${URLs.fastapi.api}/logs/${logId}/video`;
         const response = await authFetch(url, {
           method: "GET",
           headers: {
@@ -202,7 +202,7 @@ const VideoModal = ({ logId, onClose, theme }: { logId: number; onClose: () => v
   }, [logId]);
 
   const getDownloadUrl = () => {
-    return buildUrl(`${URLs.fastapi.api}/logs/${logId}/video`, { detection_id: logId });
+    return `${URLs.fastapi.api}/logs/${logId}/video`;
   };
 
   return (

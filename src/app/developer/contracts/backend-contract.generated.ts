@@ -2,14 +2,46 @@
 import type { BackendContractSnapshot } from './types';
 
 export const backendContractSnapshot = {
-  "generatedAt": "2026-07-19T10:15:00.000000Z",
-  "source": "schemas.py",
+  "generatedAt": "2026-07-24T20:00:44.810056Z",
+  "source": "app",
   "schemas": {
+    "AuthError": {
+      "name": "AuthError",
+      "bases": [],
+      "fields": {
+        "detail": {
+          "name": "detail",
+          "type": "string",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        }
+      }
+    },
+    "BroadcastStateUpdate": {
+      "name": "BroadcastStateUpdate",
+      "bases": [],
+      "fields": {
+        "enabled": {
+          "name": "enabled",
+          "type": "boolean",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        }
+      }
+    },
     "BuildingCreate": {
       "name": "BuildingCreate",
-      "bases": [
-        "BuildingBase"
-      ],
+      "bases": [],
       "fields": {
         "name": {
           "name": "name",
@@ -17,7 +49,10 @@ export const backendContractSnapshot = {
           "nullable": false,
           "required": true,
           "default": null,
-          "constraints": {},
+          "constraints": {
+            "min_length": 1,
+            "max_length": 500
+          },
           "readOnly": false,
           "computed": false,
           "excluded": false
@@ -28,7 +63,9 @@ export const backendContractSnapshot = {
           "nullable": true,
           "required": false,
           "default": null,
-          "constraints": {},
+          "constraints": {
+            "max_length": 1000
+          },
           "readOnly": false,
           "computed": false,
           "excluded": false
@@ -39,7 +76,9 @@ export const backendContractSnapshot = {
           "nullable": true,
           "required": false,
           "default": null,
-          "constraints": {},
+          "constraints": {
+            "max_length": 2000
+          },
           "readOnly": false,
           "computed": false,
           "excluded": false
@@ -59,10 +98,19 @@ export const backendContractSnapshot = {
     },
     "BuildingResponse": {
       "name": "BuildingResponse",
-      "bases": [
-        "BuildingBase"
-      ],
+      "bases": [],
       "fields": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
         "name": {
           "name": "name",
           "type": "string",
@@ -107,20 +155,9 @@ export const backendContractSnapshot = {
           "computed": false,
           "excluded": false
         },
-        "id": {
-          "name": "id",
-          "type": "integer",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
         "created_at": {
           "name": "created_at",
-          "type": "datetime",
+          "type": "string",
           "nullable": false,
           "required": true,
           "default": null,
@@ -131,7 +168,7 @@ export const backendContractSnapshot = {
         },
         "updated_at": {
           "name": "updated_at",
-          "type": "datetime",
+          "type": "string",
           "nullable": true,
           "required": false,
           "default": null,
@@ -145,7 +182,7 @@ export const backendContractSnapshot = {
           "type": "array",
           "items": {
             "type": "object",
-            "schema": "SectionMinimalResponse",
+            "schema": "SectionMinimal",
             "nullable": false
           },
           "nullable": false,
@@ -168,7 +205,10 @@ export const backendContractSnapshot = {
           "nullable": true,
           "required": false,
           "default": null,
-          "constraints": {},
+          "constraints": {
+            "min_length": 1,
+            "max_length": 500
+          },
           "readOnly": false,
           "computed": false,
           "excluded": false
@@ -179,7 +219,9 @@ export const backendContractSnapshot = {
           "nullable": true,
           "required": false,
           "default": null,
-          "constraints": {},
+          "constraints": {
+            "max_length": 1000
+          },
           "readOnly": false,
           "computed": false,
           "excluded": false
@@ -190,7 +232,9 @@ export const backendContractSnapshot = {
           "nullable": true,
           "required": false,
           "default": null,
-          "constraints": {},
+          "constraints": {
+            "max_length": 2000
+          },
           "readOnly": false,
           "computed": false,
           "excluded": false
@@ -202,6 +246,126 @@ export const backendContractSnapshot = {
           "required": false,
           "default": null,
           "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        }
+      }
+    },
+    "CameraBulkUpdate": {
+      "name": "CameraBulkUpdate",
+      "bases": [
+        "CameraUpdate"
+      ],
+      "fields": {
+        "name": {
+          "name": "name",
+          "type": "string",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "min_length": 1,
+            "max_length": 300
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "enabled": {
+          "name": "enabled",
+          "type": "boolean",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "tasks": {
+          "name": "tasks",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "plate_recognition",
+              "fire_smoke",
+              "face_recognition"
+            ],
+            "schema": "TaskName",
+            "nullable": false
+          },
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "description": "Use [] to keep streaming this camera without AI inference."
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "source_uri": {
+          "name": "source_uri",
+          "type": "string",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "frame_width": {
+          "name": "frame_width",
+          "type": "integer",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "ge": 16,
+            "le": 4096
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "frame_height": {
+          "name": "frame_height",
+          "type": "integer",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "ge": 16,
+            "le": 4096
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "metadata": {
+          "name": "metadata",
+          "type": "object",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "camera_id": {
+          "name": "camera_id",
+          "type": "string",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {
+            "min_length": 1,
+            "max_length": 200
+          },
           "readOnly": false,
           "computed": false,
           "excluded": false
@@ -210,428 +374,38 @@ export const backendContractSnapshot = {
     },
     "CameraCreate": {
       "name": "CameraCreate",
-      "bases": [
-        "CameraBase"
-      ],
-      "fields": {
-        "camera_url": {
-          "name": "camera_url",
-          "type": "string",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "camera_name": {
-          "name": "camera_name",
-          "type": "string",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "is_active": {
-          "name": "is_active",
-          "type": "boolean",
-          "nullable": false,
-          "required": false,
-          "default": true,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "camera_type": {
-          "name": "camera_type",
-          "type": "string",
-          "enum": [
-            "rtsp",
-            "usb",
-            "wireless",
-            "ip",
-            "other"
-          ],
-          "schema": "CameraType",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "resolution": {
-          "name": "resolution",
-          "type": "string",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "fps": {
-          "name": "fps",
-          "type": "integer",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "enable_processing": {
-          "name": "enable_processing",
-          "type": "boolean",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "process_fire": {
-          "name": "process_fire",
-          "type": "boolean",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "process_plate": {
-          "name": "process_plate",
-          "type": "boolean",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "margin_level": {
-          "name": "margin_level",
-          "type": "number",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "draw_box": {
-          "name": "draw_box",
-          "type": "boolean",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "draw_face": {
-          "name": "draw_face",
-          "type": "boolean",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "draw_skeleton": {
-          "name": "draw_skeleton",
-          "type": "boolean",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "draw_zones": {
-          "name": "draw_zones",
-          "type": "boolean",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "face_rec_score": {
-          "name": "face_rec_score",
-          "type": "number",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "face_det_score": {
-          "name": "face_det_score",
-          "type": "number",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "human_det_score": {
-          "name": "human_det_score",
-          "type": "number",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "confirmation_threshold": {
-          "name": "confirmation_threshold",
-          "type": "number",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "section_id": {
-          "name": "section_id",
-          "type": "integer",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "create_full_room": {
-          "name": "create_full_room",
-          "type": "boolean",
-          "nullable": false,
-          "required": false,
-          "default": true,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        }
-      }
-    },
-    "CameraEffectiveSettings": {
-      "name": "CameraEffectiveSettings",
       "bases": [],
       "fields": {
-        "enable_processing": {
-          "name": "enable_processing",
-          "type": "boolean",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "process_fire": {
-          "name": "process_fire",
-          "type": "boolean",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "process_plate": {
-          "name": "process_plate",
-          "type": "boolean",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "margin_level": {
-          "name": "margin_level",
-          "type": "number",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "draw_box": {
-          "name": "draw_box",
-          "type": "boolean",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "draw_face": {
-          "name": "draw_face",
-          "type": "boolean",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "draw_skeleton": {
-          "name": "draw_skeleton",
-          "type": "boolean",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "draw_zones": {
-          "name": "draw_zones",
-          "type": "boolean",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "face_rec_score": {
-          "name": "face_rec_score",
-          "type": "number",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "face_det_score": {
-          "name": "face_det_score",
-          "type": "number",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "human_det_score": {
-          "name": "human_det_score",
-          "type": "number",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "confirmation_threshold": {
-          "name": "confirmation_threshold",
-          "type": "number",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        }
-      }
-    },
-    "CameraHealthCheckRequest": {
-      "name": "CameraHealthCheckRequest",
-      "bases": [],
-      "fields": {
-        "camera_url": {
-          "name": "camera_url",
+        "camera_id": {
+          "name": "camera_id",
           "type": "string",
           "nullable": false,
           "required": true,
           "default": null,
           "constraints": {
-            "min_length": 5,
-            "description": "Camera RTSP/HTTP stream URL"
+            "min_length": 1,
+            "max_length": 200
           },
           "readOnly": false,
           "computed": false,
           "excluded": false
-        }
-      }
-    },
-    "CameraResponse": {
-      "name": "CameraResponse",
-      "bases": [
-        "CameraBase"
-      ],
-      "fields": {
-        "camera_url": {
-          "name": "camera_url",
+        },
+        "name": {
+          "name": "name",
           "type": "string",
           "nullable": false,
           "required": true,
           "default": null,
-          "constraints": {},
+          "constraints": {
+            "min_length": 1,
+            "max_length": 300
+          },
           "readOnly": false,
           "computed": false,
           "excluded": false
         },
-        "camera_name": {
-          "name": "camera_name",
-          "type": "string",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "is_active": {
-          "name": "is_active",
+        "enabled": {
+          "name": "enabled",
           "type": "boolean",
           "nullable": false,
           "required": false,
@@ -641,17 +415,34 @@ export const backendContractSnapshot = {
           "computed": false,
           "excluded": false
         },
-        "camera_type": {
-          "name": "camera_type",
+        "tasks": {
+          "name": "tasks",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "plate_recognition",
+              "fire_smoke",
+              "face_recognition"
+            ],
+            "schema": "TaskName",
+            "nullable": false
+          },
+          "nullable": false,
+          "required": false,
+          "default": {
+            "factory": "set"
+          },
+          "constraints": {
+            "description": "AI tasks. Use [] for play-only or select any combination of tasks."
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "source_uri": {
+          "name": "source_uri",
           "type": "string",
-          "enum": [
-            "rtsp",
-            "usb",
-            "wireless",
-            "ip",
-            "other"
-          ],
-          "schema": "CameraType",
           "nullable": true,
           "required": false,
           "default": null,
@@ -660,160 +451,53 @@ export const backendContractSnapshot = {
           "computed": false,
           "excluded": false
         },
-        "resolution": {
-          "name": "resolution",
-          "type": "string",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "fps": {
-          "name": "fps",
+        "frame_width": {
+          "name": "frame_width",
           "type": "integer",
-          "nullable": true,
+          "nullable": false,
           "required": false,
-          "default": null,
-          "constraints": {},
+          "default": 640,
+          "constraints": {
+            "ge": 16,
+            "le": 4096
+          },
           "readOnly": false,
           "computed": false,
           "excluded": false
         },
-        "enable_processing": {
-          "name": "enable_processing",
-          "type": "boolean",
-          "nullable": true,
+        "frame_height": {
+          "name": "frame_height",
+          "type": "integer",
+          "nullable": false,
           "required": false,
-          "default": null,
-          "constraints": {},
+          "default": 640,
+          "constraints": {
+            "ge": 16,
+            "le": 4096
+          },
           "readOnly": false,
           "computed": false,
           "excluded": false
         },
-        "process_fire": {
-          "name": "process_fire",
-          "type": "boolean",
-          "nullable": true,
+        "metadata": {
+          "name": "metadata",
+          "type": "object",
+          "nullable": false,
           "required": false,
-          "default": null,
+          "default": {
+            "factory": "dict"
+          },
           "constraints": {},
           "readOnly": false,
           "computed": false,
           "excluded": false
-        },
-        "process_plate": {
-          "name": "process_plate",
-          "type": "boolean",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "margin_level": {
-          "name": "margin_level",
-          "type": "number",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "draw_box": {
-          "name": "draw_box",
-          "type": "boolean",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "draw_face": {
-          "name": "draw_face",
-          "type": "boolean",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "draw_skeleton": {
-          "name": "draw_skeleton",
-          "type": "boolean",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "draw_zones": {
-          "name": "draw_zones",
-          "type": "boolean",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "face_rec_score": {
-          "name": "face_rec_score",
-          "type": "number",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "face_det_score": {
-          "name": "face_det_score",
-          "type": "number",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "human_det_score": {
-          "name": "human_det_score",
-          "type": "number",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "confirmation_threshold": {
-          "name": "confirmation_threshold",
-          "type": "number",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
+        }
+      }
+    },
+    "CameraMinimal": {
+      "name": "CameraMinimal",
+      "bases": [],
+      "fields": {
         "id": {
           "name": "id",
           "type": "integer",
@@ -825,133 +509,19 @@ export const backendContractSnapshot = {
           "computed": false,
           "excluded": false
         },
-        "created_at": {
-          "name": "created_at",
-          "type": "datetime",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "major_updated_at": {
-          "name": "major_updated_at",
-          "type": "datetime",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "minor_updated_at": {
-          "name": "minor_updated_at",
-          "type": "datetime",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "effective_settings": {
-          "name": "effective_settings",
-          "type": "object",
-          "schema": "CameraEffectiveSettings",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "section": {
-          "name": "section",
-          "type": "object",
-          "schema": "SectionSimpleResponse",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {
-            "exclude": true
-          },
-          "readOnly": false,
-          "computed": false,
-          "excluded": true
-        },
-        "rooms": {
-          "name": "rooms",
-          "type": "array",
-          "items": {
-            "type": "object",
-            "schema": "RoomMinimalResponse",
-            "nullable": false
-          },
-          "nullable": false,
-          "required": false,
-          "default": [],
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "camera_full_name": {
-          "name": "camera_full_name",
-          "type": "string",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": true,
-          "computed": true,
-          "excluded": false
-        },
-        "section_id": {
-          "name": "section_id",
-          "type": "integer",
-          "nullable": true,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": true,
-          "computed": true,
-          "excluded": false
-        },
-        "section_name": {
-          "name": "section_name",
-          "type": "string",
-          "nullable": true,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": true,
-          "computed": true,
-          "excluded": false
-        }
-      }
-    },
-    "CameraUpdate": {
-      "name": "CameraUpdate",
-      "bases": [],
-      "fields": {
-        "camera_url": {
-          "name": "camera_url",
-          "type": "string",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
         "camera_name": {
           "name": "camera_name",
+          "type": "string",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "camera_url": {
+          "name": "camera_url",
           "type": "string",
           "nullable": true,
           "required": false,
@@ -964,50 +534,9 @@ export const backendContractSnapshot = {
         "is_active": {
           "name": "is_active",
           "type": "boolean",
-          "nullable": true,
+          "nullable": false,
           "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "camera_type": {
-          "name": "camera_type",
-          "type": "string",
-          "enum": [
-            "rtsp",
-            "usb",
-            "wireless",
-            "ip",
-            "other"
-          ],
-          "schema": "CameraType",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "resolution": {
-          "name": "resolution",
-          "type": "string",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "fps": {
-          "name": "fps",
-          "type": "integer",
-          "nullable": true,
-          "required": false,
-          "default": null,
+          "default": true,
           "constraints": {},
           "readOnly": false,
           "computed": false,
@@ -1023,53 +552,407 @@ export const backendContractSnapshot = {
           "readOnly": false,
           "computed": false,
           "excluded": false
-        },
-        "enable_processing": {
-          "name": "enable_processing",
-          "type": "boolean",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "process_fire": {
-          "name": "process_fire",
-          "type": "boolean",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "process_plate": {
-          "name": "process_plate",
-          "type": "boolean",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "margin_level": {
-          "name": "margin_level",
+        }
+      }
+    },
+    "CameraPlateSettingsPatch": {
+      "name": "CameraPlateSettingsPatch",
+      "bases": [],
+      "fields": {
+        "vehicle_confidence": {
+          "name": "vehicle_confidence",
           "type": "number",
           "nullable": true,
           "required": false,
           "default": null,
+          "constraints": {
+            "ge": 0.0,
+            "le": 1.0
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "plate_confidence": {
+          "name": "plate_confidence",
+          "type": "number",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "ge": 0.0,
+            "le": 1.0
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "ocr_confidence": {
+          "name": "ocr_confidence",
+          "type": "number",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "ge": 0.0,
+            "le": 1.0
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "min_vehicle_width_pixels": {
+          "name": "min_vehicle_width_pixels",
+          "type": "integer",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "ge": 1,
+            "le": 4096
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "min_vehicle_height_pixels": {
+          "name": "min_vehicle_height_pixels",
+          "type": "integer",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "ge": 1,
+            "le": 4096
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "min_vehicle_area_ratio": {
+          "name": "min_vehicle_area_ratio",
+          "type": "number",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "ge": 0.0,
+            "le": 1.0
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "vehicle_crop_padding_ratio": {
+          "name": "vehicle_crop_padding_ratio",
+          "type": "number",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "ge": 0.0,
+            "le": 0.5
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        }
+      }
+    },
+    "CameraReplace": {
+      "name": "CameraReplace",
+      "bases": [],
+      "fields": {
+        "name": {
+          "name": "name",
+          "type": "string",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {
+            "min_length": 1,
+            "max_length": 300
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "enabled": {
+          "name": "enabled",
+          "type": "boolean",
+          "nullable": false,
+          "required": false,
+          "default": true,
           "constraints": {},
           "readOnly": false,
           "computed": false,
           "excluded": false
         },
-        "draw_box": {
-          "name": "draw_box",
+        "tasks": {
+          "name": "tasks",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "plate_recognition",
+              "fire_smoke",
+              "face_recognition"
+            ],
+            "schema": "TaskName",
+            "nullable": false
+          },
+          "nullable": false,
+          "required": false,
+          "default": {
+            "factory": "set"
+          },
+          "constraints": {
+            "description": "Use [] for play-only mode."
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "source_uri": {
+          "name": "source_uri",
+          "type": "string",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "frame_width": {
+          "name": "frame_width",
+          "type": "integer",
+          "nullable": false,
+          "required": false,
+          "default": 640,
+          "constraints": {
+            "ge": 16,
+            "le": 4096
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "frame_height": {
+          "name": "frame_height",
+          "type": "integer",
+          "nullable": false,
+          "required": false,
+          "default": 640,
+          "constraints": {
+            "ge": 16,
+            "le": 4096
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "metadata": {
+          "name": "metadata",
+          "type": "object",
+          "nullable": false,
+          "required": false,
+          "default": {
+            "factory": "dict"
+          },
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        }
+      }
+    },
+    "CameraResponse": {
+      "name": "CameraResponse",
+      "bases": [],
+      "fields": {
+        "camera_id": {
+          "name": "camera_id",
+          "type": "string",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "name": {
+          "name": "name",
+          "type": "string",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "enabled": {
+          "name": "enabled",
+          "type": "boolean",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "tasks": {
+          "name": "tasks",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "plate_recognition",
+              "fire_smoke",
+              "face_recognition"
+            ],
+            "schema": "TaskName",
+            "nullable": false
+          },
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "source_uri": {
+          "name": "source_uri",
+          "type": "string",
+          "nullable": true,
+          "required": true,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "frame_width": {
+          "name": "frame_width",
+          "type": "integer",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "frame_height": {
+          "name": "frame_height",
+          "type": "integer",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "metadata": {
+          "name": "metadata",
+          "type": "object",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "created_at_utc": {
+          "name": "created_at_utc",
+          "type": "string",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "updated_at_utc": {
+          "name": "updated_at_utc",
+          "type": "string",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "settings_overrides": {
+          "name": "settings_overrides",
+          "type": "object",
+          "nullable": false,
+          "required": false,
+          "default": {
+            "factory": "dict"
+          },
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "effective_settings": {
+          "name": "effective_settings",
+          "type": "object",
+          "nullable": false,
+          "required": false,
+          "default": {
+            "factory": "dict"
+          },
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        }
+      }
+    },
+    "CameraSettingsPatch": {
+      "name": "CameraSettingsPatch",
+      "bases": [],
+      "fields": {
+        "video_ingest_fps": {
+          "name": "video_ingest_fps",
+          "type": "number",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "gt": 0,
+            "le": 240
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "video_preview_fps": {
+          "name": "video_preview_fps",
+          "type": "number",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "gt": 0,
+            "le": 240
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "video_loop": {
+          "name": "video_loop",
           "type": "boolean",
           "nullable": true,
           "required": false,
@@ -1079,8 +962,261 @@ export const backendContractSnapshot = {
           "computed": false,
           "excluded": false
         },
-        "draw_face": {
-          "name": "draw_face",
+        "rtsp_transport": {
+          "name": "rtsp_transport",
+          "type": "string",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "rtsp_open_timeout_ms": {
+          "name": "rtsp_open_timeout_ms",
+          "type": "integer",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "gt": 0
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "rtsp_read_timeout_ms": {
+          "name": "rtsp_read_timeout_ms",
+          "type": "integer",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "gt": 0
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "rtsp_reconnect_seconds": {
+          "name": "rtsp_reconnect_seconds",
+          "type": "number",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "ge": 0.5
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "deepstream_rtsp_latency_ms": {
+          "name": "deepstream_rtsp_latency_ms",
+          "type": "integer",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "gt": 0
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "deepstream_rtsp_stall_timeout_seconds": {
+          "name": "deepstream_rtsp_stall_timeout_seconds",
+          "type": "integer",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "gt": 0
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "fire_confidence": {
+          "name": "fire_confidence",
+          "type": "number",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "ge": 0,
+            "le": 1
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "smoke_confidence": {
+          "name": "smoke_confidence",
+          "type": "number",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "ge": 0,
+            "le": 1
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "plate_confidence": {
+          "name": "plate_confidence",
+          "type": "number",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "ge": 0,
+            "le": 1
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "plate_iou": {
+          "name": "plate_iou",
+          "type": "number",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "ge": 0,
+            "le": 1
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "vehicle_confidence": {
+          "name": "vehicle_confidence",
+          "type": "number",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "ge": 0,
+            "le": 1
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "vehicle_iou": {
+          "name": "vehicle_iou",
+          "type": "number",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "ge": 0,
+            "le": 1
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "face_human_confidence": {
+          "name": "face_human_confidence",
+          "type": "number",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "ge": 0,
+            "le": 1
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "face_detection_confidence": {
+          "name": "face_detection_confidence",
+          "type": "number",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "ge": 0,
+            "le": 1
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "face_recognition_threshold": {
+          "name": "face_recognition_threshold",
+          "type": "number",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "ge": 0,
+            "le": 1
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        }
+      }
+    },
+    "CameraTaskUpdate": {
+      "name": "CameraTaskUpdate",
+      "bases": [],
+      "fields": {
+        "tasks": {
+          "name": "tasks",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "plate_recognition",
+              "fire_smoke",
+              "face_recognition"
+            ],
+            "schema": "TaskName",
+            "nullable": false
+          },
+          "nullable": false,
+          "required": false,
+          "default": {
+            "factory": "set"
+          },
+          "constraints": {
+            "description": "Choose [], [fire_smoke], [plate_recognition], [face_recognition], or any combination. An empty list keeps video playback active and disables AI work."
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        }
+      }
+    },
+    "CameraUpdate": {
+      "name": "CameraUpdate",
+      "bases": [],
+      "fields": {
+        "name": {
+          "name": "name",
+          "type": "string",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "min_length": 1,
+            "max_length": 300
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "enabled": {
+          "name": "enabled",
           "type": "boolean",
           "nullable": true,
           "required": false,
@@ -1090,9 +1226,32 @@ export const backendContractSnapshot = {
           "computed": false,
           "excluded": false
         },
-        "draw_skeleton": {
-          "name": "draw_skeleton",
-          "type": "boolean",
+        "tasks": {
+          "name": "tasks",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "plate_recognition",
+              "fire_smoke",
+              "face_recognition"
+            ],
+            "schema": "TaskName",
+            "nullable": false
+          },
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "description": "Use [] to keep streaming this camera without AI inference."
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "source_uri": {
+          "name": "source_uri",
+          "type": "string",
           "nullable": true,
           "required": false,
           "default": null,
@@ -1101,53 +1260,37 @@ export const backendContractSnapshot = {
           "computed": false,
           "excluded": false
         },
-        "draw_zones": {
-          "name": "draw_zones",
-          "type": "boolean",
+        "frame_width": {
+          "name": "frame_width",
+          "type": "integer",
           "nullable": true,
           "required": false,
           "default": null,
-          "constraints": {},
+          "constraints": {
+            "ge": 16,
+            "le": 4096
+          },
           "readOnly": false,
           "computed": false,
           "excluded": false
         },
-        "face_rec_score": {
-          "name": "face_rec_score",
-          "type": "number",
+        "frame_height": {
+          "name": "frame_height",
+          "type": "integer",
           "nullable": true,
           "required": false,
           "default": null,
-          "constraints": {},
+          "constraints": {
+            "ge": 16,
+            "le": 4096
+          },
           "readOnly": false,
           "computed": false,
           "excluded": false
         },
-        "face_det_score": {
-          "name": "face_det_score",
-          "type": "number",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "human_det_score": {
-          "name": "human_det_score",
-          "type": "number",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "confirmation_threshold": {
-          "name": "confirmation_threshold",
-          "type": "number",
+        "metadata": {
+          "name": "metadata",
+          "type": "object",
           "nullable": true,
           "required": false,
           "default": null,
@@ -1864,30 +2007,30 @@ export const backendContractSnapshot = {
           "computed": false,
           "excluded": false
         },
-        "created_at": {
-          "name": "created_at",
+        "created_at_utc": {
+          "name": "created_at_utc",
           "type": "datetime",
-          "nullable": false,
-          "required": true,
+          "nullable": true,
+          "required": false,
           "default": null,
           "constraints": {},
           "readOnly": false,
           "computed": false,
           "excluded": false
         },
-        "updated_at": {
-          "name": "updated_at",
+        "updated_at_utc": {
+          "name": "updated_at_utc",
           "type": "datetime",
-          "nullable": false,
-          "required": true,
+          "nullable": true,
+          "required": false,
           "default": null,
           "constraints": {},
           "readOnly": false,
           "computed": false,
           "excluded": false
         },
-        "deleted_at": {
-          "name": "deleted_at",
+        "deleted_at_utc": {
+          "name": "deleted_at_utc",
           "type": "datetime",
           "nullable": true,
           "required": false,
@@ -2174,8 +2317,8 @@ export const backendContractSnapshot = {
         }
       }
     },
-    "CreateAdminRequest": {
-      "name": "CreateAdminRequest",
+    "CreateUserRequest": {
+      "name": "CreateUserRequest",
       "bases": [],
       "fields": {
         "username": {
@@ -2186,7 +2329,22 @@ export const backendContractSnapshot = {
           "default": null,
           "constraints": {
             "min_length": 3,
-            "max_length": 50
+            "max_length": 200,
+            "pattern": "^[a-zA-Z0-9_-]+$"
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "password": {
+          "name": "password",
+          "type": "string",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {
+            "min_length": 8,
+            "max_length": 72
           },
           "readOnly": false,
           "computed": false,
@@ -2194,17 +2352,6 @@ export const backendContractSnapshot = {
         },
         "email": {
           "name": "email",
-          "type": "string",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "password": {
-          "name": "password",
           "type": "string",
           "nullable": false,
           "required": true,
@@ -2238,12 +2385,12 @@ export const backendContractSnapshot = {
         }
       }
     },
-    "DetectionLogCreate": {
-      "name": "DetectionLogCreate",
+    "CreateUserResponse": {
+      "name": "CreateUserResponse",
       "bases": [],
       "fields": {
-        "person": {
-          "name": "person",
+        "message": {
+          "name": "message",
           "type": "string",
           "nullable": false,
           "required": true,
@@ -2253,137 +2400,33 @@ export const backendContractSnapshot = {
           "computed": false,
           "excluded": false
         },
-        "confidence": {
-          "name": "confidence",
-          "type": "number",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "ref_img_id": {
-          "name": "ref_img_id",
+        "user_id": {
+          "name": "user_id",
           "type": "integer",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "face_image_path": {
-          "name": "face_image_path",
-          "type": "string",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "body_image_path": {
-          "name": "body_image_path",
-          "type": "string",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "snapshot_image_path": {
-          "name": "snapshot_image_path",
-          "type": "string",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "unknown_faces_path": {
-          "name": "unknown_faces_path",
-          "type": "string",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "log_type": {
-          "name": "log_type",
-          "type": "string",
-          "enum": [
-            "camera",
-            "manual"
-          ],
-          "schema": "LogType",
-          "nullable": true,
-          "required": false,
-          "default": "camera",
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "detection_time": {
-          "name": "detection_time",
-          "type": "datetime",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "room_id": {
-          "name": "room_id",
-          "type": "integer",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "access_granted": {
-          "name": "access_granted",
-          "type": "boolean",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "counts_for_attendance": {
-          "name": "counts_for_attendance",
-          "type": "boolean",
           "nullable": false,
-          "required": false,
-          "default": true,
+          "required": true,
+          "default": null,
           "constraints": {},
           "readOnly": false,
           "computed": false,
           "excluded": false
         },
-        "camera_id": {
-          "name": "camera_id",
-          "type": "integer",
-          "nullable": true,
-          "required": false,
+        "username": {
+          "name": "username",
+          "type": "string",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "role": {
+          "name": "role",
+          "type": "string",
+          "nullable": false,
+          "required": true,
           "default": null,
           "constraints": {},
           "readOnly": false,
@@ -2392,8 +2435,38 @@ export const backendContractSnapshot = {
         }
       }
     },
-    "DetectionLogResponse": {
-      "name": "DetectionLogResponse",
+    "CurrentReleaseResponse": {
+      "name": "CurrentReleaseResponse",
+      "bases": [],
+      "fields": {
+        "project": {
+          "name": "project",
+          "type": "object",
+          "schema": "ProjectMetadata",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "release": {
+          "name": "release",
+          "type": "object",
+          "schema": "ReleaseInfo",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        }
+      }
+    },
+    "DetectionMatchResponse": {
+      "name": "DetectionMatchResponse",
       "bases": [],
       "fields": {
         "id": {
@@ -2407,8 +2480,8 @@ export const backendContractSnapshot = {
           "computed": false,
           "excluded": false
         },
-        "person": {
-          "name": "person",
+        "detection_type": {
+          "name": "detection_type",
           "type": "string",
           "nullable": false,
           "required": true,
@@ -2418,254 +2491,12 @@ export const backendContractSnapshot = {
           "computed": false,
           "excluded": false
         },
-        "confidence": {
-          "name": "confidence",
-          "type": "number",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "detection_time": {
-          "name": "detection_time",
-          "type": "datetime",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "detection_time_utc": {
-          "name": "detection_time_utc",
-          "type": "string",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "detection_time_local": {
-          "name": "detection_time_local",
-          "type": "string",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "detection_time_jalali": {
-          "name": "detection_time_jalali",
-          "type": "string",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "created_at_utc": {
-          "name": "created_at_utc",
-          "type": "string",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "created_at_local": {
-          "name": "created_at_local",
-          "type": "string",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "created_at_jalali": {
-          "name": "created_at_jalali",
-          "type": "string",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "updated_at_utc": {
-          "name": "updated_at_utc",
-          "type": "string",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "updated_at_local": {
-          "name": "updated_at_local",
-          "type": "string",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "updated_at_jalali": {
-          "name": "updated_at_jalali",
-          "type": "string",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "face_image_url": {
-          "name": "face_image_url",
-          "type": "string",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "face_thumbnail": {
-          "name": "face_thumbnail",
-          "type": "string",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "body_image_url": {
-          "name": "body_image_url",
-          "type": "string",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "body_thumbnail": {
-          "name": "body_thumbnail",
-          "type": "string",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "snapshot_image_url": {
-          "name": "snapshot_image_url",
-          "type": "string",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "snapshot_thumbnail": {
-          "name": "snapshot_thumbnail",
-          "type": "string",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "video_url": {
-          "name": "video_url",
-          "type": "string",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "face_video_url": {
-          "name": "face_video_url",
-          "type": "string",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "unknown_faces_path": {
-          "name": "unknown_faces_path",
-          "type": "string",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "log_type": {
-          "name": "log_type",
-          "type": "string",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "ref_img_id": {
-          "name": "ref_img_id",
+        "detection_event_id": {
+          "name": "detection_event_id",
           "type": "integer",
-          "nullable": true,
-          "required": false,
+          "nullable": false,
+          "required": true,
           "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "full_name": {
-          "name": "full_name",
-          "type": "string",
-          "nullable": true,
-          "required": false,
-          "default": "None",
           "constraints": {},
           "readOnly": false,
           "computed": false,
@@ -2674,157 +2505,8 @@ export const backendContractSnapshot = {
         "room_id": {
           "name": "room_id",
           "type": "integer",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "access_granted": {
-          "name": "access_granted",
-          "type": "boolean",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "counts_for_attendance": {
-          "name": "counts_for_attendance",
-          "type": "boolean",
           "nullable": false,
           "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "datetime",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "datetime",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "integer",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "integer",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "created_by_username": {
-          "name": "created_by_username",
-          "type": "string",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "updated_by_username": {
-          "name": "updated_by_username",
-          "type": "string",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "room_name": {
-          "name": "room_name",
-          "type": "string",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "camera_name": {
-          "name": "camera_name",
-          "type": "string",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "section_name": {
-          "name": "section_name",
-          "type": "string",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "building_name": {
-          "name": "building_name",
-          "type": "string",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        }
-      }
-    },
-    "DetectionLogUpdate": {
-      "name": "DetectionLogUpdate",
-      "bases": [],
-      "fields": {
-        "person": {
-          "name": "person",
-          "type": "string",
-          "nullable": true,
-          "required": false,
           "default": null,
           "constraints": {},
           "readOnly": false,
@@ -2837,8 +2519,375 @@ export const backendContractSnapshot = {
           "nullable": true,
           "required": false,
           "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "camera_id": {
+          "name": "camera_id",
+          "type": "string",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "track_id": {
+          "name": "track_id",
+          "type": "integer",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "transition_type": {
+          "name": "transition_type",
+          "type": "string",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "matched_at_utc": {
+          "name": "matched_at_utc",
+          "type": "string",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        }
+      }
+    },
+    "DeveloperTestRequest": {
+      "name": "DeveloperTestRequest",
+      "bases": [],
+      "fields": {
+        "method": {
+          "name": "method",
+          "type": "string",
+          "nullable": false,
+          "required": true,
+          "default": null,
           "constraints": {
-            "gt": 0
+            "examples": [
+              "GET"
+            ]
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "path": {
+          "name": "path",
+          "type": "string",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {
+            "examples": [
+              "/api/v1/cameras/active"
+            ]
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "query": {
+          "name": "query",
+          "type": "object",
+          "nullable": false,
+          "required": false,
+          "default": {
+            "factory": "dict"
+          },
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "headers": {
+          "name": "headers",
+          "type": "object",
+          "nullable": false,
+          "required": false,
+          "default": {
+            "factory": "dict"
+          },
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "body": {
+          "name": "body",
+          "type": "unknown",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        }
+      }
+    },
+    "DisplaySettingsPatch": {
+      "name": "DisplaySettingsPatch",
+      "bases": [],
+      "fields": {
+        "draw_box": {
+          "name": "draw_box",
+          "type": "boolean",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "draw_face": {
+          "name": "draw_face",
+          "type": "boolean",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "draw_skeleton": {
+          "name": "draw_skeleton",
+          "type": "boolean",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "draw_zones": {
+          "name": "draw_zones",
+          "type": "boolean",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        }
+      }
+    },
+    "DuplicateError": {
+      "name": "DuplicateError",
+      "bases": [],
+      "fields": {
+        "detail": {
+          "name": "detail",
+          "type": "string",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        }
+      }
+    },
+    "FaceQualitySettingsPatch": {
+      "name": "FaceQualitySettingsPatch",
+      "bases": [],
+      "fields": {
+        "quality_threshold": {
+          "name": "quality_threshold",
+          "type": "number",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "ge": 0.0,
+            "le": 1.0
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "blur_threshold": {
+          "name": "blur_threshold",
+          "type": "number",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "ge": 0.0
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "min_face_width": {
+          "name": "min_face_width",
+          "type": "integer",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "ge": 1,
+            "le": 4096
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "min_face_height": {
+          "name": "min_face_height",
+          "type": "integer",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "ge": 1,
+            "le": 4096
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "min_eye_distance": {
+          "name": "min_eye_distance",
+          "type": "number",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "ge": 0.0
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "max_abs_yaw": {
+          "name": "max_abs_yaw",
+          "type": "number",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "gt": 0.0,
+            "le": 90.0
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "max_abs_pitch": {
+          "name": "max_abs_pitch",
+          "type": "number",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "gt": 0.0,
+            "le": 90.0
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "max_abs_roll": {
+          "name": "max_abs_roll",
+          "type": "number",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "gt": 0.0,
+            "le": 90.0
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "require_landmarks": {
+          "name": "require_landmarks",
+          "type": "boolean",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        }
+      }
+    },
+    "FireLogCreate": {
+      "name": "FireLogCreate",
+      "bases": [],
+      "fields": {
+        "detection_time": {
+          "name": "detection_time",
+          "type": "datetime",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "camera_id": {
+          "name": "camera_id",
+          "type": "string",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {
+            "min_length": 1,
+            "description": "شناسه دوربین"
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "hazard_type": {
+          "name": "hazard_type",
+          "type": "string",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {
+            "description": "نوع خطر"
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "severity": {
+          "name": "severity",
+          "type": "string",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {
+            "pattern": "^(low|medium|high)$",
+            "description": "شدت"
           },
           "readOnly": false,
           "computed": false,
@@ -2850,441 +2899,458 @@ export const backendContractSnapshot = {
           "nullable": true,
           "required": false,
           "default": null,
-          "constraints": {},
+          "constraints": {
+            "ge": 0,
+            "le": 1,
+            "description": "میزان اطمینان"
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "snapshot_url": {
+          "name": "snapshot_url",
+          "type": "string",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "description": "آدرس تصویر لحظه‌ای"
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "video_url": {
+          "name": "video_url",
+          "type": "string",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "description": "آدرس ویدیو"
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "thumbnail_url": {
+          "name": "thumbnail_url",
+          "type": "string",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "description": "آدرس تصویر بندانگشتی"
+          },
           "readOnly": false,
           "computed": false,
           "excluded": false
         }
       }
     },
-    "GeneralSettingsBase": {
-      "name": "GeneralSettingsBase",
+    "FireLogUpdate": {
+      "name": "FireLogUpdate",
       "bases": [],
       "fields": {
-        "enable_processing": {
-          "name": "enable_processing",
-          "type": "boolean",
-          "nullable": false,
+        "detection_time": {
+          "name": "detection_time",
+          "type": "datetime",
+          "nullable": true,
           "required": false,
-          "default": true,
-          "constraints": {},
+          "default": null,
+          "constraints": {
+            "description": "زمان تشخیص"
+          },
           "readOnly": false,
           "computed": false,
           "excluded": false
         },
-        "process_fire": {
-          "name": "process_fire",
-          "type": "boolean",
-          "nullable": false,
+        "camera_id": {
+          "name": "camera_id",
+          "type": "string",
+          "nullable": true,
           "required": false,
-          "default": false,
-          "constraints": {},
+          "default": null,
+          "constraints": {
+            "description": "شناسه دوربین"
+          },
           "readOnly": false,
           "computed": false,
           "excluded": false
         },
-        "process_plate": {
-          "name": "process_plate",
-          "type": "boolean",
-          "nullable": false,
+        "hazard_type": {
+          "name": "hazard_type",
+          "type": "string",
+          "nullable": true,
           "required": false,
-          "default": false,
-          "constraints": {},
+          "default": null,
+          "constraints": {
+            "description": "نوع خطر"
+          },
           "readOnly": false,
           "computed": false,
           "excluded": false
         },
-        "margin_level": {
-          "name": "margin_level",
+        "severity": {
+          "name": "severity",
+          "type": "string",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "description": "شدت"
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "confidence": {
+          "name": "confidence",
           "type": "number",
-          "nullable": false,
+          "nullable": true,
           "required": false,
-          "default": 1.0,
-          "constraints": {},
+          "default": null,
+          "constraints": {
+            "ge": 0,
+            "le": 1,
+            "description": "میزان اطمینان"
+          },
           "readOnly": false,
           "computed": false,
           "excluded": false
         },
-        "draw_box": {
-          "name": "draw_box",
-          "type": "boolean",
-          "nullable": false,
+        "snapshot_url": {
+          "name": "snapshot_url",
+          "type": "string",
+          "nullable": true,
           "required": false,
-          "default": true,
-          "constraints": {},
+          "default": null,
+          "constraints": {
+            "description": "آدرس تصویر لحظه‌ای"
+          },
           "readOnly": false,
           "computed": false,
           "excluded": false
         },
-        "draw_face": {
-          "name": "draw_face",
-          "type": "boolean",
-          "nullable": false,
+        "video_url": {
+          "name": "video_url",
+          "type": "string",
+          "nullable": true,
           "required": false,
-          "default": true,
-          "constraints": {},
+          "default": null,
+          "constraints": {
+            "description": "آدرس ویدیو"
+          },
           "readOnly": false,
           "computed": false,
           "excluded": false
         },
-        "draw_skeleton": {
-          "name": "draw_skeleton",
-          "type": "boolean",
-          "nullable": false,
+        "thumbnail_url": {
+          "name": "thumbnail_url",
+          "type": "string",
+          "nullable": true,
           "required": false,
-          "default": false,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "draw_zones": {
-          "name": "draw_zones",
-          "type": "boolean",
-          "nullable": false,
-          "required": false,
-          "default": true,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "face_rec_score": {
-          "name": "face_rec_score",
-          "type": "number",
-          "nullable": false,
-          "required": false,
-          "default": 0.4,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "face_det_score": {
-          "name": "face_det_score",
-          "type": "number",
-          "nullable": false,
-          "required": false,
-          "default": 0.4,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "human_det_score": {
-          "name": "human_det_score",
-          "type": "number",
-          "nullable": false,
-          "required": false,
-          "default": 0.4,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "confirmation_threshold": {
-          "name": "confirmation_threshold",
-          "type": "number",
-          "nullable": false,
-          "required": false,
-          "default": 0.6,
-          "constraints": {},
+          "default": null,
+          "constraints": {
+            "description": "آدرس تصویر بندانگشتی"
+          },
           "readOnly": false,
           "computed": false,
           "excluded": false
         }
       }
     },
-    "GeneralSettingsResponse": {
-      "name": "GeneralSettingsResponse",
-      "bases": [
-        "GeneralSettingsBase"
-      ],
-      "fields": {
-        "enable_processing": {
-          "name": "enable_processing",
-          "type": "boolean",
-          "nullable": false,
-          "required": false,
-          "default": true,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "process_fire": {
-          "name": "process_fire",
-          "type": "boolean",
-          "nullable": false,
-          "required": false,
-          "default": false,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "process_plate": {
-          "name": "process_plate",
-          "type": "boolean",
-          "nullable": false,
-          "required": false,
-          "default": false,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "margin_level": {
-          "name": "margin_level",
-          "type": "number",
-          "nullable": false,
-          "required": false,
-          "default": 1.0,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "draw_box": {
-          "name": "draw_box",
-          "type": "boolean",
-          "nullable": false,
-          "required": false,
-          "default": true,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "draw_face": {
-          "name": "draw_face",
-          "type": "boolean",
-          "nullable": false,
-          "required": false,
-          "default": true,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "draw_skeleton": {
-          "name": "draw_skeleton",
-          "type": "boolean",
-          "nullable": false,
-          "required": false,
-          "default": false,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "draw_zones": {
-          "name": "draw_zones",
-          "type": "boolean",
-          "nullable": false,
-          "required": false,
-          "default": true,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "face_rec_score": {
-          "name": "face_rec_score",
-          "type": "number",
-          "nullable": false,
-          "required": false,
-          "default": 0.4,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "face_det_score": {
-          "name": "face_det_score",
-          "type": "number",
-          "nullable": false,
-          "required": false,
-          "default": 0.4,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "human_det_score": {
-          "name": "human_det_score",
-          "type": "number",
-          "nullable": false,
-          "required": false,
-          "default": 0.4,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "confirmation_threshold": {
-          "name": "confirmation_threshold",
-          "type": "number",
-          "nullable": false,
-          "required": false,
-          "default": 0.6,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "id": {
-          "name": "id",
-          "type": "integer",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "datetime",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "datetime",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "integer",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "integer",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        }
-      }
-    },
-    "GeneralSettingsUpdate": {
-      "name": "GeneralSettingsUpdate",
+    "FireSmokePolicyPatch": {
+      "name": "FireSmokePolicyPatch",
       "bases": [],
       "fields": {
-        "enable_processing": {
-          "name": "enable_processing",
-          "type": "boolean",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "process_fire": {
-          "name": "process_fire",
-          "type": "boolean",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "process_plate": {
-          "name": "process_plate",
-          "type": "boolean",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "margin_level": {
-          "name": "margin_level",
+        "window_seconds": {
+          "name": "window_seconds",
           "type": "number",
           "nullable": true,
           "required": false,
           "default": null,
-          "constraints": {},
+          "constraints": {
+            "ge": 0.25,
+            "le": 300.0
+          },
           "readOnly": false,
           "computed": false,
           "excluded": false
         },
-        "draw_box": {
-          "name": "draw_box",
-          "type": "boolean",
+        "low_count": {
+          "name": "low_count",
+          "type": "integer",
           "nullable": true,
           "required": false,
           "default": null,
-          "constraints": {},
+          "constraints": {
+            "ge": 1,
+            "le": 100000
+          },
           "readOnly": false,
           "computed": false,
           "excluded": false
         },
-        "draw_face": {
-          "name": "draw_face",
-          "type": "boolean",
+        "medium_count": {
+          "name": "medium_count",
+          "type": "integer",
           "nullable": true,
           "required": false,
           "default": null,
-          "constraints": {},
+          "constraints": {
+            "ge": 2,
+            "le": 100000
+          },
           "readOnly": false,
           "computed": false,
           "excluded": false
         },
-        "draw_skeleton": {
-          "name": "draw_skeleton",
-          "type": "boolean",
+        "high_count": {
+          "name": "high_count",
+          "type": "integer",
           "nullable": true,
           "required": false,
           "default": null,
-          "constraints": {},
+          "constraints": {
+            "ge": 3,
+            "le": 100000
+          },
           "readOnly": false,
           "computed": false,
           "excluded": false
-        },
-        "draw_zones": {
-          "name": "draw_zones",
-          "type": "boolean",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "face_rec_score": {
-          "name": "face_rec_score",
+        }
+      }
+    },
+    "FireSmokeSettingsUpdate": {
+      "name": "FireSmokeSettingsUpdate",
+      "bases": [],
+      "fields": {
+        "window_seconds": {
+          "name": "window_seconds",
           "type": "number",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {
+            "ge": 0.25,
+            "le": 300.0,
+            "description": "مدت پنجره زمانی (ثانیه)"
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "low_count": {
+          "name": "low_count",
+          "type": "integer",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {
+            "ge": 1,
+            "le": 100000,
+            "description": "تعداد آستانه پایین"
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "medium_count": {
+          "name": "medium_count",
+          "type": "integer",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {
+            "ge": 2,
+            "le": 100000,
+            "description": "تعداد آستانه متوسط"
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "high_count": {
+          "name": "high_count",
+          "type": "integer",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {
+            "ge": 3,
+            "le": 100000,
+            "description": "تعداد آستانه بالا"
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        }
+      }
+    },
+    "FrameRoundResponse": {
+      "name": "FrameRoundResponse",
+      "bases": [],
+      "fields": {
+        "round_sequence": {
+          "name": "round_sequence",
+          "type": "integer",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "received_frames": {
+          "name": "received_frames",
+          "type": "integer",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "accepted_sources": {
+          "name": "accepted_sources",
+          "type": "integer",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "task_submissions": {
+          "name": "task_submissions",
+          "type": "integer",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        }
+      }
+    },
+    "GeneralPlateSettingsUpdate": {
+      "name": "GeneralPlateSettingsUpdate",
+      "bases": [],
+      "fields": {
+        "vehicle_confidence": {
+          "name": "vehicle_confidence",
+          "type": "number",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {
+            "ge": 0.0,
+            "le": 1.0
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "plate_confidence": {
+          "name": "plate_confidence",
+          "type": "number",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {
+            "ge": 0.0,
+            "le": 1.0
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "ocr_confidence": {
+          "name": "ocr_confidence",
+          "type": "number",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {
+            "ge": 0.0,
+            "le": 1.0
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "min_vehicle_width_pixels": {
+          "name": "min_vehicle_width_pixels",
+          "type": "integer",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {
+            "ge": 1,
+            "le": 4096
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "min_vehicle_height_pixels": {
+          "name": "min_vehicle_height_pixels",
+          "type": "integer",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {
+            "ge": 1,
+            "le": 4096
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "min_vehicle_area_ratio": {
+          "name": "min_vehicle_area_ratio",
+          "type": "number",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {
+            "ge": 0.0,
+            "le": 1.0
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "vehicle_crop_padding_ratio": {
+          "name": "vehicle_crop_padding_ratio",
+          "type": "number",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {
+            "ge": 0.0,
+            "le": 0.5
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        }
+      }
+    },
+    "GeneralSettingsPatch": {
+      "name": "GeneralSettingsPatch",
+      "bases": [],
+      "fields": {
+        "models": {
+          "name": "models",
+          "type": "object",
+          "schema": "ModelSettingsPatch",
           "nullable": true,
           "required": false,
           "default": null,
@@ -3293,9 +3359,10 @@ export const backendContractSnapshot = {
           "computed": false,
           "excluded": false
         },
-        "face_det_score": {
-          "name": "face_det_score",
-          "type": "number",
+        "plate_detection": {
+          "name": "plate_detection",
+          "type": "object",
+          "schema": "PlateDetectionPatch",
           "nullable": true,
           "required": false,
           "default": null,
@@ -3304,9 +3371,10 @@ export const backendContractSnapshot = {
           "computed": false,
           "excluded": false
         },
-        "human_det_score": {
-          "name": "human_det_score",
-          "type": "number",
+        "fire_smoke_detection": {
+          "name": "fire_smoke_detection",
+          "type": "object",
+          "schema": "FireSmokePolicyPatch",
           "nullable": true,
           "required": false,
           "default": null,
@@ -3315,9 +3383,22 @@ export const backendContractSnapshot = {
           "computed": false,
           "excluded": false
         },
-        "confirmation_threshold": {
-          "name": "confirmation_threshold",
-          "type": "number",
+        "operational": {
+          "name": "operational",
+          "type": "object",
+          "schema": "OperationalSettingsPatch",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "display": {
+          "name": "display",
+          "type": "object",
+          "schema": "DisplaySettingsPatch",
           "nullable": true,
           "required": false,
           "default": null,
@@ -3371,13 +3452,6 @@ export const backendContractSnapshot = {
         "holiday_type": {
           "name": "holiday_type",
           "type": "string",
-          "enum": [
-            "national",
-            "religious",
-            "company",
-            "other"
-          ],
-          "schema": "HolidayType",
           "nullable": false,
           "required": false,
           "default": "national",
@@ -3451,7 +3525,7 @@ export const backendContractSnapshot = {
           "name": "description",
           "type": "string",
           "nullable": true,
-          "required": true,
+          "required": false,
           "default": null,
           "constraints": {},
           "readOnly": false,
@@ -3517,7 +3591,7 @@ export const backendContractSnapshot = {
           "name": "created_by",
           "type": "integer",
           "nullable": true,
-          "required": true,
+          "required": false,
           "default": null,
           "constraints": {},
           "readOnly": false,
@@ -3528,7 +3602,7 @@ export const backendContractSnapshot = {
           "name": "updated_by",
           "type": "integer",
           "nullable": true,
-          "required": true,
+          "required": false,
           "default": null,
           "constraints": {},
           "readOnly": false,
@@ -3602,13 +3676,6 @@ export const backendContractSnapshot = {
         "holiday_type": {
           "name": "holiday_type",
           "type": "string",
-          "enum": [
-            "national",
-            "religious",
-            "company",
-            "other"
-          ],
-          "schema": "HolidayType",
           "nullable": true,
           "required": false,
           "default": null,
@@ -3641,80 +3708,67 @@ export const backendContractSnapshot = {
         }
       }
     },
-    "LogSummaryResponse": {
-      "name": "LogSummaryResponse",
+    "LegacyCameraBatchActiveUpdate": {
+      "name": "LegacyCameraBatchActiveUpdate",
       "bases": [],
       "fields": {
-        "total_detections": {
-          "name": "total_detections",
-          "type": "integer",
+        "ids": {
+          "name": "ids",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "nullable": false
+          },
           "nullable": false,
           "required": true,
           "default": null,
-          "constraints": {},
+          "constraints": {
+            "min_length": 1
+          },
           "readOnly": false,
           "computed": false,
           "excluded": false
         },
-        "unique_personnel": {
-          "name": "unique_personnel",
-          "type": "integer",
+        "active_status": {
+          "name": "active_status",
+          "type": "array",
+          "items": {
+            "type": "boolean",
+            "nullable": false
+          },
           "nullable": false,
           "required": true,
           "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "average_confidence": {
-          "name": "average_confidence",
-          "type": "number",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "first_detection": {
-          "name": "first_detection",
-          "type": "datetime",
-          "nullable": true,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "last_detection": {
-          "name": "last_detection",
-          "type": "datetime",
-          "nullable": true,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "date_range_days": {
-          "name": "date_range_days",
-          "type": "integer",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
+          "constraints": {
+            "min_length": 1
+          },
           "readOnly": false,
           "computed": false,
           "excluded": false
         }
       }
     },
-    "PasswordChange": {
-      "name": "PasswordChange",
+    "LegacyCameraHealthCheckRequest": {
+      "name": "LegacyCameraHealthCheckRequest",
+      "bases": [],
+      "fields": {
+        "camera_url": {
+          "name": "camera_url",
+          "type": "string",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {
+            "min_length": 1
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        }
+      }
+    },
+    "LegacyPasswordChangeRequest": {
+      "name": "LegacyPasswordChangeRequest",
       "bases": [],
       "fields": {
         "old_password": {
@@ -3723,7 +3777,10 @@ export const backendContractSnapshot = {
           "nullable": false,
           "required": true,
           "default": null,
-          "constraints": {},
+          "constraints": {
+            "min_length": 1,
+            "max_length": 500
+          },
           "readOnly": false,
           "computed": false,
           "excluded": false
@@ -3734,7 +3791,10 @@ export const backendContractSnapshot = {
           "nullable": false,
           "required": true,
           "default": null,
-          "constraints": {},
+          "constraints": {
+            "min_length": 8,
+            "max_length": 72
+          },
           "readOnly": false,
           "computed": false,
           "excluded": false
@@ -3745,16 +3805,21 @@ export const backendContractSnapshot = {
           "nullable": false,
           "required": true,
           "default": null,
-          "constraints": {},
+          "constraints": {
+            "min_length": 1,
+            "max_length": 72
+          },
           "readOnly": false,
           "computed": false,
           "excluded": false
         }
       }
     },
-    "Personnel": {
-      "name": "Personnel",
-      "bases": [],
+    "LegacyRoleChangeResponse": {
+      "name": "LegacyRoleChangeResponse",
+      "bases": [
+        "UserResponse"
+      ],
       "fields": {
         "id": {
           "name": "id",
@@ -3767,8 +3832,8 @@ export const backendContractSnapshot = {
           "computed": false,
           "excluded": false
         },
-        "fname": {
-          "name": "fname",
+        "username": {
+          "name": "username",
           "type": "string",
           "nullable": false,
           "required": true,
@@ -3778,8 +3843,8 @@ export const backendContractSnapshot = {
           "computed": false,
           "excluded": false
         },
-        "lname": {
-          "name": "lname",
+        "email": {
+          "name": "email",
           "type": "string",
           "nullable": false,
           "required": true,
@@ -3789,8 +3854,19 @@ export const backendContractSnapshot = {
           "computed": false,
           "excluded": false
         },
-        "national_code": {
-          "name": "national_code",
+        "full_name": {
+          "name": "full_name",
+          "type": "string",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "role": {
+          "name": "role",
           "type": "string",
           "nullable": false,
           "required": true,
@@ -3800,42 +3876,11 @@ export const backendContractSnapshot = {
           "computed": false,
           "excluded": false
         },
-        "employee_type": {
-          "name": "employee_type",
-          "type": "string",
-          "enum": [
-            "contractor",
-            "customer",
-            "guest",
-            "employee",
-            "unknown"
-          ],
-          "schema": "EmployeeType",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "department_id": {
-          "name": "department_id",
-          "type": "object",
-          "schema": "SectionSimpleResponse",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "degree": {
-          "name": "degree",
-          "type": "string",
-          "nullable": true,
-          "required": false,
+        "is_active": {
+          "name": "is_active",
+          "type": "boolean",
+          "nullable": false,
+          "required": true,
           "default": null,
           "constraints": {},
           "readOnly": false,
@@ -3853,531 +3898,8 @@ export const backendContractSnapshot = {
           "computed": false,
           "excluded": false
         },
-        "rooms": {
-          "name": "rooms",
-          "type": "array",
-          "items": {
-            "type": "object",
-            "schema": "RoomResponse",
-            "nullable": false
-          },
-          "nullable": false,
-          "required": false,
-          "default": [],
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "primary_image": {
-          "name": "primary_image",
-          "type": "string",
-          "nullable": true,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "primary_image_base64": {
-          "name": "primary_image_base64",
-          "type": "string",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "shift_id": {
-          "name": "shift_id",
-          "type": "integer",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "shift_name": {
-          "name": "shift_name",
-          "type": "string",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "shift_start_time": {
-          "name": "shift_start_time",
-          "type": "string",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "shift_end_time": {
-          "name": "shift_end_time",
-          "type": "string",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        }
-      }
-    },
-    "PersonnelCreate": {
-      "name": "PersonnelCreate",
-      "bases": [
-        "PersonnelBase"
-      ],
-      "fields": {
-        "fname": {
-          "name": "fname",
-          "type": "string",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "lname": {
-          "name": "lname",
-          "type": "string",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "national_code": {
-          "name": "national_code",
-          "type": "string",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "employee_type": {
-          "name": "employee_type",
-          "type": "string",
-          "enum": [
-            "contractor",
-            "customer",
-            "guest",
-            "employee",
-            "unknown"
-          ],
-          "schema": "EmployeeType",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "department_id": {
-          "name": "department_id",
-          "type": "integer",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "degree": {
-          "name": "degree",
-          "type": "string",
-          "enum": [
-            "بیسواد",
-            "زیر دیپلم",
-            "دیپلم",
-            "فوق دیپلم",
-            "لیسانس",
-            "فوق لیسانس",
-            "دکتری",
-            "نامشخص"
-          ],
-          "schema": "Degree",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "shift_id": {
-          "name": "shift_id",
-          "type": "integer",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        }
-      }
-    },
-    "PersonnelRequestCreate": {
-      "name": "PersonnelRequestCreate",
-      "bases": [
-        "PersonnelRequestBase"
-      ],
-      "fields": {
-        "personnel_id": {
-          "name": "personnel_id",
-          "type": "integer",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "request_type": {
-          "name": "request_type",
-          "type": "string",
-          "enum": [
-            "earned_leave",
-            "sick_leave",
-            "unpaid_leave",
-            "mission",
-            "overtime"
-          ],
-          "schema": "RequestType",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "duration_type": {
-          "name": "duration_type",
-          "type": "string",
-          "enum": [
-            "daily",
-            "hourly"
-          ],
-          "schema": "RequestDurationType",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "start_date": {
-          "name": "start_date",
-          "type": "date",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {
-            "description": "تاریخ شروع شمسی با فرمت YYYY-MM-DD"
-          },
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "end_date": {
-          "name": "end_date",
-          "type": "date",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {
-            "description": "تاریخ پایان شمسی با فرمت YYYY-MM-DD"
-          },
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "start_time": {
-          "name": "start_time",
-          "type": "time",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {
-            "description": "ساعت محلی با فرمت HH:MM[:SS] و بدون timezone"
-          },
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "end_time": {
-          "name": "end_time",
-          "type": "time",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {
-            "description": "ساعت محلی با فرمت HH:MM[:SS] و بدون timezone"
-          },
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "description": {
-          "name": "description",
-          "type": "string",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        }
-      }
-    },
-    "PersonnelRequestResponse": {
-      "name": "PersonnelRequestResponse",
-      "bases": [
-        "PersonnelRequestBase"
-      ],
-      "fields": {
-        "personnel_id": {
-          "name": "personnel_id",
-          "type": "integer",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "request_type": {
-          "name": "request_type",
-          "type": "string",
-          "enum": [
-            "earned_leave",
-            "sick_leave",
-            "unpaid_leave",
-            "mission",
-            "overtime"
-          ],
-          "schema": "RequestType",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "duration_type": {
-          "name": "duration_type",
-          "type": "string",
-          "enum": [
-            "daily",
-            "hourly"
-          ],
-          "schema": "RequestDurationType",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "start_date": {
-          "name": "start_date",
-          "type": "date",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {
-            "description": "تاریخ شروع شمسی با فرمت YYYY-MM-DD"
-          },
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "end_date": {
-          "name": "end_date",
-          "type": "date",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "start_time": {
-          "name": "start_time",
-          "type": "time",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {
-            "description": "ساعت محلی با فرمت HH:MM[:SS] و بدون timezone"
-          },
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "end_time": {
-          "name": "end_time",
-          "type": "time",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {
-            "description": "ساعت محلی با فرمت HH:MM[:SS] و بدون timezone"
-          },
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "description": {
-          "name": "description",
-          "type": "string",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "id": {
-          "name": "id",
-          "type": "integer",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "duration_days": {
-          "name": "duration_days",
-          "type": "number",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "duration_minutes": {
-          "name": "duration_minutes",
-          "type": "integer",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "status": {
-          "name": "status",
-          "type": "string",
-          "enum": [
-            "waiting",
-            "accepted",
-            "rejected"
-          ],
-          "schema": "RequestStatus",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "admin_notes": {
-          "name": "admin_notes",
-          "type": "string",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "rejection_reason": {
-          "name": "rejection_reason",
-          "type": "string",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "datetime",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "datetime",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "reviewed_by": {
-          "name": "reviewed_by",
-          "type": "integer",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "reviewed_at": {
-          "name": "reviewed_at",
+        "last_login": {
+          "name": "last_login",
           "type": "datetime",
           "nullable": true,
           "required": false,
@@ -4387,56 +3909,22 @@ export const backendContractSnapshot = {
           "computed": false,
           "excluded": false
         },
-        "duration_hours": {
-          "name": "duration_hours",
-          "type": "number",
-          "nullable": true,
+        "user_id": {
+          "name": "user_id",
+          "type": "integer",
+          "nullable": false,
           "required": true,
           "default": null,
           "constraints": {},
-          "readOnly": true,
-          "computed": true,
-          "excluded": false
-        }
-      }
-    },
-    "PersonnelRequestUpdate": {
-      "name": "PersonnelRequestUpdate",
-      "bases": [],
-      "fields": {
-        "status": {
-          "name": "status",
-          "type": "string",
-          "enum": [
-            "waiting",
-            "accepted",
-            "rejected"
-          ],
-          "schema": "RequestStatus",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
           "readOnly": false,
           "computed": false,
           "excluded": false
         },
-        "admin_notes": {
-          "name": "admin_notes",
+        "message": {
+          "name": "message",
           "type": "string",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "rejection_reason": {
-          "name": "rejection_reason",
-          "type": "string",
-          "nullable": true,
-          "required": false,
+          "nullable": false,
+          "required": true,
           "default": null,
           "constraints": {},
           "readOnly": false,
@@ -4445,258 +3933,1117 @@ export const backendContractSnapshot = {
         }
       }
     },
-    "PersonnelUpdate": {
-      "name": "PersonnelUpdate",
+    "LoginRequest": {
+      "name": "LoginRequest",
       "bases": [],
       "fields": {
-        "fname": {
-          "name": "fname",
+        "username": {
+          "name": "username",
           "type": "string",
-          "nullable": true,
-          "required": false,
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {
+            "min_length": 1,
+            "max_length": 200
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "password": {
+          "name": "password",
+          "type": "string",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {
+            "min_length": 1,
+            "max_length": 500
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        }
+      }
+    },
+    "LogoutRequest": {
+      "name": "LogoutRequest",
+      "bases": [],
+      "fields": {
+        "refresh_token": {
+          "name": "refresh_token",
+          "type": "string",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {
+            "min_length": 1
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        }
+      }
+    },
+    "LogoutResponse": {
+      "name": "LogoutResponse",
+      "bases": [],
+      "fields": {
+        "message": {
+          "name": "message",
+          "type": "string",
+          "nullable": false,
+          "required": true,
           "default": null,
           "constraints": {},
           "readOnly": false,
           "computed": false,
           "excluded": false
-        },
-        "lname": {
-          "name": "lname",
+        }
+      }
+    },
+    "ModelConversionRequest": {
+      "name": "ModelConversionRequest",
+      "bases": [],
+      "fields": {
+        "source_model": {
+          "name": "source_model",
           "type": "string",
-          "nullable": true,
-          "required": false,
+          "nullable": false,
+          "required": true,
           "default": null,
-          "constraints": {},
+          "constraints": {
+            "description": "Relative .pt path returned by GET /api/v1/models/artifacts."
+          },
           "readOnly": false,
           "computed": false,
           "excluded": false
         },
-        "national_code": {
-          "name": "national_code",
+        "output_directory": {
+          "name": "output_directory",
           "type": "string",
           "nullable": true,
           "required": false,
           "default": null,
-          "constraints": {},
+          "constraints": {
+            "description": "Relative directory below MODEL_ROOT_PATH; defaults beside the PT file."
+          },
           "readOnly": false,
           "computed": false,
           "excluded": false
         },
-        "employee_type": {
-          "name": "employee_type",
-          "type": "string",
-          "enum": [
-            "contractor",
-            "customer",
-            "guest",
-            "employee",
-            "unknown"
-          ],
-          "schema": "EmployeeType",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "department_id": {
-          "name": "department_id",
+        "imgsz": {
+          "name": "imgsz",
           "type": "integer",
           "nullable": true,
           "required": false,
           "default": null,
-          "constraints": {},
+          "constraints": {
+            "ge": 32,
+            "le": 4096
+          },
           "readOnly": false,
           "computed": false,
           "excluded": false
         },
-        "degree": {
-          "name": "degree",
-          "type": "string",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "shift_id": {
-          "name": "shift_id",
-          "type": "integer",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        }
-      }
-    },
-    "PlateLogBase": {
-      "name": "PlateLogBase",
-      "bases": [],
-      "fields": {
-        "plate_id": {
-          "name": "plate_id",
+        "batch": {
+          "name": "batch",
           "type": "integer",
           "nullable": true,
           "required": false,
           "default": null,
           "constraints": {
             "ge": 1,
-            "description": "شناسه پلاک ثبت‌شده"
+            "le": 128
           },
           "readOnly": false,
           "computed": false,
           "excluded": false
         },
-        "plate_full_number": {
-          "name": "plate_full_number",
-          "type": "string",
-          "nullable": false,
-          "required": true,
+        "workspace_gb": {
+          "name": "workspace_gb",
+          "type": "number",
+          "nullable": true,
+          "required": false,
           "default": null,
           "constraints": {
-            "max_length": 32,
-            "description": "شماره کامل پلاک"
+            "ge": 0.25,
+            "le": 128.0
           },
           "readOnly": false,
           "computed": false,
           "excluded": false
         },
-        "raw_plate_text": {
-          "name": "raw_plate_text",
+        "half": {
+          "name": "half",
+          "type": "boolean",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "dynamic": {
+          "name": "dynamic",
+          "type": "boolean",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "device": {
+          "name": "device",
+          "type": "string",
+          "nullable": false,
+          "required": false,
+          "default": "0",
+          "constraints": {
+            "min_length": 1,
+            "max_length": 50
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "create_onnx_fallback": {
+          "name": "create_onnx_fallback",
+          "type": "boolean",
+          "nullable": false,
+          "required": false,
+          "default": true,
+          "constraints": {
+            "description": "Also export ONNX so it is available when TensorRT cannot run."
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "select_when_ready": {
+          "name": "select_when_ready",
+          "type": "boolean",
+          "nullable": false,
+          "required": false,
+          "default": true,
+          "constraints": {
+            "description": "Persist the created engine, or successful ONNX fallback, as this model role's exact selection in general settings."
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "overwrite": {
+          "name": "overwrite",
+          "type": "boolean",
+          "nullable": false,
+          "required": false,
+          "default": false,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "timeout_seconds": {
+          "name": "timeout_seconds",
+          "type": "integer",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "ge": 30,
+            "le": 7200,
+            "description": "Maximum time for each format before engine falls back to ONNX."
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        }
+      }
+    },
+    "ModelSettingsPatch": {
+      "name": "ModelSettingsPatch",
+      "bases": [],
+      "fields": {
+        "fire_smoke_model": {
+          "name": "fire_smoke_model",
           "type": "string",
           "nullable": true,
           "required": false,
           "default": null,
           "constraints": {
-            "max_length": 64,
-            "description": "متن خام تشخیص پلاک"
+            "description": "Exact catalog file for fire/smoke. Selecting .engine or .onnx keeps that format first for this model."
           },
           "readOnly": false,
           "computed": false,
           "excluded": false
         },
-        "detection_time": {
-          "name": "detection_time",
-          "type": "datetime",
-          "nullable": false,
-          "required": true,
+        "vehicle_detector_model": {
+          "name": "vehicle_detector_model",
+          "type": "string",
+          "nullable": true,
+          "required": false,
           "default": null,
           "constraints": {
-            "description": "زمان تشخیص"
+            "description": "Exact catalog file for vehicle detection. Selecting .engine or .onnx keeps that format first for this model."
           },
           "readOnly": false,
           "computed": false,
           "excluded": false
         },
-        "camera_id": {
-          "name": "camera_id",
+        "plate_detector_model": {
+          "name": "plate_detector_model",
+          "type": "string",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "description": "Exact catalog file for plate detection. Selecting .engine or .onnx keeps that format first for this model."
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "preferred_format": {
+          "name": "preferred_format",
+          "type": "string",
+          "enum": [
+            "engine",
+            "onnx",
+            "pt"
+          ],
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "description": "Runtime preference. Engine resolves to ONNX and then PT when enabled."
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "allow_onnx_fallback": {
+          "name": "allow_onnx_fallback",
+          "type": "boolean",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "allow_pt_fallback": {
+          "name": "allow_pt_fallback",
+          "type": "boolean",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "export_imgsz": {
+          "name": "export_imgsz",
           "type": "integer",
-          "nullable": false,
-          "required": true,
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "ge": 32,
+            "le": 4096
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "export_batch_size": {
+          "name": "export_batch_size",
+          "type": "integer",
+          "nullable": true,
+          "required": false,
           "default": null,
           "constraints": {
             "ge": 1,
-            "description": "شناسه دوربین"
+            "le": 128
           },
           "readOnly": false,
           "computed": false,
           "excluded": false
         },
-        "confidence": {
-          "name": "confidence",
+        "export_workspace_gb": {
+          "name": "export_workspace_gb",
+          "type": "number",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "ge": 0.25,
+            "le": 128.0
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "export_half": {
+          "name": "export_half",
+          "type": "boolean",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "export_dynamic": {
+          "name": "export_dynamic",
+          "type": "boolean",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "export_timeout_seconds": {
+          "name": "export_timeout_seconds",
+          "type": "integer",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "ge": 30,
+            "le": 7200
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        }
+      }
+    },
+    "OperationalSettingsPatch": {
+      "name": "OperationalSettingsPatch",
+      "bases": [],
+      "fields": {
+        "video_ingest_fps": {
+          "name": "video_ingest_fps",
+          "type": "number",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "gt": 0,
+            "le": 240
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "video_preview_fps": {
+          "name": "video_preview_fps",
+          "type": "number",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "gt": 0,
+            "le": 240
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "video_loop": {
+          "name": "video_loop",
+          "type": "boolean",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "rtsp_transport": {
+          "name": "rtsp_transport",
+          "type": "string",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "rtsp_open_timeout_ms": {
+          "name": "rtsp_open_timeout_ms",
+          "type": "integer",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "gt": 0
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "rtsp_read_timeout_ms": {
+          "name": "rtsp_read_timeout_ms",
+          "type": "integer",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "gt": 0
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "rtsp_reconnect_seconds": {
+          "name": "rtsp_reconnect_seconds",
+          "type": "number",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "ge": 0.5
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "deepstream_rtsp_latency_ms": {
+          "name": "deepstream_rtsp_latency_ms",
+          "type": "integer",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "gt": 0
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "deepstream_rtsp_stall_timeout_seconds": {
+          "name": "deepstream_rtsp_stall_timeout_seconds",
+          "type": "integer",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "gt": 0
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "broadcast_enabled": {
+          "name": "broadcast_enabled",
+          "type": "boolean",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "broadcast_jpeg_quality": {
+          "name": "broadcast_jpeg_quality",
+          "type": "integer",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "ge": 1,
+            "le": 100
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "broadcast_wall_jpeg_quality": {
+          "name": "broadcast_wall_jpeg_quality",
+          "type": "integer",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "ge": 1,
+            "le": 100
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "broadcast_wall_max_width": {
+          "name": "broadcast_wall_max_width",
+          "type": "integer",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "gt": 0,
+            "le": 4096
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "broadcast_wall_max_height": {
+          "name": "broadcast_wall_max_height",
+          "type": "integer",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "gt": 0,
+            "le": 4096
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "fire_confidence": {
+          "name": "fire_confidence",
           "type": "number",
           "nullable": true,
           "required": false,
           "default": null,
           "constraints": {
             "ge": 0,
-            "le": 1,
-            "description": "میزان اطمینان تشخیص"
+            "le": 1
           },
           "readOnly": false,
           "computed": false,
           "excluded": false
         },
-        "direction": {
-          "name": "direction",
+        "smoke_confidence": {
+          "name": "smoke_confidence",
+          "type": "number",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "ge": 0,
+            "le": 1
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "plate_confidence": {
+          "name": "plate_confidence",
+          "type": "number",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "ge": 0,
+            "le": 1
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "plate_iou": {
+          "name": "plate_iou",
+          "type": "number",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "ge": 0,
+            "le": 1
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "vehicle_confidence": {
+          "name": "vehicle_confidence",
+          "type": "number",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "ge": 0,
+            "le": 1
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "vehicle_iou": {
+          "name": "vehicle_iou",
+          "type": "number",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "ge": 0,
+            "le": 1
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "face_human_confidence": {
+          "name": "face_human_confidence",
+          "type": "number",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "ge": 0,
+            "le": 1
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "face_detection_confidence": {
+          "name": "face_detection_confidence",
+          "type": "number",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "ge": 0,
+            "le": 1
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "face_recognition_threshold": {
+          "name": "face_recognition_threshold",
+          "type": "number",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "ge": 0,
+            "le": 1
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        }
+      }
+    },
+    "PasswordChangeResponse": {
+      "name": "PasswordChangeResponse",
+      "bases": [],
+      "fields": {
+        "message": {
+          "name": "message",
           "type": "string",
-          "enum": [
-            "entry",
-            "exit",
-            "unknown"
-          ],
-          "schema": "PlateLogDirection",
           "nullable": false,
-          "required": false,
-          "default": "PlateLogDirection.UNKNOWN",
-          "constraints": {
-            "description": "جهت تردد"
-          },
+          "required": true,
+          "default": null,
+          "constraints": {},
           "readOnly": false,
           "computed": false,
           "excluded": false
-        },
-        "source_type": {
-          "name": "source_type",
-          "type": "string",
-          "enum": [
-            "camera",
-            "manual"
-          ],
-          "schema": "PlateLogSourceType",
+        }
+      }
+    },
+    "PersonnelAccessEntry": {
+      "name": "PersonnelAccessEntry",
+      "bases": [],
+      "fields": {
+        "personnel_id": {
+          "name": "personnel_id",
+          "type": "integer",
           "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "granted_at_utc": {
+          "name": "granted_at_utc",
+          "type": "string",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "granted_by": {
+          "name": "granted_by",
+          "type": "string",
+          "nullable": true,
           "required": false,
-          "default": "PlateLogSourceType.CAMERA",
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        }
+      }
+    },
+    "PersonnelCreateRequest": {
+      "name": "PersonnelCreateRequest",
+      "bases": [],
+      "fields": {
+        "fname": {
+          "name": "fname",
+          "type": "string",
+          "nullable": false,
+          "required": true,
+          "default": null,
           "constraints": {
-            "description": "نوع منبع ثبت"
+            "min_length": 1,
+            "max_length": 200
           },
           "readOnly": false,
           "computed": false,
           "excluded": false
         },
-        "snapshot_path": {
-          "name": "snapshot_path",
+        "lname": {
+          "name": "lname",
           "type": "string",
-          "nullable": true,
-          "required": false,
+          "nullable": false,
+          "required": true,
           "default": null,
           "constraints": {
-            "max_length": 512,
-            "description": "مسیر تصویر لحظه‌ای"
+            "min_length": 1,
+            "max_length": 200
           },
           "readOnly": false,
           "computed": false,
           "excluded": false
         },
-        "plate_crop_path": {
-          "name": "plate_crop_path",
+        "national_code": {
+          "name": "national_code",
           "type": "string",
-          "nullable": true,
-          "required": false,
+          "nullable": false,
+          "required": true,
           "default": null,
           "constraints": {
-            "max_length": 512,
-            "description": "مسیر تصویر برش‌خورده پلاک"
+            "min_length": 1,
+            "max_length": 20
           },
           "readOnly": false,
           "computed": false,
           "excluded": false
         },
-        "notes": {
-          "name": "notes",
+        "employee_type": {
+          "name": "employee_type",
+          "type": "string",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "degree": {
+          "name": "degree",
           "type": "string",
           "nullable": true,
           "required": false,
           "default": null,
           "constraints": {
-            "description": "یادداشت"
+            "max_length": 200
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "department_id": {
+          "name": "department_id",
+          "type": "integer",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "shift_id": {
+          "name": "shift_id",
+          "type": "integer",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        }
+      }
+    },
+    "PersonnelImageResponse": {
+      "name": "PersonnelImageResponse",
+      "bases": [],
+      "fields": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "image_base64": {
+          "name": "image_base64",
+          "type": "string",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "personnel_id": {
+          "name": "personnel_id",
+          "type": "integer",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "is_primary": {
+          "name": "is_primary",
+          "type": "boolean",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "uploaded_at": {
+          "name": "uploaded_at",
+          "type": "datetime",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        }
+      }
+    },
+    "PersonnelUpdateRequest": {
+      "name": "PersonnelUpdateRequest",
+      "bases": [],
+      "fields": {
+        "fname": {
+          "name": "fname",
+          "type": "string",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "min_length": 1,
+            "max_length": 200
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "lname": {
+          "name": "lname",
+          "type": "string",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "min_length": 1,
+            "max_length": 200
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "national_code": {
+          "name": "national_code",
+          "type": "string",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "min_length": 1,
+            "max_length": 20
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "employee_type": {
+          "name": "employee_type",
+          "type": "string",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "degree": {
+          "name": "degree",
+          "type": "string",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "max_length": 200
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "department_id": {
+          "name": "department_id",
+          "type": "integer",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "shift_id": {
+          "name": "shift_id",
+          "type": "integer",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        }
+      }
+    },
+    "PlateDetectionPatch": {
+      "name": "PlateDetectionPatch",
+      "bases": [],
+      "fields": {
+        "vehicle_confidence": {
+          "name": "vehicle_confidence",
+          "type": "number",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "ge": 0.0,
+            "le": 1.0
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "plate_confidence": {
+          "name": "plate_confidence",
+          "type": "number",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "ge": 0.0,
+            "le": 1.0
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "ocr_confidence": {
+          "name": "ocr_confidence",
+          "type": "number",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "ge": 0.0,
+            "le": 1.0
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "min_vehicle_width_pixels": {
+          "name": "min_vehicle_width_pixels",
+          "type": "integer",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "ge": 1,
+            "le": 4096
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "min_vehicle_height_pixels": {
+          "name": "min_vehicle_height_pixels",
+          "type": "integer",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "ge": 1,
+            "le": 4096
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "min_vehicle_area_ratio": {
+          "name": "min_vehicle_area_ratio",
+          "type": "number",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "ge": 0.0,
+            "le": 1.0
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "vehicle_crop_padding_ratio": {
+          "name": "vehicle_crop_padding_ratio",
+          "type": "number",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "ge": 0.0,
+            "le": 0.5
           },
           "readOnly": false,
           "computed": false,
@@ -4706,9 +5053,7 @@ export const backendContractSnapshot = {
     },
     "PlateLogCreate": {
       "name": "PlateLogCreate",
-      "bases": [
-        "PlateLogBase"
-      ],
+      "bases": [],
       "fields": {
         "plate_id": {
           "name": "plate_id",
@@ -4717,8 +5062,7 @@ export const backendContractSnapshot = {
           "required": false,
           "default": null,
           "constraints": {
-            "ge": 1,
-            "description": "شناسه پلاک ثبت‌شده"
+            "ge": 1
           },
           "readOnly": false,
           "computed": false,
@@ -4731,8 +5075,7 @@ export const backendContractSnapshot = {
           "required": true,
           "default": null,
           "constraints": {
-            "max_length": 32,
-            "description": "شماره کامل پلاک"
+            "max_length": 32
           },
           "readOnly": false,
           "computed": false,
@@ -4745,8 +5088,7 @@ export const backendContractSnapshot = {
           "required": false,
           "default": null,
           "constraints": {
-            "max_length": 64,
-            "description": "متن خام تشخیص پلاک"
+            "max_length": 64
           },
           "readOnly": false,
           "computed": false,
@@ -4758,22 +5100,20 @@ export const backendContractSnapshot = {
           "nullable": false,
           "required": true,
           "default": null,
-          "constraints": {
-            "description": "زمان تشخیص"
-          },
+          "constraints": {},
           "readOnly": false,
           "computed": false,
           "excluded": false
         },
         "camera_id": {
           "name": "camera_id",
-          "type": "integer",
+          "type": "string",
           "nullable": false,
           "required": true,
           "default": null,
           "constraints": {
-            "ge": 1,
-            "description": "شناسه دوربین"
+            "min_length": 1,
+            "max_length": 200
           },
           "readOnly": false,
           "computed": false,
@@ -4787,8 +5127,7 @@ export const backendContractSnapshot = {
           "default": null,
           "constraints": {
             "ge": 0,
-            "le": 1,
-            "description": "میزان اطمینان تشخیص"
+            "le": 1
           },
           "readOnly": false,
           "computed": false,
@@ -4806,9 +5145,7 @@ export const backendContractSnapshot = {
           "nullable": false,
           "required": false,
           "default": "PlateLogDirection.UNKNOWN",
-          "constraints": {
-            "description": "جهت تردد"
-          },
+          "constraints": {},
           "readOnly": false,
           "computed": false,
           "excluded": false
@@ -4824,9 +5161,7 @@ export const backendContractSnapshot = {
           "nullable": false,
           "required": false,
           "default": "PlateLogSourceType.CAMERA",
-          "constraints": {
-            "description": "نوع منبع ثبت"
-          },
+          "constraints": {},
           "readOnly": false,
           "computed": false,
           "excluded": false
@@ -4838,8 +5173,7 @@ export const backendContractSnapshot = {
           "required": false,
           "default": null,
           "constraints": {
-            "max_length": 512,
-            "description": "مسیر تصویر لحظه‌ای"
+            "max_length": 512
           },
           "readOnly": false,
           "computed": false,
@@ -4852,8 +5186,7 @@ export const backendContractSnapshot = {
           "required": false,
           "default": null,
           "constraints": {
-            "max_length": 512,
-            "description": "مسیر تصویر برش‌خورده پلاک"
+            "max_length": 512
           },
           "readOnly": false,
           "computed": false,
@@ -4865,9 +5198,7 @@ export const backendContractSnapshot = {
           "nullable": true,
           "required": false,
           "default": null,
-          "constraints": {
-            "description": "یادداشت"
-          },
+          "constraints": {},
           "readOnly": false,
           "computed": false,
           "excluded": false
@@ -4876,20 +5207,26 @@ export const backendContractSnapshot = {
     },
     "PlateLogResponse": {
       "name": "PlateLogResponse",
-      "bases": [
-        "PlateLogBase"
-      ],
+      "bases": [],
       "fields": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
         "plate_id": {
           "name": "plate_id",
           "type": "integer",
           "nullable": true,
           "required": false,
           "default": null,
-          "constraints": {
-            "ge": 1,
-            "description": "شناسه پلاک ثبت‌شده"
-          },
+          "constraints": {},
           "readOnly": false,
           "computed": false,
           "excluded": false
@@ -4900,10 +5237,7 @@ export const backendContractSnapshot = {
           "nullable": false,
           "required": true,
           "default": null,
-          "constraints": {
-            "max_length": 32,
-            "description": "شماره کامل پلاک"
-          },
+          "constraints": {},
           "readOnly": false,
           "computed": false,
           "excluded": false
@@ -4914,10 +5248,7 @@ export const backendContractSnapshot = {
           "nullable": true,
           "required": false,
           "default": null,
-          "constraints": {
-            "max_length": 64,
-            "description": "متن خام تشخیص پلاک"
-          },
+          "constraints": {},
           "readOnly": false,
           "computed": false,
           "excluded": false
@@ -4925,26 +5256,21 @@ export const backendContractSnapshot = {
         "detection_time": {
           "name": "detection_time",
           "type": "datetime",
-          "nullable": false,
-          "required": true,
+          "nullable": true,
+          "required": false,
           "default": null,
-          "constraints": {
-            "description": "زمان تشخیص"
-          },
+          "constraints": {},
           "readOnly": false,
           "computed": false,
           "excluded": false
         },
         "camera_id": {
           "name": "camera_id",
-          "type": "integer",
-          "nullable": false,
-          "required": true,
+          "type": "string",
+          "nullable": true,
+          "required": false,
           "default": null,
-          "constraints": {
-            "ge": 1,
-            "description": "شناسه دوربین"
-          },
+          "constraints": {},
           "readOnly": false,
           "computed": false,
           "excluded": false
@@ -4955,11 +5281,7 @@ export const backendContractSnapshot = {
           "nullable": true,
           "required": false,
           "default": null,
-          "constraints": {
-            "ge": 0,
-            "le": 1,
-            "description": "میزان اطمینان تشخیص"
-          },
+          "constraints": {},
           "readOnly": false,
           "computed": false,
           "excluded": false
@@ -4967,18 +5289,10 @@ export const backendContractSnapshot = {
         "direction": {
           "name": "direction",
           "type": "string",
-          "enum": [
-            "entry",
-            "exit",
-            "unknown"
-          ],
-          "schema": "PlateLogDirection",
-          "nullable": false,
+          "nullable": true,
           "required": false,
-          "default": "PlateLogDirection.UNKNOWN",
-          "constraints": {
-            "description": "جهت تردد"
-          },
+          "default": null,
+          "constraints": {},
           "readOnly": false,
           "computed": false,
           "excluded": false
@@ -4986,17 +5300,10 @@ export const backendContractSnapshot = {
         "source_type": {
           "name": "source_type",
           "type": "string",
-          "enum": [
-            "camera",
-            "manual"
-          ],
-          "schema": "PlateLogSourceType",
-          "nullable": false,
+          "nullable": true,
           "required": false,
-          "default": "PlateLogSourceType.CAMERA",
-          "constraints": {
-            "description": "نوع منبع ثبت"
-          },
+          "default": null,
+          "constraints": {},
           "readOnly": false,
           "computed": false,
           "excluded": false
@@ -5007,10 +5314,7 @@ export const backendContractSnapshot = {
           "nullable": true,
           "required": false,
           "default": null,
-          "constraints": {
-            "max_length": 512,
-            "description": "مسیر تصویر لحظه‌ای"
-          },
+          "constraints": {},
           "readOnly": false,
           "computed": false,
           "excluded": false
@@ -5020,33 +5324,6 @@ export const backendContractSnapshot = {
           "type": "string",
           "nullable": true,
           "required": false,
-          "default": null,
-          "constraints": {
-            "max_length": 512,
-            "description": "مسیر تصویر برش‌خورده پلاک"
-          },
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "notes": {
-          "name": "notes",
-          "type": "string",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {
-            "description": "یادداشت"
-          },
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "id": {
-          "name": "id",
-          "type": "integer",
-          "nullable": false,
-          "required": true,
           "default": null,
           "constraints": {},
           "readOnly": false,
@@ -5057,8 +5334,8 @@ export const backendContractSnapshot = {
           "name": "is_verified",
           "type": "boolean",
           "nullable": false,
-          "required": true,
-          "default": null,
+          "required": false,
+          "default": false,
           "constraints": {},
           "readOnly": false,
           "computed": false,
@@ -5097,11 +5374,22 @@ export const backendContractSnapshot = {
           "computed": false,
           "excluded": false
         },
+        "notes": {
+          "name": "notes",
+          "type": "string",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "datetime",
-          "nullable": false,
-          "required": true,
+          "nullable": true,
+          "required": false,
           "default": null,
           "constraints": {},
           "readOnly": false,
@@ -5111,8 +5399,8 @@ export const backendContractSnapshot = {
         "updated_at": {
           "name": "updated_at",
           "type": "datetime",
-          "nullable": false,
-          "required": true,
+          "nullable": true,
+          "required": false,
           "default": null,
           "constraints": {},
           "readOnly": false,
@@ -5132,8 +5420,7 @@ export const backendContractSnapshot = {
           "required": false,
           "default": null,
           "constraints": {
-            "ge": 1,
-            "description": "شناسه پلاک ثبت‌شده"
+            "ge": 1
           },
           "readOnly": false,
           "computed": false,
@@ -5146,8 +5433,7 @@ export const backendContractSnapshot = {
           "required": false,
           "default": null,
           "constraints": {
-            "max_length": 32,
-            "description": "شماره کامل پلاک"
+            "max_length": 32
           },
           "readOnly": false,
           "computed": false,
@@ -5160,8 +5446,7 @@ export const backendContractSnapshot = {
           "required": false,
           "default": null,
           "constraints": {
-            "max_length": 64,
-            "description": "متن خام تشخیص پلاک"
+            "max_length": 64
           },
           "readOnly": false,
           "computed": false,
@@ -5173,22 +5458,20 @@ export const backendContractSnapshot = {
           "nullable": true,
           "required": false,
           "default": null,
-          "constraints": {
-            "description": "زمان تشخیص"
-          },
+          "constraints": {},
           "readOnly": false,
           "computed": false,
           "excluded": false
         },
         "camera_id": {
           "name": "camera_id",
-          "type": "integer",
+          "type": "string",
           "nullable": true,
           "required": false,
           "default": null,
           "constraints": {
-            "ge": 1,
-            "description": "شناسه دوربین"
+            "min_length": 1,
+            "max_length": 200
           },
           "readOnly": false,
           "computed": false,
@@ -5202,8 +5485,7 @@ export const backendContractSnapshot = {
           "default": null,
           "constraints": {
             "ge": 0,
-            "le": 1,
-            "description": "میزان اطمینان تشخیص"
+            "le": 1
           },
           "readOnly": false,
           "computed": false,
@@ -5221,9 +5503,7 @@ export const backendContractSnapshot = {
           "nullable": true,
           "required": false,
           "default": null,
-          "constraints": {
-            "description": "جهت تردد"
-          },
+          "constraints": {},
           "readOnly": false,
           "computed": false,
           "excluded": false
@@ -5235,8 +5515,7 @@ export const backendContractSnapshot = {
           "required": false,
           "default": null,
           "constraints": {
-            "max_length": 512,
-            "description": "مسیر تصویر لحظه‌ای"
+            "max_length": 512
           },
           "readOnly": false,
           "computed": false,
@@ -5249,8 +5528,7 @@ export const backendContractSnapshot = {
           "required": false,
           "default": null,
           "constraints": {
-            "max_length": 512,
-            "description": "مسیر تصویر برش‌خورده پلاک"
+            "max_length": 512
           },
           "readOnly": false,
           "computed": false,
@@ -5262,9 +5540,7 @@ export const backendContractSnapshot = {
           "nullable": true,
           "required": false,
           "default": null,
-          "constraints": {
-            "description": "وضعیت تأیید"
-          },
+          "constraints": {},
           "readOnly": false,
           "computed": false,
           "excluded": false
@@ -5275,8 +5551,114 @@ export const backendContractSnapshot = {
           "nullable": true,
           "required": false,
           "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        }
+      }
+    },
+    "ProjectInfoResponse": {
+      "name": "ProjectInfoResponse",
+      "bases": [],
+      "fields": {
+        "project": {
+          "name": "project",
+          "type": "object",
+          "schema": "ProjectMetadata",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "releases": {
+          "name": "releases",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "schema": "ReleaseInfo",
+            "nullable": false
+          },
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        }
+      }
+    },
+    "ProjectMetadata": {
+      "name": "ProjectMetadata",
+      "bases": [],
+      "fields": {
+        "name": {
+          "name": "name",
+          "type": "string",
+          "nullable": false,
+          "required": true,
+          "default": null,
           "constraints": {
-            "description": "یادداشت"
+            "min_length": 1
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "name_en": {
+          "name": "name_en",
+          "type": "string",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {
+            "min_length": 1
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "description": {
+          "name": "description",
+          "type": "string",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {
+            "min_length": 1
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "current_version": {
+          "name": "current_version",
+          "type": "string",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {
+            "pattern": "^\\d+\\.\\d+\\.\\d+$"
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "api_version": {
+          "name": "api_version",
+          "type": "string",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {
+            "pattern": "^v\\d+$",
+            "examples": [
+              "v1"
+            ]
           },
           "readOnly": false,
           "computed": false,
@@ -5284,15 +5666,143 @@ export const backendContractSnapshot = {
         }
       }
     },
-    "RoomCreate": {
-      "name": "RoomCreate",
-      "bases": [
-        "RoomBase"
-      ],
+    "RefreshRequest": {
+      "name": "RefreshRequest",
+      "bases": [],
       "fields": {
-        "room_number": {
-          "name": "room_number",
+        "refresh_token": {
+          "name": "refresh_token",
           "type": "string",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {
+            "min_length": 1
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        }
+      }
+    },
+    "ReleaseFeature": {
+      "name": "ReleaseFeature",
+      "bases": [],
+      "fields": {
+        "number": {
+          "name": "number",
+          "type": "string",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {
+            "pattern": "^\\d+\\.\\d+-\\d{2,}$",
+            "examples": [
+              "1.2-04"
+            ]
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "title": {
+          "name": "title",
+          "type": "string",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {
+            "min_length": 1
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "description": {
+          "name": "description",
+          "type": "string",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {
+            "min_length": 1
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "category": {
+          "name": "category",
+          "type": "string",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {
+            "min_length": 1,
+            "examples": [
+              "developer"
+            ]
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "change_type": {
+          "name": "change_type",
+          "type": "string",
+          "enum": [
+            "new",
+            "improved",
+            "fixed",
+            "security",
+            "deprecated"
+          ],
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        }
+      }
+    },
+    "ReleaseInfo": {
+      "name": "ReleaseInfo",
+      "bases": [],
+      "fields": {
+        "version": {
+          "name": "version",
+          "type": "string",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {
+            "pattern": "^\\d+\\.\\d+\\.\\d+$",
+            "examples": [
+              "1.2.0"
+            ]
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "title": {
+          "name": "title",
+          "type": "string",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {
+            "min_length": 1
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "release_date": {
+          "name": "release_date",
+          "type": "date",
           "nullable": true,
           "required": false,
           "default": null,
@@ -5301,13 +5811,83 @@ export const backendContractSnapshot = {
           "computed": false,
           "excluded": false
         },
-        "room_name": {
-          "name": "room_name",
+        "status": {
+          "name": "status",
+          "type": "string",
+          "enum": [
+            "current",
+            "previous",
+            "planned",
+            "deprecated"
+          ],
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "summary": {
+          "name": "summary",
+          "type": "string",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {
+            "min_length": 1
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "features": {
+          "name": "features",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "schema": "ReleaseFeature",
+            "nullable": false
+          },
+          "nullable": false,
+          "required": false,
+          "default": {
+            "factory": "list"
+          },
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        }
+      }
+    },
+    "RoomCreate": {
+      "name": "RoomCreate",
+      "bases": [],
+      "fields": {
+        "room_number": {
+          "name": "room_number",
           "type": "string",
           "nullable": true,
           "required": false,
           "default": null,
-          "constraints": {},
+          "constraints": {
+            "max_length": 50
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "room_name": {
+          "name": "room_name",
+          "type": "string",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {
+            "min_length": 1,
+            "max_length": 500
+          },
           "readOnly": false,
           "computed": false,
           "excluded": false
@@ -5318,7 +5898,9 @@ export const backendContractSnapshot = {
           "nullable": true,
           "required": false,
           "default": null,
-          "constraints": {},
+          "constraints": {
+            "max_length": 100
+          },
           "readOnly": false,
           "computed": false,
           "excluded": false
@@ -5326,6 +5908,30 @@ export const backendContractSnapshot = {
         "description": {
           "name": "description",
           "type": "string",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "max_length": 2000
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "camera_id": {
+          "name": "camera_id",
+          "type": "integer",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "section_id": {
+          "name": "section_id",
+          "type": "integer",
           "nullable": true,
           "required": false,
           "default": null,
@@ -5345,17 +5951,6 @@ export const backendContractSnapshot = {
             },
             "nullable": false
           },
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "camera_id": {
-          "name": "camera_id",
-          "type": "integer",
           "nullable": true,
           "required": false,
           "default": null,
@@ -5368,10 +5963,19 @@ export const backendContractSnapshot = {
     },
     "RoomResponse": {
       "name": "RoomResponse",
-      "bases": [
-        "RoomBase"
-      ],
+      "bases": [],
       "fields": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
         "room_number": {
           "name": "room_number",
           "type": "string",
@@ -5416,6 +6020,28 @@ export const backendContractSnapshot = {
           "computed": false,
           "excluded": false
         },
+        "is_active": {
+          "name": "is_active",
+          "type": "boolean",
+          "nullable": false,
+          "required": false,
+          "default": true,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "camera_id": {
+          "name": "camera_id",
+          "type": "integer",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
         "polygon_points": {
           "name": "polygon_points",
           "type": "array",
@@ -5435,31 +6061,9 @@ export const backendContractSnapshot = {
           "computed": false,
           "excluded": false
         },
-        "id": {
-          "name": "id",
-          "type": "integer",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "is_active": {
-          "name": "is_active",
-          "type": "boolean",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
         "created_at": {
           "name": "created_at",
-          "type": "datetime",
+          "type": "string",
           "nullable": false,
           "required": true,
           "default": null,
@@ -5470,76 +6074,13 @@ export const backendContractSnapshot = {
         },
         "updated_at": {
           "name": "updated_at",
-          "type": "datetime",
+          "type": "string",
           "nullable": true,
           "required": false,
           "default": null,
           "constraints": {},
           "readOnly": false,
           "computed": false,
-          "excluded": false
-        },
-        "personnel": {
-          "name": "personnel",
-          "type": "array",
-          "items": {
-            "type": "object",
-            "schema": "SimplePersonnelResponse",
-            "nullable": false
-          },
-          "nullable": false,
-          "required": false,
-          "default": [],
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "camera": {
-          "name": "camera",
-          "type": "object",
-          "schema": "CameraSimpleResponse",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {
-            "exclude": true
-          },
-          "readOnly": false,
-          "computed": false,
-          "excluded": true
-        },
-        "camera_name": {
-          "name": "camera_name",
-          "type": "string",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": true,
-          "computed": true,
-          "excluded": false
-        },
-        "camera_id": {
-          "name": "camera_id",
-          "type": "string",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": true,
-          "computed": true,
-          "excluded": false
-        },
-        "room_full_name": {
-          "name": "room_full_name",
-          "type": "string",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": true,
-          "computed": true,
           "excluded": false
         }
       }
@@ -5554,7 +6095,9 @@ export const backendContractSnapshot = {
           "nullable": true,
           "required": false,
           "default": null,
-          "constraints": {},
+          "constraints": {
+            "max_length": 50
+          },
           "readOnly": false,
           "computed": false,
           "excluded": false
@@ -5565,7 +6108,10 @@ export const backendContractSnapshot = {
           "nullable": true,
           "required": false,
           "default": null,
-          "constraints": {},
+          "constraints": {
+            "min_length": 1,
+            "max_length": 500
+          },
           "readOnly": false,
           "computed": false,
           "excluded": false
@@ -5576,18 +6122,9 @@ export const backendContractSnapshot = {
           "nullable": true,
           "required": false,
           "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "is_active": {
-          "name": "is_active",
-          "type": "boolean",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
+          "constraints": {
+            "max_length": 100
+          },
           "readOnly": false,
           "computed": false,
           "excluded": false
@@ -5598,13 +6135,26 @@ export const backendContractSnapshot = {
           "nullable": true,
           "required": false,
           "default": null,
-          "constraints": {},
+          "constraints": {
+            "max_length": 2000
+          },
           "readOnly": false,
           "computed": false,
           "excluded": false
         },
         "camera_id": {
           "name": "camera_id",
+          "type": "integer",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "section_id": {
+          "name": "section_id",
           "type": "integer",
           "nullable": true,
           "required": false,
@@ -5637,9 +6187,7 @@ export const backendContractSnapshot = {
     },
     "SectionCreate": {
       "name": "SectionCreate",
-      "bases": [
-        "SectionBase"
-      ],
+      "bases": [],
       "fields": {
         "section_name": {
           "name": "section_name",
@@ -5647,7 +6195,10 @@ export const backendContractSnapshot = {
           "nullable": false,
           "required": true,
           "default": null,
-          "constraints": {},
+          "constraints": {
+            "min_length": 1,
+            "max_length": 500
+          },
           "readOnly": false,
           "computed": false,
           "excluded": false
@@ -5658,7 +6209,9 @@ export const backendContractSnapshot = {
           "nullable": true,
           "required": false,
           "default": null,
-          "constraints": {},
+          "constraints": {
+            "max_length": 50
+          },
           "readOnly": false,
           "computed": false,
           "excluded": false
@@ -5669,7 +6222,9 @@ export const backendContractSnapshot = {
           "nullable": true,
           "required": false,
           "default": null,
-          "constraints": {},
+          "constraints": {
+            "max_length": 2000
+          },
           "readOnly": false,
           "computed": false,
           "excluded": false
@@ -5698,12 +6253,49 @@ export const backendContractSnapshot = {
         }
       }
     },
+    "SectionMinimal": {
+      "name": "SectionMinimal",
+      "bases": [],
+      "fields": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "section_name": {
+          "name": "section_name",
+          "type": "string",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        }
+      }
+    },
     "SectionResponse": {
       "name": "SectionResponse",
-      "bases": [
-        "SectionBase"
-      ],
+      "bases": [],
       "fields": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
         "section_name": {
           "name": "section_name",
           "type": "string",
@@ -5748,17 +6340,6 @@ export const backendContractSnapshot = {
           "computed": false,
           "excluded": false
         },
-        "id": {
-          "name": "id",
-          "type": "integer",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
         "building_id": {
           "name": "building_id",
           "type": "integer",
@@ -5770,23 +6351,9 @@ export const backendContractSnapshot = {
           "computed": false,
           "excluded": false
         },
-        "building": {
-          "name": "building",
-          "type": "object",
-          "schema": "BuildingSimpleResponse",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {
-            "exclude": true
-          },
-          "readOnly": false,
-          "computed": false,
-          "excluded": true
-        },
         "created_at": {
           "name": "created_at",
-          "type": "datetime",
+          "type": "string",
           "nullable": false,
           "required": true,
           "default": null,
@@ -5797,10 +6364,32 @@ export const backendContractSnapshot = {
         },
         "updated_at": {
           "name": "updated_at",
-          "type": "datetime",
+          "type": "string",
           "nullable": true,
           "required": false,
           "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "building_name": {
+          "name": "building_name",
+          "type": "string",
+          "nullable": false,
+          "required": false,
+          "default": "",
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "section_full_name": {
+          "name": "section_full_name",
+          "type": "string",
+          "nullable": false,
+          "required": false,
+          "default": "",
           "constraints": {},
           "readOnly": false,
           "computed": false,
@@ -5811,7 +6400,7 @@ export const backendContractSnapshot = {
           "type": "array",
           "items": {
             "type": "object",
-            "schema": "CameraMinimalResponse",
+            "schema": "CameraMinimal",
             "nullable": false
           },
           "nullable": false,
@@ -5820,28 +6409,6 @@ export const backendContractSnapshot = {
           "constraints": {},
           "readOnly": false,
           "computed": false,
-          "excluded": false
-        },
-        "building_name": {
-          "name": "building_name",
-          "type": "string",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": true,
-          "computed": true,
-          "excluded": false
-        },
-        "section_full_name": {
-          "name": "section_full_name",
-          "type": "string",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": true,
-          "computed": true,
           "excluded": false
         }
       }
@@ -5856,7 +6423,10 @@ export const backendContractSnapshot = {
           "nullable": true,
           "required": false,
           "default": null,
-          "constraints": {},
+          "constraints": {
+            "min_length": 1,
+            "max_length": 500
+          },
           "readOnly": false,
           "computed": false,
           "excluded": false
@@ -5867,7 +6437,9 @@ export const backendContractSnapshot = {
           "nullable": true,
           "required": false,
           "default": null,
-          "constraints": {},
+          "constraints": {
+            "max_length": 50
+          },
           "readOnly": false,
           "computed": false,
           "excluded": false
@@ -5878,7 +6450,9 @@ export const backendContractSnapshot = {
           "nullable": true,
           "required": false,
           "default": null,
-          "constraints": {},
+          "constraints": {
+            "max_length": 2000
+          },
           "readOnly": false,
           "computed": false,
           "excluded": false
@@ -6080,199 +6654,6 @@ export const backendContractSnapshot = {
           "nullable": false,
           "required": false,
           "default": true,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        }
-      }
-    },
-    "ShiftResponse": {
-      "name": "ShiftResponse",
-      "bases": [],
-      "fields": {
-        "id": {
-          "name": "id",
-          "type": "integer",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "shift_name": {
-          "name": "shift_name",
-          "type": "string",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "shift_type": {
-          "name": "shift_type",
-          "type": "string",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "start_time": {
-          "name": "start_time",
-          "type": "string",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "end_time": {
-          "name": "end_time",
-          "type": "string",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "timezone_name": {
-          "name": "timezone_name",
-          "type": "string",
-          "nullable": false,
-          "required": false,
-          "default": "Asia/Tehran",
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "max_minutes_delay": {
-          "name": "max_minutes_delay",
-          "type": "integer",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "max_minutes_early": {
-          "name": "max_minutes_early",
-          "type": "integer",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "max_overtime_hours": {
-          "name": "max_overtime_hours",
-          "type": "number",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "monday": {
-          "name": "monday",
-          "type": "boolean",
-          "nullable": false,
-          "required": false,
-          "default": true,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "tuesday": {
-          "name": "tuesday",
-          "type": "boolean",
-          "nullable": false,
-          "required": false,
-          "default": true,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "wednesday": {
-          "name": "wednesday",
-          "type": "boolean",
-          "nullable": false,
-          "required": false,
-          "default": true,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "thursday": {
-          "name": "thursday",
-          "type": "boolean",
-          "nullable": false,
-          "required": false,
-          "default": false,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "friday": {
-          "name": "friday",
-          "type": "boolean",
-          "nullable": false,
-          "required": false,
-          "default": false,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "saturday": {
-          "name": "saturday",
-          "type": "boolean",
-          "nullable": false,
-          "required": false,
-          "default": true,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "sunday": {
-          "name": "sunday",
-          "type": "boolean",
-          "nullable": false,
-          "required": false,
-          "default": true,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "personnel_count": {
-          "name": "personnel_count",
-          "type": "integer",
-          "nullable": false,
-          "required": false,
-          "default": 0,
           "constraints": {},
           "readOnly": false,
           "computed": false,
@@ -6511,14 +6892,6 @@ export const backendContractSnapshot = {
         "employee_type": {
           "name": "employee_type",
           "type": "string",
-          "enum": [
-            "contractor",
-            "customer",
-            "guest",
-            "employee",
-            "unknown"
-          ],
-          "schema": "EmployeeType",
           "nullable": true,
           "required": false,
           "default": null,
@@ -6552,17 +6925,6 @@ export const backendContractSnapshot = {
         "degree": {
           "name": "degree",
           "type": "string",
-          "enum": [
-            "بیسواد",
-            "زیر دیپلم",
-            "دیپلم",
-            "فوق دیپلم",
-            "لیسانس",
-            "فوق لیسانس",
-            "دکتری",
-            "نامشخص"
-          ],
-          "schema": "Degree",
           "nullable": true,
           "required": false,
           "default": null,
@@ -6576,6 +6938,409 @@ export const backendContractSnapshot = {
           "type": "datetime",
           "nullable": false,
           "required": true,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        }
+      }
+    },
+    "SourceCreate": {
+      "name": "SourceCreate",
+      "bases": [],
+      "fields": {
+        "source_id": {
+          "name": "source_id",
+          "type": "string",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {
+            "min_length": 1,
+            "max_length": 200
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "name": {
+          "name": "name",
+          "type": "string",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {
+            "min_length": 1,
+            "max_length": 300
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "enabled": {
+          "name": "enabled",
+          "type": "boolean",
+          "nullable": false,
+          "required": false,
+          "default": true,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "tasks": {
+          "name": "tasks",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "plate_recognition",
+              "fire_smoke",
+              "face_recognition"
+            ],
+            "schema": "TaskName",
+            "nullable": false
+          },
+          "nullable": false,
+          "required": false,
+          "default": {
+            "factory": "set"
+          },
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "source_uri": {
+          "name": "source_uri",
+          "type": "string",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "frame_width": {
+          "name": "frame_width",
+          "type": "integer",
+          "nullable": false,
+          "required": false,
+          "default": 640,
+          "constraints": {
+            "ge": 16,
+            "le": 4096
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "frame_height": {
+          "name": "frame_height",
+          "type": "integer",
+          "nullable": false,
+          "required": false,
+          "default": 640,
+          "constraints": {
+            "ge": 16,
+            "le": 4096
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "metadata": {
+          "name": "metadata",
+          "type": "object",
+          "nullable": false,
+          "required": false,
+          "default": {
+            "factory": "dict"
+          },
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        }
+      }
+    },
+    "SourceResponse": {
+      "name": "SourceResponse",
+      "bases": [],
+      "fields": {
+        "source_id": {
+          "name": "source_id",
+          "type": "string",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "name": {
+          "name": "name",
+          "type": "string",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "enabled": {
+          "name": "enabled",
+          "type": "boolean",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "tasks": {
+          "name": "tasks",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "plate_recognition",
+              "fire_smoke",
+              "face_recognition"
+            ],
+            "schema": "TaskName",
+            "nullable": false
+          },
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "source_uri": {
+          "name": "source_uri",
+          "type": "string",
+          "nullable": true,
+          "required": true,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "frame_width": {
+          "name": "frame_width",
+          "type": "integer",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "frame_height": {
+          "name": "frame_height",
+          "type": "integer",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "metadata": {
+          "name": "metadata",
+          "type": "object",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "created_at_utc": {
+          "name": "created_at_utc",
+          "type": "string",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "updated_at_utc": {
+          "name": "updated_at_utc",
+          "type": "string",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        }
+      }
+    },
+    "SourceUpdate": {
+      "name": "SourceUpdate",
+      "bases": [],
+      "fields": {
+        "name": {
+          "name": "name",
+          "type": "string",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "min_length": 1,
+            "max_length": 300
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "enabled": {
+          "name": "enabled",
+          "type": "boolean",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "tasks": {
+          "name": "tasks",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "plate_recognition",
+              "fire_smoke",
+              "face_recognition"
+            ],
+            "schema": "TaskName",
+            "nullable": false
+          },
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "source_uri": {
+          "name": "source_uri",
+          "type": "string",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "frame_width": {
+          "name": "frame_width",
+          "type": "integer",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "ge": 16,
+            "le": 4096
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "frame_height": {
+          "name": "frame_height",
+          "type": "integer",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "ge": 16,
+            "le": 4096
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "metadata": {
+          "name": "metadata",
+          "type": "object",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        }
+      }
+    },
+    "TaskAssignment": {
+      "name": "TaskAssignment",
+      "bases": [],
+      "fields": {
+        "source_ids": {
+          "name": "source_ids",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "nullable": false
+          },
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {
+            "min_length": 1
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "tasks": {
+          "name": "tasks",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "plate_recognition",
+              "fire_smoke",
+              "face_recognition"
+            ],
+            "schema": "TaskName",
+            "nullable": false
+          },
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "enabled": {
+          "name": "enabled",
+          "type": "boolean",
+          "nullable": true,
+          "required": false,
           "default": null,
           "constraints": {},
           "readOnly": false,
@@ -6656,101 +7421,6 @@ export const backendContractSnapshot = {
         }
       }
     },
-    "UserCreate": {
-      "name": "UserCreate",
-      "bases": [],
-      "fields": {
-        "username": {
-          "name": "username",
-          "type": "string",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {
-            "min_length": 3,
-            "max_length": 50
-          },
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "email": {
-          "name": "email",
-          "type": "string",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "password": {
-          "name": "password",
-          "type": "string",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {
-            "min_length": 8,
-            "max_length": 72
-          },
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "confirm_password": {
-          "name": "confirm_password",
-          "type": "string",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "full_name": {
-          "name": "full_name",
-          "type": "string",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        }
-      }
-    },
-    "UserLogin": {
-      "name": "UserLogin",
-      "bases": [],
-      "fields": {
-        "username": {
-          "name": "username",
-          "type": "string",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "password": {
-          "name": "password",
-          "type": "string",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        }
-      }
-    },
     "UserResponse": {
       "name": "UserResponse",
       "bases": [],
@@ -6792,7 +7462,7 @@ export const backendContractSnapshot = {
           "name": "full_name",
           "type": "string",
           "nullable": true,
-          "required": true,
+          "required": false,
           "default": null,
           "constraints": {},
           "readOnly": false,
@@ -6836,7 +7506,7 @@ export const backendContractSnapshot = {
           "name": "last_login",
           "type": "datetime",
           "nullable": true,
-          "required": true,
+          "required": false,
           "default": null,
           "constraints": {},
           "readOnly": false,
@@ -6847,45 +7517,6 @@ export const backendContractSnapshot = {
     }
   },
   "enums": {
-    "HolidayType": [
-      "national",
-      "religious",
-      "company",
-      "other"
-    ],
-    "CameraType": [
-      "rtsp",
-      "usb",
-      "wireless",
-      "ip",
-      "other"
-    ],
-    "RoomType": [
-      "general",
-      "forbidden",
-      "custom"
-    ],
-    "LogType": [
-      "camera",
-      "manual"
-    ],
-    "EmployeeType": [
-      "contractor",
-      "customer",
-      "guest",
-      "employee",
-      "unknown"
-    ],
-    "Degree": [
-      "بیسواد",
-      "زیر دیپلم",
-      "دیپلم",
-      "فوق دیپلم",
-      "لیسانس",
-      "فوق لیسانس",
-      "دکتری",
-      "نامشخص"
-    ],
     "ShiftTypeEnum": [
       "morning",
       "evening",
@@ -6893,22 +7524,6 @@ export const backendContractSnapshot = {
       "remote",
       "flexible",
       "rotating"
-    ],
-    "RequestType": [
-      "earned_leave",
-      "sick_leave",
-      "unpaid_leave",
-      "mission",
-      "overtime"
-    ],
-    "RequestDurationType": [
-      "daily",
-      "hourly"
-    ],
-    "RequestStatus": [
-      "waiting",
-      "accepted",
-      "rejected"
     ],
     "PlateFormat": [
       "standard",
@@ -6954,6 +7569,17 @@ export const backendContractSnapshot = {
     "PlateLogSourceType": [
       "camera",
       "manual"
+    ],
+    "TaskName": [
+      "plate_recognition",
+      "fire_smoke",
+      "face_recognition"
+    ],
+    "HazardSeverity": [
+      0,
+      1,
+      2,
+      3
     ]
   }
 } as const satisfies BackendContractSnapshot;

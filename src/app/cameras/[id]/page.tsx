@@ -10,7 +10,7 @@ import { readApiResponseError } from "../../utils/apiError";
 import { toastError } from "../../utils/alerts";
 import { formatLocalDateTime, formatNullableText, maskCameraUrl } from "../../utils/locationGrid";
 import { parsePaginatedResponse } from "../../utils/locationApi";
-import { isSectionResponse, type SectionResponse } from "../../types/location";
+import { parseSectionResponse, type SectionResponse } from "../../types/location";
 import {
   getCameraSectionId,
   isCameraResponse,
@@ -37,7 +37,7 @@ export default function CameraDetailsPage() {
     try {
       const [cameraResponse, sectionResponse] = await Promise.all([
         authFetch(URLs.fastapi.cameraById(cameraId)),
-        authFetch(buildUrl(`${URLs.fastapi.sections}/`, { offset: 0, limit: 1000 })),
+        authFetch(buildUrl(`${URLs.fastapi.sections}/`, { skip: 0, limit: 1000 })),
       ]);
       if (!cameraResponse.ok) throw await readApiResponseError(cameraResponse, "خطا در دریافت دوربین");
       if (!sectionResponse.ok) throw await readApiResponseError(sectionResponse, "خطا در دریافت بخش‌ها");
@@ -47,7 +47,7 @@ export default function CameraDetailsPage() {
       ]);
       if (!isCameraResponse(cameraPayload)) throw new Error("پاسخ دوربین با قرارداد فعلی سازگار نیست");
       setCamera(cameraPayload);
-      setSections(parsePaginatedResponse(sectionPayload, isSectionResponse).items);
+      setSections(parsePaginatedResponse(sectionPayload, parseSectionResponse).items);
     } catch (error) {
       setCamera(null);
       toastError(error instanceof Error ? error.message : "خطا در دریافت دوربین", "خطا");

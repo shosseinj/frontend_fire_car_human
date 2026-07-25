@@ -12,11 +12,11 @@ const moduleContract: FrontendModuleContract = {
   title: "ساختمان",
   route: "/buildings",
   endpoints: {
-    list: { method: "GET", path: "/api/v1/buildings/" },
-    detail: { method: "GET", path: "/api/v1/buildings/{building_id}" },
-    create: { method: "POST", path: "/api/v1/buildings/" },
-    update: { method: "PATCH", path: "/api/v1/buildings/{building_id}" },
-    delete: { method: "DELETE", path: "/api/v1/buildings/{building_id}" },
+    list: { method: "GET", path: "/buildings/" },
+    detail: { method: "GET", path: "/buildings/{building_id}" },
+    create: { method: "POST", path: "/buildings/" },
+    update: { method: "PATCH", path: "/buildings/{building_id}" },
+    delete: { method: "DELETE", path: "/buildings/{building_id}" },
   },
   fields: {
     table: [],

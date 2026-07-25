@@ -245,6 +245,14 @@ const toDurationString = (value: unknown): string => {
   return normalized ?? "00:00";
 };
 
+const secondsToDurationString = (value: unknown): string => {
+  const totalSeconds = Math.max(0, Math.trunc(Number(value) || 0));
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+
+  return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+};
+
 const normalizeDailySummaryRows = (payload: unknown): DailySummary[] => {
   if (!Array.isArray(payload)) return [];
 
@@ -253,41 +261,44 @@ const normalizeDailySummaryRows = (payload: unknown): DailySummary[] => {
       (row): row is Record<string, unknown> =>
         typeof row === "object" && row !== null,
     )
-    .map((row) => ({
-      person: String(row.person ?? ""),
-      full_name: String(row.full_name ?? ""),
-      section_name: toNullableString(row.section_name),
-      shift_name: toNullableString(row.shift_name),
-      date_jalali: String(row.date_jalali ?? ""),
-      is_workday: Boolean(row.is_workday),
-      status: String(row.status ?? ""),
-      message: toNullableString(row.message),
+    .map((row) => {
+      const personnelId = Number(row.personnel_id) || 0;
+      const firstSeen = toNullableString(row.first_seen_local);
+      const lastSeen = toNullableString(row.last_seen_local);
+      const workedDuration = secondsToDurationString(row.total_seconds);
+      const detectionCount = Number(row.detection_count) || 0;
+      const present = Boolean(row.present);
 
-      first_detection: toNullableString(row.first_detection),
-      last_detection: toNullableString(row.last_detection),
-      middle_detections: Array.isArray(row.middle_detections)
-        ? row.middle_detections.map((value) => String(value ?? "").trim())
-        : [],
+      return {
+        person: personnelId > 0 ? String(personnelId) : "",
+        full_name: String(row.full_name ?? ""),
+        section_name: null,
+        shift_name: null,
+        date_jalali: "",
+        is_workday: true,
+        status: present ? "present" : "absent",
+        message: `${detectionCount.toLocaleString("fa-IR")} تشخیص ثبت شده`,
 
-      raw_worked_time: toNullableString(row.raw_worked_time),
-      net_worked_time: toNullableString(row.net_worked_time),
-      net_worked_time_with_overtime: toNullableString(
-        row.net_worked_time_with_overtime,
-      ),
+        first_detection: firstSeen,
+        last_detection: lastSeen,
+        middle_detections: [],
 
-      delay_minutes: toDurationString(row.delay_minutes),
-      early_leave_minutes: toDurationString(row.early_leave_minutes),
-      overtime_minutes: toDurationString(row.overtime_minutes),
-      in_between_absence_minutes: toDurationString(
-        row.in_between_absence_minutes,
-      ),
-      total_absence_time: toDurationString(row.total_absence_time),
+        raw_worked_time: workedDuration,
+        net_worked_time: workedDuration,
+        net_worked_time_with_overtime: workedDuration,
 
-      earned_leave_minutes: toDurationString(row.earned_leave_minutes),
-      sick_leave_minutes: toDurationString(row.sick_leave_minutes),
-      unpaid_leave_minutes: toDurationString(row.unpaid_leave_minutes),
-      mission_minutes: toDurationString(row.mission_minutes),
-    }));
+        delay_minutes: "00:00",
+        early_leave_minutes: "00:00",
+        overtime_minutes: "00:00",
+        in_between_absence_minutes: "00:00",
+        total_absence_time: "00:00",
+
+        earned_leave_minutes: "00:00",
+        sick_leave_minutes: "00:00",
+        unpaid_leave_minutes: "00:00",
+        mission_minutes: "00:00",
+      };
+    });
 };
 
 const FILTER_FIELD_LABELS: Record<string, string> = {
@@ -763,7 +774,21 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
       }
 
       const payload: unknown = await response.json();
-      return normalizeDailySummaryRows(payload);
+      const dateLabel =
+        period === "today"
+          ? currentDateStr
+          : period === "custom"
+            ? fromDate === toDate
+              ? fromDate
+              : `${fromDate} تا ${toDate}`
+            : period === "last_week"
+              ? "هفته گذشته"
+              : "ماه گذشته";
+
+      return normalizeDailySummaryRows(payload).map((row) => ({
+        ...row,
+        date_jalali: dateLabel,
+      }));
     },
     [fromDate, includeAbsent, includeNonWorkdays, periodValue, toDate],
   );

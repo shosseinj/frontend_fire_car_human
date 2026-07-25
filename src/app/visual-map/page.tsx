@@ -2,10 +2,11 @@
 import { useState, useEffect, useRef } from "react";
 import Layout from "../components/layout/Layout";
 import ComboBox from "../components/ui/ComboBox";
-import { URLs } from "../config/urls";
+import { buildUrl, URLs } from "../config/urls";
 import { authFetch } from "../providers/AuthProvider";
 import { useTheme } from "../providers/ThemeProvider";
 import { alertInfo, alertSuccess, confirmApp } from "../utils/alerts";
+import { parseBuildingResponse, parseSectionResponse } from "../types/location";
 
 // --- Types ---
 type Building = {
@@ -21,7 +22,7 @@ type Section = {
 };
 
 type Camera = {
-  id: number;
+  id: string;
   camera_name: string;
 };
 
@@ -37,7 +38,7 @@ type MapItem = {
   rotation: number;
   fovRadius: number;
   fovAngle: number;
-  entityId: number;
+  entityId: number | string;
   entityName: string;
 };
 
@@ -107,10 +108,19 @@ export default function VisualMapPage() {
   useEffect(() => {
     const fetchBuildings = async () => {
       try {
-        const response = await authFetch(`${URLs.fastapi.api}/buildings/?active_only=true&skip=0&limit=100`);
+        const response = await authFetch(buildUrl(`${URLs.fastapi.buildings}/`, { skip: 0, limit: 100 }));
         if (response.ok) {
           const data = await response.json();
-          setBuildings(Array.isArray(data) ? data : []);
+          setBuildings(
+            Array.isArray(data)
+              ? data.flatMap((item) => {
+                  const building = parseBuildingResponse(item);
+                  return building
+                    ? [{ id: building.id, name: building.name, address: building.address }]
+                    : [];
+                })
+              : [],
+          );
         }
       } catch (error) {
         console.error("Error fetching buildings:", error);
@@ -143,16 +153,38 @@ export default function VisualMapPage() {
 
     const fetchData = async () => {
       try {
-        const secRes = await authFetch(`${URLs.fastapi.api}/sections/?building_id=${selectedBuildingId}&active_only=true&skip=0&limit=100`);
+        const secRes = await authFetch(buildUrl(`${URLs.fastapi.sections}/`, { building_id: selectedBuildingId, skip: 0, limit: 100 }));
         if (secRes.ok) {
           const secData = await secRes.json();
-          setSections(Array.isArray(secData) ? secData : []);
+          setSections(
+            Array.isArray(secData)
+              ? secData.flatMap((item) => {
+                  const section = parseSectionResponse(item);
+                  if (!section || section.building_id === null) return [];
+                  return [{
+                    id: section.id,
+                    section_name: section.name,
+                    building_id: section.building_id,
+                  }];
+                })
+              : [],
+          );
         }
 
-        const camRes = await authFetch(`${URLs.fastapi.base}/api/v1/cameras/?skip=0&limit=100&is_active=true`);
+        const camRes = await authFetch(URLs.fastapi.cameras);
         if (camRes.ok) {
           const camData = await camRes.json();
-          setCameras(Array.isArray(camData) ? camData : []);
+          setCameras(
+            Array.isArray(camData)
+              ? camData.flatMap((item) => {
+                  if (!item || typeof item !== "object") return [];
+                  const record = item as Record<string, unknown>;
+                  const id = String(record.camera_id ?? "").trim();
+                  if (!id) return [];
+                  return [{ id, camera_name: String(record.name ?? id) }];
+                })
+              : [],
+          );
         }
       } catch (error) {
         console.error("Error fetching data:", error);

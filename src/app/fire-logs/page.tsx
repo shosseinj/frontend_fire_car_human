@@ -38,7 +38,7 @@ export default function FireLogsPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<FireLog | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [selectedCameraId, setSelectedCameraId] = useState<number | null>(null);
+  const [selectedCameraId, setSelectedCameraId] = useState<string | null>(null);
   const [hazardType, setHazardType] = useState<FireLogHazardType>("fire");
   const [severity, setSeverity] = useState<FireLogSeverity>("medium");
   const [detectionDate, setDetectionDate] = useState(() => toJalaliDateValue());
@@ -238,7 +238,7 @@ export default function FireLogsPage() {
       toastError(editing ? superuserOnlyMessage : adminOnlyMessage, "دسترسی محدود");
       return;
     }
-    if (selectedCameraId === null || !Number.isFinite(selectedCameraId)) {
+    if (!selectedCameraId?.trim()) {
       toastError("انتخاب دوربین الزامی است.", "اطلاعات ناقص");
       return;
     }
@@ -375,7 +375,7 @@ export default function FireLogsPage() {
           </div>
           <div className={styles.field}>
             <label className={styles.required}>دوربین</label>
-            <ComboBox<number> options={cameras.map((camera) => ({ value: camera.id, label: getCameraLabel(camera) }))} value={selectedCameraId} onChange={setSelectedCameraId} placeholder="انتخاب دوربین" required ariaLabel="دوربین" />
+            <ComboBox<string> options={cameras.map((camera) => ({ value: camera.id, label: getCameraLabel(camera) }))} value={selectedCameraId} onChange={setSelectedCameraId} placeholder="انتخاب دوربین" required ariaLabel="دوربین" />
           </div>
           <div className={styles.field}>
             <label className={styles.required}>نوع خطر</label>

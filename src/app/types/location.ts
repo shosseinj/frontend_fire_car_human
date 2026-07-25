@@ -4,70 +4,86 @@ export interface PaginatedResponse<T> {
   total: number;
 }
 
+/**
+ * Frontend-normalized building shape. The current backend returns
+ * created_at/updated_at; adapters keep the existing UI field names stable.
+ */
 export interface BuildingResponse {
   id: number;
   name: string;
   address: string | null;
   description: string | null;
+  is_active: boolean;
   created_at_utc: string;
-  updated_at_utc: string;
+  updated_at_utc: string | null;
 }
 
 export interface BuildingCreateRequest {
   name: string;
   address?: string | null;
   description?: string | null;
+  is_active?: boolean;
 }
 
 export interface BuildingUpdateRequest {
   name?: string;
   address?: string | null;
   description?: string | null;
+  is_active?: boolean;
 }
 
+/** Frontend-normalized section shape (backend field section_name). */
 export interface SectionResponse {
   id: number;
   building_id: number | null;
   name: string;
   description: string | null;
+  is_active: boolean;
   created_at_utc: string;
-  updated_at_utc: string;
+  updated_at_utc: string | null;
 }
 
 export interface SectionCreateRequest {
-  name: string;
-  building_id?: number | null;
+  section_name: string;
+  building_id: number;
   description?: string | null;
+  is_active?: boolean;
 }
 
 export interface SectionUpdateRequest {
-  name?: string;
+  section_name?: string;
   building_id?: number | null;
   description?: string | null;
+  is_active?: boolean;
 }
 
+/**
+ * Frontend-normalized room shape. The backend currently omits section_id from
+ * RoomResponse, so the adapter preserves null when that relation is unavailable.
+ */
 export interface RoomResponse {
   id: number;
   section_id: number | null;
   name: string;
   description: string | null;
   polygon_json: string | null;
+  is_active: boolean;
   created_at_utc: string;
-  updated_at_utc: string;
+  updated_at_utc: string | null;
 }
 
 export interface RoomCreateRequest {
-  name: string;
+  room_name: string;
   section_id?: number | null;
   description?: string | null;
-  polygon_json?: string | null;
+  polygon_points?: number[][] | null;
 }
 
 export interface RoomUpdateRequest {
-  name?: string;
+  room_name?: string;
   section_id?: number | null;
   description?: string | null;
-  polygon_json?: string | null;
+  polygon_points?: number[][] | null;
 }
 
 export interface PersonnelRoomAccessRecord {
@@ -81,45 +97,97 @@ export interface Point {
   y: number;
 }
 
-
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-const isNullableString = (value: unknown): value is string | null =>
-  value === null || typeof value === "string";
+const stringOrNull = (value: unknown): string | null =>
+  typeof value === "string" ? value : null;
+
+const integerOrNull = (value: unknown): number | null =>
+  typeof value === "number" && Number.isInteger(value) ? value : null;
+
+const booleanOrDefault = (value: unknown, fallback = true): boolean =>
+  typeof value === "boolean" ? value : fallback;
+
+export const parseBuildingResponse = (value: unknown): BuildingResponse | null => {
+  if (!isRecord(value) || !Number.isInteger(value.id) || typeof value.name !== "string") return null;
+  const createdAt = typeof value.created_at === "string"
+    ? value.created_at
+    : typeof value.created_at_utc === "string"
+      ? value.created_at_utc
+      : null;
+  if (!createdAt) return null;
+  return {
+    id: value.id as number,
+    name: value.name,
+    address: stringOrNull(value.address),
+    description: stringOrNull(value.description),
+    is_active: booleanOrDefault(value.is_active),
+    created_at_utc: createdAt,
+    updated_at_utc: stringOrNull(value.updated_at) ?? stringOrNull(value.updated_at_utc),
+  };
+};
+
+export const parseSectionResponse = (value: unknown): SectionResponse | null => {
+  if (!isRecord(value) || !Number.isInteger(value.id)) return null;
+  const name = typeof value.section_name === "string"
+    ? value.section_name
+    : typeof value.name === "string"
+      ? value.name
+      : null;
+  const createdAt = typeof value.created_at === "string"
+    ? value.created_at
+    : typeof value.created_at_utc === "string"
+      ? value.created_at_utc
+      : null;
+  if (!name || !createdAt) return null;
+  return {
+    id: value.id as number,
+    building_id: integerOrNull(value.building_id),
+    name,
+    description: stringOrNull(value.description),
+    is_active: booleanOrDefault(value.is_active),
+    created_at_utc: createdAt,
+    updated_at_utc: stringOrNull(value.updated_at) ?? stringOrNull(value.updated_at_utc),
+  };
+};
+
+export const parseRoomResponse = (value: unknown): RoomResponse | null => {
+  if (!isRecord(value) || !Number.isInteger(value.id)) return null;
+  const name = typeof value.room_name === "string"
+    ? value.room_name
+    : typeof value.name === "string"
+      ? value.name
+      : null;
+  const createdAt = typeof value.created_at === "string"
+    ? value.created_at
+    : typeof value.created_at_utc === "string"
+      ? value.created_at_utc
+      : null;
+  if (!name || !createdAt) return null;
+  const polygon = Array.isArray(value.polygon_points)
+    ? JSON.stringify(value.polygon_points)
+    : stringOrNull(value.polygon_json);
+  return {
+    id: value.id as number,
+    section_id: integerOrNull(value.section_id),
+    name,
+    description: stringOrNull(value.description),
+    polygon_json: polygon,
+    is_active: booleanOrDefault(value.is_active),
+    created_at_utc: createdAt,
+    updated_at_utc: stringOrNull(value.updated_at) ?? stringOrNull(value.updated_at_utc),
+  };
+};
 
 export const isBuildingResponse = (value: unknown): value is BuildingResponse =>
-  isRecord(value) &&
-  typeof value.id === "number" &&
-  Number.isInteger(value.id) &&
-  typeof value.name === "string" &&
-  isNullableString(value.address) &&
-  isNullableString(value.description) &&
-  typeof value.created_at_utc === "string" &&
-  typeof value.updated_at_utc === "string";
+  parseBuildingResponse(value) !== null;
 
 export const isSectionResponse = (value: unknown): value is SectionResponse =>
-  isRecord(value) &&
-  typeof value.id === "number" &&
-  Number.isInteger(value.id) &&
-  (value.building_id === null ||
-    (typeof value.building_id === "number" && Number.isInteger(value.building_id))) &&
-  typeof value.name === "string" &&
-  isNullableString(value.description) &&
-  typeof value.created_at_utc === "string" &&
-  typeof value.updated_at_utc === "string";
+  parseSectionResponse(value) !== null;
 
 export const isRoomResponse = (value: unknown): value is RoomResponse =>
-  isRecord(value) &&
-  typeof value.id === "number" &&
-  Number.isInteger(value.id) &&
-  (value.section_id === null ||
-    (typeof value.section_id === "number" && Number.isInteger(value.section_id))) &&
-  typeof value.name === "string" &&
-  isNullableString(value.description) &&
-  isNullableString(value.polygon_json) &&
-  typeof value.created_at_utc === "string" &&
-  typeof value.updated_at_utc === "string";
+  parseRoomResponse(value) !== null;
 
 export const isPersonnelRoomAccessRecord = (
   value: unknown,

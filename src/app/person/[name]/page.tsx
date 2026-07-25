@@ -45,7 +45,7 @@ type DetectionLog = {
   image_path?: string;
   image_url?: string;
   video_path?: string;
-  camera_id?: number | null;
+  camera_id?: string | null;
   created_at?: string;
   face_image_url?: string;
   video_url?: string;
@@ -171,21 +171,22 @@ function PersonDetailsContent() {
       if (response.ok) {
         const data = await response.json();
         if (data && data.id) {
+          const employeeType = typeof data.employee_type === "string" ? data.employee_type : undefined;
           return {
             id: data.id,
-            fullname: data.full_name || data.fullname || nationalCode,
-            national_code: nationalCode,
-            department: data.department || null,
-            staff: data.staff || data.person_type === "employee" || null,
+            fullname: `${data.fname ?? ""} ${data.lname ?? ""}`.trim() || nationalCode,
+            national_code: data.national_code || nationalCode,
+            department: data.department_name || null,
+            staff: employeeType ? employeeType === "employee" : null,
             created_at: data.created_at || "",
-            person_type: data.person_type,
+            person_type: employeeType,
           };
         }
       }
 
       // Fallback: try to get from all personnel list
       const allPersonnelResponse = await authFetch(
-        `${URLs.fastapi.personnel}/`,
+        buildUrl(`${URLs.fastapi.personnel}/`, { skip: 0, limit: 1000 }),
         {
           method: "GET",
           headers: {
@@ -197,23 +198,19 @@ function PersonDetailsContent() {
       if (allPersonnelResponse.ok) {
         const allPersonnel = await allPersonnelResponse.json();
         const found = Array.isArray(allPersonnel)
-          ? allPersonnel.find(
-              (p) =>
-                p.national_code === nationalCode ||
-                p.national_code_1 === nationalCode ||
-                p.national_code_2 === nationalCode,
-            )
+          ? allPersonnel.find((p) => p.national_code === nationalCode)
           : null;
 
         if (found && found.id) {
+          const employeeType = typeof found.employee_type === "string" ? found.employee_type : undefined;
           return {
             id: found.id,
-            fullname: found.full_name || found.fullname || nationalCode,
-            national_code: nationalCode,
-            department: found.department || null,
-            staff: found.staff || found.person_type === "employee" || null,
+            fullname: `${found.fname ?? ""} ${found.lname ?? ""}`.trim() || nationalCode,
+            national_code: found.national_code || nationalCode,
+            department: found.department_name || null,
+            staff: employeeType ? employeeType === "employee" : null,
             created_at: found.created_at || "",
-            person_type: found.person_type,
+            person_type: employeeType,
           };
         }
       }
@@ -286,43 +283,34 @@ function PersonDetailsContent() {
           calculateStats([]);
         }
       } else {
-        // This is an unknown person
         setPersonnelInfo(null);
         setNewName("");
 
-        // Try to fetch logs using the national code directly
-        try {
-          const logsResponse = await authFetch(
-            buildUrl(`${URLs.fastapi.logs}/filter`, {
-              national_code: personNationalCode,
-              include_thumbnails: true,
-              limit: 200,
-            }),
-            {
-              method: "GET",
-              headers: {
-                "Content-Type": "application/json",
-              },
-              cache: "no-store",
+        const logsResponse = await authFetch(
+          buildUrl(`${URLs.fastapi.logs}/filter`, {
+            national_code: personNationalCode,
+            include_thumbnails: true,
+            limit: 200,
+          }),
+          {
+            method: "GET",
+            headers: {
+              "Content-Type": "application/json",
             },
-          );
+            cache: "no-store",
+          },
+        );
 
-          if (logsResponse.ok) {
-            const logsArray = await logsResponse.json();
-            const sortedLogs = Array.isArray(logsArray)
-              ? logsArray.sort((a, b) =>
-                  compareDateTimeValues(b.detection_time, a.detection_time),
-                )
-              : [];
-            setLogs(sortedLogs);
-            calculateStats(sortedLogs);
-          } else {
-            setLogs([]);
-            calculateStats([]);
-            toastError("پرسنل با این کد ملی یافت نشد", "خطا");
-            setError("پرسنل با این کد ملی یافت نشد");
-          }
-        } catch (err) {
+        if (logsResponse.ok) {
+          const logsArray = await logsResponse.json();
+          const sortedLogs = Array.isArray(logsArray)
+            ? logsArray.sort((a, b) =>
+                compareDateTimeValues(b.detection_time, a.detection_time),
+              )
+            : [];
+          setLogs(sortedLogs);
+          calculateStats(sortedLogs);
+        } else {
           setLogs([]);
           calculateStats([]);
           toastError("پرسنل با این کد ملی یافت نشد", "خطا");
