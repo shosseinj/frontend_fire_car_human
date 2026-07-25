@@ -11,6 +11,10 @@ import { URLs, buildUrl } from "../../config/urls";
 import { authFetch } from "@/app/providers/AuthProvider";
 import { parseSectionResponse, type SectionResponse } from "../../types/location";
 import { parsePaginatedResponse } from "../../utils/locationApi";
+import {
+  PERSONNEL_APPEND_IMAGE_FIELD,
+  PERSONNEL_CREATE_IMAGE_FIELD,
+} from "../../utils/personnelMultipart";
 import styles from "./AppModal.module.css";
 import personStyles from "./PersonModal.module.css";
 
@@ -780,7 +784,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
         const byteArray = new Uint8Array(byteNumbers);
         const blob = new Blob([byteArray], { type: "image/jpeg" });
 
-        formData.append("files", blob, `frame_${i}.jpg`);
+        formData.append(PERSONNEL_APPEND_IMAGE_FIELD, blob, `frame_${i}.jpg`);
       }
 
       const url = `${URLs.fastapi.personnel}/${existingPersonId}/images`;
@@ -962,7 +966,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
             byteNumbers[j] = byteCharacters.charCodeAt(j);
           const byteArray = new Uint8Array(byteNumbers);
           const blob = new Blob([byteArray], { type: "image/jpeg" });
-          formData.append("files", blob, `image_${i}.jpg`);
+          formData.append(PERSONNEL_CREATE_IMAGE_FIELD, blob, `image_${i}.jpg`);
         }
 
         await onSubmit(formData);
@@ -986,7 +990,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
           }
           const byteArray = new Uint8Array(byteNumbers);
           const blob = new Blob([byteArray], { type: "image/jpeg" });
-          formData.append("images", blob, `image_${i}.jpg`);
+          formData.append(PERSONNEL_APPEND_IMAGE_FIELD, blob, `image_${i}.jpg`);
         }
         const needCropping = selectedImages.some(
           (img) => img.needCropping !== false,
@@ -1060,7 +1064,13 @@ const PersonModal: React.FC<PersonModalProps> = ({
         const byteArray = new Uint8Array(byteNumbers);
         const blob = new Blob([byteArray], { type: "image/jpeg" });
 
-        formData.append(selectedAction === "new" ? "images" : "files", blob, `frame_${i}.jpg`);
+        formData.append(
+          selectedAction === "new"
+            ? PERSONNEL_CREATE_IMAGE_FIELD
+            : PERSONNEL_APPEND_IMAGE_FIELD,
+          blob,
+          `frame_${i}.jpg`,
+        );
       }
 
       let url = "";

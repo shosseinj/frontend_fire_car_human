@@ -18,6 +18,11 @@ import { toastError } from "../../utils/alerts";
 import { ThemeCtx } from "../utils/shared";
 import { useAlerts } from "../hooks";
 import { formatBrowserLocalDateTime } from "../../utils/dateUtils";
+import {
+  getPersonnelUploadedImageCount,
+  PERSONNEL_APPEND_IMAGE_FIELD,
+  PERSONNEL_CREATE_IMAGE_FIELD,
+} from "../../utils/personnelMultipart";
 
 // Types
 type Personnel = {
@@ -334,7 +339,14 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
     if (!selectedPersonnel) return;
     try {
       const uploadData = new FormData();
-      formData.forEach((value, key) => uploadData.append(key === "images" ? "files" : key, value));
+      formData.forEach((value, key) =>
+        uploadData.append(
+          key === PERSONNEL_CREATE_IMAGE_FIELD
+            ? PERSONNEL_APPEND_IMAGE_FIELD
+            : key,
+          value,
+        ),
+      );
       const response = await authFetch(`${BASE_URL}/personnel/${selectedPersonnel.id}/images`, {
         method: "POST",
         body: uploadData,
@@ -823,7 +835,9 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
             const resultStr = formData.get("result");
             if (resultStr) {
               const result = JSON.parse(resultStr as string);
-              showSuccess(`✅ ${result.images?.length || 0} تصویر با موفقیت به پرسنل اضافه شد!`);
+              showSuccess(
+                `✅ ${getPersonnelUploadedImageCount(result)} تصویر با موفقیت به پرسنل اضافه شد!`,
+              );
             } else {
               showSuccess("✅ تصاویر با موفقیت به پرسنل اضافه شد!");
             }

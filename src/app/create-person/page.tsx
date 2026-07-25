@@ -21,6 +21,11 @@ import {
   toastSuccess,
 } from "../utils/alerts";
 import { formatBrowserLocalDateTime } from "../utils/dateUtils";
+import {
+  getPersonnelUploadedImageCount,
+  PERSONNEL_APPEND_IMAGE_FIELD,
+  PERSONNEL_CREATE_IMAGE_FIELD,
+} from "../utils/personnelMultipart";
 
 // Types matching FastAPI backend
 type Personnel = {
@@ -393,7 +398,14 @@ export default function CreatePersonPage() {
 
     try {
       const uploadData = new FormData();
-      formData.forEach((value, key) => uploadData.append(key === "images" ? "files" : key, value));
+      formData.forEach((value, key) =>
+        uploadData.append(
+          key === PERSONNEL_CREATE_IMAGE_FIELD
+            ? PERSONNEL_APPEND_IMAGE_FIELD
+            : key,
+          value,
+        ),
+      );
       const response = await authFetch(`${BASE_URL}/personnel/${selectedPersonnel.id}/images`, {
         method: "POST",
         body: uploadData,
@@ -892,7 +904,7 @@ export default function CreatePersonPage() {
             if (resultStr) {
               const result = JSON.parse(resultStr as string);
               toastSuccess(
-                `${result.images?.length || 0} تصویر با موفقیت به پرسنل اضافه شد!`,
+                `${getPersonnelUploadedImageCount(result)} تصویر با موفقیت به پرسنل اضافه شد!`,
               );
             } else {
               toastSuccess("تصاویر با موفقیت به پرسنل اضافه شد!");

@@ -21,19 +21,16 @@ import {
   XCircle,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { memo, useCallback, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AGGridTable from "../../components/ui/ag-grid-table";
 import type { AGGridColumn } from "../../components/ui/ag-grid-table/types";
 import ComboBox from "../../components/ui/ComboBox";
-import { URLs } from "../../config/urls";
-import { authFetch } from "../../providers/AuthProvider";
 import { toastError, toastInfo, toastSuccess } from "../../utils/alerts";
 import { formatBrowserLocalDateTime } from "../../utils/dateUtils";
-import type { DeveloperEndpoint, DeveloperTestPayload, DeveloperTestResponse } from "../types";
+import type { DeveloperEndpoint } from "../types";
 import styles from "../Developer.module.css";
 import { backendContractSnapshot } from "../contracts/backend-contract.generated";
 import {
-  calculateAuditEndpointCount,
   auditFrontendContracts,
   calculateAuditSummary,
   issuesToCsv,
@@ -44,6 +41,13 @@ import { createDeveloperGridDataVersion } from "../utils";
 import { normalizeAuditRowsForGrid } from "../contracts/auditGrid";
 import { runCrudModule, runWithConcurrency, type ContractRequestExecutor } from "../contracts/crud";
 import { frontendContractRegistry } from "../contracts/registry";
+import {
+  buildBackendAuditModules,
+  mapLegacyContractKeysToBackendModules,
+  selectFrontendContractsForBackendModules,
+  type BackendAuditModule,
+} from "../contracts/backendModules";
+import { executeDeveloperEndpointRequest, executeDeveloperWebSocketSmoke } from "../request";
 import { maskSensitiveValue } from "../contracts/sensitive";
 import type {
   AuditCategory,
@@ -51,6 +55,7 @@ import type {
   AuditPhase,
   AuditRun,
   AuditSeverity,
+  FrontendModuleContract,
 } from "../contracts/types";
 
 const ALL = "__all__";
@@ -183,28 +188,112 @@ const persistHistory = (history: AuditRun[]) => {
 const statusBadgeClass = (severity: AuditSeverity) => `${styles.auditSeverity} ${styles[`auditSeverity${severity}`] ?? ""}`;
 
 const makeExecutor = (): ContractRequestExecutor => async (endpoint, options) => {
-  const token = window.localStorage.getItem("access_token");
-  const payload: DeveloperTestPayload = {
+  const startedAt = performance.now();
+  const result = await executeDeveloperEndpointRequest({
     method: endpoint.method,
     path: endpoint.path,
     query: {},
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    headers: {},
     body: options.body ?? null,
-  };
-  const startedAt = performance.now();
-  const response = await authFetch(URLs.fastapi.developer.testRequest, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-    signal: options.signal,
-  });
-  if (!response.ok) throw new Error(`Developer test-request با کد ${response.status} شکست خورد.`);
-  const result = await response.json() as DeveloperTestResponse;
+  }, { signal: options.signal });
   return {
     status: result.response.status_code,
     body: maskSensitiveValue(result.response.body),
     durationMs: Math.max(0, Math.round(performance.now() - startedAt)),
   };
+};
+
+const backendModuleIssue = (
+  module: BackendAuditModule,
+  values: Omit<AuditIssue, "id" | "moduleKey" | "moduleTitle" | "frontendRoute" | "createdAt">,
+): AuditIssue => ({
+  ...values,
+  id: `backend-${module.key}-${values.category}-${values.phase}-${Math.random().toString(36).slice(2, 8)}`,
+  moduleKey: `backend:${module.key}`,
+  moduleTitle: module.title,
+  frontendRoute: "/developer",
+  createdAt: new Date().toISOString(),
+});
+
+const backendSmokeSeverity = (status: number): AuditSeverity => {
+  if (status >= 500) return "critical";
+  if (status === 401 || status === 403 || status === 404 || status === 405) return "error";
+  if (status >= 400) return "warning";
+  return "info";
+};
+
+const runBackendModuleSmoke = async (
+  module: BackendAuditModule,
+  signal: AbortSignal,
+  onIssue: (issue: AuditIssue) => void,
+) => {
+  const endpoint = module.smokeEndpoint;
+  if (!endpoint) {
+    onIssue(backendModuleIssue(module, {
+      severity: "info",
+      category: "page-smoke",
+      phase: "backend-module-smoke",
+      result: "skipped",
+      message: "این ماژول endpoint خواندنیِ بدون پارامتر مسیر برای smoke test خودکار ندارد.",
+      suggestion: "endpointهای این ماژول از جدول اصلی یا Request Tester به‌صورت دستی قابل اجرا هستند.",
+    }));
+    return;
+  }
+
+  const startedAt = performance.now();
+  try {
+    if (endpoint.method === "WEBSOCKET") {
+      const durationMs = await executeDeveloperWebSocketSmoke(endpoint.path, { signal });
+      onIssue(backendModuleIssue(module, {
+        severity: "info",
+        category: "page-smoke",
+        phase: "backend-module-smoke",
+        endpoint: endpoint.path,
+        method: endpoint.method,
+        result: "passed",
+        durationMs,
+        message: "اتصال WebSocket ماژول با موفقیت برقرار شد.",
+      }));
+      return;
+    }
+
+    const response = await executeDeveloperEndpointRequest({
+      method: "GET",
+      path: endpoint.path,
+      query: endpoint.test_request.query ?? {},
+      headers: {},
+      body: null,
+    }, { signal });
+    const status = response.response.status_code;
+    const passed = status >= 200 && status < 400;
+    onIssue(backendModuleIssue(module, {
+      severity: backendSmokeSeverity(status),
+      category: "page-smoke",
+      phase: "backend-module-smoke",
+      endpoint: endpoint.path,
+      method: endpoint.method,
+      result: passed ? "passed" : "failed",
+      durationMs: Math.max(0, Math.round(performance.now() - startedAt)),
+      message: passed
+        ? `smoke test ماژول با کد ${status} موفق بود.`
+        : `smoke test ماژول با کد ${status} پاسخ ناموفق دریافت کرد.`,
+      suggestion: passed ? undefined : "پاسخ، سطح دسترسی، داده‌های الزامی و وضعیت runtime backend را بررسی کنید.",
+      details: maskSensitiveValue(response.response.body),
+    }));
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") throw error;
+    onIssue(backendModuleIssue(module, {
+      severity: "critical",
+      category: "page-smoke",
+      phase: "backend-module-smoke",
+      endpoint: endpoint.path,
+      method: endpoint.method,
+      result: "failed",
+      durationMs: Math.max(0, Math.round(performance.now() - startedAt)),
+      message: error instanceof Error ? error.message : "اجرای smoke test ماژول با exception شکست خورد.",
+      suggestion: "اتصال frontend به backend، CORS و در دسترس بودن endpoint را بررسی کنید.",
+    }));
+  }
 };
 
 const SummaryCard = memo(function SummaryCard({
@@ -233,7 +322,7 @@ export default function ContractAuditWorkspace({ endpoints, isDark, apiReady }: 
   const [activeTab, setActiveTab] = useState<AuditTab>("contract");
   const [scope, setScope] = useState<AuditScope>("full");
   const [concurrency, setConcurrency] = useState("2");
-  const [selectedModules, setSelectedModules] = useState<string[]>(frontendContractRegistry.map((module) => module.key));
+  const [selectedModules, setSelectedModules] = useState<string[]>([]);
   const [issues, setIssues] = useState<AuditIssue[]>([]);
   // Keep the finalized grid rows separate from the live execution stream.
   // AG Grid must never mount from a transient/partially batched issues array.
@@ -259,23 +348,42 @@ export default function ContractAuditWorkspace({ endpoints, isDark, apiReady }: 
   const [resultFilter, setResultFilter] = useState(ALL);
 
 
-  const selectedContracts = useMemo(
-    () => frontendContractRegistry.filter((module) => selectedModules.includes(module.key)),
-    [selectedModules],
+  const backendModules: BackendAuditModule[] = useMemo(
+    () => buildBackendAuditModules(endpoints, frontendContractRegistry),
+    [endpoints],
+  );
+  const backendModuleKeys: string[] = useMemo(() => backendModules.map((module: BackendAuditModule) => module.key), [backendModules]);
+  const previousBackendModuleKeysRef = useRef<string[]>([]);
+
+  useEffect(() => {
+    const available = new Set(backendModuleKeys);
+    const previous = previousBackendModuleKeysRef.current;
+    setSelectedModules((current: string[]) => {
+      const previousWasFullySelected = previous.length === 0 || previous.every((key: string) => current.includes(key));
+      const validCurrent = current.filter((key: string) => available.has(key));
+      return previousWasFullySelected ? [...backendModuleKeys] : validCurrent;
+    });
+    previousBackendModuleKeysRef.current = [...backendModuleKeys];
+  }, [backendModuleKeys]);
+
+  const selectedBackendModules: BackendAuditModule[] = useMemo(() => {
+    const selected = new Set(selectedModules);
+    return backendModules.filter((module: BackendAuditModule) => selected.has(module.key));
+  }, [backendModules, selectedModules]);
+
+  const selectedContracts: FrontendModuleContract[] = useMemo(
+    () => selectFrontendContractsForBackendModules(backendModules, selectedModules, frontendContractRegistry),
+    [backendModules, selectedModules],
   );
 
-  const auditEndpointCount = useMemo(
-    () => calculateAuditEndpointCount(
-      selectedContracts,
-      endpoints,
-      scope !== "safe-crud-only" && selectedContracts.length === frontendContractRegistry.length,
-    ),
-    [endpoints, scope, selectedContracts],
+  const auditEndpointCount: number = useMemo(
+    () => selectedBackendModules.reduce((total: number, module: BackendAuditModule) => total + module.endpointCount, 0),
+    [selectedBackendModules],
   );
 
   const summary = useMemo(
     () => calculateAuditSummary(
-      hasPublishedReport ? reportModuleCount : selectedContracts.length,
+      hasPublishedReport ? reportModuleCount : selectedBackendModules.length,
       hasPublishedReport ? reportEndpointCount : auditEndpointCount,
       issues,
     ),
@@ -285,7 +393,7 @@ export default function ContractAuditWorkspace({ endpoints, isDark, apiReady }: 
       issues,
       reportEndpointCount,
       reportModuleCount,
-      selectedContracts.length,
+      selectedBackendModules.length,
     ],
   );
 
@@ -394,12 +502,18 @@ export default function ContractAuditWorkspace({ endpoints, isDark, apiReady }: 
     detailRowAutoHeight: true,
   }), [detailColumns]);
 
-  const moduleOptions = useMemo(() => [
-    { value: ALL, label: "همه ماژول‌ها" },
-    ...frontendContractRegistry.map((module) => ({ value: module.key, label: module.title })),
-  ], []);
+  const moduleOptions = useMemo(() => {
+    const options = new Map<string, string>();
+    for (const module of backendModules) options.set(`backend:${module.key}`, `${module.title} (backend)`);
+    for (const module of frontendContractRegistry) options.set(module.key, `${module.title} (frontend)`);
+    for (const issue of reportRows) options.set(issue.moduleKey, issue.moduleTitle);
+    return [
+      { value: ALL, label: "همه ماژول‌ها" },
+      ...Array.from(options, ([value, label]) => ({ value, label })).sort((left, right) => left.label.localeCompare(right.label, "fa")),
+    ];
+  }, [backendModules, reportRows]);
 
-  const categories = useMemo(() => Array.from(new Set(reportRows.map((issue) => issue.category))), [reportRows]);
+  const categories = useMemo(() => Array.from(new Set(reportRows.map((issue: AuditIssue) => issue.category))), [reportRows]);
   const categoryOptions = useMemo(() => [
     { value: ALL, label: "همه دسته‌ها" },
     ...categories.map((value) => ({ value, label: categoryLabels[value] ?? value })),
@@ -410,7 +524,7 @@ export default function ContractAuditWorkspace({ endpoints, isDark, apiReady }: 
 
   const toggleModule = useCallback((key: string) => {
     if (running) return;
-    setSelectedModules((current) => current.includes(key) ? current.filter((item) => item !== key) : [...current, key]);
+    setSelectedModules((current: string[]) => current.includes(key) ? current.filter((item: string) => item !== key) : [...current, key]);
   }, [running]);
 
   const saveRun = useCallback((
@@ -443,14 +557,14 @@ export default function ContractAuditWorkspace({ endpoints, isDark, apiReady }: 
       toastError("ابتدا داده‌های Developer API را بارگذاری کنید.");
       return;
     }
-    if (!selectedContracts.length) {
-      toastError("حداقل یک ماژول را برای تست انتخاب کنید.");
+    if (!selectedBackendModules.length) {
+      toastError("حداقل یک ماژول backend را برای تست انتخاب کنید.");
       return;
     }
 
     const controller = new AbortController();
-    const runModuleKeys = selectedContracts.map((module) => module.key);
-    const runModuleCount = runModuleKeys.length;
+    const runModuleKeys = selectedBackendModules.map((module: BackendAuditModule) => module.key);
+    const runModuleCount = selectedBackendModules.length;
     const runEndpointCount = auditEndpointCount;
     abortRef.current = controller;
     const startedAt = new Date().toISOString();
@@ -465,34 +579,69 @@ export default function ContractAuditWorkspace({ endpoints, isDark, apiReady }: 
     setProgress(3);
     setPhase("loading-contracts");
     setActiveModule("");
-    let accumulated: AuditIssue[] = [];
+
+    const contractTitleByKey = new Map(frontendContractRegistry.map((module: FrontendModuleContract) => [module.key, module.title]));
+    let accumulated: AuditIssue[] = selectedBackendModules.map((module: BackendAuditModule) => {
+      const contractTitles = module.contractKeys.map((key: string) => contractTitleByKey.get(key) ?? key);
+      return backendModuleIssue(module, {
+        severity: "info",
+        category: "crud-coverage",
+        phase: "backend-module-catalog",
+        result: contractTitles.length ? "passed" : "info",
+        message: contractTitles.length
+          ? `${module.endpointCount.toLocaleString("fa-IR")} endpoint زنده و ${contractTitles.length.toLocaleString("fa-IR")} قرارداد frontend برای این ماژول پیدا شد.`
+          : `${module.endpointCount.toLocaleString("fa-IR")} endpoint زنده پیدا شد؛ این ماژول صفحه یا قرارداد اختصاصی frontend ندارد.`,
+        suggestion: contractTitles.length
+          ? `قراردادهای مرتبط: ${contractTitles.join("، ")}`
+          : "ماژول backend-only است و بدون افزودن صفحه جدید، فقط با smoke test و Request Tester بررسی می‌شود.",
+      });
+    });
+    setIssues(accumulated);
 
     try {
-      if (scope !== "safe-crud-only") {
+      if (scope !== "safe-crud-only" && selectedContracts.length > 0) {
         setPhase("field-comparison");
         const contractIssues = auditFrontendContracts(selectedContracts, backendContractSnapshot, endpoints);
-        accumulated = contractIssues;
-        setIssues(contractIssues);
-        setProgress(scope === "contract-only" ? 85 : 42);
+        accumulated = [...accumulated, ...contractIssues];
+        setIssues(accumulated);
+        setProgress(scope === "contract-only" ? 85 : 38);
+      } else if (scope === "contract-only") {
+        setProgress(85);
       }
 
       if (scope !== "contract-only") {
         const executor = makeExecutor();
+        const crudModules = selectedContracts.filter((module: FrontendModuleContract) => module.crud.mode !== "contract-only" || scope === "full");
+        const runtimeTasks: Array<
+          | { kind: "crud"; module: (typeof crudModules)[number] }
+          | { kind: "smoke"; module: BackendAuditModule }
+        > = [
+          ...crudModules.map((module: FrontendModuleContract) => ({ kind: "crud" as const, module })),
+          ...selectedBackendModules.map((module: BackendAuditModule) => ({ kind: "smoke" as const, module })),
+        ];
         let completed = 0;
-        const crudModules = selectedContracts.filter((module) => module.crud.mode !== "contract-only" || scope === "full");
-        await runWithConcurrency(crudModules, Number(concurrency), async (module) => {
+        const base = scope === "safe-crud-only" ? 10 : 38;
+
+        await runWithConcurrency(runtimeTasks, Number(concurrency), async (task) => {
           if (controller.signal.aborted) return;
-          setActiveModule(module.title);
-          await runCrudModule(module, executor, controller.signal, {
-            onPhase: (nextPhase) => setPhase(nextPhase),
-            onIssue: (issue) => {
+          setActiveModule(task.module.title);
+          if (task.kind === "crud") {
+            await runCrudModule(task.module, executor, controller.signal, {
+              onPhase: (nextPhase) => setPhase(nextPhase),
+              onIssue: (issue) => {
+                accumulated = [...accumulated, issue];
+                setIssues((current: AuditIssue[]) => [...current, issue]);
+              },
+            });
+          } else {
+            setPhase("crud-read");
+            await runBackendModuleSmoke(task.module, controller.signal, (issue) => {
               accumulated = [...accumulated, issue];
-              setIssues((current) => [...current, issue]);
-            },
-          });
+              setIssues((current: AuditIssue[]) => [...current, issue]);
+            });
+          }
           completed += 1;
-          const base = scope === "safe-crud-only" ? 10 : 42;
-          setProgress(Math.min(92, base + Math.round((completed / Math.max(1, crudModules.length)) * (92 - base))));
+          setProgress(Math.min(92, base + Math.round((completed / Math.max(1, runtimeTasks.length)) * (92 - base))));
         });
       }
 
@@ -504,7 +653,7 @@ export default function ContractAuditWorkspace({ endpoints, isDark, apiReady }: 
       setRunFinishedAt(new Date().toISOString());
       saveRun(finalIssues, false, startedAt, runModuleCount, runEndpointCount, runModuleKeys);
       setActiveTab("report");
-      toastSuccess("ممیزی قرارداد و CRUD کامل شد.");
+      toastSuccess("ممیزی ماژول‌های منتخب backend و قراردادهای frontend کامل شد.");
     } catch (error) {
       if (controller.signal.aborted || (error instanceof DOMException && error.name === "AbortError")) {
         const partialIssues = publishReportRows(accumulated, runModuleCount, runEndpointCount, runModuleKeys);
@@ -529,9 +678,14 @@ export default function ContractAuditWorkspace({ endpoints, isDark, apiReady }: 
       generated_at: new Date().toISOString(),
       frontend_version: "0.1.0",
       backend_contract_generated_at: backendContractSnapshot.generatedAt,
-      selected_modules: frontendContractRegistry
-        .filter((module) => (hasPublishedReport ? reportSelectedModuleKeys : selectedModules).includes(module.key))
-        .map((module) => ({ key: module.key, title: module.title, mode: module.crud.mode })),
+      selected_modules: backendModules
+        .filter((module: BackendAuditModule) => (hasPublishedReport ? reportSelectedModuleKeys : selectedModules).includes(module.key))
+        .map((module: BackendAuditModule) => ({
+          key: module.key,
+          title: module.title,
+          endpoint_count: module.endpointCount,
+          frontend_contracts: module.contractKeys,
+        })),
       summary,
       issues,
     });
@@ -542,17 +696,21 @@ export default function ContractAuditWorkspace({ endpoints, isDark, apiReady }: 
   const exportMarkdown = () => downloadText(issuesToMarkdown(summary, filteredIssues), `frontend-contract-audit-${Date.now()}.md`, "text/markdown;charset=utf-8");
 
   const loadHistoryRun = (run: AuditRun) => {
-    const completeCatalogRun = run.selectedModules.length === frontendContractRegistry.length;
+    const availableKeys = new Set(backendModuleKeys);
+    const currentBackendKeys = run.selectedModules.filter((key) => availableKeys.has(key));
+    const legacyMappedKeys = mapLegacyContractKeysToBackendModules(backendModules, run.selectedModules);
+    const restoredModuleKeys = Array.from(new Set([...currentBackendKeys, ...legacyMappedKeys]));
+    const completeCatalogRun = backendModules.length > 0 && restoredModuleKeys.length === backendModules.length;
     const restoredEndpointCount = completeCatalogRun && endpoints.length
       ? endpoints.length
       : run.summary.endpointsChecked;
 
     setActiveRunId(run.id || createRunId());
     resetReportFilters();
-    publishReportRows(run.issues, run.summary.modules, restoredEndpointCount, run.selectedModules);
+    publishReportRows(run.issues, run.summary.modules, restoredEndpointCount, restoredModuleKeys);
     setRunStartedAt(run.startedAt);
     setRunFinishedAt(run.finishedAt ?? null);
-    setSelectedModules(run.selectedModules);
+    setSelectedModules(restoredModuleKeys);
     setProgress(100);
     setPhase(run.cancelled ? "cancelled" : "completed");
     setActiveTab("report");
@@ -572,7 +730,7 @@ export default function ContractAuditWorkspace({ endpoints, isDark, apiReady }: 
           <h2>ممیزی کامل فرانت‌اند، قرارداد backend و CRUD امن</h2>
           <p>فیلدهای اختیاری مفقود، mappingهای قدیمی، enum و type ناسازگار، پوشش جدول و فرم، endpointهای اشتباه و شکست‌های runtime را در یک اجرای کنترل‌شده پیدا می‌کند.</p>
           <div className={styles.auditHeroMeta}>
-            <span><DatabaseZap size={15} /> {selectedModules.length.toLocaleString("fa-IR")} ماژول منتخب</span>
+            <span><DatabaseZap size={15} /> {selectedBackendModules.length.toLocaleString("fa-IR")} ماژول backend منتخب</span>
             <span><ListChecks size={15} /> {auditEndpointCount.toLocaleString("fa-IR")} endpoint در دامنه اجرا</span>
             <span className={apiReady ? styles.auditApiReady : styles.auditApiUnavailable}>
               {apiReady ? <CheckCircle2 size={15} /> : <AlertOctagon size={15} />}
@@ -624,17 +782,17 @@ export default function ContractAuditWorkspace({ endpoints, isDark, apiReady }: 
 
       <div className={styles.auditModulePicker}>
         <div className={styles.auditPickerHeader}>
-          <div><strong>ماژول‌های تحت ممیزی</strong><span>{selectedModules.length.toLocaleString("fa-IR")} از {frontendContractRegistry.length.toLocaleString("fa-IR")}</span></div>
+          <div><strong>همه ماژول‌های زنده backend</strong><span>{selectedBackendModules.length.toLocaleString("fa-IR")} از {backendModules.length.toLocaleString("fa-IR")}</span></div>
           <div>
-            <button type="button" onClick={() => setSelectedModules(frontendContractRegistry.map((module) => module.key))} disabled={running}>انتخاب همه</button>
+            <button type="button" onClick={() => setSelectedModules(backendModuleKeys)} disabled={running}>انتخاب همه</button>
             <button type="button" onClick={() => setSelectedModules([])} disabled={running}>پاک‌کردن</button>
           </div>
         </div>
         <div className={styles.auditModuleChips}>
-          {frontendContractRegistry.map((module) => (
+          {backendModules.map((module: BackendAuditModule) => (
             <button key={module.key} type="button" aria-pressed={selectedModules.includes(module.key)} onClick={() => toggleModule(module.key)} className={selectedModules.includes(module.key) ? styles.auditModuleSelected : ""} disabled={running}>
               <span>{module.title}</span>
-              <small>{module.crud.mode}</small>
+              <small>{module.endpointCount.toLocaleString("fa-IR")} endpoint · {module.contractKeys.length ? `${module.contractKeys.length.toLocaleString("fa-IR")} قرارداد frontend` : "backend-only"}</small>
               {selectedModules.includes(module.key) ? <CheckCircle2 size={15} /> : <span className={styles.auditUnchecked} />}
             </button>
           ))}
@@ -669,14 +827,26 @@ export default function ContractAuditWorkspace({ endpoints, isDark, apiReady }: 
 
       {activeTab === "crud" && (
         <div className={styles.auditCrudGrid}>
-          {frontendContractRegistry.map((module) => (
+          {selectedBackendModules.map((module: BackendAuditModule) => (
             <article key={module.key} className={styles.auditCrudCard}>
-              <div><strong>{module.title}</strong><span className={styles[`auditMode${module.crud.mode.replaceAll("-", "")}`] ?? ""}>{module.crud.mode}</span></div>
-              <p>{module.crud.reason ?? "ایجاد، خواندن، ویرایش، حذف و پاک‌سازی رکورد موقت اجرا می‌شود."}</p>
+              <div>
+                <strong>{module.title}</strong>
+                <span className={module.contractKeys.length ? styles.auditModefull : styles.auditModecontractonly}>
+                  {module.contractKeys.length ? "frontend + backend" : "backend-only"}
+                </span>
+              </div>
+              <p>
+                {module.endpointCount.toLocaleString("fa-IR")} endpoint زنده؛ {module.smokeEndpoint
+                  ? module.smokeEndpoint.method === "WEBSOCKET"
+                    ? `smoke test خودکار اتصال ${module.smokeEndpoint.path}`
+                    : `smoke test خودکار با GET ${module.smokeEndpoint.path}`
+                  : "endpoint امن خودکار ندارد و از Request Tester قابل اجرای دستی است."}
+              </p>
               <ul>
-                {Object.entries(module.endpoints).filter(([, endpoint]) => endpoint).map(([operation, endpoint]) => (
-                  <li key={operation}><code dir="ltr">{endpoint?.method} {endpoint?.path}</code><span>{operation}</span></li>
+                {module.endpoints.slice(0, 8).map((endpoint: DeveloperEndpoint) => (
+                  <li key={`${endpoint.method}:${endpoint.path}`}><code dir="ltr">{endpoint.method} {endpoint.path}</code><span>{endpoint.auth_required ? "auth" : "public"}</span></li>
                 ))}
+                {module.endpoints.length > 8 && <li><span>+ {(module.endpoints.length - 8).toLocaleString("fa-IR")} endpoint دیگر در جدول اصلی</span></li>}
               </ul>
             </article>
           ))}

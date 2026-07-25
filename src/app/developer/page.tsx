@@ -46,13 +46,13 @@ import { formatBrowserLocalDateTime } from "../utils/dateUtils";
 import EndpointDetails from "./components/EndpointDetails";
 import ContractAuditWorkspace from "./components/ContractAuditWorkspace";
 import JsonEditor from "./components/JsonEditor";
+import { executeDeveloperEndpointRequest } from "./request";
 import type {
   DeveloperApp,
   DeveloperAppsResponse,
   DeveloperAppUrlsResponse,
   DeveloperEndpoint,
   DeveloperTestPayload,
-  DeveloperTestResponse,
   DeveloperUrlsResponse,
   HttpMethod,
   JsonObject,
@@ -506,14 +506,8 @@ export default function DeveloperPage() {
 
       setRequestRunning(true);
       const startedAt = performance.now();
-      const response = await authFetch(URLs.fastapi.developer.testRequest, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
+      const result = await executeDeveloperEndpointRequest(payload);
       const durationMs = Math.max(0, Math.round(performance.now() - startedAt));
-      if (!response.ok) throw new Error(await safeResponseMessage(response));
-      const result = (await response.json()) as DeveloperTestResponse;
       const execution = sanitizeTestExecution({
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         timestamp: new Date().toISOString(),
@@ -968,7 +962,7 @@ export default function DeveloperPage() {
 
         <section id="tester" ref={testerSectionRef} className={styles.section}>
           <div className={styles.sectionHeader}>
-            <div><span className={styles.sectionEyebrow}>Request Tester</span><h2>کنسول تست درخواست</h2><p>مسیرها مستقیماً از Developer API بارگذاری می‌شوند و نمونه‌های query، header و body به‌صورت خودکار تکمیل می‌شوند.</p></div>
+            <div><span className={styles.sectionEyebrow}>Request Tester</span><h2>کنسول تست درخواست</h2><p>مسیرها از Developer API بارگذاری می‌شوند و درخواست انتخاب‌شده مستقیماً به endpoint واقعی backend ارسال می‌شود؛ بنابراین مسیرهای خارج از /api/v1 نیز قابل تست هستند.</p></div>
           </div>
           <div className={styles.testerGrid}>
             <div className={styles.testerPanel}>

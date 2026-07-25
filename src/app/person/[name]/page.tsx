@@ -25,6 +25,7 @@ import {
   parseDateTimeValue,
 } from "../../utils/dateUtils";
 import { logFaceUrl } from "../../utils/logMedia";
+import { getPersonnelUploadedImageCount } from "../../utils/personnelMultipart";
 import pageStyles from "./PersonDetailsPage.module.css";
 
 type DetectionLog = {
@@ -415,7 +416,7 @@ function PersonDetailsContent() {
 
       toastInfo(
         isImagesOnly
-          ? `${parsedResult.images?.length || 0} تصویر با موفقیت به پرسنل اضافه شد!`
+          ? `${getPersonnelUploadedImageCount(parsedResult)} تصویر با موفقیت به پرسنل اضافه شد!`
           : "شخص با موفقیت از روی تصاویر لاگ ثبت شد!",
       );
       setIsPersonModalOpen(false);
@@ -436,7 +437,7 @@ function PersonDetailsContent() {
       if (resultStr) {
         const result = JSON.parse(resultStr as string);
         toastInfo(
-          `${result.images?.length || 0} تصویر با موفقیت به پرسنل اضافه شد!`,
+          `${getPersonnelUploadedImageCount(result)} تصویر با موفقیت به پرسنل اضافه شد!`,
         );
         setIsAddImagesModalOpen(false);
         await fetchPersonLogs();
