@@ -92,21 +92,27 @@
   --light-text-secondary: #4b5565;
   --light-text-tertiary: #687386;
 
-  /* Spacing System */
-  --space-xs: 4px;
-  --space-sm: 8px;
-  --space-md: 12px;
-  --space-lg: 16px;
-  --space-xl: 24px;
-  --space-2xl: 32px;
-  --space-3xl: 48px;
+  /* Responsive UI scale. Values are initialized before paint and refreshed by ThemeProvider. */
+  --viewport-ui-scale: 1;
+  --user-text-scale: 1;
+  --effective-ui-scale: 1;
+  --app-root-font-size: 1rem;
+
+  /* Spacing System - rem based so viewport scaling reaches shared layouts. */
+  --space-xs: 0.25rem;
+  --space-sm: 0.5rem;
+  --space-md: 0.75rem;
+  --space-lg: 1rem;
+  --space-xl: 1.5rem;
+  --space-2xl: 2rem;
+  --space-3xl: 3rem;
 
   /* Border Radius */
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
-  --radius-xl: 20px;
-  --radius-2xl: 24px;
+  --radius-sm: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1rem;
+  --radius-xl: 1.25rem;
+  --radius-2xl: 1.5rem;
   --radius-full: 999px;
 
   /* Shadows */
@@ -123,19 +129,26 @@
 
   /* User Appearance */
   --app-font-family: "Vazir", Tahoma, Arial, sans-serif;
-  --app-font-size-base: 16px;
+  --app-font-size-base: 1rem;
+  --app-font-size-xs: 0.75rem;
   --app-font-size-sm: 0.875rem;
   --app-font-size-md: 1rem;
   --app-font-size-lg: 1.125rem;
+  --app-font-size-xl: 1.375rem;
   --app-line-height: 1.65;
 
-  /* Enterprise scale system */
-  --app-page-padding: 20px;
-  --app-card-padding: 28px;
-  --app-card-padding-compact: 22px;
-  --app-section-gap: 20px;
-  --app-control-height: 38px;
-  --app-radius-card: 18px;
+  /* Enterprise size tokens. These intentionally use rem instead of zoom/transform. */
+  --app-page-padding: 1.25rem;
+  --app-card-padding: 1.75rem;
+  --app-card-padding-compact: 1.375rem;
+  --app-section-gap: 1.25rem;
+  --app-control-height: 2.375rem;
+  --app-control-height-sm: 2rem;
+  --app-control-height-lg: 2.75rem;
+  --app-icon-size-sm: 1rem;
+  --app-icon-size-md: 1.25rem;
+  --app-icon-size-lg: 1.5rem;
+  --app-radius-card: 1.125rem;
   --app-page-title-size: clamp(1.45rem, 2vw, 2rem);
   --app-section-title-size: clamp(1.15rem, 1.35vw, 1.35rem);
 
@@ -364,51 +377,46 @@
 }
 
 [data-font-scale="compact"] {
-  --app-font-size-base: 14px;
-  --app-font-size-sm: 0.78rem;
-  --app-font-size-md: 0.9rem;
-  --app-font-size-lg: 1rem;
+  --app-font-size-sm: 0.84rem;
+  --app-font-size-md: 1rem;
+  --app-font-size-lg: 1.1rem;
   --app-line-height: 1.55;
-  --app-page-padding: 16px;
-  --app-card-padding: 22px;
-  --app-card-padding-compact: 18px;
-  --app-section-gap: 16px;
-  --app-control-height: 34px;
-  --app-page-title-size: clamp(1.25rem, 1.7vw, 1.7rem);
-  --app-section-title-size: clamp(1.05rem, 1.2vw, 1.2rem);
+  --app-page-padding: 1rem;
+  --app-card-padding: 1.375rem;
+  --app-card-padding-compact: 1.125rem;
+  --app-section-gap: 1rem;
+  --app-control-height: 2.25rem;
+  --app-page-title-size: clamp(1.35rem, 1.7vw, 1.8rem);
+  --app-section-title-size: clamp(1.08rem, 1.2vw, 1.28rem);
 }
 
 [data-font-scale="normal"] {
-  --app-font-size-base: 16px;
   --app-font-size-sm: 0.875rem;
   --app-font-size-md: 1rem;
   --app-font-size-lg: 1.125rem;
   --app-line-height: 1.65;
-
-  /* Enterprise scale system */
-  --app-page-padding: 20px;
-  --app-card-padding: 28px;
-  --app-card-padding-compact: 22px;
-  --app-section-gap: 20px;
-  --app-control-height: 38px;
-  --app-radius-card: 18px;
+  --app-page-padding: 1.25rem;
+  --app-card-padding: 1.75rem;
+  --app-card-padding-compact: 1.375rem;
+  --app-section-gap: 1.25rem;
+  --app-control-height: 2.375rem;
+  --app-radius-card: 1.125rem;
   --app-page-title-size: clamp(1.45rem, 2vw, 2rem);
   --app-section-title-size: clamp(1.15rem, 1.35vw, 1.35rem);
 }
 
 [data-font-scale="comfortable"] {
-  --app-font-size-base: 16px;
-  --app-font-size-sm: 0.88rem;
+  --app-font-size-sm: 0.9rem;
   --app-font-size-md: 1rem;
-  --app-font-size-lg: 1.1rem;
-  --app-line-height: 1.75;
-  --app-page-padding: 24px;
-  --app-card-padding: 32px;
-  --app-card-padding-compact: 26px;
-  --app-section-gap: 24px;
-  --app-control-height: 40px;
-  --app-page-title-size: clamp(1.55rem, 2.15vw, 2.15rem);
-  --app-section-title-size: clamp(1.2rem, 1.45vw, 1.45rem);
+  --app-font-size-lg: 1.125rem;
+  --app-line-height: 1.72;
+  --app-page-padding: 1.35rem;
+  --app-card-padding: 1.85rem;
+  --app-card-padding-compact: 1.45rem;
+  --app-section-gap: 1.35rem;
+  --app-control-height: 2.45rem;
+  --app-page-title-size: clamp(1.5rem, 2.05vw, 2.08rem);
+  --app-section-title-size: clamp(1.18rem, 1.4vw, 1.4rem);
 }
 
 .light[data-text-tone="highContrast"] {
@@ -443,8 +451,10 @@
 
 html {
   font-family: var(--app-font-family);
-  font-size: var(--app-font-size-base);
+  font-size: var(--app-root-font-size, 16px);
   color: var(--body-text-color);
+  text-size-adjust: 100%;
+  -webkit-text-size-adjust: 100%;
 }
 
 body,
@@ -2377,7 +2387,7 @@ html.dark .theme-pro,
   overflow: hidden;
   max-width: 125px;
   color: var(--theme-pro-text);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   font-weight: 800;
   line-height: 1.35;
   text-overflow: ellipsis;
@@ -2391,7 +2401,7 @@ html.dark .theme-pro,
   gap: 5px;
   overflow: hidden;
   color: var(--theme-pro-text-secondary);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   font-weight: 500;
   line-height: 1.3;
   white-space: nowrap;
@@ -2498,7 +2508,7 @@ html.dark .theme-pro,
 .theme-pro-header__title {
   margin: 0;
   color: var(--theme-pro-text);
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-weight: 900;
   line-height: 1.5;
 }
@@ -2506,7 +2516,7 @@ html.dark .theme-pro,
 .theme-pro-header__description {
   margin: 2px 0 0;
   color: var(--theme-pro-text-secondary);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   font-weight: 500;
   line-height: 1.7;
 }
@@ -2577,7 +2587,7 @@ html.dark .theme-pro,
 
 .theme-pro-section__title {
   color: var(--theme-pro-text);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   font-weight: 850;
   line-height: 1.6;
 }
@@ -2585,7 +2595,7 @@ html.dark .theme-pro,
 .theme-pro-section__description {
   margin-top: 1px;
   color: var(--theme-pro-text-secondary);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   font-weight: 500;
   line-height: 1.7;
 }
@@ -2624,7 +2634,7 @@ html.dark .theme-pro,
   background: var(--theme-pro-bg-soft);
   border: 1px solid var(--theme-pro-border);
   border-radius: 999px;
-  font-size: 10px;
+  font-size: 0.625rem;
   font-weight: 700;
 }
 
@@ -2786,14 +2796,14 @@ html.dark .theme-pro,
 
 .theme-pro-mode-option__info strong {
   color: var(--theme-pro-text);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 800;
 }
 
 .theme-pro-mode-option__info small {
   overflow: hidden;
   color: var(--theme-pro-text-secondary);
-  font-size: 9px;
+  font-size: 0.5625rem;
   font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2895,7 +2905,7 @@ html.dark .theme-pro,
 .theme-pro-palette-option__label {
   max-width: 100%;
   overflow: hidden;
-  font-size: 9.5px;
+  font-size: 0.59375rem;
   font-weight: 700;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2917,7 +2927,7 @@ html.dark .theme-pro,
   border: 1px solid var(--theme-pro-border);
   border-radius: 11px;
   font-family: inherit;
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 650;
   outline: none;
   cursor: pointer;
@@ -2972,7 +2982,7 @@ html.dark .theme-pro,
   border: 1px solid
     color-mix(in srgb, var(--theme-pro-accent) 17%, transparent);
   border-radius: 9px;
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-weight: 900;
 }
 
@@ -2984,14 +2994,14 @@ html.dark .theme-pro,
 
 .theme-pro-font-preview__content strong {
   color: var(--theme-pro-text);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 800;
 }
 
 .theme-pro-font-preview__content small {
   overflow: hidden;
   color: var(--theme-pro-text-secondary);
-  font-size: 9.5px;
+  font-size: 0.59375rem;
   font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3072,15 +3082,15 @@ html.dark .theme-pro,
 }
 
 .theme-pro-scale-option__preview--1 {
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .theme-pro-scale-option__preview--2 {
-  font-size: 16px;
+  font-size: 1rem;
 }
 
 .theme-pro-scale-option__preview--3 {
-  font-size: 20px;
+  font-size: 1.25rem;
 }
 
 .theme-pro-scale-option__content {
@@ -3091,7 +3101,7 @@ html.dark .theme-pro,
 }
 
 .theme-pro-scale-option__content strong {
-  font-size: 10px;
+  font-size: 0.625rem;
   font-weight: 850;
 }
 
@@ -3099,7 +3109,7 @@ html.dark .theme-pro,
   max-width: 100%;
   overflow: hidden;
   color: var(--theme-pro-text-secondary);
-  font-size: 8.5px;
+  font-size: 0.53125rem;
   font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3153,7 +3163,7 @@ html.dark .theme-pro,
   align-items: center;
   gap: 7px;
   color: var(--theme-pro-text-secondary);
-  font-size: 9.5px;
+  font-size: 0.59375rem;
   font-weight: 600;
 }
 
@@ -3174,7 +3184,7 @@ html.dark .theme-pro,
   border: 1px solid var(--theme-pro-border-strong);
   border-radius: 9px;
   font-family: inherit;
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   font-weight: 750;
   cursor: pointer;
   transition:
@@ -3466,7 +3476,7 @@ html.dark .theme-pro,
   margin-bottom: 2px;
 
   color: var(--text-secondary);
-  font-size: 9px;
+  font-size: 0.5625rem;
   font-weight: 750;
   line-height: 1.4;
   letter-spacing: 0.01em;
@@ -3637,7 +3647,7 @@ html.dark .theme-pro,
 
 .site-header__back-content strong {
   color: var(--text-primary);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 850;
   line-height: 1.45;
 }
@@ -3646,7 +3656,7 @@ html.dark .theme-pro,
   max-width: 90px;
   overflow: hidden;
   color: var(--text-secondary);
-  font-size: 8.5px;
+  font-size: 0.53125rem;
   font-weight: 550;
   line-height: 1.4;
   text-overflow: ellipsis;
@@ -3751,7 +3761,7 @@ html.dark .theme-pro,
     0 0 0 1px rgba(var(--accent-rgb), 0.22),
     0 6px 14px rgba(var(--accent-rgb), 0.2);
 
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 900;
 }
 
@@ -3790,7 +3800,7 @@ html.dark .theme-pro,
   overflow: hidden;
 
   color: var(--text-primary);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 850;
   line-height: 1.45;
   text-overflow: ellipsis;
@@ -3802,7 +3812,7 @@ html.dark .theme-pro,
   overflow: hidden;
 
   color: var(--text-secondary);
-  font-size: 8.5px;
+  font-size: 0.53125rem;
   font-weight: 600;
   line-height: 1.4;
   text-overflow: ellipsis;
@@ -4068,7 +4078,7 @@ html.dark .theme-pro,
     0 8px 20px rgba(var(--accent-rgb), 0.24),
     0 0 0 3px rgba(var(--accent-rgb), 0.07);
 
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-weight: 900;
 }
 
@@ -4084,7 +4094,7 @@ html.dark .theme-pro,
   overflow: hidden;
 
   color: var(--text-primary);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   font-weight: 900;
   line-height: 1.55;
   text-overflow: ellipsis;
@@ -4096,7 +4106,7 @@ html.dark .theme-pro,
   overflow: hidden;
 
   color: var(--text-secondary);
-  font-size: 9.5px;
+  font-size: 0.59375rem;
   font-weight: 550;
   line-height: 1.5;
   text-overflow: ellipsis;
@@ -4129,7 +4139,7 @@ html.dark .theme-pro,
   border: 1px solid rgba(var(--accent-rgb), 0.12);
   border-radius: 10px;
 
-  font-size: 9.5px;
+  font-size: 0.59375rem;
   font-weight: 650;
 }
 
@@ -4147,7 +4157,7 @@ html.dark .theme-pro,
 .site-user-dropdown__role strong {
   margin-right: auto;
   color: var(--text-primary);
-  font-size: 9.5px;
+  font-size: 0.59375rem;
   font-weight: 850;
 }
 
@@ -4214,7 +4224,7 @@ html.dark .theme-pro,
 
 .site-user-dropdown__item-label {
   overflow: hidden;
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   font-weight: 750;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -4222,7 +4232,7 @@ html.dark .theme-pro,
 
 .site-user-dropdown__item-arrow {
   color: var(--text-tertiary);
-  font-size: 17px;
+  font-size: 1.0625rem;
   font-weight: 500;
 
   transition:
@@ -4287,7 +4297,7 @@ html.dark .theme-pro,
   gap: 7px;
 
   color: var(--text-secondary);
-  font-size: 8.5px;
+  font-size: 0.53125rem;
   font-weight: 600;
 }
 

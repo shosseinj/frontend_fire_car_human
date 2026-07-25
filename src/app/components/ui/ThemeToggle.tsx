@@ -37,19 +37,19 @@ const fontScaleOptions: {
   {
     value: "compact",
     label: "فشرده",
-    description: "نمایش اطلاعات بیشتر",
+    description: "۹۰٪ روی مقیاس خودکار",
     preview: "A",
   },
   {
     value: "normal",
     label: "استاندارد",
-    description: "اندازه متعادل",
+    description: "۱۰۰٪ روی مقیاس خودکار",
     preview: "A",
   },
   {
     value: "comfortable",
     label: "خواناتر",
-    description: "متن بزرگ‌تر",
+    description: "۱۱۰٪ روی مقیاس خودکار",
     preview: "A",
   },
 ];
@@ -574,7 +574,7 @@ export default function ThemeToggle() {
                   </div>
 
                   <div className="theme-pro-section__description">
-                    تراکم و خوانایی محتوای سامانه
+                    مقیاس خودکار نمایشگر فعال است؛ این گزینه تنظیم تکمیلی شماست
                   </div>
                 </div>
               </div>

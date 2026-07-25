@@ -70,6 +70,7 @@ export const URLs = {
       `${BASE_URLS.FASTAPI}/api/v1/cameras/${encodeURIComponent(cameraId)}/disable`,
     cameraTasks: (cameraId: string) =>
       `${BASE_URLS.FASTAPI}/api/v1/cameras/${encodeURIComponent(cameraId)}/tasks`,
+    sourceTaskAssignment: `${BASE_URLS.FASTAPI}/api/v1/sources/bulk/task-assignment`,
     cameraHealthCheck: `${BASE_URLS.FASTAPI}/api/v1/cameras/health-check`,
     shifts: `${BASE_URLS.FASTAPI}/api/v1/shifts`,
     holidays: `${BASE_URLS.FASTAPI}/api/v1/holidays`,

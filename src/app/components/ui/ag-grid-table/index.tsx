@@ -73,6 +73,7 @@ import {
   formatBrowserLocalDateTime,
   parseDateTimeValue,
 } from "../../../utils/dateUtils";
+import { UI_SCALE_EVENT } from "../../../utils/uiScale";
 
 const AG_GRID_TABLE_FONT_FAMILIES: Array<{
   value: AGGridTableFontFamily;
@@ -965,6 +966,7 @@ export default function AGGridTable<
   const [selectedSavedViewId, setSelectedSavedViewId] = useState("");
   const [newSavedViewName, setNewSavedViewName] = useState("");
   const [viewportWidth, setViewportWidth] = useState(1440);
+  const [appearanceScaleFactor, setAppearanceScaleFactor] = useState(1);
   const [tableViewport, setTableViewport] = useState({
     width: 1440,
     height: 760,
@@ -1001,6 +1003,31 @@ export default function AGGridTable<
     return () => {
       window.removeEventListener("resize", updateViewportWidth);
       if (frame !== undefined) cancelAnimationFrame(frame);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    const readAppearanceScale = () => {
+      const raw = Number(document.documentElement.dataset.userTextScale || "1");
+      setAppearanceScaleFactor(
+        Number.isFinite(raw) ? Math.min(1.1, Math.max(0.9, raw)) : 1,
+      );
+    };
+
+    readAppearanceScale();
+    window.addEventListener(UI_SCALE_EVENT, readAppearanceScale);
+
+    const observer = new MutationObserver(readAppearanceScale);
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-font-scale", "data-user-text-scale"],
+    });
+
+    return () => {
+      window.removeEventListener(UI_SCALE_EVENT, readAppearanceScale);
+      observer.disconnect();
     };
   }, []);
 
@@ -1059,7 +1086,11 @@ export default function AGGridTable<
                 ? 0.94
                 : effectiveWidth < 1760
                   ? 0.97
-                  : 1;
+                  : effectiveWidth < 2100
+                    ? 1.04
+                    : effectiveWidth < 2600
+                      ? 1.1
+                      : 1.14;
     const heightScale =
       effectiveHeight < 560
         ? 0.78
@@ -1069,18 +1100,27 @@ export default function AGGridTable<
             ? 0.9
             : effectiveHeight < 860
               ? 0.95
-              : 1;
-    return Math.max(0.74, Math.min(widthScale, heightScale));
+              : effectiveHeight < 1050
+                ? 1
+                : effectiveHeight < 1300
+                  ? 1.06
+                  : 1.1;
+    return Math.max(0.74, Math.min(1.14, widthScale, heightScale));
   }, [tableViewport.height, tableViewport.width, viewportWidth]);
+
+  const combinedGridScale = useMemo(
+    () => Math.max(0.72, Math.min(1.24, responsiveScale * appearanceScaleFactor)),
+    [appearanceScaleFactor, responsiveScale],
+  );
 
   const effectiveVisualDensity = useMemo(() => {
     const selectedDensity = localDensity ?? visualDensity;
     if (selectedDensity === "compact") return "compact";
-    if (responsiveScale < 0.86) return "compact";
-    if (responsiveScale < 0.96 && selectedDensity === "spacious")
+    if (combinedGridScale < 0.86) return "compact";
+    if (combinedGridScale < 0.96 && selectedDensity === "spacious")
       return "comfortable";
     return selectedDensity;
-  }, [responsiveScale, visualDensity, localDensity]);
+  }, [combinedGridScale, visualDensity, localDensity]);
 
   const effectiveFontFamily = useMemo(
     () => normalizeFontFamily(localFontFamily ?? fontFamily),
@@ -1126,7 +1166,7 @@ export default function AGGridTable<
     Math.round(
       (rowHeight ??
         responsiveDesignOptions.density.rowHeight + fontHeightBoost) *
-        responsiveScale,
+        combinedGridScale,
     ),
   );
   const resolvedHeaderHeight = Math.max(
@@ -1134,27 +1174,27 @@ export default function AGGridTable<
     Math.round(
       (headerHeight ??
         responsiveDesignOptions.density.headerHeight + fontHeightBoost) *
-        Math.max(0.86, responsiveScale),
+        Math.max(0.86, combinedGridScale),
     ),
   );
   const designStyleVariables = useMemo(
     () =>
       ({
         ...createAGGridTableCSSVariables(responsiveDesignOptions),
-        "--ag-grid-table-responsive-scale": String(responsiveScale),
+        "--ag-grid-table-responsive-scale": String(combinedGridScale),
         "--ag-grid-table-font-family": effectiveFontStack,
         "--ag-grid-table-base-font-size": `${effectiveFontSizePx}px`,
-        "--ag-grid-table-font-size": `clamp(13px, ${Math.max(13, Number((effectiveFontSizePx * responsiveScale).toFixed(2)))}px, ${Math.min(22, effectiveFontSizePx + 0.5)}px)`,
-        "--ag-grid-table-header-font-size": `clamp(14px, ${Math.max(14, Number(((effectiveFontSizePx + 1) * Math.max(0.86, responsiveScale)).toFixed(2)))}px, ${Math.min(23, effectiveFontSizePx + 1.5)}px)`,
-        "--ag-grid-table-cell-horizontal-padding": `clamp(10px, ${Math.max(10, 15 * responsiveScale)}px, 16px)`,
-        "--ag-grid-table-header-horizontal-padding": `clamp(10px, ${Math.max(10, 14 * responsiveScale)}px, 16px)`,
-        "--ag-grid-table-grid-size": `clamp(3px, ${Math.max(3, 5 * responsiveScale)}px, 5px)`,
+        "--ag-grid-table-font-size": `clamp(13px, ${Math.max(13, Number((effectiveFontSizePx * combinedGridScale).toFixed(2)))}px, ${Math.min(22, effectiveFontSizePx + 0.5)}px)`,
+        "--ag-grid-table-header-font-size": `clamp(14px, ${Math.max(14, Number(((effectiveFontSizePx + 1) * Math.max(0.86, combinedGridScale)).toFixed(2)))}px, ${Math.min(23, effectiveFontSizePx + 1.5)}px)`,
+        "--ag-grid-table-cell-horizontal-padding": `clamp(10px, ${Math.max(10, 15 * combinedGridScale)}px, 16px)`,
+        "--ag-grid-table-header-horizontal-padding": `clamp(10px, ${Math.max(10, 14 * combinedGridScale)}px, 16px)`,
+        "--ag-grid-table-grid-size": `clamp(3px, ${Math.max(3, 5 * combinedGridScale)}px, 5px)`,
       }) as React.CSSProperties,
     [
       effectiveFontSizePx,
       effectiveFontStack,
+      combinedGridScale,
       responsiveDesignOptions,
-      responsiveScale,
     ],
   );
 
@@ -2086,7 +2126,7 @@ export default function AGGridTable<
       .ag-theme-alpine .ag-pivot-mode-panel .ag-checkbox-label,
       .ag-theme-alpine-custom .ag-pivot-mode-panel .ag-checkbox-label {
         font-weight: 700 !important;
-        font-size: 13px !important;
+        font-size: 0.8125rem !important;
         color: var(--foreground, var(--ag-grid-table-theme-text, #111)) !important;
       }
       .ag-theme-alpine .ag-column-tool-panel-column-group,
@@ -2102,7 +2142,7 @@ export default function AGGridTable<
         background: var(--accent-soft, rgba(var(--accent-rgb, 79, 70, 229), 0.08)) !important;
         color: var(--foreground, var(--ag-grid-table-theme-text, #111)) !important;
         font-weight: 700 !important;
-        font-size: 12px !important;
+        font-size: 0.75rem !important;
         text-transform: uppercase !important;
         letter-spacing: 0.05em !important;
         padding: 6px 10px !important;
@@ -2114,7 +2154,7 @@ export default function AGGridTable<
         color: var(--foreground, var(--ag-grid-table-theme-text, #111)) !important;
         border: 1px solid var(--card-border, var(--ag-grid-table-theme-border, #e5e7eb)) !important;
         border-radius: 6px !important;
-        font-size: 12px !important;
+        font-size: 0.75rem !important;
         font-weight: 800 !important;
         padding: 4px 10px !important;
         margin: 2px !important;
@@ -2133,7 +2173,7 @@ export default function AGGridTable<
         background: var(--hover-bg, var(--ag-grid-table-theme-row-hover, #f9fafb)) !important;
         color: var(--foreground, var(--ag-grid-table-theme-text, #111)) !important;
         font-weight: 600 !important;
-        font-size: 13px !important;
+        font-size: 0.8125rem !important;
       }
       .ag-theme-alpine .ag-header-cell-filter-button,
       .ag-theme-alpine-custom .ag-header-cell-filter-button {

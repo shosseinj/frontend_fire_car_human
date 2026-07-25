@@ -227,7 +227,7 @@ export default function BuildingsPage() {
           const building = params.data;
           if (!building) return null;
           if (!canWrite && !canDelete && !canCreateSection) {
-            return <span style={{ color: "var(--text-muted)", fontSize: "12px" }}>فقط مشاهده</span>;
+            return <span style={{ color: "var(--text-muted)", fontSize: "0.75rem" }}>فقط مشاهده</span>;
           }
           return (
             <div
@@ -258,7 +258,7 @@ export default function BuildingsPage() {
                     color: "#0ea5e9",
                     cursor: "pointer",
                     fontFamily: "var(--app-font-family)",
-                    fontSize: "12px",
+                    fontSize: "0.75rem",
                   }}
                 >
                   ➕ افزودن بخش

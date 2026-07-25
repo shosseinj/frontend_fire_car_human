@@ -223,7 +223,7 @@ export default function ShiftTab() {
               border: "1px solid rgba(var(--accent-rgb), 0.24)",
               background: "rgba(var(--accent-rgb), 0.1)",
               color: "var(--accent)",
-              fontSize: "12px",
+              fontSize: "0.75rem",
               fontWeight: 700,
             }}
           >
@@ -251,7 +251,7 @@ export default function ShiftTab() {
                 ? "rgba(148, 163, 184, 0.08)"
                 : "rgba(100, 116, 139, 0.08)",
               color: isDark ? "#cbd5e1" : "#475569",
-              fontSize: "12px",
+              fontSize: "0.75rem",
               fontWeight: 700,
             }}
           >
@@ -291,7 +291,7 @@ export default function ShiftTab() {
               background: "rgba(var(--accent-rgb), 0.08)",
               color: "var(--accent)",
               fontFamily: "var(--app-font-family)",
-              fontSize: "11px",
+              fontSize: "0.6875rem",
               fontWeight: 650,
               whiteSpace: "nowrap",
             }}
@@ -321,7 +321,7 @@ export default function ShiftTab() {
               style={{
                 fontWeight: "600",
                 color: isDark ? "#e2e8f0" : "#1e293b",
-                fontSize: "13px",
+                fontSize: "0.8125rem",
               }}
             >
               {shift?.shift_name || "-"}
@@ -354,7 +354,7 @@ export default function ShiftTab() {
                 border: "1px solid rgba(var(--accent-rgb), 0.2)",
                 background: "rgba(var(--accent-rgb), 0.08)",
                 color: "var(--accent)",
-                fontSize: "12px",
+                fontSize: "0.75rem",
                 fontWeight: 700,
               }}
             >
@@ -383,7 +383,7 @@ export default function ShiftTab() {
                 fontFamily: "monospace",
                 fontWeight: "600",
                 color: isDark ? "#e2e8f0" : "#334155",
-                fontSize: "13px",
+                fontSize: "0.8125rem",
               }}
             >
               {time.substring(0, 5)}
@@ -411,7 +411,7 @@ export default function ShiftTab() {
                 fontFamily: "monospace",
                 fontWeight: "600",
                 color: isDark ? "#e2e8f0" : "#334155",
-                fontSize: "13px",
+                fontSize: "0.8125rem",
               }}
             >
               {time.substring(0, 5)}
@@ -444,7 +444,7 @@ export default function ShiftTab() {
                   ? "rgba(148, 163, 184, 0.07)"
                   : "rgba(100, 116, 139, 0.06)",
                 color: isDark ? "#cbd5e1" : "#475569",
-                fontSize: "12px",
+                fontSize: "0.75rem",
                 fontWeight: 650,
               }}
             >
@@ -478,7 +478,7 @@ export default function ShiftTab() {
                   ? "rgba(148, 163, 184, 0.07)"
                   : "rgba(100, 116, 139, 0.06)",
                 color: isDark ? "#cbd5e1" : "#475569",
-                fontSize: "12px",
+                fontSize: "0.75rem",
                 fontWeight: 650,
               }}
             >
@@ -512,7 +512,7 @@ export default function ShiftTab() {
                   ? "rgba(148, 163, 184, 0.07)"
                   : "rgba(100, 116, 139, 0.06)",
                 color: isDark ? "#cbd5e1" : "#475569",
-                fontSize: "12px",
+                fontSize: "0.75rem",
                 fontWeight: 650,
               }}
             >
@@ -554,7 +554,7 @@ export default function ShiftTab() {
                 border: "1px solid rgba(var(--accent-rgb), 0.18)",
                 background: "rgba(var(--accent-rgb), 0.07)",
                 color: "var(--accent)",
-                fontSize: "12px",
+                fontSize: "0.75rem",
                 fontWeight: 750,
               }}
             >
@@ -594,7 +594,7 @@ export default function ShiftTab() {
                   padding: "4px 10px",
                   color: "#8b5cf6",
                   cursor: "pointer",
-                  fontSize: "11px",
+                  fontSize: "0.6875rem",
                   fontWeight: "500",
                   transition: "all 0.2s ease",
                   display: "flex",

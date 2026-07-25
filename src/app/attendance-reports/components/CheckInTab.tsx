@@ -784,7 +784,7 @@ const ReportsTab = memo(({ embedded = true }: ReportsTabProps) => {
               border: "1px solid color-mix(in srgb, #ef4444 35%, transparent)",
               background: "color-mix(in srgb, #ef4444 8%, transparent)",
               color: "#ef4444",
-              fontSize: 11,
+              fontSize: "0.6875rem",
             }}
           >
             {error}
@@ -837,7 +837,7 @@ const ReportsTab = memo(({ embedded = true }: ReportsTabProps) => {
                 gap: 10,
                 minHeight: 100,
                 color: "var(--app-muted)",
-                fontSize: 12,
+                fontSize: "0.75rem",
               }}
             >
               <span>هیچ ترددی با فیلترهای انتخاب‌شده پیدا نشد.</span>

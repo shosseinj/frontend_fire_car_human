@@ -139,7 +139,7 @@ export default function CameraDetailsPage() {
                       overflowWrap: "anywhere",
                     }}
                   >
-                    <div style={{ color: "var(--text-muted)", fontSize: 13, marginBottom: 6 }}>{label}</div>
+                    <div style={{ color: "var(--text-muted)", fontSize: "0.8125rem", marginBottom: 6 }}>{label}</div>
                     <strong style={{ color: "var(--text)" }}>{formatNullableText(value)}</strong>
                   </div>
                 ))}

@@ -224,7 +224,7 @@ export default function UsersPage() {
                 height: "100%",
               }}
             >
-              <span style={{ color: "#94a3b8", fontSize: "11px" }}>🔒 غیرقابل تغییر</span>
+              <span style={{ color: "#94a3b8", fontSize: "0.6875rem" }}>🔒 غیرقابل تغییر</span>
             </div>
           );
         }
@@ -250,7 +250,7 @@ export default function UsersPage() {
                 color: "#f59e0b",
                 cursor: "pointer",
                 fontFamily: "var(--app-font-family)",
-                fontSize: "12px",
+                fontSize: "0.75rem",
               }}
             >
               {user.role === "admin" ? "👤 تبدیل به کاربر" : "👑 تبدیل به ادمین"}

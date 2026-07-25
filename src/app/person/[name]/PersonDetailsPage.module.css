@@ -15,7 +15,7 @@
   place-items: center;
   color: var(--text-secondary);
   font-family: var(--app-font-family);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 750;
 }
 
@@ -89,7 +89,7 @@
     0 14px 30px rgba(var(--accent-rgb), 0.22),
     inset 0 1px 0 rgba(255, 255, 255, 0.24);
   color: #fff;
-  font-size: 28px;
+  font-size: 1.75rem;
   font-weight: 950;
 }
 
@@ -105,7 +105,7 @@
   gap: 6px;
   width: fit-content;
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 800;
 }
 
@@ -141,7 +141,7 @@
   min-height: 26px;
   gap: 5px;
   padding: 4px 10px;
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   font-weight: 900;
 }
 
@@ -160,7 +160,7 @@
 .subtitle {
   margin: 0;
   color: var(--text-secondary);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   font-weight: 650;
   line-height: 1.8;
 }
@@ -186,7 +186,7 @@
   border-radius: 12px;
   cursor: pointer;
   font: inherit;
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 850;
   transition:
     transform 150ms ease,
@@ -239,7 +239,7 @@
 
 .metaLabel {
   color: var(--text-secondary);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   font-weight: 750;
 }
 
@@ -249,7 +249,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--text-primary);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   font-weight: 850;
 }
 
@@ -290,7 +290,7 @@
   border: 1px solid rgba(var(--accent-rgb), 0.2);
   border-radius: 13px;
   background: rgba(var(--accent-rgb), 0.1);
-  font-size: 18px;
+  font-size: 1.125rem;
 }
 
 .statCopy {
@@ -311,13 +311,13 @@
 
 .statLabel {
   color: var(--text-primary);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   font-weight: 850;
 }
 
 .statHint {
   color: var(--text-secondary);
-  font-size: 10px;
+  font-size: 0.625rem;
   font-weight: 650;
 }
 
@@ -358,7 +358,7 @@
 .tableTitleRow h2 {
   margin: 0;
   color: var(--text-primary);
-  font-size: 16px;
+  font-size: 1rem;
   font-weight: 950;
 }
 
@@ -368,14 +368,14 @@
   border: 1px solid var(--card-border);
   background: var(--hover-bg);
   color: var(--text-secondary);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   font-weight: 850;
 }
 
 .tableDescription {
   margin: 0;
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 650;
 }
 
@@ -412,20 +412,20 @@
   border: 1px solid var(--card-border);
   border-radius: 17px;
   background: var(--hover-bg);
-  font-size: 24px;
+  font-size: 1.5rem;
 }
 
 .stateTitle {
   margin: 0;
   color: var(--text-primary);
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-weight: 900;
 }
 
 .stateText {
   margin: 0;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 650;
   line-height: 1.8;
 }
@@ -475,7 +475,7 @@
     height: 60px;
     flex-basis: 60px;
     border-radius: 18px;
-    font-size: 23px;
+    font-size: 1.4375rem;
   }
 
   .actions {
@@ -506,7 +506,7 @@
   }
 
   .titleRow h1 {
-    font-size: 20px;
+    font-size: 1.25rem;
   }
 
   .actions {

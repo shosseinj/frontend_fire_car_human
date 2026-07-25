@@ -537,7 +537,7 @@ export default function AreaManagementPage() {
           <span>بازگشت به مدیریت اماکن</span>
         </button>
 
-        <div style={{ fontSize: "14px", color: isDark ? "#94a3b8" : "#64748b" }}>
+        <div style={{ fontSize: "0.875rem", color: isDark ? "#94a3b8" : "#64748b" }}>
           {visibleRooms.length.toLocaleString("fa-IR")} ناحیه برای بخش دوربین فعلی
         </div>
       </div>
@@ -610,7 +610,7 @@ export default function AreaManagementPage() {
                 color: "white",
                 padding: "5px 9px",
                 borderRadius: "6px",
-                fontSize: "11px",
+                fontSize: "0.6875rem",
                 zIndex: 10,
                 boxShadow: "0 2px 8px rgba(0,0,0,.25)",
               }}
@@ -656,7 +656,7 @@ export default function AreaManagementPage() {
                   color: "#cbd5e1",
                   padding: "5px 10px",
                   borderRadius: "6px",
-                  fontSize: "11px",
+                  fontSize: "0.6875rem",
                   zIndex: 10,
                 }}
               >
@@ -686,7 +686,7 @@ export default function AreaManagementPage() {
                 در حال بارگذاری دوربین‌ها...
               </div>
             ) : cameraOptions.length === 0 ? (
-              <div style={{ color: "#f59e0b", textAlign: "center", padding: "10px", fontSize: "12px" }}>
+              <div style={{ color: "#f59e0b", textAlign: "center", padding: "10px", fontSize: "0.75rem" }}>
                 هیچ دوربین فعالی یافت نشد
                 <br />
                 <button
@@ -700,7 +700,7 @@ export default function AreaManagementPage() {
                     borderRadius: "6px",
                     color: "white",
                     cursor: "pointer",
-                    fontSize: "11px",
+                    fontSize: "0.6875rem",
                   }}
                 >
                   تلاش مجدد
@@ -725,7 +725,7 @@ export default function AreaManagementPage() {
                   <div
                     style={{
                       marginTop: "8px",
-                      fontSize: "11px",
+                      fontSize: "0.6875rem",
                       color: isConnected ? "#10b981" : "#f59e0b",
                       textAlign: "center",
                     }}
@@ -745,7 +745,7 @@ export default function AreaManagementPage() {
                   border: "1px solid rgba(245,158,11,.35)",
                   borderRadius: "8px",
                   background: "rgba(245,158,11,.1)",
-                  fontSize: "12px",
+                  fontSize: "0.75rem",
                   lineHeight: 1.8,
                 }}
               >
@@ -758,7 +758,7 @@ export default function AreaManagementPage() {
 
             <div style={{ background: "#fbbf24", color: "#000", padding: "10px", borderRadius: "8px", marginBottom: "12px" }}>
               <strong>نقاط فعلی: {currentPoints.length.toLocaleString("fa-IR")}</strong>
-              {currentPoints.length >= 3 && <div style={{ fontSize: "12px", marginTop: "5px" }}>✅ آماده ذخیره (Enter)</div>}
+              {currentPoints.length >= 3 && <div style={{ fontSize: "0.75rem", marginTop: "5px" }}>✅ آماده ذخیره (Enter)</div>}
             </div>
 
             {currentPoints.length >= 3 && (
@@ -776,7 +776,7 @@ export default function AreaManagementPage() {
                   border: "1px solid var(--accent)",
                   background: "#1f2937",
                   color: "#fff",
-                  fontSize: "14px",
+                  fontSize: "0.875rem",
                   fontFamily: "var(--app-font-family)",
                 }}
               />
@@ -846,14 +846,14 @@ export default function AreaManagementPage() {
                           <button
                             type="button"
                             onClick={() => void deleteRoom(room)}
-                            style={{ background: "none", border: "none", color: "#ef4444", cursor: "pointer", fontSize: "18px" }}
+                            style={{ background: "none", border: "none", color: "#ef4444", cursor: "pointer", fontSize: "1.125rem" }}
                             title="حذف"
                           >
                             ✕
                           </button>
                         )}
                       </div>
-                      <div style={{ fontSize: "12px", color: "#94a3b8", marginTop: "5px" }}>
+                      <div style={{ fontSize: "0.75rem", color: "#94a3b8", marginTop: "5px" }}>
                         {points.length.toLocaleString("fa-IR")} نقطه • شناسه اماکن: {room.id.toLocaleString("fa-IR")}
                       </div>
                       {canWrite && (
@@ -894,7 +894,7 @@ export default function AreaManagementPage() {
                 color: "white",
                 cursor: "pointer",
                 fontFamily: "var(--app-font-family)",
-                fontSize: "13px",
+                fontSize: "0.8125rem",
                 fontWeight: 600,
                 display: "flex",
                 alignItems: "center",
@@ -929,10 +929,10 @@ export default function AreaManagementPage() {
           }}
         >
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px", paddingBottom: "8px", borderBottom: "1px solid rgba(255,255,255,0.1)" }}>
-            <div style={{ color: "#8b5cf6", fontWeight: "bold", fontSize: "14px" }}>💡 راهنمای استفاده</div>
-            <button type="button" onClick={() => setShowTips(false)} style={{ background: "none", border: "none", color: "#64748b", cursor: "pointer", fontSize: "18px" }}>✕</button>
+            <div style={{ color: "#8b5cf6", fontWeight: "bold", fontSize: "0.875rem" }}>💡 راهنمای استفاده</div>
+            <button type="button" onClick={() => setShowTips(false)} style={{ background: "none", border: "none", color: "#64748b", cursor: "pointer", fontSize: "1.125rem" }}>✕</button>
           </div>
-          <div style={{ fontSize: "12px", color: "#cbd5e1", lineHeight: 2 }}>
+          <div style={{ fontSize: "0.75rem", color: "#cbd5e1", lineHeight: 2 }}>
             <div>🖱️ <strong>کلیک چپ</strong> روی تصویر: اضافه کردن نقطه</div>
             <div>📍 <strong>نقاط فعلی</strong>: {currentPoints.length.toLocaleString("fa-IR")} نقطه</div>
             <div>⏎ <strong>Enter</strong>: ذخیره ناحیه و ایجاد اماکن</div>

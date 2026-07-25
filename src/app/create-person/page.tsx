@@ -511,7 +511,7 @@ export default function CreatePersonPage() {
               justifyContent: "center",
             }}
           >
-            <span style={{ fontSize: "16px" }}>{icon}</span>
+            <span style={{ fontSize: "1rem" }}>{icon}</span>
             <span
               style={{
                 color,
@@ -574,7 +574,7 @@ export default function CreatePersonPage() {
                 color: "#a855f7",
                 cursor: "pointer",
                 fontFamily: "var(--app-font-family)",
-                fontSize: "12px",
+                fontSize: "0.75rem",
               }}
             >
               🖼️ تصاویر
@@ -832,7 +832,7 @@ export default function CreatePersonPage() {
                 display: "flex",
                 alignItems: "center",
                 gap: "10px",
-                fontSize: "12px",
+                fontSize: "0.75rem",
                 color: isDark ? "#60a5fa" : "#3b82f6",
                 flexShrink: 0,
               }}
