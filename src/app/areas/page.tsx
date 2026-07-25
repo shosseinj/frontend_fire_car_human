@@ -26,9 +26,9 @@ import {
 } from "../types/location";
 import {
   getCameraSectionId,
-  parseCameraResponseList,
   type CameraResponse,
 } from "../types/camera";
+import { fetchCameraRecords } from "../services/cameraApi";
 
 const COLORS = ["#ef4444", "#8b5cf6", "#10b981", "#f59e0b", "#06b6d4", "#ec4899"];
 
@@ -68,29 +68,26 @@ export default function AreaManagementPage() {
   const fetchData = useCallback(async () => {
     setDataLoading(true);
     try {
-      const [cameraResponse, sectionResponse, roomResponse] = await Promise.all([
-        authFetch(URLs.fastapi.cameras),
+      const [cameraRows, sectionResponse, roomResponse] = await Promise.all([
+        fetchCameraRecords(),
         authFetch(buildUrl(`${URLs.fastapi.sections}/`, { skip: 0, limit: 1000 })),
         authFetch(buildUrl(`${URLs.fastapi.rooms}/`, { skip: 0, limit: 1000 })),
       ]);
-      if (!cameraResponse.ok) throw await readApiResponseError(cameraResponse, "خطا در دریافت دوربین‌ها");
       if (!sectionResponse.ok) throw await readApiResponseError(sectionResponse, "خطا در دریافت بخش‌ها");
       if (!roomResponse.ok) throw await readApiResponseError(roomResponse, "خطا در دریافت اماکن");
 
-      const [cameraPayload, sectionPayload, roomPayload] = await Promise.all([
-        cameraResponse.json(),
+      const [sectionPayload, roomPayload] = await Promise.all([
         sectionResponse.json(),
         roomResponse.json(),
       ]);
-      const cameraRows = parseCameraResponseList(cameraPayload);
       const sectionRows = parsePaginatedResponse(sectionPayload, parseSectionResponse).items;
       const roomRows = parsePaginatedResponse(roomPayload, parseRoomResponse).items;
       setCameras(cameraRows);
       setSections(sectionRows);
       setRooms(roomRows);
       setSelectedCameraId((current) => {
-        if (current && cameraRows.some((camera) => camera.camera_id === current && camera.enabled)) return current;
-        return cameraRows.find((camera) => camera.enabled)?.camera_id ?? "";
+        if (current && cameraRows.some((camera) => camera.source_id === current && camera.enabled)) return current;
+        return cameraRows.find((camera) => camera.enabled)?.source_id ?? "";
       });
     } catch (fetchError) {
       toastError(fetchError instanceof Error ? fetchError.message : "خطا در بارگذاری اطلاعات", "خطا");
@@ -108,7 +105,7 @@ export default function AreaManagementPage() {
   }, [fetchData]);
 
   const selectedCamera = useMemo(
-    () => cameras.find((camera) => camera.camera_id === selectedCameraId) ?? null,
+    () => cameras.find((camera) => camera.source_id === selectedCameraId) ?? null,
     [cameras, selectedCameraId],
   );
   const selectedSectionId = getCameraSectionId(selectedCamera);
@@ -448,7 +445,7 @@ export default function AreaManagementPage() {
           const sectionId = getCameraSectionId(camera);
           const sectionName = sections.find((section) => section.id === sectionId)?.name;
           return {
-            value: camera.camera_id,
+            value: camera.source_id,
             label: `${camera.name}${sectionName ? ` • ${sectionName}` : " • بدون بخش"}`,
           };
         }),

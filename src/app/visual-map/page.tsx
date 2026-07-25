@@ -7,6 +7,7 @@ import { authFetch } from "../providers/AuthProvider";
 import { useTheme } from "../providers/ThemeProvider";
 import { alertInfo, alertSuccess, confirmApp } from "../utils/alerts";
 import { parseBuildingResponse, parseSectionResponse } from "../types/location";
+import { fetchCameraRecords } from "../services/cameraApi";
 
 // --- Types ---
 type Building = {
@@ -22,7 +23,7 @@ type Section = {
 };
 
 type Camera = {
-  id: string;
+  id: number;
   camera_name: string;
 };
 
@@ -171,21 +172,13 @@ export default function VisualMapPage() {
           );
         }
 
-        const camRes = await authFetch(URLs.fastapi.cameras);
-        if (camRes.ok) {
-          const camData = await camRes.json();
-          setCameras(
-            Array.isArray(camData)
-              ? camData.flatMap((item) => {
-                  if (!item || typeof item !== "object") return [];
-                  const record = item as Record<string, unknown>;
-                  const id = String(record.camera_id ?? "").trim();
-                  if (!id) return [];
-                  return [{ id, camera_name: String(record.name ?? id) }];
-                })
-              : [],
-          );
-        }
+        const cameraRows = await fetchCameraRecords();
+        setCameras(
+          cameraRows.map((camera) => ({
+            id: camera.id,
+            camera_name: camera.name || String(camera.id),
+          })),
+        );
       } catch (error) {
         console.error("Error fetching data:", error);
       }

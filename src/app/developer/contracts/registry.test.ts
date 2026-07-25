@@ -35,7 +35,7 @@ describe("contract registry", () => {
   });
 
   it("contains the current camera fields in the generated backend snapshot", () => {
-    expect(backendContractSnapshot.schemas.CameraCreate.fields.camera_id).toBeDefined();
+    expect("camera_id" in backendContractSnapshot.schemas.CameraCreate.fields).toBe(false);
     expect(backendContractSnapshot.schemas.CameraCreate.fields.source_uri).toBeDefined();
     expect(backendContractSnapshot.schemas.CameraCreate.fields.source_type).toBeDefined();
     expect("tasks" in backendContractSnapshot.schemas.CameraCreate.fields).toBe(false);
@@ -46,7 +46,8 @@ describe("contract registry", () => {
 
     for (const surface of ["table", "createForm", "createPayload", "responseMapping"] as const) {
       const fields = new Set(cameras?.fields[surface].map((field) => field.field));
-      expect(fields.has("camera_id")).toBe(true);
+      expect(fields.has("camera_id")).toBe(false);
+      expect(fields.has("id")).toBe(surface === "table" || surface === "responseMapping");
       expect(fields.has("name")).toBe(true);
       expect(fields.has("source_uri")).toBe(true);
       expect(fields.has("camera_url")).toBe(false);
@@ -60,9 +61,9 @@ describe("contract registry", () => {
     expect(staticVideos?.route).toBe("/cameras");
     expect(staticVideos?.endpoints.list?.path).toBe("/api/v1/static-videos");
     expect(staticVideos?.endpoints.create?.method).toBe("POST");
-    expect(staticVideos?.endpoints.delete).toBeUndefined();
+    expect(staticVideos?.endpoints.update?.method).toBe("PATCH");
+    expect(staticVideos?.endpoints.delete?.method).toBe("DELETE");
     expect(URLs.fastapi.staticVideos).toContain("/api/v1/static-videos");
-    expect(backendContractSnapshot.schemas.StaticVideoUpdate.fields.name.type).toBe("string");
   });
 
   it("registers nested operational and display general settings payloads", () => {
@@ -160,7 +161,7 @@ describe("contract registry", () => {
     expect(backendContractSnapshot.schemas.HolidayCreate.fields.holiday_type.type).toBe("string");
     expect("enum" in backendContractSnapshot.schemas.HolidayCreate.fields.holiday_type).toBe(false);
     expect(backendContractSnapshot.schemas.SectionResponse.fields.building_id.type).toBe("integer");
-    expect(backendContractSnapshot.schemas.CameraResponse.fields.camera_id.type).toBe("string");
+    expect(backendContractSnapshot.schemas.CameraResponse.fields.id.type).toBe("integer");
     expect(backendContractSnapshot.schemas.RoomResponse.fields.camera_id.type).toBe("integer");
   });
   it("includes the login request schema in the generated snapshot", () => {

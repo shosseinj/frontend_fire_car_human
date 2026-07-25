@@ -43,6 +43,12 @@ import { URLs } from "../../config/urls";
 import { authFetch } from "../../providers/AuthProvider";
 import {
   getLogId,
+  logBodyUrl,
+  logFaceUrl,
+  logFaceVideoUrl,
+  logSnapshotUrl,
+  logUnknownFacesUrl,
+  logVideoUrl,
   type LogMediaLike,
   resolveMediaPath,
 } from "../../utils/logMedia";
@@ -504,26 +510,11 @@ export default function LogDetailModal({
   const imageItems = useMemo<ImageMediaItem[]>(() => {
     if (!resolvedLog) return [];
 
-    const face = resolveImage(
-      resolvedLog.face_image,
-      resolvedLog.face_thumbnail,
-      resolvedLog.face_image_url,
-    );
-    const body = resolveImage(
-      resolvedLog.body_image,
-      resolvedLog.body_thumbnail,
-      resolvedLog.body_image_url,
-    );
-    const snapshot = resolveImage(
-      resolvedLog.snapshot_image,
-      resolvedLog.snapshot_thumbnail,
-      resolvedLog.snapshot_image_url,
-    );
+    const face = logFaceUrl(resolvedLog);
+    const body = logBodyUrl(resolvedLog);
+    const snapshot = logSnapshotUrl(resolvedLog);
     const reference = resolveImage(resolvedLog.reference_image);
-    const unknown = resolveImage(
-      resolvedLog.unknown_faces_url,
-      resolvedLog.unknown_faces_path,
-    );
+    const unknown = logUnknownFacesUrl(resolvedLog);
 
     return [
       {
@@ -576,13 +567,13 @@ export default function LogDetailModal({
         key: "event",
         label: "ویدیوی رویداد",
         description: "کلیپ کامل مربوط به زمان تشخیص",
-        src: resolveImage(resolvedLog.video_url),
+        src: logVideoUrl(resolvedLog),
       },
       {
         key: "face",
         label: "ویدیوی چهره",
         description: "کلیپ متمرکز بر چهره تشخیص‌داده‌شده",
-        src: resolveImage(resolvedLog.face_video_url),
+        src: logFaceVideoUrl(resolvedLog),
       },
     ];
   }, [resolvedLog]);

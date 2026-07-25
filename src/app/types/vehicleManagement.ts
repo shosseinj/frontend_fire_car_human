@@ -123,8 +123,9 @@ export type PlateLog = PlateLogPayload & {
 };
 
 export type CameraOption = {
-  id: string;
-  camera_id: string;
+  id: number;
+  source_uri: string;
+  source_id: string;
   camera_name?: string | null;
   name?: string | null;
 };

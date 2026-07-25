@@ -25,6 +25,7 @@ import ComboBox, {
 import PersianDatePicker from "../../components/ui/PersianDatePicker";
 import { URLs, buildUrl } from "../../config/urls";
 import { authFetch } from "../../providers/AuthProvider";
+import { fetchCameraRecords } from "../../services/cameraApi";
 import { isCheckInFilterSurfacePath } from "../utils/checkInFilterOverlay";
 import {
   countActiveCheckInFilters,
@@ -51,13 +52,14 @@ type SectionRecord = {
   building_name?: string | null;
 };
 type CameraRecord = {
-  id?: string | number;
-  camera_id: string;
+  id: number;
+  source_uri: string;
+  source_id: string;
   name?: string | null;
   camera_name?: string | null;
   camera_full_name?: string | null;
-  section_id?: number | null;
   section_name?: string | null;
+  metadata?: { section_id?: number | null } | null;
 };
 type RoomRecord = {
   id: number;
@@ -271,7 +273,7 @@ export default function CheckInFilterToolbar({
     () =>
       draftFilters.sectionId
         ? options.cameras.filter(
-            (camera) => Number(camera.section_id) === draftFilters.sectionId,
+            (camera) => Number(camera.metadata?.section_id) === draftFilters.sectionId,
           )
         : options.cameras,
     [draftFilters.sectionId, options.cameras],
@@ -281,25 +283,26 @@ export default function CheckInFilterToolbar({
     () => [
       { value: "", label: "همه دوربین‌ها" },
       ...visibleCameras.map((camera) => ({
-        value: camera.camera_id,
+        value: camera.source_id,
         label:
           camera.camera_full_name ||
           [camera.name || camera.camera_name, camera.section_name].filter(Boolean).join(" — ") ||
-          `دوربین ${toPersianNumber(camera.camera_id)}`,
+          `دوربین ${toPersianNumber(camera.id)}`,
       })),
     ],
     [visibleCameras],
   );
 
-  const visibleRooms = useMemo(
-    () =>
-      draftFilters.cameraId
-        ? options.rooms.filter(
-            (room) => String(room.camera_id ?? "") === draftFilters.cameraId,
-          )
-        : options.rooms,
-    [draftFilters.cameraId, options.rooms],
-  );
+  const visibleRooms = useMemo(() => {
+    if (!draftFilters.cameraId) return options.rooms;
+    const selectedCamera = options.cameras.find(
+      (camera) => camera.source_id === draftFilters.cameraId,
+    );
+    if (!selectedCamera) return [];
+    return options.rooms.filter(
+      (room) => Number(room.camera_id) === selectedCamera.id,
+    );
+  }, [draftFilters.cameraId, options.cameras, options.rooms]);
 
   const roomOptions = useMemo<ComboBoxOption<number>[]>(
     () => [
@@ -346,10 +349,7 @@ export default function CheckInFilterToolbar({
         }),
         controller.signal,
       ),
-      requestList<CameraRecord>(
-        URLs.fastapi.cameras,
-        controller.signal,
-      ),
+      fetchCameraRecords({ signal: controller.signal }),
       requestList<RoomRecord>(
         buildUrl(`${URLs.fastapi.rooms}/`, {
           active_only: false,

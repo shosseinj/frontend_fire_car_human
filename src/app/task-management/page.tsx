@@ -74,8 +74,10 @@ export default function TaskManagementPage() {
       setSources(data);
       setTasks((current) => current.map((task) => {
         if (!task.sourceId) return task;
-        const source = data.find((item) => item.id === task.sourceId);
-        return source ? { ...task, sourceName: source.name, sourceType: source.type } : task;
+        const source = data.find((item) => item.id === task.sourceId || item.sourceUri === task.sourceId);
+        return source
+          ? { ...task, sourceId: source.id, sourceName: source.name, sourceType: source.type }
+          : task;
       }));
     } catch (error) {
       setSourceError(error instanceof Error ? error.message : "دریافت منابع با خطا روبه‌رو شد.");
@@ -114,7 +116,10 @@ export default function TaskManagementPage() {
 
     setIsSaving(true);
     try {
-      if (task.sourceId) await assignProcessingTasks(task.sourceId, []);
+      const taskSource = task.sourceId
+        ? sources.find((source) => source.id === task.sourceId || source.sourceUri === task.sourceId)
+        : undefined;
+      if (taskSource?.sourceUri) await assignProcessingTasks(taskSource.sourceUri, []);
       setTasks((current) => current.filter((item) => item.id !== task.id));
       setSelectedTaskIds((current) => {
         const next = new Set(current);
@@ -197,15 +202,16 @@ export default function TaskManagementPage() {
     if (!draft.sourceId || !draft.sourceType) return;
     setIsSaving(true);
     try {
-      await assignProcessingTasks(draft.sourceId, draft.enabledProcesses);
+      const selectedSource = sources.find((source) => source.id === draft.sourceId);
+      if (!selectedSource?.sourceUri) throw new Error("منبع پردازشی انتخاب‌شده معتبر نیست");
+      await assignProcessingTasks(selectedSource.sourceUri, draft.enabledProcesses);
 
       let thresholdWarning = false;
       let drawOptionsWarning = false;
-      const selectedSource = sources.find((source) => source.id === draft.sourceId);
 
       if (draft.sourceType === "camera") {
         try {
-          await updateCameraThresholds(draft.sourceId, draft.enabledProcesses, draft.thresholds);
+          await updateCameraThresholds(selectedSource.sourceUri, draft.enabledProcesses, draft.thresholds);
         } catch (error) {
           thresholdWarning = true;
           toastApiError(error, "ذخیره ناقص آستانه‌ها");
@@ -222,8 +228,11 @@ export default function TaskManagementPage() {
       }
 
       if (task.sourceId && task.sourceId !== draft.sourceId) {
+        const previousSource = sources.find(
+          (source) => source.id === task.sourceId || source.sourceUri === task.sourceId,
+        );
         try {
-          await assignProcessingTasks(task.sourceId, []);
+          if (previousSource?.sourceUri) await assignProcessingTasks(previousSource.sourceUri, []);
         } catch {
           toastWarning("منبع جدید ذخیره شد، اما پاک‌کردن وظایف منبع قبلی موفق نبود.", "نیاز به بررسی");
         }

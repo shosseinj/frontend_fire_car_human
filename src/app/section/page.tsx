@@ -31,9 +31,9 @@ import {
 } from "../types/location";
 import {
   getCameraSectionId,
-  parseCameraResponseList,
   type CameraResponse,
 } from "../types/camera";
+import { fetchCameraRecords } from "../services/cameraApi";
 
 type SectionRow = SectionResponse & {
   building_name: string | null;
@@ -68,7 +68,7 @@ function SectionsPageContent() {
   const fetchSections = useCallback(async () => {
     setLoading(true);
     try {
-      const [sectionResponse, cameraResponse] = await Promise.all([
+      const [sectionResponse, cameras] = await Promise.all([
         authFetch(
           buildUrl(`${URLs.fastapi.sections}/`, {
             skip: 0,
@@ -76,17 +76,12 @@ function SectionsPageContent() {
             building_id: buildingFilter || undefined,
           }),
         ),
-        authFetch(URLs.fastapi.cameras),
+        fetchCameraRecords(),
       ]);
       if (!sectionResponse.ok) throw await readApiResponseError(sectionResponse, "خطا در دریافت بخش‌ها");
-      if (!cameraResponse.ok) throw await readApiResponseError(cameraResponse, "خطا در دریافت دوربین‌ها");
 
-      const [sectionPayload, cameraPayload] = await Promise.all([
-        sectionResponse.json(),
-        cameraResponse.json(),
-      ]);
+      const sectionPayload = await sectionResponse.json();
       const sectionPage = parsePaginatedResponse(sectionPayload, parseSectionResponse);
-      const cameras = parseCameraResponseList(cameraPayload);
       const buildingNames = new Map(buildings.map((building) => [building.id, building.name]));
 
       setTotalSections(sectionPage.total);
@@ -249,7 +244,7 @@ function SectionsPageContent() {
 
   const cameraColumns = useMemo<AGGridColumn<CameraResponse>[]>(
     () => [
-      { field: "camera_id", headerName: "شناسه دوربین", minWidth: 170, flex: 1 },
+      { field: "id", headerName: "شناسه دوربین", minWidth: 130, flex: 1 },
       { field: "name", headerName: "نام دوربین", minWidth: 180, flex: 1 },
       {
         field: "source_uri",
@@ -409,7 +404,7 @@ function SectionsPageContent() {
                   detailColumns: cameraColumns,
                   getDetailRows: (section) => section.cameras,
                   isRowMaster: () => true,
-                  getDetailRowId: (camera) => camera.camera_id,
+                  getDetailRowId: (camera) => String(camera.id),
                   emptyMessage: "دوربینی به این بخش اختصاص داده نشده است",
                   detailTitle: (section) => `دوربین‌های بخش «${section.name}»`,
                   detailDescription: (section) =>

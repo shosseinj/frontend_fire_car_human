@@ -27,6 +27,7 @@ export interface Detection {
   unknown_faces_url?: string | null;
   unknown_faces_path?: string | null;
   access_granted?: boolean | null;
+  counts_for_attendance?: boolean | null;
   room_id?: number | null;
   room_name?: string | null;
   camera_name?: string | null;

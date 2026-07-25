@@ -6,7 +6,6 @@ import LogDetailModal from "../components/modals/LogDetailModal";
 import { useDetections, type DetectionPerson } from "../components/hooks/useDetections";
 import {
   updateDetectionInStore,
-  useVideoStream,
   type Detection,
 } from "../components/hooks/useVideoStream";
 import { useTheme } from "../providers/ThemeProvider";
@@ -69,9 +68,14 @@ export default function LogsPage() {
   const { theme } = useTheme();
   const router = useRouter();
 
-  useVideoStream("0");
-
-  const { leftLogs, middleLogs, rightLogs, isLoading } = useDetections();
+  const {
+    leftLogs,
+    middleLogs,
+    rightLogs,
+    isLoading,
+    error: logsError,
+    refresh: refreshLogs,
+  } = useDetections();
   const [activeTab, setActiveTab] = useState<LogCategory | "all">("all");
   const [isDragging, setIsDragging] = useState(false);
   const [dragError, setDragError] = useState<string | null>(null);
@@ -226,38 +230,34 @@ export default function LogsPage() {
     boxShadow: theme === "dark" ? "0 20px 40px rgba(0,0,0,0.3)" : "0 20px 40px rgba(0,0,0,0.05)",
   };
   useEffect(() => {
-    console.log("🔄 [LogsPage] Component mounted. Fetching personnel...");
     const fetchPersonnel = async () => {
       setIsPersonnelLoading(true);
       setPersonnelLoadError(null);
       try {
-        const url = `${URLs.fastapi.personnel}/?limit=1000`;
-        console.log("🌐 [LogsPage] Requesting URL:", url);
-
-        const response = await authFetch(url);
-        console.log("📥 [LogsPage] Response received. Status:", response.status);
-
-        if (response.ok) {
-          const data: unknown = await response.json();
-          if (!Array.isArray(data)) {
-            throw new Error("ساختار پاسخ لیست پرسنل معتبر نیست.");
-          }
-          console.log("✅ [LogsPage] Personnel data loaded successfully:", data);
-          setPersonnelList(data as Personnel[]);
-        } else {
-          // ✅ Log the exact error if the API returns 404, 500, etc.
-          const errorText = await response.text();
-          console.error("❌ [LogsPage] API returned error status:", response.status, "Response:", errorText);
-          setPersonnelLoadError(`خطا در دریافت لیست پرسنل (${response.status})`);
+        const response = await authFetch(
+          `${URLs.fastapi.personnel}/?skip=0&limit=1000`,
+          { cache: "no-store" },
+        );
+        if (!response.ok) {
+          throw new Error(`خطا در دریافت لیست پرسنل (${response.status})`);
         }
+        const data: unknown = await response.json();
+        if (!Array.isArray(data)) {
+          throw new Error("ساختار پاسخ لیست پرسنل معتبر نیست.");
+        }
+        setPersonnelList(data as Personnel[]);
       } catch (error) {
-        console.error("💥 [LogsPage] Exception during fetch:", error);
-        setPersonnelLoadError("خطا در دریافت لیست پرسنل.");
+        console.error("Failed to load personnel for log reassignment:", error);
+        setPersonnelLoadError(
+          error instanceof Error && error.message
+            ? error.message
+            : "خطا در دریافت لیست پرسنل.",
+        );
       } finally {
         setIsPersonnelLoading(false);
       }
     };
-    fetchPersonnel();
+    void fetchPersonnel();
   }, []);
 
   // Map personnel to ComboBox options
@@ -275,10 +275,6 @@ export default function LogsPage() {
       })
     : selectedPersonnelId;
 
-  // ✅ Debug log to verify options are being prepared for the ComboBox
-  if (personnelOptions.length > 0) {
-    console.log(`📋 [LogsPage] ComboBox options prepared: ${personnelOptions.length} items`);
-  }
 
   return (
     <Layout title="📋 گزارشات و لاگ‌ها" subtitle="بررسی دقیق تشخیص‌های چهره بر اساس دقت" showHeader={true} showFooter={true}>
@@ -308,6 +304,40 @@ export default function LogsPage() {
             }}
           >
             ✕
+          </button>
+        </div>
+      )}
+      {logsError && (
+        <div
+          style={{
+            backgroundColor: theme === "dark" ? "rgba(245, 158, 11, 0.18)" : "#fffbeb",
+            color: theme === "dark" ? "#fcd34d" : "#92400e",
+            border: "1px solid rgba(245, 158, 11, 0.35)",
+            padding: "12px 20px",
+            borderRadius: "12px",
+            marginBottom: "16px",
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: "16px",
+          }}
+          role="alert"
+        >
+          <span>{logsError}</span>
+          <button
+            type="button"
+            onClick={() => void refreshLogs()}
+            style={{
+              border: "none",
+              borderRadius: "8px",
+              padding: "7px 14px",
+              background: "#f59e0b",
+              color: "#111827",
+              cursor: "pointer",
+              fontWeight: 700,
+            }}
+          >
+            تلاش مجدد
           </button>
         </div>
       )}

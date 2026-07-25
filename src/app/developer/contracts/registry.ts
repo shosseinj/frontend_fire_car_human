@@ -489,9 +489,9 @@ export const frontendContractRegistry: FrontendModuleContract[] = [
     },
     fields: moduleFields({
       table: [
-        f("camera_id", "string"),
+        f("id", "integer"),
         f("name", "string"),
-        f("source_uri", "string", { nullable: true }),
+        f("source_uri", "string"),
         f("frame_width", "integer"),
         f("frame_height", "integer"),
         f("source_type", "string", { enumValues: ["rtsp", "static_video"] }),
@@ -502,9 +502,8 @@ export const frontendContractRegistry: FrontendModuleContract[] = [
         f("effective_settings", "object"),
       ],
       createForm: [
-        f("camera_id", "string", { required: true }),
         f("name", "string", { required: true }),
-        f("source_uri", "string", { nullable: true }),
+        f("source_uri", "string", { required: true }),
         f("frame_width", "integer"),
         f("frame_height", "integer"),
         f("source_type", "string", { enumValues: ["rtsp", "static_video"] }),
@@ -519,9 +518,8 @@ export const frontendContractRegistry: FrontendModuleContract[] = [
         f("metadata", "object", { nullable: true }),
       ],
       createPayload: [
-        f("camera_id", "string"),
         f("name", "string"),
-        f("source_uri", "string", { nullable: true }),
+        f("source_uri", "string"),
         f("frame_width", "integer"),
         f("frame_height", "integer"),
         f("source_type", "string", { enumValues: ["rtsp", "static_video"] }),
@@ -536,9 +534,9 @@ export const frontendContractRegistry: FrontendModuleContract[] = [
         f("metadata", "object", { nullable: true }),
       ],
       responseMapping: [
-        f("camera_id", "string"),
+        f("id", "integer"),
         f("name", "string"),
-        f("source_uri", "string", { nullable: true }),
+        f("source_uri", "string"),
         f("frame_width", "integer"),
         f("frame_height", "integer"),
         f("source_type", "string", { enumValues: ["rtsp", "static_video"] }),
@@ -549,9 +547,9 @@ export const frontendContractRegistry: FrontendModuleContract[] = [
         f("effective_settings", "object"),
       ],
       detailView: [
-        f("camera_id", "string"),
+        f("id", "integer"),
         f("name", "string"),
-        f("source_uri", "string", { nullable: true }),
+        f("source_uri", "string"),
         f("frame_width", "integer"),
         f("frame_height", "integer"),
         f("source_type", "string"),
@@ -583,9 +581,10 @@ export const frontendContractRegistry: FrontendModuleContract[] = [
       update: {
         method: "PATCH",
         path: "/api/v1/static-videos/{source_uri}",
-        schema: "StaticVideoUpdate",
-        optional: true,
-        reason: "قرارداد multipart فعلی payload مدل را همراه UploadFile می‌خواهد و از مرورگر قابل ارسال معتبر نیست.",
+      },
+      delete: {
+        method: "DELETE",
+        path: "/api/v1/static-videos/{source_uri}",
       },
     },
     fields: moduleFields({
@@ -603,7 +602,10 @@ export const frontendContractRegistry: FrontendModuleContract[] = [
         f("file", "unknown", { nullable: true, input: "file" }),
       ],
       createPayload: [f("file", "unknown", { required: true, input: "file" })],
-      updatePayload: [f("name", "string", { nullable: true })],
+      updatePayload: [
+        f("name", "string", { nullable: true }),
+        f("file", "unknown", { nullable: true, input: "file" }),
+      ],
       responseMapping: [
         f("name", "string"),
         f("source_uri", "string"),
@@ -614,7 +616,7 @@ export const frontendContractRegistry: FrontendModuleContract[] = [
     ignoredBackendFields: [],
     crud: {
       mode: "manual",
-      reason: "ایجاد فایل واقعی ویدیو لازم دارد؛ PATCH فعلی browser-safe نیست و مسیر DELETE در بک‌اند وجود ندارد.",
+      reason: "ایجاد، جایگزینی و حذف فایل واقعی ویدیو نیازمند انتخاب فایل و تأیید کاربر است.",
     },
   },
   {

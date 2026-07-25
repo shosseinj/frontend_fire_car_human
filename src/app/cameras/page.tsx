@@ -25,16 +25,17 @@ import { parseSectionResponse, type SectionResponse } from "../types/location";
 import {
   getCameraSectionId,
   parseCameraHealthCheckResponse,
-  parseCameraResponseList,
   type CameraCreateRequest,
   type CameraHealthCheckResponse,
   type CameraMetadata,
   type CameraResponse,
   type CameraUpdateRequest,
 } from "../types/camera";
+import { fetchCameraRecords } from "../services/cameraApi";
 import {
   parseStaticVideoResponseList,
   staticVideoFilename,
+  staticVideoMediaUrl,
   type StaticVideoResponse,
 } from "../types/staticVideo";
 
@@ -86,26 +87,29 @@ export default function CamerasPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [modalMode, setModalMode] = useState<"create" | "edit">("create");
   const [editingCamera, setEditingCamera] = useState<CameraResponse | null>(null);
+  const [editingStaticVideo, setEditingStaticVideo] = useState<StaticVideoResponse | null>(null);
+  const [previewStaticVideo, setPreviewStaticVideo] = useState<StaticVideoResponse | null>(null);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
     const errors: string[] = [];
 
     try {
-      const [cameraResponse, staticVideoResponse, sectionResponse] = await Promise.all([
-        authFetch(URLs.fastapi.cameras),
+      const [cameraResult, staticVideoResponse, sectionResponse] = await Promise.all([
+        fetchCameraRecords()
+          .then((items) => ({ ok: true as const, items }))
+          .catch((error: unknown) => ({ ok: false as const, error })),
         authFetch(URLs.fastapi.staticVideos),
         authFetch(buildUrl(`${URLs.fastapi.sections}/`, { skip: 0, limit: 1000 })),
       ]);
 
-      if (cameraResponse.ok) {
-        const payload: unknown = await cameraResponse.json();
+      if (cameraResult.ok) {
         setCameras(
-          parseCameraResponseList(payload).filter((camera) => camera.source_type !== "static_video"),
+          cameraResult.items.filter((camera) => camera.source_type !== "static_video"),
         );
       } else {
         setCameras([]);
-        errors.push((await readApiResponseError(cameraResponse, "خطا در دریافت دوربین‌ها")).message);
+        errors.push(cameraResult.error instanceof Error ? cameraResult.error.message : "خطا در دریافت دوربین‌ها");
       }
 
       if (staticVideoResponse.ok) {
@@ -155,17 +159,18 @@ export default function CamerasPage() {
 
   const createCamera = async (formData: FormData) => {
     if (!canWrite) throw new Error(adminOnlyMessage);
-    const cameraId = String(formData.get("camera_id") ?? "").trim();
+    
     const sourceUri = String(formData.get("source_uri") ?? "").trim();
     const sectionId = Number(formData.get("section_id") ?? 0);
     const metadata = readMetadata(formData.get("metadata_json"));
     if (Number.isInteger(sectionId) && sectionId > 0) metadata.section_id = sectionId;
     else delete metadata.section_id;
 
+    if (!sourceUri) throw new Error("آدرس منبع دوربین الزامی است");
+
     const payload: CameraCreateRequest = {
-      camera_id: cameraId,
       name: String(formData.get("name") ?? "").trim(),
-      source_uri: sourceUri || null,
+      source_uri: sourceUri,
       frame_width: readNumber(formData.get("frame_width"), 640),
       frame_height: readNumber(formData.get("frame_height"), 640),
       source_type: "rtsp",
@@ -233,7 +238,7 @@ export default function CamerasPage() {
       payload.source_uri = null;
     }
 
-    const response = await authFetch(URLs.fastapi.cameraById(editingCamera.camera_id), {
+    const response = await authFetch(URLs.fastapi.cameraBySourceUri(editingCamera.source_id), {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
@@ -246,8 +251,34 @@ export default function CamerasPage() {
     await alertSuccess("دوربین با موفقیت ویرایش شد", "ویرایش موفق");
   };
 
+  const updateStaticVideo = async (formData: FormData) => {
+    if (!canWrite) throw new Error(adminOnlyMessage);
+    if (!editingStaticVideo) return;
+
+    const name = String(formData.get("name") ?? "").trim();
+    if (!name) throw new Error("نام ویدیوی ثابت الزامی است");
+
+    const payload = new FormData();
+    payload.set("name", name);
+    const replacementFile = formData.get("file");
+    if (replacementFile instanceof File && replacementFile.size > 0) {
+      payload.set("file", replacementFile);
+    }
+
+    const response = await authFetch(
+      URLs.fastapi.staticVideoBySourceUri(editingStaticVideo.source_uri),
+      { method: "PATCH", body: payload },
+    );
+    if (!response.ok) throw await readApiResponseError(response, "خطا در ویرایش ویدیوی ثابت");
+
+    setModalOpen(false);
+    setEditingStaticVideo(null);
+    await fetchData();
+    await alertSuccess("ویدیوی ثابت با موفقیت ویرایش شد", "ویرایش موفق");
+  };
+
   const handleEditSubmit = async (formData: FormData, resource: CameraModalResource) => {
-    if (resource !== "camera") throw new Error("ویرایش ویدیوی ثابت در قرارداد فعلی بک‌اند قابل اجرا نیست");
+    if (resource === "static-video") return updateStaticVideo(formData);
     return updateCamera(formData);
   };
 
@@ -262,7 +293,7 @@ export default function CamerasPage() {
     );
     if (!confirmed) return;
 
-    const response = await authFetch(URLs.fastapi.cameraById(camera.camera_id), { method: "DELETE" });
+    const response = await authFetch(URLs.fastapi.cameraBySourceUri(camera.source_id), { method: "DELETE" });
     if (!response.ok) {
       toastError((await readApiResponseError(response, "خطا در حذف دوربین")).message, "خطا");
       return;
@@ -272,6 +303,31 @@ export default function CamerasPage() {
     await alertSuccess("دوربین حذف شد", "حذف موفق");
   };
 
+  const deleteStaticVideo = async (video: StaticVideoResponse) => {
+    if (!canDelete) {
+      toastError(adminOnlyMessage, "دسترسی محدود");
+      return;
+    }
+
+    const confirmed = await confirmApp(
+      `آیا از حذف ویدیوی ثابت «${video.name}» اطمینان دارید؟ فایل و رکورد منبع حذف می‌شوند.`,
+      "تأیید حذف ویدیوی ثابت",
+    );
+    if (!confirmed) return;
+
+    const response = await authFetch(URLs.fastapi.staticVideoBySourceUri(video.source_uri), {
+      method: "DELETE",
+    });
+    if (!response.ok) {
+      toastError((await readApiResponseError(response, "خطا در حذف ویدیوی ثابت")).message, "خطا");
+      return;
+    }
+
+    if (previewStaticVideo?.source_uri === video.source_uri) setPreviewStaticVideo(null);
+    await fetchData();
+    await alertSuccess("ویدیوی ثابت حذف شد", "حذف موفق");
+  };
+
   const sectionNameById = useMemo(
     () => new Map(sections.map((section) => [section.id, section.name])),
     [sections],
@@ -279,7 +335,7 @@ export default function CamerasPage() {
 
   const cameraColumns = useMemo<AGGridColumn<CameraResponse>[]>(
     () => [
-      { field: "camera_id", headerName: "شناسه دوربین", minWidth: 170, flex: 1 },
+      { field: "id", headerName: "شناسه دوربین", minWidth: 120, flex: 1 },
       { field: "name", headerName: "نام دوربین", minWidth: 180, flex: 1 },
       {
         field: "source_type",
@@ -361,7 +417,7 @@ export default function CamerasPage() {
                 onClick={(event) => {
                   event.preventDefault();
                   event.stopPropagation();
-                  router.push(`/cameras/${encodeURIComponent(camera.camera_id)}`);
+                  router.push(`/cameras/${encodeURIComponent(camera.id)}`);
                 }}
                 style={{
                   background: "rgba(14, 165, 233, 0.14)",
@@ -382,6 +438,7 @@ export default function CamerasPage() {
                   action="edit"
                   onClick={() => {
                     setEditingCamera(camera);
+                    setEditingStaticVideo(null);
                     setModalMode("edit");
                     setModalOpen(true);
                   }}
@@ -422,31 +479,61 @@ export default function CamerasPage() {
       {
         field: "actions",
         headerName: "عملیات",
-        width: 120,
+        width: 210,
         pinned: "left",
         sortable: false,
         filter: false,
-        cellRenderer: () => (
-          <div style={{ display: "flex", gap: 6, alignItems: "center", justifyContent: "center", height: "100%" }}>
-            <TableActionButton
-              action="edit"
-              disabled
-              title="PATCH فعلی بک‌اند payload مدل را همراه فایل به‌صورت multipart می‌خواهد و از مرورگر قابل ارسال معتبر نیست."
-            />
-            <TableActionButton
-              action="delete"
-              disabled
-              title="برای static-videos در بک‌اند مسیر DELETE تعریف نشده است."
-            />
-          </div>
-        ),
+        cellRenderer: (params: ICellRendererParams<StaticVideoResponse>) => {
+          const video = params.data;
+          if (!video) return null;
+          return (
+            <div style={{ display: "flex", gap: 6, alignItems: "center", justifyContent: "center", height: "100%" }}>
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  setPreviewStaticVideo(video);
+                }}
+                style={{
+                  background: "rgba(14, 165, 233, 0.14)",
+                  border: "1px solid rgba(14, 165, 233, 0.24)",
+                  borderRadius: 6,
+                  padding: "4px 10px",
+                  color: "#0ea5e9",
+                  cursor: "pointer",
+                  fontFamily: "var(--app-font-family)",
+                  fontSize: 12,
+                  fontWeight: 700,
+                  whiteSpace: "nowrap",
+                }}
+              >
+                ▶ نمایش
+              </button>
+              {canWrite && (
+                <TableActionButton
+                  action="edit"
+                  onClick={() => {
+                    setEditingCamera(null);
+                    setEditingStaticVideo(video);
+                    setModalMode("edit");
+                    setModalOpen(true);
+                  }}
+                />
+              )}
+              {canDelete && (
+                <TableActionButton action="delete" onClick={() => void deleteStaticVideo(video)} />
+              )}
+            </div>
+          );
+        },
       },
     ],
-    [],
+    [canDelete, canWrite, previewStaticVideo?.source_uri],
   );
 
   const cameraDataVersion = useMemo(
-    () => cameras.map((camera) => `${camera.camera_id}:${camera.updated_at_utc}`).join("|"),
+    () => cameras.map((camera) => `${camera.id}:${camera.updated_at_utc}`).join("|"),
     [cameras],
   );
   const staticVideoDataVersion = useMemo(
@@ -541,7 +628,7 @@ export default function CamerasPage() {
                 </p>
                 {!isCameraTable && (
                   <p style={{ fontSize: "0.75rem", color: "var(--text-muted)", margin: "3px 0 0" }}>
-                    بک‌اند فعلی برای این منبع مسیر DELETE ندارد و PATCH multipart آن از مرورگر قابل ساخت معتبر نیست؛ ایجاد و نمایش فعال هستند.
+                    از ستون عملیات برای پخش، ویرایش نام یا جایگزینی فایل و حذف ویدیوی ثابت استفاده کنید.
                   </p>
                 )}
               </div>
@@ -555,6 +642,7 @@ export default function CamerasPage() {
                   title={canWrite ? "افزودن منبع جدید" : adminOnlyMessage}
                   onClick={() => {
                     setEditingCamera(null);
+                    setEditingStaticVideo(null);
                     setModalMode("create");
                     setModalOpen(true);
                   }}
@@ -588,7 +676,7 @@ export default function CamerasPage() {
                   dataVersion={cameraDataVersion}
                   columns={cameraColumns}
                   title=""
-                  getRowId={(row) => row.camera_id}
+                  getRowId={(row) => row.id}
                   loading={loading}
                   lang="fa"
                   showGridWhenEmpty={true}
@@ -669,14 +757,93 @@ export default function CamerasPage() {
         onClose={() => {
           setModalOpen(false);
           setEditingCamera(null);
+          setEditingStaticVideo(null);
         }}
         onSubmit={modalMode === "create" ? handleCreateSubmit : handleEditSubmit}
         onHealthCheck={checkCameraHealth}
         mode={modalMode}
         camera={editingCamera}
+        staticVideo={editingStaticVideo}
         sections={sections}
         initialResource={activeTable === "static-videos" ? "static-video" : "camera"}
       />
+
+      {previewStaticVideo && (
+        <div
+          role="presentation"
+          onMouseDown={() => setPreviewStaticVideo(null)}
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 1200,
+            display: "grid",
+            placeItems: "center",
+            padding: 20,
+            background: "rgba(2, 6, 23, 0.78)",
+            backdropFilter: "blur(6px)",
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-label={`نمایش ویدیوی ${previewStaticVideo.name}`}
+            onMouseDown={(event) => event.stopPropagation()}
+            dir="rtl"
+            style={{
+              width: "min(960px, 96vw)",
+              maxHeight: "92vh",
+              overflow: "auto",
+              borderRadius: 18,
+              border: "1px solid var(--border)",
+              background: "var(--surface)",
+              boxShadow: "0 28px 80px rgba(0, 0, 0, 0.45)",
+              padding: 16,
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 12 }}>
+              <div>
+                <h3 style={{ margin: 0, color: "var(--text)", fontSize: "1.05rem" }}>{previewStaticVideo.name}</h3>
+                <p dir="ltr" style={{ margin: "4px 0 0", color: "var(--text-muted)", fontSize: 12, wordBreak: "break-all" }}>
+                  {staticVideoFilename(previewStaticVideo.source_uri)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewStaticVideo(null)}
+                aria-label="بستن ویدیو"
+                style={{
+                  width: 36,
+                  height: 36,
+                  borderRadius: 10,
+                  border: "1px solid var(--border)",
+                  background: "var(--surface-2)",
+                  color: "var(--text)",
+                  cursor: "pointer",
+                  fontSize: 22,
+                }}
+              >
+                ×
+              </button>
+            </div>
+            <video
+              key={previewStaticVideo.source_uri}
+              controls
+              autoPlay
+              preload="metadata"
+              src={staticVideoMediaUrl(previewStaticVideo.source_uri, URLs.fastapi.base)}
+              style={{
+                display: "block",
+                width: "100%",
+                maxHeight: "72vh",
+                borderRadius: 12,
+                background: "#000",
+              }}
+            >
+              مرورگر شما امکان پخش این فرمت ویدیو را ندارد.
+            </video>
+          </section>
+        </div>
+      )}
     </Layout>
   );
 }

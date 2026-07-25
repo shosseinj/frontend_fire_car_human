@@ -16,7 +16,7 @@ import { toastError, toastInfo, toastSuccess } from "./utils/alerts";
 import { formatConfidenceThreshold, type LogCategory } from "./utils/logConfidence";
 import { buildDetectionPatchFromLogResponse, updateLogPerson } from "./utils/logReclassification";
 import { matchLogPersonToPersonnel } from "./utils/logPersonSelection";
-import { parseCameraResponseList } from "./types/camera";
+import { fetchCameraRecords } from "./services/cameraApi";
 import styles from "./Dashboard.module.css";
 import modalStyles from "./components/modals/AppModal.module.css";
 
@@ -64,8 +64,15 @@ export default function Home() {
       if (savedCameras && availableCameras.length > 0) {
         const parsed: unknown = JSON.parse(savedCameras);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          const validCameras = parsed.filter((id): id is string => typeof id === "string").filter((id) => availableCameras.some((camera) => camera.id === id));
-          setSelectedCameraIds(validCameras.length > 0 ? validCameras : [availableCameras[0].id]);
+          const validCameras = parsed
+            .filter((id): id is string => typeof id === "string")
+            .flatMap((savedId) => {
+              const camera = availableCameras.find(
+                (item) => item.id === savedId || item.wsId === savedId,
+              );
+              return camera ? [camera.id] : [];
+            });
+          setSelectedCameraIds(validCameras.length > 0 ? [...new Set(validCameras)] : [availableCameras[0].id]);
         } else {
           setSelectedCameraIds([availableCameras[0].id]);
         }
@@ -84,16 +91,14 @@ export default function Home() {
     try {
       setIsLoadingCameras(true);
       setCameraError(null);
-      const response = await authFetch(URLs.fastapi.cameras, { cache: "no-store" });
-      if (!response.ok) throw new Error(`Failed to fetch cameras: ${response.status}`);
-
-      const payload = (await response.json()) as unknown;
-      const data = parseCameraResponseList(payload).filter((camera) => camera.enabled);
+      const data = (await fetchCameraRecords({ cache: "no-store" })).filter(
+        (camera) => camera.enabled,
+      );
       if (data.length > 0) {
         const selectorCameras = data.map((camera) => ({
-          id: camera.camera_id,
-          wsId: camera.camera_id,
-          name: camera.name || `دوربین ${camera.camera_id}`,
+          id: String(camera.id),
+          wsId: camera.source_id,
+          name: camera.name || `دوربین ${camera.id}`,
           location:
             camera.tasks.length > 0
               ? camera.tasks.join("، ")
@@ -156,7 +161,7 @@ export default function Home() {
   const hasRightPreviewCameras = rightPreviewCameras.length > 0;
   const videoGridLayoutClass = hasLeftPreviewCameras && hasRightPreviewCameras ? styles.videoGridBoth : hasLeftPreviewCameras ? styles.videoGridLeftOnly : styles.videoGridRightOnly;
 
-  const { thresholds } = useEffectiveConfidenceThresholds(resolvedSpotlightCameraId);
+  const { thresholds } = useEffectiveConfidenceThresholds(spotlightCamera?.wsId ?? null);
 
   const {
     leftLogs,
@@ -276,31 +281,6 @@ export default function Home() {
     "--unknown-width": isUnknownPanelVisible ? "clamp(252px, 20vw, 326px)" : COLLAPSED_WIDTH,
   } as CSSProperties;
 
-  if (isLoadingCameras || (isLoadingStorage && cameras.length === 0)) {
-    return (
-      <Layout title="🧠 هوش مصنوعی نیکان" showHeader showFooter>
-        <div className={styles.loadingScreen}>
-          <div className={styles.spinner} />
-          <span>در حال بارگذاری داشبورد و دوربین‌ها...</span>
-        </div>
-      </Layout>
-    );
-  }
-
-  if (cameraError && cameras.length === 0) {
-    return (
-      <Layout title="🧠 هوش مصنوعی نیکان" showHeader showFooter>
-        <div className={styles.errorScreen}>
-          <span style={{ fontSize: "2.8rem" }}>⚠️</span>
-          <span>{cameraError}</span>
-          <button className={styles.primaryButton} onClick={() => void fetchCameras()}>
-            تلاش مجدد
-          </button>
-        </div>
-      </Layout>
-    );
-  }
-
   return (
     <Layout title="🧠 هوش مصنوعی نیکان" subtitle="پایش زنده تشخیص‌های قطعی، احتمالی و ناشناس" showHeader showFooter>
       <div className={styles.dashboard} style={dashboardVariables}>
@@ -358,15 +338,30 @@ export default function Home() {
           </div>
 
           <div className={styles.videoStage}>
-            {selectedCameraCount === 0 ? (
+            {isLoadingCameras || (isLoadingStorage && cameras.length === 0) ? (
+              <div className={styles.emptyVideo} role="status">
+                <div className={styles.spinner} />
+                <span>در حال بارگذاری دوربین‌ها...</span>
+              </div>
+            ) : selectedCameraCount === 0 ? (
               <div className={styles.emptyVideo}>
-                <span className={styles.emptyVideoIcon}>🎥</span>
-                <span>لطفاً حداقل یک دوربین را انتخاب کنید</span>
-                {cameras.length > 0 && (
+                <span className={styles.emptyVideoIcon}>{cameraError ? "⚠️" : "🎥"}</span>
+                <span>
+                  {cameraError
+                    ? cameraError
+                    : cameras.length > 0
+                      ? "لطفاً حداقل یک دوربین را انتخاب کنید"
+                      : "دوربینی برای نمایش ثبت نشده است"}
+                </span>
+                {cameraError ? (
+                  <button className={styles.primaryButton} onClick={() => void fetchCameras()}>
+                    تلاش مجدد برای دوربین‌ها
+                  </button>
+                ) : cameras.length > 0 ? (
                   <button className={styles.primaryButton} onClick={() => setSelectedCameraIds([cameras[0].id])}>
                     انتخاب دوربین پیش‌فرض
                   </button>
-                )}
+                ) : null}
               </div>
             ) : hasMultipleSelectedCameras && spotlightCamera ? (
               <div className={`${styles.videoGrid} ${videoGridLayoutClass}`} aria-label={`${previewCameraCount} پیش‌نمایش پیرامون دوربین منتخب`}>

@@ -31,7 +31,7 @@ export interface BroadcastConnectionSnapshot {
 export type CameraChangeAction = "created" | "updated" | "deleted";
 
 export interface BroadcastCameraSummary {
-  camera_id: string;
+  source_uri: string;
   name: string;
   enabled: boolean;
   tasks: string[];
@@ -43,14 +43,49 @@ export interface BroadcastCameraSummary {
 export interface CameraChangedEvent {
   type: "camera_changed";
   action: CameraChangeAction;
-  camera_id: string;
+  source_uri: string;
   revision: number;
   camera: BroadcastCameraSummary | null;
+}
+
+export type BroadcastDetectionClassification = "known" | "unsure" | "unknown";
+
+export interface BroadcastDetectionSummary {
+  id: number;
+  person: string;
+  personnel_id?: number | null;
+  area: string;
+  full_name?: string | null;
+  confidence: number;
+  detection_time: string;
+  face_image_base64?: string | null;
+  access_granted?: boolean | null;
+  counts_for_attendance?: boolean | null;
+  classification: BroadcastDetectionClassification;
+  room_id?: number | null;
+  room_name?: string | null;
+  camera_id?: string | number | null;
+  camera_name?: string | null;
+  section_name?: string | null;
+  building_name?: string | null;
+  log_type?: string | null;
+  ref_img_id?: number | null;
+  updated_at?: string | null;
+  updated_at_utc?: string | null;
+}
+
+export interface RecentDetectionsEvent {
+  type: "recent_detections";
+  detections: BroadcastDetectionSummary[];
+  count: number;
+  reason?: string | null;
+  updated_log_id?: number | null;
 }
 
 type FrameListener = (frame: BroadcastFrame) => void;
 type StatusListener = (snapshot: BroadcastConnectionSnapshot) => void;
 type CameraChangeListener = (event: CameraChangedEvent) => void;
+type RecentDetectionsListener = (event: RecentDetectionsEvent) => void;
 
 const RECONNECT_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 15_000];
 const IDLE_DISCONNECT_DELAY_MS = 750;
@@ -116,12 +151,148 @@ export const decodeBroadcastFrame = (buffer: ArrayBuffer): BroadcastFrame => {
   };
 };
 
+
+const asNullableString = (value: unknown): string | null | undefined => {
+  if (value === null) return null;
+  return typeof value === "string" ? value : undefined;
+};
+
+const asNullableNumber = (value: unknown): number | null | undefined => {
+  if (value === null) return null;
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim()) {
+    const parsed = Number(value);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return undefined;
+};
+
+const asNullableBoolean = (value: unknown): boolean | null | undefined => {
+  if (value === null) return null;
+  return typeof value === "boolean" ? value : undefined;
+};
+
+const isDetectionClassification = (
+  value: unknown,
+): value is BroadcastDetectionClassification =>
+  value === "known" || value === "unsure" || value === "unknown";
+
+export const parseBroadcastDetection = (
+  value: unknown,
+): BroadcastDetectionSummary | null => {
+  if (!isRecord(value)) return null;
+
+  const id = asNullableNumber(value.id);
+  const confidence = asNullableNumber(value.confidence);
+  const detectionTime = asNullableString(value.detection_time);
+  if (
+    id === null ||
+    id === undefined ||
+    !Number.isInteger(id) ||
+    id <= 0 ||
+    confidence === null ||
+    confidence === undefined ||
+    detectionTime === null ||
+    detectionTime === undefined ||
+    !isDetectionClassification(value.classification)
+  ) {
+    return null;
+  }
+
+  const person = asNullableString(value.person);
+  const area = asNullableString(value.area);
+  const detection: BroadcastDetectionSummary = {
+    id,
+    person: person?.trim() || "Unknown",
+    area: area?.trim() || "بدون ناحیه",
+    confidence,
+    detection_time: detectionTime,
+    classification: value.classification,
+  };
+
+  const stringFields = [
+    "full_name",
+    "face_image_base64",
+    "room_name",
+    "camera_name",
+    "section_name",
+    "building_name",
+    "log_type",
+    "updated_at",
+    "updated_at_utc",
+  ] as const;
+  stringFields.forEach((field) => {
+    const parsed = asNullableString(value[field]);
+    if (parsed !== undefined) {
+      (detection as unknown as Record<string, unknown>)[field] = parsed;
+    }
+  });
+
+  const numberFields = ["personnel_id", "room_id", "ref_img_id"] as const;
+  numberFields.forEach((field) => {
+    const parsed = asNullableNumber(value[field]);
+    if (parsed !== undefined) {
+      (detection as unknown as Record<string, unknown>)[field] = parsed;
+    }
+  });
+
+  const accessGranted = asNullableBoolean(value.access_granted);
+  if (accessGranted !== undefined) detection.access_granted = accessGranted;
+  const countsForAttendance = asNullableBoolean(value.counts_for_attendance);
+  if (countsForAttendance !== undefined) {
+    detection.counts_for_attendance = countsForAttendance;
+  }
+
+  const cameraId = value.camera_id;
+  if (
+    cameraId === null ||
+    typeof cameraId === "string" ||
+    (typeof cameraId === "number" && Number.isFinite(cameraId))
+  ) {
+    detection.camera_id = cameraId;
+  }
+
+  return detection;
+};
+
+export const parseRecentDetectionsEvent = (
+  value: unknown,
+): RecentDetectionsEvent | null => {
+  if (!isRecord(value) || value.type !== "recent_detections" || !Array.isArray(value.detections)) {
+    return null;
+  }
+
+  const detections = value.detections.flatMap((item) => {
+    const parsed = parseBroadcastDetection(item);
+    return parsed ? [parsed] : [];
+  });
+  const rawCount = asNullableNumber(value.count);
+  const updatedLogId = asNullableNumber(value.updated_log_id);
+
+  return {
+    type: "recent_detections",
+    detections,
+    count:
+      rawCount !== null && rawCount !== undefined && rawCount >= 0
+        ? Math.floor(rawCount)
+        : detections.length,
+    reason: asNullableString(value.reason),
+    updated_log_id:
+      updatedLogId !== null &&
+      updatedLogId !== undefined &&
+      Number.isInteger(updatedLogId) &&
+      updatedLogId > 0
+        ? updatedLogId
+        : null,
+  };
+};
+
 const parseCameraSummary = (value: unknown): BroadcastCameraSummary | null => {
   if (value === null) return null;
   if (!isRecord(value)) return null;
 
   if (
-    typeof value.camera_id !== "string" ||
+    typeof value.source_uri !== "string" ||
     typeof value.name !== "string" ||
     typeof value.enabled !== "boolean" ||
     !isStringArray(value.tasks) ||
@@ -133,7 +304,7 @@ const parseCameraSummary = (value: unknown): BroadcastCameraSummary | null => {
   }
 
   return {
-    camera_id: value.camera_id,
+    source_uri: value.source_uri,
     name: value.name,
     enabled: value.enabled,
     tasks: value.tasks,
@@ -150,7 +321,7 @@ const parseCameraChangedEvent = (value: unknown): CameraChangedEvent | null => {
     (value.action !== "created" &&
       value.action !== "updated" &&
       value.action !== "deleted") ||
-    typeof value.camera_id !== "string" ||
+    typeof value.source_uri !== "string" ||
     typeof value.revision !== "number" ||
     !Number.isFinite(value.revision)
   ) {
@@ -160,7 +331,7 @@ const parseCameraChangedEvent = (value: unknown): CameraChangedEvent | null => {
   return {
     type: "camera_changed",
     action: value.action,
-    camera_id: value.camera_id,
+    source_uri: value.source_uri,
     revision: value.revision,
     camera: parseCameraSummary(value.camera),
   };
@@ -171,6 +342,7 @@ class WebSocketManager {
   private readonly frameListeners = new Map<string, Set<FrameListener>>();
   private readonly statusListeners = new Set<StatusListener>();
   private readonly cameraChangeListeners = new Set<CameraChangeListener>();
+  private readonly recentDetectionsListeners = new Set<RecentDetectionsListener>();
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private idleDisconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private reconnectAttempt = 0;
@@ -229,6 +401,19 @@ class WebSocketManager {
       if (!active) return;
       active = false;
       this.cameraChangeListeners.delete(listener);
+      this.releaseConnection();
+    };
+  }
+
+  subscribeToRecentDetections(listener: RecentDetectionsListener): () => void {
+    this.recentDetectionsListeners.add(listener);
+    this.retainConnection();
+
+    let active = true;
+    return () => {
+      if (!active) return;
+      active = false;
+      this.recentDetectionsListeners.delete(listener);
       this.releaseConnection();
     };
   }
@@ -325,7 +510,7 @@ class WebSocketManager {
 
     socket.onerror = () => {
       if (this.socket !== socket) return;
-      this.updateSnapshot({ error: "خطا در اتصال وب‌سوکت ویدیو" });
+      this.updateSnapshot({ error: "خطا در اتصال زنده دوربین و لاگ‌ها" });
     };
 
     socket.onclose = (event) => {
@@ -337,11 +522,11 @@ class WebSocketManager {
 
       const error =
         event.code === 1013
-          ? "پخش ویدیو در سمت سرور غیرفعال است"
+          ? "پخش زنده دوربین و لاگ‌ها در سمت سرور غیرفعال است"
           : event.reason ||
             (event.code === 1000
-              ? "اتصال ویدیو توسط سرور بسته شد"
-              : "اتصال ویدیو قطع شد");
+              ? "اتصال زنده توسط سرور بسته شد"
+              : "اتصال زنده دوربین و لاگ‌ها قطع شد");
 
       this.updateSnapshot({
         state: "disconnected",
@@ -388,6 +573,18 @@ class WebSocketManager {
     try {
       const payload = JSON.parse(rawMessage) as unknown;
       if (isRecord(payload) && payload.type === "keepalive") return;
+
+      const recentDetections = parseRecentDetectionsEvent(payload);
+      if (recentDetections) {
+        this.recentDetectionsListeners.forEach((listener) => {
+          try {
+            listener(recentDetections);
+          } catch (error) {
+            console.error("Recent detections subscriber failed", error);
+          }
+        });
+        return;
+      }
 
       const cameraChange = parseCameraChangedEvent(payload);
       if (!cameraChange) return;

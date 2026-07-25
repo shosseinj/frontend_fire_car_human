@@ -7,6 +7,7 @@ import { toastError } from "../../utils/alerts";
 import type { CameraHealthCheckResponse, CameraResponse, CameraSourceType } from "../../types/camera";
 import { getCameraSectionId } from "../../types/camera";
 import type { SectionResponse } from "../../types/location";
+import { staticVideoFilename, type StaticVideoResponse } from "../../types/staticVideo";
 import {
   buildRtspUrl,
   emptyRtspConnectionFields,
@@ -18,7 +19,6 @@ import {
 export type CameraModalResource = "camera" | "static-video";
 
 interface CameraFormState {
-  camera_id: string;
   name: string;
   rtsp: RtspConnectionFields;
   frame_width: number;
@@ -41,12 +41,12 @@ export interface CameraModalProps {
   onHealthCheck: (sourceUri: string) => Promise<CameraHealthCheckResponse>;
   mode: "create" | "edit";
   camera?: CameraResponse | null;
+  staticVideo?: StaticVideoResponse | null;
   sections: SectionResponse[];
   initialResource?: CameraModalResource;
 }
 
 const emptyCameraForm = (): CameraFormState => ({
-  camera_id: "",
   name: "",
   rtsp: emptyRtspConnectionFields(),
   frame_width: 640,
@@ -82,6 +82,7 @@ export default function CameraModal({
   onHealthCheck,
   mode,
   camera,
+  staticVideo,
   sections,
   initialResource = "camera",
 }: CameraModalProps) {
@@ -103,14 +104,18 @@ export default function CameraModal({
 
   useEffect(() => {
     if (!isOpen) return;
-    setActiveTab(mode === "create" ? initialResource : "camera");
-    setStaticVideoForm(emptyStaticVideoForm());
+    const resource = mode === "create" ? initialResource : staticVideo ? "static-video" : "camera";
+    setActiveTab(resource);
+    setStaticVideoForm(
+      resource === "static-video" && staticVideo
+        ? { name: staticVideo.name, file: null }
+        : emptyStaticVideoForm(),
+    );
     setHealthResult(null);
     setHealthChecking(false);
 
     if (mode === "edit" && camera) {
       setCameraForm({
-        camera_id: camera.camera_id,
         name: camera.name,
         rtsp: emptyRtspConnectionFields(),
         frame_width: camera.frame_width,
@@ -124,7 +129,7 @@ export default function CameraModal({
     }
 
     setCameraForm(emptyCameraForm());
-  }, [camera, currentSectionId, initialResource, isOpen, mode]);
+  }, [camera, currentSectionId, initialResource, isOpen, mode, staticVideo]);
 
   const builtRtspUrl = useMemo(() => buildRtspUrl(cameraForm.rtsp), [cameraForm.rtsp]);
 
@@ -165,17 +170,21 @@ export default function CameraModal({
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
 
-    if (activeTab === "static-video" && mode === "create") {
+    if (activeTab === "static-video") {
       const name = staticVideoForm.name.trim();
       if (name.length > 300) {
         toastError("نام ویدیوی ثابت حداکثر ۳۰۰ کاراکتر است", "خطای اعتبارسنجی");
         return;
       }
-      if (!staticVideoForm.file) {
+      if (mode === "edit" && !name) {
+        toastError("نام ویدیوی ثابت الزامی است", "خطای اعتبارسنجی");
+        return;
+      }
+      if (mode === "create" && !staticVideoForm.file) {
         toastError("انتخاب فایل ویدیو الزامی است", "خطای اعتبارسنجی");
         return;
       }
-      if (!isSupportedVideoFile(staticVideoForm.file)) {
+      if (staticVideoForm.file && !isSupportedVideoFile(staticVideoForm.file)) {
         toastError("فرمت فایل باید یکی از mp4، avi، mov، mkv، m4v یا webm باشد", "خطای اعتبارسنجی");
         return;
       }
@@ -184,7 +193,7 @@ export default function CameraModal({
       try {
         const payload = new FormData();
         payload.set("name", name);
-        payload.set("file", staticVideoForm.file);
+        if (staticVideoForm.file) payload.set("file", staticVideoForm.file);
         await onSubmit(payload, "static-video");
       } catch (error) {
         toastError(error instanceof Error ? error.message : "خطا در ذخیره ویدیوی ثابت", "خطا");
@@ -194,10 +203,9 @@ export default function CameraModal({
       return;
     }
 
-    const cameraId = cameraForm.camera_id.trim();
     const name = cameraForm.name.trim();
-    if (!cameraId || !name) {
-      toastError("شناسه و نام دوربین الزامی هستند", "خطای اعتبارسنجی");
+    if (!name) {
+      toastError("نام دوربین الزامی است", "خطای اعتبارسنجی");
       return;
     }
     const rtspValidationError = validateRtspConnectionFields(cameraForm.rtsp);
@@ -229,7 +237,6 @@ export default function CameraModal({
     setLoading(true);
     try {
       const payload = new FormData();
-      payload.set("camera_id", cameraId);
       payload.set("name", name);
       payload.set("frame_width", String(cameraForm.frame_width));
       payload.set("frame_height", String(cameraForm.frame_height));
@@ -259,7 +266,7 @@ export default function CameraModal({
 
   if (!isOpen) return null;
 
-  const isStaticVideoTab = activeTab === "static-video" && mode === "create";
+  const isStaticVideoTab = activeTab === "static-video";
 
   return (
     <div className={styles.overlay} role="presentation" onMouseDown={onClose}>
@@ -275,11 +282,17 @@ export default function CameraModal({
           <div className={styles.headerCopy}>
             <span className={styles.eyebrow}>مدیریت منابع ویدیویی</span>
             <h2 id="camera-modal-title" className={styles.title}>
-              {mode === "edit" ? "ویرایش دوربین" : "افزودن منبع جدید"}
+              {mode === "edit"
+                ? isStaticVideoTab
+                  ? "ویرایش ویدیوی ثابت"
+                  : "ویرایش دوربین"
+                : "افزودن منبع جدید"}
             </h2>
             <p className={styles.description}>
               {isStaticVideoTab
-                ? "فایل در مسیر static-videos آپلود و برای پردازش ثبت می‌شود."
+                ? mode === "edit"
+                  ? "نام ویدیو را ویرایش کنید یا با انتخاب فایل جدید، ویدیوی فعلی را جایگزین کنید."
+                  : "فایل در مسیر static-videos آپلود و برای پردازش ثبت می‌شود."
                 : "دوربین با قرارداد جدید camera و فیلدهای منبع RTSP ثبت می‌شود."}
             </p>
           </div>
@@ -318,9 +331,13 @@ export default function CameraModal({
             {isStaticVideoTab ? (
               <section className={styles.cameraTabPanel} role="tabpanel">
                 <div className={styles.sectionHeader}>
-                  <h3 className={styles.sectionTitle}>آپلود ویدیوی ثابت</h3>
+                  <h3 className={styles.sectionTitle}>
+                    {mode === "edit" ? "ویرایش ویدیوی ثابت" : "آپلود ویدیوی ثابت"}
+                  </h3>
                   <p className={styles.sectionDescription}>
-                    فرمت‌های مجاز: MP4، AVI، MOV، MKV، M4V و WEBM. نام اختیاری است و در صورت خالی بودن، نام فایل استفاده می‌شود.
+                    {mode === "edit"
+                      ? "نام نمایشی را تغییر دهید. انتخاب فایل جدید اختیاری است و فایل فعلی را جایگزین می‌کند."
+                      : "فرمت‌های مجاز: MP4، AVI، MOV، MKV، M4V و WEBM. نام اختیاری است و در صورت خالی بودن، نام فایل استفاده می‌شود."}
                   </p>
                 </div>
 
@@ -333,12 +350,28 @@ export default function CameraModal({
                       onChange={(event) => setStaticVideoForm((current) => ({ ...current, name: event.target.value }))}
                       disabled={loading}
                       maxLength={300}
-                      placeholder="اختیاری؛ در صورت خالی بودن نام فایل استفاده می‌شود"
+                      placeholder={mode === "edit" ? "نام ویدیوی ثابت" : "اختیاری؛ در صورت خالی بودن نام فایل استفاده می‌شود"}
                     />
                   </label>
 
+                  {mode === "edit" && staticVideo && (
+                    <label className={`${styles.cameraFieldLabel} ${styles.cameraFieldFull}`}>
+                      <span>فایل فعلی</span>
+                      <input
+                        className={`${styles.input} ${styles.cameraFieldControl}`}
+                        value={staticVideoFilename(staticVideo.source_uri)}
+                        disabled
+                        dir="ltr"
+                      />
+                      <span className={styles.fieldHint} dir="ltr">{staticVideo.source_uri}</span>
+                    </label>
+                  )}
+
                   <label className={`${styles.cameraFieldLabel} ${styles.cameraFieldFull}`}>
-                    <span>فایل ویدیو <span className={styles.required}>*</span></span>
+                    <span>
+                      {mode === "edit" ? "فایل جایگزین" : "فایل ویدیو"}
+                      {mode === "create" && <span className={styles.required}> *</span>}
+                    </span>
                     <input
                       className={`${styles.input} ${styles.cameraFieldControl} ${styles.cameraFileInput}`}
                       type="file"
@@ -354,7 +387,9 @@ export default function CameraModal({
                     <span className={styles.fieldHint} dir="ltr">
                       {staticVideoForm.file
                         ? `${staticVideoForm.file.name} — ${(staticVideoForm.file.size / (1024 * 1024)).toFixed(2)} MB`
-                        : "No file selected"}
+                        : mode === "edit"
+                          ? "بدون تغییر فایل فعلی"
+                          : "No file selected"}
                     </span>
                   </label>
 
@@ -378,8 +413,6 @@ export default function CameraModal({
                     <span>شناسه دوربین <span className={styles.required}>*</span></span>
                     <input
                       className={`${styles.input} ${styles.cameraFieldControl}`}
-                      value={cameraForm.camera_id}
-                      onChange={(event) => setCameraForm((current) => ({ ...current, camera_id: event.target.value }))}
                       disabled={loading || mode === "edit"}
                       maxLength={200}
                       dir="ltr"
@@ -648,7 +681,9 @@ export default function CameraModal({
               {loading
                 ? "در حال ذخیره..."
                 : isStaticVideoTab
-                  ? "آپلود ویدیوی ثابت"
+                  ? mode === "edit"
+                    ? "ذخیره تغییرات ویدیو"
+                    : "آپلود ویدیوی ثابت"
                   : mode === "create"
                     ? "ایجاد دوربین"
                     : "ذخیره تغییرات"}

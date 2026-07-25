@@ -9,6 +9,7 @@ import ComboBox, { type ComboBoxOption } from "../ui/ComboBox";
 import PersianDatePicker from "../ui/PersianDatePicker";
 import { URLs, buildUrl } from "../../config/urls";
 import { toastError } from "../../utils/alerts";
+import { fetchCameraRecords } from "../../services/cameraApi";
 import {
   gregorianToJalali,
   jalaliToGregorian,
@@ -93,10 +94,12 @@ const parseCameraOptions = (value: unknown): ComboBoxOption<string>[] => {
   return value.flatMap((item) => {
     if (!item || typeof item !== "object") return [];
     const record = item as ApiRecord;
-    const cameraId = normalizeText(record.camera_id ?? record.id);
-    if (!cameraId) return [];
-    const label = normalizeText(record.name ?? record.camera_name) || `دوربین ${cameraId}`;
-    return [{ value: cameraId, label }];
+    const sourceId = normalizeText(record.source_id ?? record.source_uri);
+    if (!sourceId) return [];
+    const cameraRecordId = Number(record.id);
+    const fallbackId = Number.isInteger(cameraRecordId) && cameraRecordId > 0 ? cameraRecordId : sourceId;
+    const label = normalizeText(record.name ?? record.camera_name) || `دوربین ${fallbackId}`;
+    return [{ value: sourceId, label }];
   });
 };
 
@@ -351,25 +354,19 @@ const LogModal: React.FC<LogModalProps> = ({
       setOptionsError("");
 
       try {
-        const [camerasResponse, roomsResponse] = await Promise.all([
-          authFetch(URLs.fastapi.cameras, {
-            signal: controller.signal,
-            cache: "no-store",
-          }),
+        const [cameras, roomsResponse] = await Promise.all([
+          fetchCameraRecords({ signal: controller.signal, cache: "no-store" }),
           authFetch(buildUrl(`${URLs.fastapi.rooms}/`, { skip: 0, limit: 1000 }), {
             signal: controller.signal,
             cache: "no-store",
           }),
         ]);
 
-        if (!camerasResponse.ok || !roomsResponse.ok) {
+        if (!roomsResponse.ok) {
           throw new Error("خطا در دریافت اطلاعات دوربین و اتاق");
         }
 
-        const [cameras, rooms] = await Promise.all([
-          camerasResponse.json(),
-          roomsResponse.json(),
-        ]);
+        const rooms = await roomsResponse.json();
 
         if (!controller.signal.aborted) {
           setCameraOptions(

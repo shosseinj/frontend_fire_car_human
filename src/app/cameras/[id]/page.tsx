@@ -13,9 +13,9 @@ import { parsePaginatedResponse } from "../../utils/locationApi";
 import { parseSectionResponse, type SectionResponse } from "../../types/location";
 import {
   getCameraSectionId,
-  parseCameraResponse,
   type CameraResponse,
 } from "../../types/camera";
+import { fetchCameraRecords } from "../../services/cameraApi";
 
 const sourceTypeLabel = (value: CameraResponse["source_type"]): string =>
   value === "static_video" ? "ویدیوی ثابت" : "RTSP";
@@ -25,7 +25,7 @@ const jsonText = (value: Record<string, unknown>): string => JSON.stringify(valu
 export default function CameraDetailsPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
-  const cameraId = decodeURIComponent(params.id);
+  const cameraId = Number(decodeURIComponent(params.id));
   const [camera, setCamera] = useState<CameraResponse | null>(null);
   const [sections, setSections] = useState<SectionResponse[]>([]);
   const [loading, setLoading] = useState(true);
@@ -33,19 +33,19 @@ export default function CameraDetailsPage() {
   const fetchCamera = useCallback(async () => {
     setLoading(true);
     try {
-      const [cameraResponse, sectionResponse] = await Promise.all([
-        authFetch(URLs.fastapi.cameraById(cameraId)),
+      if (!Number.isInteger(cameraId) || cameraId <= 0) {
+        throw new Error("شناسه دوربین معتبر نیست");
+      }
+
+      const [cameraRows, sectionResponse] = await Promise.all([
+        fetchCameraRecords({ cache: "no-store" }),
         authFetch(buildUrl(`${URLs.fastapi.sections}/`, { skip: 0, limit: 1000 })),
       ]);
-      if (!cameraResponse.ok) throw await readApiResponseError(cameraResponse, "خطا در دریافت دوربین");
       if (!sectionResponse.ok) throw await readApiResponseError(sectionResponse, "خطا در دریافت بخش‌ها");
 
-      const [cameraPayload, sectionPayload]: [unknown, unknown] = await Promise.all([
-        cameraResponse.json(),
-        sectionResponse.json(),
-      ]);
-      const parsedCamera = parseCameraResponse(cameraPayload);
-      if (!parsedCamera) throw new Error("پاسخ دوربین با قرارداد جدید بک‌اند سازگار نیست");
+      const sectionPayload: unknown = await sectionResponse.json();
+      const parsedCamera = cameraRows.find((item) => item.id === cameraId) ?? null;
+      if (!parsedCamera) throw new Error("دوربین یافت نشد");
 
       setCamera(parsedCamera);
       setSections(parsePaginatedResponse(sectionPayload, parseSectionResponse).items);
@@ -68,7 +68,7 @@ export default function CameraDetailsPage() {
   }, [camera, sections]);
 
   return (
-    <Layout title="📹 جزئیات دوربین" subtitle={camera?.name ?? cameraId}>
+    <Layout title="📹 جزئیات دوربین" subtitle={camera?.name ?? String(cameraId)}>
       <div style={{ padding: 20 }} dir="rtl">
         <button
           type="button"
@@ -101,7 +101,7 @@ export default function CameraDetailsPage() {
                 minHeight: 360,
               }}
             >
-              <VideoPlayer cameraId={camera.camera_id} title={camera.name} />
+              <VideoPlayer cameraId={camera.source_id} title={camera.name} />
             </section>
 
             <section
@@ -121,7 +121,7 @@ export default function CameraDetailsPage() {
                 }}
               >
                 {[
-                  ["شناسه", camera.camera_id],
+                  ["شناسه", camera.id],
                   ["نام", camera.name],
                   ["نوع منبع", sourceTypeLabel(camera.source_type)],
                   ["بخش", sectionName],

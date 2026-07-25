@@ -128,7 +128,7 @@ export default function PlateLogsPage() {
   }, [fetchRows]);
 
   const plateById = useMemo(() => new Map(plates.map((plate) => [plate.id, plate])), [plates]);
-  const cameraById = useMemo(() => new Map(cameras.map((camera) => [camera.id, camera])), [cameras]);
+  const cameraById = useMemo(() => new Map(cameras.map((camera) => [camera.source_id, camera])), [cameras]);
 
   const openCreate = () => {
     if (!canCreate) {
@@ -138,7 +138,7 @@ export default function PlateLogsPage() {
     setEditing(null);
     setSelectedPlateId("");
     setPlateNumber("");
-    setSelectedCameraId(cameras[0]?.id ?? null);
+    setSelectedCameraId(cameras[0]?.source_id ?? null);
     setDirection("unknown");
     setSourceType("manual");
     setModalOpen(true);
@@ -445,7 +445,7 @@ export default function PlateLogsPage() {
           </div>
           <div className={styles.field}>
             <label className={styles.required}>دوربین</label>
-            <ComboBox<string> name="camera_id" options={cameras.map((camera) => ({ value: camera.id, label: getCameraLabel(camera) }))} value={selectedCameraId} onChange={setSelectedCameraId} placeholder="انتخاب دوربین" required ariaLabel="دوربین" />
+            <ComboBox<string> name="camera_id" options={cameras.map((camera) => ({ value: camera.source_id, label: getCameraLabel(camera) }))} value={selectedCameraId} onChange={setSelectedCameraId} placeholder="انتخاب دوربین" required ariaLabel="دوربین" />
           </div>
           <div className={styles.field}>
             <label>میزان اطمینان</label>

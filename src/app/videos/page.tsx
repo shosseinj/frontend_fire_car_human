@@ -3,11 +3,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Layout from "../components/layout/Layout";
 import VideoPlayer from "../components/video/VideoPlayer";
 import { useTheme } from "../providers/ThemeProvider";
-import { authFetch } from "../providers/AuthProvider";
-import { URLs } from "../config/urls";
 import { alertInfo } from "../utils/alerts";
 import { websocketManager, type CameraChangedEvent } from "../services/websocketManager";
-import { parseCameraResponseList, type CameraResponse } from "../types/camera";
+import type { CameraResponse } from "../types/camera";
+import { fetchCameraRecords } from "../services/cameraApi";
 
 // Inline Grid Icon renderer
 function GridIcon({ size, isActive, color, activeColor }: { size: 1 | 4 | 9 | 16; isActive: boolean; color: string; activeColor: string }) {
@@ -49,7 +48,7 @@ export default function VideosPage() {
   const { theme } = useTheme();
   const [cameras, setCameras] = useState<CameraResponse[]>([]);
   const [gridLayout, setGridLayout] = useState(4);
-  const [gridSlots, setGridSlots] = useState<(string | null)[]>(
+  const [gridSlots, setGridSlots] = useState<(number | null)[]>(
     Array(16).fill(null),
   );
   const [searchQuery, setSearchQuery] = useState("");
@@ -65,18 +64,10 @@ export default function VideosPage() {
     if (showLoading) setIsLoadingCameras(true);
 
     try {
-      const response = await authFetch(URLs.fastapi.cameras, {
-        cache: "no-store",
-      });
-      if (!response.ok) {
-        throw new Error(`Camera request failed with status ${response.status}`);
-      }
-
-      const payload = (await response.json()) as unknown;
-      const nextCameras = parseCameraResponseList(payload);
+      const nextCameras = await fetchCameraRecords({ cache: "no-store" });
       const enabledCameras = nextCameras.filter((camera) => camera.enabled);
       const enabledCameraIds = new Set(
-        enabledCameras.map((camera) => camera.camera_id),
+        enabledCameras.map((camera) => camera.id),
       );
       const shouldInitializeGrid = !hasInitializedGridRef.current;
       hasInitializedGridRef.current = true;
@@ -90,9 +81,9 @@ export default function VideosPage() {
 
         const gridIsEmpty = nextSlots.every((slot) => slot === null);
         if (shouldInitializeGrid && gridIsEmpty) {
-          const initializedSlots: (string | null)[] = [...nextSlots];
+          const initializedSlots: (number | null)[] = [...nextSlots];
           enabledCameras.slice(0, 4).forEach((camera, index) => {
-            initializedSlots[index] = camera.camera_id;
+            initializedSlots[index] = camera.id;
           });
           return initializedSlots;
         }
@@ -112,19 +103,7 @@ export default function VideosPage() {
   }, [fetchCameras]);
 
   useEffect(() => {
-    const handleCameraChange = (event: CameraChangedEvent) => {
-      if (event.action === "deleted") {
-        setCameras((current) =>
-          current.filter((camera) => camera.camera_id !== event.camera_id),
-        );
-        setGridSlots((current) =>
-          current.map((cameraId) =>
-            cameraId === event.camera_id ? null : cameraId,
-          ),
-        );
-        return;
-      }
-
+    const handleCameraChange = (_event: CameraChangedEvent) => {
       if (cameraRefreshTimerRef.current) {
         clearTimeout(cameraRefreshTimerRef.current);
       }
@@ -153,12 +132,12 @@ export default function VideosPage() {
   );
 
   const assignedCameraIds = gridSlots.filter(
-    (cameraId): cameraId is string => cameraId !== null,
+    (cameraId): cameraId is number => cameraId !== null,
   );
 
   // ─── Drag and Drop Handlers ──────────────────────────────
 
-  const handleDragStart = (e: React.DragEvent, cameraId: string) => {
+  const handleDragStart = (e: React.DragEvent, cameraId: number) => {
     e.dataTransfer.effectAllowed = "move";
     e.dataTransfer.setData("text/plain", String(cameraId));
   };
@@ -191,8 +170,9 @@ export default function VideosPage() {
     const dragData = e.dataTransfer.getData("text/plain");
     if (!dragData) return;
 
-    const cameraId = dragData;
-    if (!availableCameras.some((camera) => camera.camera_id === cameraId)) return;
+    const cameraId = Number(dragData);
+    if (!Number.isInteger(cameraId) || cameraId <= 0) return;
+    if (!availableCameras.some((camera) => camera.id === cameraId)) return;
 
     const newSlots = [...gridSlots];
 
@@ -225,12 +205,12 @@ export default function VideosPage() {
     setGridSlots(newSlots);
   };
 
-  const removeCameraFromGrid = (cameraId: string) => {
+  const removeCameraFromGrid = (cameraId: number) => {
     const newSlots = gridSlots.map((s) => (s === cameraId ? null : s));
     setGridSlots(newSlots);
   };
 
-  const addCameraToGrid = (cameraId: string) => {
+  const addCameraToGrid = (cameraId: number) => {
     const newSlots = [...gridSlots];
     const emptyIndex = newSlots.findIndex((s) => s === null);
     if (emptyIndex !== -1) {
@@ -417,13 +397,13 @@ export default function VideosPage() {
                 </div>
               ) : (
                 filteredCameras.map((camera) => {
-                  const cameraId = camera.camera_id;
+                  const cameraId = camera.id;
                   const isAssigned = assignedCameraIds.includes(cameraId);
                   const slotIndex = isAssigned ? gridSlots.indexOf(cameraId) : -1;
 
                   return (
                     <div
-                      key={camera.camera_id}
+                      key={camera.id}
                       draggable={true}
                       onDragStart={(e) => {
                         e.dataTransfer.effectAllowed = "move";
@@ -660,7 +640,7 @@ export default function VideosPage() {
           >
             {Array.from({ length: gridLayout }).map((_, index) => {
               const cameraId = gridSlots[index];
-              const camera = cameraId !== null ? availableCameras.find((camera) => camera.camera_id === cameraId) : null;
+              const camera = cameraId !== null ? availableCameras.find((camera) => camera.id === cameraId) : null;
 
               return (
                 <div
@@ -683,7 +663,7 @@ export default function VideosPage() {
                   }}
                 >
                   {cameraId !== null && camera ? (
-                    <VideoPlayer cameraId={cameraId} title={camera.name} isSpotlight={gridLayout === 1} onRemove={() => clearSlot(index)} />
+                    <VideoPlayer cameraId={camera.source_id} title={camera.name} isSpotlight={gridLayout === 1} onRemove={() => clearSlot(index)} />
                   ) : (
                     <div style={{ color: theme === "dark" ? "#475569" : "#94a3b8", textAlign: "center", fontSize: "0.85rem", pointerEvents: "none" }}>
                       <div style={{ fontSize: "2rem", marginBottom: "8px", opacity: 0.5 }}>📥</div>

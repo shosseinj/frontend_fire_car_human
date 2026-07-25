@@ -17,9 +17,9 @@ type EffectiveSettingsResponse = {
   };
 };
 
-async function requestThresholds(cameraId: string | number | null) {
-  const url = cameraId
-    ? URLs.fastapi.cameraEffectiveSettings(cameraId)
+async function requestThresholds(sourceUri: string | null) {
+  const url = sourceUri
+    ? URLs.fastapi.cameraEffectiveSettings(sourceUri)
     : URLs.fastapi.generalSettings;
   const response = await authFetch(url, { cache: "no-store" });
   if (!response.ok) {
@@ -32,7 +32,7 @@ async function requestThresholds(cameraId: string | number | null) {
   return normalizeConfidenceThresholds({ lowLevel: threshold, highLevel: threshold });
 }
 
-export function useEffectiveConfidenceThresholds(cameraId: string | number | null) {
+export function useEffectiveConfidenceThresholds(sourceUri: string | null) {
   const [thresholds, setThresholds] = useState<ConfidenceThresholds>(
     DEFAULT_CONFIDENCE_THRESHOLDS,
   );
@@ -43,7 +43,7 @@ export function useEffectiveConfidenceThresholds(cameraId: string | number | nul
     setIsLoading(true);
     setError(null);
     try {
-      setThresholds(await requestThresholds(cameraId));
+      setThresholds(await requestThresholds(sourceUri));
     } catch (requestError) {
       console.error("Failed to load effective confidence thresholds:", requestError);
       setThresholds(DEFAULT_CONFIDENCE_THRESHOLDS);
@@ -51,12 +51,12 @@ export function useEffectiveConfidenceThresholds(cameraId: string | number | nul
     } finally {
       setIsLoading(false);
     }
-  }, [cameraId]);
+  }, [sourceUri]);
 
   useEffect(() => {
     let active = true;
 
-    void requestThresholds(cameraId)
+    void requestThresholds(sourceUri)
       .then((nextThresholds) => {
         if (!active) return;
         setThresholds(nextThresholds);
@@ -75,7 +75,7 @@ export function useEffectiveConfidenceThresholds(cameraId: string | number | nul
     return () => {
       active = false;
     };
-  }, [cameraId]);
+  }, [sourceUri]);
 
   return { thresholds, isLoading, error, refresh };
 }

@@ -1,14 +1,16 @@
 // src/app/components/hooks/useDetections.ts
 
-import { useCallback, useMemo } from "react";
+import { useMemo } from "react";
 import { useDetectionSubscriber } from "./useVideoStream";
 import { logBodyUrl, logFaceUrl, logUnknownFacesUrl, logVideoUrl } from "../../utils/logMedia";
 import { compareDateTimeValues } from "../../utils/dateUtils";
 import {
+  confidenceGroupToCategory,
   confidenceToCategory,
   normalizeConfidenceThresholds,
   type ConfidenceThresholds,
   type LogCategory,
+  type LogConfidenceGroup,
 } from "../../utils/logConfidence";
 
 export type DetectionPerson = {
@@ -52,7 +54,8 @@ export type DetectionPerson = {
 
 type RawDetection = Partial<DetectionPerson> & {
   id?: number;
-  face_image_base64?: string;
+  face_image_base64?: string | null;
+  classification?: LogConfidenceGroup;
 };
 
 type UseDetectionsOptions = {
@@ -62,19 +65,10 @@ type UseDetectionsOptions = {
 
 const base64ToImageUrl = (base64: string): string => {
   if (!base64) return "";
-  if (base64.startsWith("http") || base64.startsWith("data:") || base64.startsWith("blob:")) return base64;
-  try {
-    const byteCharacters = atob(base64);
-    const byteNumbers = new Array(byteCharacters.length);
-    for (let index = 0; index < byteCharacters.length; index += 1) {
-      byteNumbers[index] = byteCharacters.charCodeAt(index);
-    }
-    const byteArray = new Uint8Array(byteNumbers);
-    const blob = new Blob([byteArray], { type: "image/jpeg" });
-    return URL.createObjectURL(blob);
-  } catch {
-    return "";
+  if (base64.startsWith("http") || base64.startsWith("data:") || base64.startsWith("blob:")) {
+    return base64;
   }
+  return `data:image/jpeg;base64,${base64}`;
 };
 
 const getDetectionImage = (item: RawDetection): string => {
@@ -86,7 +80,13 @@ const isValidSide = (value: unknown): value is LogCategory =>
   value === "left" || value === "middle" || value === "right";
 
 export function useDetections(options: UseDetectionsOptions = {}) {
-  const { detections: rawDetections } = useDetectionSubscriber();
+  const {
+    detections: rawDetections,
+    isLoading,
+    error,
+    isConnected,
+    refresh,
+  } = useDetectionSubscriber();
   const fallbackLowLevel = options.fallbackThresholds?.lowLevel;
   const fallbackHighLevel = options.fallbackThresholds?.highLevel;
   const thresholds = useMemo(
@@ -119,10 +119,11 @@ export function useDetections(options: UseDetectionsOptions = {}) {
         ? Number(item.confidence)
         : 0;
 
-      // Backend side is authoritative because it is resolved per room/camera using camera
-      // overrides and general settings. The typed classifier is the safe fallback for older payloads.
-      const side: LogCategory = options.preferEffectiveThresholds
-        ? confidenceToCategory(confidence, thresholds)
+      // The backend classification is authoritative because it is resolved with the
+      // effective per-camera thresholds. Older REST payloads do not include it, so
+      // retain the frontend threshold calculation as a compatibility fallback.
+      const side: LogCategory = item.classification
+        ? confidenceGroupToCategory(item.classification)
         : isValidSide(item.side)
           ? item.side
           : confidenceToCategory(confidence, thresholds);
@@ -188,13 +189,11 @@ export function useDetections(options: UseDetectionsOptions = {}) {
     return { leftLogs, middleLogs, rightLogs, guests, employees };
   }, [rawDetections, thresholds, options.preferEffectiveThresholds]);
 
-  const refresh = useCallback(() => {}, []);
-
   return {
     ...grouped,
-    isLoading: false,
-    error: "",
-    isConnected: true,
+    isLoading,
+    error,
+    isConnected,
     refresh,
   };
 }

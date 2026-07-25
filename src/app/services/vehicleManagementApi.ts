@@ -13,6 +13,7 @@ import type {
 } from "../types/vehicleManagement";
 import { normalizeApiList } from "../utils/apiResponse";
 import { readApiResponseError } from "../utils/apiError";
+import { fetchCameraRecords } from "./cameraApi";
 
 async function request<T>(url: string, init?: RequestInit, fallback = "خطا در ارتباط با سرور"): Promise<T> {
   const response = await authFetch(url, init);
@@ -42,11 +43,14 @@ const normalizeCarPlate = (value: CarPlate): CarPlate => {
 
 const normalizeCameraOption = (value: unknown): CameraOption | null => {
   const record = asRecord(value);
-  const cameraId = String(record.camera_id ?? record.id ?? "").trim();
-  if (!cameraId) return null;
+  const id = Number(record.id);
+  const sourceUri = typeof record.source_uri === "string" ? record.source_uri.trim() : "";
+  const sourceId = typeof record.source_id === "string" ? record.source_id.trim() : sourceUri;
+  if (!Number.isInteger(id) || id <= 0 || !sourceUri || !sourceId) return null;
   return {
-    id: cameraId,
-    camera_id: cameraId,
+    id,
+    source_uri: sourceUri,
+    source_id: sourceId,
     camera_name: typeof record.camera_name === "string" ? record.camera_name : null,
     name: typeof record.name === "string" ? record.name : null,
   };
@@ -185,14 +189,8 @@ export const fireLogsApi = {
 };
 
 export const cameraOptionsApi = {
-  list: async (signal?: AbortSignal) => {
-    const payload = await request<unknown>(
-      URLs.fastapi.cameras,
-      { signal },
-      "خطا در دریافت دوربین‌ها",
-    );
-    return normalizeApiList<unknown>(payload, ["cameras"])
+  list: async (signal?: AbortSignal) =>
+    (await fetchCameraRecords({ signal }))
       .map(normalizeCameraOption)
-      .filter((camera): camera is CameraOption => camera !== null);
-  },
+      .filter((camera): camera is CameraOption => camera !== null),
 };
