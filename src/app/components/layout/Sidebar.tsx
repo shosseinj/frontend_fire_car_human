@@ -428,23 +428,15 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
           overflow: hidden;
           color: var(--text-primary);
           border-radius: 26px;
-          background:
-            linear-gradient(
-              90deg,
-              rgba(var(--accent-rgb, 99, 102, 241), ${isDark ? "0.08" : "0.04"})
-                0%,
-              transparent 38%
-            ),
-            linear-gradient(
-              180deg,
-              color-mix(in srgb, var(--card-bg) 88%, #020617 12%),
-              var(--card-bg)
-            );
-          border: 1px solid
-            rgba(var(--accent-rgb, 99, 102, 241), ${isDark ? "0.34" : "0.24"});
+          background: ${isDark
+            ? "linear-gradient(180deg, #16162A 0%, #1E1E2E 100%)"
+            : "linear-gradient(180deg, #E4E8F0 0%, #F0F2F8 100%)"};
+          border: 1px solid ${isDark ? "#3D3D5C" : "#C8CDE0"};
           box-shadow:
-            ${isDark ? "-26px 0 90px rgba(0,0,0,0.68)" : "-26px 0 90px rgba(15,23,42,0.24)"},
-            inset 0 1px 0 rgba(255, 255, 255, 0.08);
+            ${isDark
+              ? "-24px 0 72px rgba(5,5,16,0.58), 0 0 28px rgba(var(--accent-rgb, 74, 108, 247), 0.12)"
+              : "-20px 0 58px rgba(31,36,48,0.2)"},
+            inset 0 1px 0 rgba(255, 255, 255, ${isDark ? "0.06" : "0.5"});
           transition: right 320ms cubic-bezier(0.22, 1, 0.36, 1);
           isolation: isolate;
         }
@@ -744,7 +736,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
           border-radius: 16px;
           cursor: pointer;
           color: var(--text-secondary);
-          background: rgba(2, 6, 23, ${isDark ? "0.08" : "0.015"});
+          background: ${isDark ? "rgba(45, 45, 68, 0.42)" : "rgba(255, 255, 255, 0.46)"};
           text-align: right;
           transition:
             color 160ms ease,
@@ -755,7 +747,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
 
         .ai-nav-item:hover {
           color: var(--text-primary);
-          background: rgba(var(--accent-rgb, 99, 102, 241), 0.075);
+          background: var(--primary-surface);
           transform: translateX(-2px);
         }
 
@@ -905,7 +897,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
 
         .ai-subitem:hover {
           color: var(--text-primary);
-          background: rgba(var(--accent-rgb, 99, 102, 241), 0.075);
+          background: var(--primary-surface);
           transform: translateX(-2px);
         }
 
@@ -937,7 +929,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
           display: grid;
           place-items: center;
           border-radius: 10px;
-          background: rgba(var(--accent-rgb, 99, 102, 241), 0.075);
+          background: var(--primary-surface);
           font-weight: 900;
         }
 

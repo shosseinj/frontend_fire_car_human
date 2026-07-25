@@ -2,6 +2,22 @@
 @import "vazir-font/dist/font-face.css";
 @import "tailwindcss";
 
+@theme {
+  --color-primary: var(--primary-color);
+  --color-primary-light: var(--primary-light);
+  --color-primary-dark: var(--primary-dark);
+  --color-primary-surface: var(--primary-surface);
+  --color-app-background: var(--background-solid);
+  --color-app-surface: var(--card-bg);
+  --color-app-border: var(--card-border);
+  --color-app-text: var(--text-primary);
+  --color-app-muted: var(--text-secondary);
+  --shadow-app-card: var(--card-shadow);
+  --shadow-app-card-hover: var(--card-shadow-hover);
+  --radius-app-button: 10px;
+  --radius-app-card: 16px;
+}
+
 /* Offline font faces.
    These definitions never use Google/CDN. They first try an installed local font,
    then optional files under /public/fonts/app. Missing optional files simply fall
@@ -44,15 +60,15 @@
 
 :root {
   /* Primary Gradient Colors - fallback values, overwritten by palettes below */
-  --accent-cyan: #00d4ff;
-  --accent-purple: #a855f7;
-  --accent-blue: #3b82f6;
-  --accent: #00d4ff;
-  --accent-2: #a855f7;
-  --accent-rgb: 0, 212, 255;
-  --accent-gradient: linear-gradient(135deg, #00d4ff, #3b82f6, #a855f7);
-  --accent-soft: rgba(0, 212, 255, 0.1);
-  --accent-border: rgba(0, 212, 255, 0.25);
+  --accent-cyan: #4a6cf7;
+  --accent-purple: #7c3aed;
+  --accent-blue: #4a6cf7;
+  --accent: #4a6cf7;
+  --accent-2: #7c3aed;
+  --accent-rgb: 74, 108, 247;
+  --accent-gradient: linear-gradient(135deg, #4a6cf7, #6d5dfc, #7c3aed);
+  --accent-soft: rgba(74, 108, 247, 0.12);
+  --accent-border: rgba(74, 108, 247, 0.32);
 
   /* Secondary Colors */
   --success: #10b981;
@@ -61,20 +77,20 @@
   --info: #0ea5e9;
 
   /* Dark Theme */
-  --dark-bg-primary: #0a0a0f;
-  --dark-bg-secondary: #111827;
-  --dark-bg-tertiary: #0f172a;
+  --dark-bg-primary: #1e1e2e;
+  --dark-bg-secondary: #16162a;
+  --dark-bg-tertiary: #282840;
   --dark-text-primary: #ffffff;
-  --dark-text-secondary: #94a3b8;
-  --dark-text-tertiary: #64748b;
+  --dark-text-secondary: #d5d8e8;
+  --dark-text-tertiary: #a9adc2;
 
   /* Light Theme (تمامی متن‌ها مشکی) */
-  --light-bg-primary: #f8fafc;
-  --light-bg-secondary: #e2e8f0;
-  --light-bg-tertiary: #f1f5f9;
-  --light-text-primary: #000000; /* ← مشکی خالص */
-  --light-text-secondary: rgba(0, 0, 0, 0.7);
-  --light-text-tertiary: rgba(0, 0, 0, 0.5);
+  --light-bg-primary: #f0f2f8;
+  --light-bg-secondary: #e4e8f0;
+  --light-bg-tertiary: #f8f9fc;
+  --light-text-primary: #1f2430; /* ← مشکی خالص */
+  --light-text-secondary: #4b5565;
+  --light-text-tertiary: #687386;
 
   /* Spacing System */
   --space-xs: 4px;
@@ -158,7 +174,19 @@
 }
 
 /* Color Palettes */
-:root,
+:root {
+  --accent-cyan: #738cff;
+  --accent-blue: #4a6cf7;
+  --accent-purple: #7c3aed;
+  --accent: #4a6cf7;
+  --accent-2: #7c3aed;
+  --accent-rgb: 74, 108, 247;
+  --accent-gradient: linear-gradient(135deg, #738cff, #4a6cf7, #7c3aed);
+  --accent-soft: rgba(74, 108, 247, 0.12);
+  --accent-border: rgba(74, 108, 247, 0.32);
+  --glow-cyan: 0 0 20px rgba(74, 108, 247, 0.3);
+}
+
 [data-color-theme="cyan"] {
   --accent-cyan: #00d4ff;
   --accent-blue: #3b82f6;
@@ -173,16 +201,16 @@
 }
 
 [data-color-theme="blue"] {
-  --accent-cyan: #60a5fa;
-  --accent-blue: #3b82f6;
-  --accent-purple: #1d4ed8;
-  --accent: #3b82f6;
-  --accent-2: #2563eb;
-  --accent-rgb: 59, 130, 246;
-  --accent-gradient: linear-gradient(135deg, #60a5fa, #3b82f6, #1d4ed8);
-  --accent-soft: rgba(59, 130, 246, 0.1);
-  --accent-border: rgba(59, 130, 246, 0.25);
-  --glow-cyan: 0 0 20px rgba(59, 130, 246, 0.3);
+  --accent-cyan: #738cff;
+  --accent-blue: #4a6cf7;
+  --accent-purple: #304dcc;
+  --accent: #4a6cf7;
+  --accent-2: #3656dc;
+  --accent-rgb: 74, 108, 247;
+  --accent-gradient: linear-gradient(135deg, #738cff, #4a6cf7, #304dcc);
+  --accent-soft: rgba(74, 108, 247, 0.12);
+  --accent-border: rgba(74, 108, 247, 0.32);
+  --glow-cyan: 0 0 20px rgba(74, 108, 247, 0.3);
 }
 
 [data-color-theme="emerald"] {
@@ -193,35 +221,35 @@
   --accent-2: #059669;
   --accent-rgb: 16, 185, 129;
   --accent-gradient: linear-gradient(135deg, #34d399, #10b981, #047857);
-  --accent-soft: rgba(16, 185, 129, 0.1);
-  --accent-border: rgba(16, 185, 129, 0.25);
+  --accent-soft: rgba(16, 185, 129, 0.12);
+  --accent-border: rgba(16, 185, 129, 0.32);
   --glow-cyan: 0 0 20px rgba(16, 185, 129, 0.3);
 }
 
 [data-color-theme="violet"] {
-  --accent-cyan: #a78bfa;
-  --accent-blue: #8b5cf6;
-  --accent-purple: #7c3aed;
-  --accent: #8b5cf6;
-  --accent-2: #a855f7;
-  --accent-rgb: 139, 92, 246;
-  --accent-gradient: linear-gradient(135deg, #a78bfa, #8b5cf6, #7c3aed);
-  --accent-soft: rgba(139, 92, 246, 0.1);
-  --accent-border: rgba(139, 92, 246, 0.25);
-  --glow-cyan: 0 0 20px rgba(139, 92, 246, 0.3);
+  --accent-cyan: #9f7aea;
+  --accent-blue: #7c3aed;
+  --accent-purple: #5b21b6;
+  --accent: #7c3aed;
+  --accent-2: #6d28d9;
+  --accent-rgb: 124, 58, 237;
+  --accent-gradient: linear-gradient(135deg, #9f7aea, #7c3aed, #5b21b6);
+  --accent-soft: rgba(124, 58, 237, 0.12);
+  --accent-border: rgba(124, 58, 237, 0.32);
+  --glow-cyan: 0 0 20px rgba(124, 58, 237, 0.3);
 }
 
 [data-color-theme="rose"] {
-  --accent-cyan: #fb7185;
-  --accent-blue: #f43f5e;
-  --accent-purple: #be123c;
-  --accent: #f43f5e;
-  --accent-2: #fb7185;
-  --accent-rgb: 244, 63, 94;
-  --accent-gradient: linear-gradient(135deg, #fb7185, #f43f5e, #be123c);
-  --accent-soft: rgba(244, 63, 94, 0.1);
-  --accent-border: rgba(244, 63, 94, 0.25);
-  --glow-cyan: 0 0 20px rgba(244, 63, 94, 0.3);
+  --accent-cyan: #f87171;
+  --accent-blue: #ef4444;
+  --accent-purple: #b91c1c;
+  --accent: #ef4444;
+  --accent-2: #dc2626;
+  --accent-rgb: 239, 68, 68;
+  --accent-gradient: linear-gradient(135deg, #f87171, #ef4444, #b91c1c);
+  --accent-soft: rgba(239, 68, 68, 0.12);
+  --accent-border: rgba(239, 68, 68, 0.32);
+  --glow-cyan: 0 0 20px rgba(239, 68, 68, 0.3);
 }
 
 /* Subtle palette-aware page backgrounds
@@ -1817,16 +1845,16 @@ select:focus {
   --glow-cyan: 0 0 20px rgba(14, 165, 233, 0.28);
 }
 [data-color-theme="orange"] {
-  --accent-cyan: #fb923c;
-  --accent-blue: #f97316;
-  --accent-purple: #c2410c;
-  --accent: #f97316;
-  --accent-2: #ea580c;
-  --accent-rgb: 249, 115, 22;
-  --accent-gradient: linear-gradient(135deg, #fb923c, #f97316, #c2410c);
-  --accent-soft: rgba(249, 115, 22, 0.1);
-  --accent-border: rgba(249, 115, 22, 0.25);
-  --glow-cyan: 0 0 20px rgba(249, 115, 22, 0.28);
+  --accent-cyan: #fbbf24;
+  --accent-blue: #f59e0b;
+  --accent-purple: #b45309;
+  --accent: #f59e0b;
+  --accent-2: #d97706;
+  --accent-rgb: 245, 158, 11;
+  --accent-gradient: linear-gradient(135deg, #fbbf24, #f59e0b, #b45309);
+  --accent-soft: rgba(245, 158, 11, 0.12);
+  --accent-border: rgba(245, 158, 11, 0.32);
+  --glow-cyan: 0 0 20px rgba(245, 158, 11, 0.3);
 }
 [data-color-theme="grape"] {
   --accent-cyan: #c084fc;
@@ -1848,9 +1876,9 @@ select:focus {
   --accent-2: #db2777;
   --accent-rgb: 236, 72, 153;
   --accent-gradient: linear-gradient(135deg, #f472b6, #ec4899, #be185d);
-  --accent-soft: rgba(236, 72, 153, 0.1);
-  --accent-border: rgba(236, 72, 153, 0.25);
-  --glow-cyan: 0 0 20px rgba(236, 72, 153, 0.28);
+  --accent-soft: rgba(236, 72, 153, 0.12);
+  --accent-border: rgba(236, 72, 153, 0.32);
+  --glow-cyan: 0 0 20px rgba(236, 72, 153, 0.3);
 }
 [data-color-theme="mint"] {
   --accent-cyan: #6ee7b7;
@@ -4486,4 +4514,279 @@ html.dark .theme-pro,
 */
 .site-header {
   z-index: 100 !important;
+}
+
+/* =========================================================
+   Accessible Theme Refresh — style-only overrides
+   Source of truth for light/dark surfaces, controls and links.
+   ========================================================= */
+:root {
+  --primary-color: var(--accent);
+  --primary-light: color-mix(in srgb, var(--accent) 22%, #ffffff 78%);
+  --primary-dark: color-mix(in srgb, var(--accent) 78%, #121526 22%);
+  --primary-surface: rgba(var(--accent-rgb), 0.1);
+  --primary-surface-strong: rgba(var(--accent-rgb), 0.16);
+  --focus-ring: 0 0 0 3px rgba(var(--accent-rgb), 0.24), 0 0 18px rgba(var(--accent-rgb), 0.22);
+  --link-color: #4a5cff;
+  --link-hover: #2a3fd8;
+  --background-solid: #f0f2f8;
+  --navbar-bg: #e4e8f0;
+  --navbar-border: #c8cde0;
+  --input-bg: #f8f9fc;
+  --input-border: #c8cde0;
+  --card-shadow: 0 8px 18px rgba(31, 36, 48, 0.12);
+  --card-shadow-hover: 0 14px 30px rgba(31, 36, 48, 0.17);
+}
+
+.light {
+  --background: linear-gradient(135deg, #f0f2f8 0%, #e8ecf5 100%);
+  --background-solid: #f0f2f8;
+  --foreground: #1f2430;
+  --body-text-color: #1f2430;
+  --card-bg: #ffffff;
+  --card-border: #e4e8f0;
+  --text-primary: #1f2430;
+  --text-secondary: #4b5565;
+  --text-tertiary: #687386;
+  --navbar-bg: #e4e8f0;
+  --navbar-border: #c8cde0;
+  --input-bg: #f8f9fc;
+  --input-border: #c8cde0;
+  --link-color: #4a5cff;
+  --link-hover: #2a3fd8;
+  --accent-glow: rgba(var(--accent-rgb), 0.2);
+  --hover-bg: var(--primary-surface);
+  --card-shadow: 0 6px 18px rgba(31, 36, 48, 0.12);
+  --card-shadow-hover: 0 14px 32px rgba(31, 36, 48, 0.18);
+}
+
+.dark {
+  --background: linear-gradient(135deg, #1e1e2e 0%, #16162a 100%);
+  --background-solid: #1e1e2e;
+  --foreground: #ffffff;
+  --body-text-color: #ffffff;
+  --card-bg: #282840;
+  --card-border: #3d3d5c;
+  --text-primary: #ffffff;
+  --text-secondary: #d5d8e8;
+  --text-tertiary: #a9adc2;
+  --navbar-bg: #16162a;
+  --navbar-border: #3d3d5c;
+  --input-bg: #2d2d44;
+  --input-border: #4a4a6a;
+  --link-color: #a8b5ff;
+  --link-hover: #c4ceff;
+  --accent-glow: rgba(var(--accent-rgb), 0.3);
+  --hover-bg: var(--primary-surface);
+  --card-shadow: 0 12px 30px rgba(5, 5, 16, 0.42);
+  --card-shadow-hover: 0 18px 42px rgba(5, 5, 16, 0.52), 0 0 22px rgba(var(--accent-rgb), 0.12);
+}
+
+html.light[data-color-theme] {
+  --background: linear-gradient(135deg, #f0f2f8 0%, #e8ecf5 100%);
+  --background-solid: #f0f2f8;
+  --card-bg: #ffffff;
+  --card-border: #e4e8f0;
+}
+
+html.dark[data-color-theme] {
+  --background: linear-gradient(135deg, #1e1e2e 0%, #16162a 100%);
+  --background-solid: #1e1e2e;
+  --card-bg: #282840;
+  --card-border: #3d3d5c;
+}
+
+body,
+.app-shell {
+  background: var(--background);
+  color: var(--body-text-color);
+  transition: background 300ms ease, color 300ms ease;
+}
+
+/* Cards */
+.card,
+.app-card,
+.app-card-compact,
+.glass-effect,
+.glass-effect-glow,
+.site-user-dropdown,
+.app-dropdown {
+  background: var(--card-bg);
+  border-color: var(--card-border);
+  color: var(--text-primary);
+  box-shadow: var(--card-shadow);
+  transition: background-color 300ms ease, border-color 300ms ease, color 300ms ease, box-shadow 150ms ease, transform 150ms ease;
+}
+
+.card:hover,
+.app-card:hover,
+.app-card-compact:hover,
+.glass-effect:hover,
+.glass-effect-glow:hover {
+  border-color: var(--primary-color);
+  box-shadow: var(--card-shadow-hover);
+}
+
+/* Buttons */
+.btn-primary {
+  background: var(--primary-color);
+  color: #ffffff;
+  border: 1px solid var(--primary-color);
+  border-radius: 10px;
+  box-shadow: 0 8px 18px rgba(var(--accent-rgb), 0.26);
+}
+
+.btn-primary:hover {
+  background: var(--primary-dark);
+  border-color: var(--primary-dark);
+  box-shadow: 0 12px 26px rgba(var(--accent-rgb), 0.34);
+}
+
+.btn-secondary {
+  background: transparent;
+  color: var(--primary-color);
+  border: 2px solid var(--primary-color);
+  border-radius: 10px;
+}
+
+.btn-secondary:hover {
+  background: var(--primary-surface);
+  box-shadow: 0 8px 20px rgba(var(--accent-rgb), 0.18);
+}
+
+.btn-ghost {
+  background: transparent;
+  color: var(--primary-color);
+  border: 1px solid transparent;
+  border-radius: 10px;
+}
+
+.btn-ghost:hover {
+  background: var(--primary-surface);
+  border-color: rgba(var(--accent-rgb), 0.2);
+}
+
+.btn-lg { padding: 0.75rem 1.5rem; }
+.btn-md { padding: 0.5rem 1rem; }
+.btn-sm { padding: 0.25rem 0.75rem; }
+
+button,
+[role="button"] {
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
+}
+
+/* Inputs */
+input,
+textarea,
+select {
+  background: var(--input-bg);
+  border-color: var(--input-border);
+  color: var(--text-primary);
+  border-radius: 10px;
+  transition: background-color 300ms ease, border-color 150ms ease, color 300ms ease, box-shadow 150ms ease;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--text-tertiary);
+  opacity: 1;
+}
+
+input:hover,
+textarea:hover,
+select:hover {
+  border-color: color-mix(in srgb, var(--primary-color) 50%, var(--input-border));
+}
+
+input:focus,
+textarea:focus,
+select:focus,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: none;
+  border-color: var(--primary-color);
+  box-shadow: var(--focus-ring);
+}
+
+/* Navbar / header */
+.site-header,
+.app-header {
+  background: var(--navbar-bg);
+  border-color: var(--navbar-border);
+  border-bottom-color: var(--navbar-border);
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--navbar-border) 44%, transparent);
+}
+
+.site-header__top-line {
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--primary-color), transparent);
+}
+
+.site-header__menu-button--open,
+.site-header__profile-button--open,
+.site-header__menu-button:hover,
+.site-header__profile-button:hover,
+.app-header-button:hover,
+.app-profile-button:hover,
+.app-menu-button:hover {
+  border-color: var(--primary-color);
+  background: var(--primary-surface);
+}
+
+/* Links */
+a:not([class*="btn-"]) {
+  color: var(--link-color);
+  text-decoration-color: transparent;
+  text-underline-offset: 0.2em;
+  transition: color 150ms ease, text-decoration-color 150ms ease;
+}
+
+a:not([class*="btn-"]):hover {
+  color: var(--link-hover);
+  text-decoration-line: underline;
+  text-decoration-color: currentColor;
+}
+
+/* Keyboard focus and interactive contrast */
+:focus-visible {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 2px;
+}
+
+button:focus-visible,
+a:focus-visible,
+[role="button"]:focus-visible,
+[role="tab"]:focus-visible,
+[role="radio"]:focus-visible {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+
+/* Active tabs/navigation use both color and shape, not color alone. */
+[aria-selected="true"],
+[aria-current="page"],
+[data-active="true"] {
+  border-color: var(--primary-color);
+}
+
+/* Preserve readable native controls in both modes. */
+.light option { background: #ffffff; color: #1f2430; }
+.dark option { background: #2d2d44; color: #ffffff; }
+
+@media (prefers-reduced-motion: reduce) {
+  body,
+  .app-shell,
+  .card,
+  .app-card,
+  .app-card-compact,
+  button,
+  [role="button"],
+  input,
+  textarea,
+  select,
+  a {
+    transition: none !important;
+  }
 }

@@ -16,7 +16,7 @@ const appearanceInitScript = `
     const textTone = localStorage.getItem("app_text_tone");
     const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
     const safeMode = mode === "light" || mode === "dark" ? mode : prefersDark ? "dark" : "light";
-    const safePalette = ["cyan", "blue", "emerald", "violet", "rose", "ocean", "orange", "grape", "pink", "mint", "amber", "crimson", "indigo", "teal", "gold"].includes(palette || "") ? palette : "cyan";
+    const safePalette = ["cyan", "blue", "emerald", "violet", "rose", "ocean", "orange", "grape", "pink", "mint", "amber", "crimson", "indigo", "teal", "gold"].includes(palette || "") ? palette : "blue";
     const safeFontFamily = ["vazir", "tahoma", "system", "inter", "roboto", "poppins", "lato", "montserrat", "vazirCode", "shabnam", "samim"].includes(fontFamily || "") ? fontFamily : "vazir";
     const safeFontScale = ["compact", "normal", "comfortable"].includes(fontScale || "") ? fontScale : "normal";
     const safeTextTone = ["default", "highContrast", "soft"].includes(textTone || "") ? textTone : "default";
@@ -24,15 +24,15 @@ const appearanceInitScript = `
     root.classList.remove("light", "dark");
     root.classList.add(safeMode);
     root.dataset.themeMode = safeMode;
-    root.dataset.colorTheme = safePalette || "cyan";
-    root.dataset.theme = safeMode + "-" + (safePalette || "cyan");
+    root.dataset.colorTheme = safePalette || "blue";
+    root.dataset.theme = safeMode + "-" + (safePalette || "blue");
     root.dataset.fontFamily = safeFontFamily || "vazir";
     root.dataset.fontScale = safeFontScale || "normal";
     root.dataset.textTone = safeTextTone || "default";
     root.style.colorScheme = safeMode;
   } catch (_error) {
     document.documentElement.classList.add("dark");
-    document.documentElement.dataset.colorTheme = "cyan";
+    document.documentElement.dataset.colorTheme = "blue";
     document.documentElement.dataset.fontFamily = "vazir";
     document.documentElement.dataset.fontScale = "normal";
     document.documentElement.dataset.textTone = "default";
