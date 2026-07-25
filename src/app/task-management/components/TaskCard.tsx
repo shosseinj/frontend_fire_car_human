@@ -12,6 +12,7 @@ import {
   Settings2,
   Trash2,
   Video,
+  Check,
 } from "lucide-react";
 import styles from "../TaskManagementPage.module.css";
 import type { ProcessingSource, ProcessingType, TaskItem } from "../types";
@@ -27,9 +28,11 @@ type TaskCardProps = {
   source?: ProcessingSource;
   onOpen: () => void;
   onDelete: () => void;
+  selected: boolean;
+  onSelect: (selected: boolean) => void;
 };
 
-export default function TaskCard({ task, source, onOpen, onDelete }: TaskCardProps) {
+export default function TaskCard({ task, source, onOpen, onDelete, selected, onSelect }: TaskCardProps) {
   const isConfigured = Boolean(task.sourceType && task.sourceId);
   const sourceMissing = Boolean(isConfigured && !source);
   const SourceIcon = task.sourceType === "static-video" ? Video : Camera;
@@ -42,7 +45,16 @@ export default function TaskCard({ task, source, onOpen, onDelete }: TaskCardPro
         : "منبع غیرفعال";
 
   return (
-    <article className={styles.taskCard} data-configured={isConfigured ? "true" : "false"}>
+    <article className={styles.taskCard} data-configured={isConfigured ? "true" : "false"} data-selected={selected ? "true" : "false"}>
+      <label className={styles.selectCardControl} title={selected ? "لغو انتخاب" : "انتخاب وظیفه"}>
+        <input
+          type="checkbox"
+          checked={selected}
+          onChange={(event) => onSelect(event.target.checked)}
+          aria-label={`انتخاب ${task.title?.trim() || task.sourceName || "وظیفه"}`}
+        />
+        <span aria-hidden="true">{selected && <Check size={15} strokeWidth={3} />}</span>
+      </label>
       <button type="button" className={styles.taskCardMain} onClick={onOpen} aria-label={isConfigured ? `ویرایش ${task.sourceName ?? "وظیفه"}` : "تنظیم وظیفه جدید"}>
         <div className={styles.taskVisual}>
           <span className={styles.sourceIcon}><SourceIcon size={30} strokeWidth={1.8} /></span>

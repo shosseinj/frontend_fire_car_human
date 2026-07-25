@@ -394,7 +394,7 @@ function ProfileContent() {
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
-                    fontSize: "42px",
+                    fontSize: "2.625rem",
                     fontWeight: "600",
                     color: "white",
                     border: `3px solid ${accentColor}`,
@@ -422,7 +422,7 @@ function ProfileContent() {
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
-                  fontSize: "16px",
+                  fontSize: "1rem",
                   transition: "all 0.3s ease",
                   boxShadow: "0 2px 8px rgba(0,0,0,0.2)",
                 }}
@@ -1105,7 +1105,7 @@ function ProfileContent() {
                       alignItems: "center",
                       justifyContent: "center",
                       margin: "0 auto 12px",
-                      fontSize: "28px",
+                      fontSize: "1.75rem",
                     }}
                   >
                     🔒

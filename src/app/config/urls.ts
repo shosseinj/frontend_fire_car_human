@@ -5,7 +5,7 @@ const trimTrailingSlash = (value: string) => value.replace(/\/+$/, "");
 
 const readPublicEnv = (value: string | undefined, fallback: string) => trimTrailingSlash(value && value.trim() ? value : fallback);
 
-const defaultFastApiBase = readPublicEnv(process.env.NEXT_PUBLIC_FASTAPI_BASE_URL, "http://127.0.0.1:9999/");
+const defaultFastApiBase = readPublicEnv(process.env.NEXT_PUBLIC_FASTAPI_BASE_URL, "http://192.168.10.6:9999/");
 const defaultDjangoBase = readPublicEnv(process.env.NEXT_PUBLIC_DJANGO_BASE_URL, defaultFastApiBase);
 const normalizeWebSocketBase = (value: string) => value.replace(/^https:/i, "wss:").replace(/^http:/i, "ws:");
 const defaultWebSocketBase = normalizeWebSocketBase(
@@ -70,6 +70,7 @@ export const URLs = {
       `${BASE_URLS.FASTAPI}/api/v1/cameras/${encodeURIComponent(cameraId)}/disable`,
     cameraTasks: (cameraId: string) =>
       `${BASE_URLS.FASTAPI}/api/v1/cameras/${encodeURIComponent(cameraId)}/tasks`,
+    sourceTaskAssignment: `${BASE_URLS.FASTAPI}/api/v1/sources/bulk/task-assignment`,
     cameraHealthCheck: `${BASE_URLS.FASTAPI}/api/v1/cameras/health-check`,
     shifts: `${BASE_URLS.FASTAPI}/api/v1/shifts`,
     holidays: `${BASE_URLS.FASTAPI}/api/v1/holidays`,

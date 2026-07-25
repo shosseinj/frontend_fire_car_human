@@ -378,7 +378,7 @@ export default function VisualMapPage() {
               <div style={{ borderTop: theme === "dark" ? "1px solid rgba(255,255,255,0.1)" : "1px solid rgba(0,0,0,0.1)", paddingTop: "20px" }}>
                 <h4 style={{ margin: "0 0 12px 0", fontSize: "0.9rem", color: theme === "dark" ? "#cbd5e1" : "#475569" }}>🚪 بخش‌ها (اتاق‌ها)</h4>
                 {sections.length === 0 ? (
-                  <p style={{ fontSize: "12px", color: "#94a3b8" }}>بخشی برای این ساختمان یافت نشد.</p>
+                  <p style={{ fontSize: "0.75rem", color: "#94a3b8" }}>بخشی برای این ساختمان یافت نشد.</p>
                 ) : (
                   <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
                     {sections.map((sec) => (
@@ -394,7 +394,7 @@ export default function VisualMapPage() {
                           border: "1px solid rgba(var(--accent-rgb), 0.2)",
                         }}
                       >
-                        <span style={{ fontSize: "13px", color: theme === "dark" ? "#e2e8f0" : "#334155" }}>{sec.section_name}</span>
+                        <span style={{ fontSize: "0.8125rem", color: theme === "dark" ? "#e2e8f0" : "#334155" }}>{sec.section_name}</span>
                         <button
                           onClick={() => addItem("section", sec)}
                           style={{
@@ -404,7 +404,7 @@ export default function VisualMapPage() {
                             border: "none",
                             borderRadius: "6px",
                             cursor: "pointer",
-                            fontSize: "11px",
+                            fontSize: "0.6875rem",
                             fontWeight: "bold",
                           }}
                         >
@@ -419,7 +419,7 @@ export default function VisualMapPage() {
               <div style={{ borderTop: theme === "dark" ? "1px solid rgba(255,255,255,0.1)" : "1px solid rgba(0,0,0,0.1)", paddingTop: "20px" }}>
                 <h4 style={{ margin: "0 0 12px 0", fontSize: "0.9rem", color: theme === "dark" ? "#cbd5e1" : "#475569" }}>📷 دوربین‌ها</h4>
                 {cameras.length === 0 ? (
-                  <p style={{ fontSize: "12px", color: "#94a3b8" }}>دوربین فعالی یافت نشد.</p>
+                  <p style={{ fontSize: "0.75rem", color: "#94a3b8" }}>دوربین فعالی یافت نشد.</p>
                 ) : (
                   <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
                     {cameras.map((cam) => (
@@ -435,7 +435,7 @@ export default function VisualMapPage() {
                           border: "1px solid rgba(239, 68, 68, 0.2)",
                         }}
                       >
-                        <span style={{ fontSize: "13px", color: theme === "dark" ? "#e2e8f0" : "#334155" }}>{cam.camera_name}</span>
+                        <span style={{ fontSize: "0.8125rem", color: theme === "dark" ? "#e2e8f0" : "#334155" }}>{cam.camera_name}</span>
                         <button
                           onClick={() => addItem("camera", cam)}
                           style={{
@@ -445,7 +445,7 @@ export default function VisualMapPage() {
                             border: "none",
                             borderRadius: "6px",
                             cursor: "pointer",
-                            fontSize: "11px",
+                            fontSize: "0.6875rem",
                             fontWeight: "bold",
                           }}
                         >
@@ -476,7 +476,7 @@ export default function VisualMapPage() {
                   borderRadius: "8px",
                   cursor: mapItems.length === 0 ? "not-allowed" : "pointer",
                   fontWeight: "600",
-                  fontSize: "14px",
+                  fontSize: "0.875rem",
                   display: "flex",
                   alignItems: "center",
                   gap: "8px",
@@ -495,7 +495,7 @@ export default function VisualMapPage() {
                   borderRadius: "8px",
                   cursor: mapItems.length === 0 ? "not-allowed" : "pointer",
                   fontWeight: "600",
-                  fontSize: "14px",
+                  fontSize: "0.875rem",
                   display: "flex",
                   alignItems: "center",
                   gap: "8px",
@@ -504,7 +504,7 @@ export default function VisualMapPage() {
                 🗑️ پاک کردن نقشه
               </button>
             </div>
-            <div style={{ fontSize: "13px", color: theme === "dark" ? "#94a3b8" : "#64748b" }}>
+            <div style={{ fontSize: "0.8125rem", color: theme === "dark" ? "#94a3b8" : "#64748b" }}>
               {mapItems.length} آیتم در نقشه | <span style={{ color: "#f59e0b" }}>راهنما:</span> درگ برای جابجایی، گوشه برای تغییر سایز، دایره زرد برای چرخش دوربین
             </div>
           </div>
@@ -549,8 +549,8 @@ export default function VisualMapPage() {
                       transition: "box-shadow 0.2s, background-color 0.2s",
                     }}
                   >
-                    <span style={{ fontSize: "16px", marginBottom: "4px" }}>🚪</span>
-                    <span style={{ fontSize: "12px", textAlign: "center", padding: "0 4px", wordBreak: "break-word" }}>{item.entityName}</span>
+                    <span style={{ fontSize: "1rem", marginBottom: "4px" }}>🚪</span>
+                    <span style={{ fontSize: "0.75rem", textAlign: "center", padding: "0 4px", wordBreak: "break-word" }}>{item.entityName}</span>
                     {isSelected && <ResizeHandle onMouseDown={(e) => handleMouseDown(e, item, "resize")} />}
                   </div>
                 );
@@ -603,7 +603,7 @@ export default function VisualMapPage() {
                         display: "flex",
                         alignItems: "center",
                         justifyContent: "center",
-                        fontSize: "16px",
+                        fontSize: "1rem",
                         color: "#fff",
                         zIndex: 2,
                         boxShadow: "0 4px 8px rgba(0,0,0,0.3)",

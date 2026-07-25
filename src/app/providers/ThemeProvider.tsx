@@ -9,6 +9,11 @@ import React, {
   useState,
 } from "react";
 
+import {
+  applyResponsiveUiScale,
+  UI_SCALE_EVENT,
+} from "../utils/uiScale";
+
 export type ThemeMode = "light" | "dark";
 export type ThemePalette =
   | "cyan"
@@ -177,6 +182,40 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       setTextToneState(savedTextTone);
     }
   }, []);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    let animationFrame: number | undefined;
+
+    const updateScale = () => {
+      if (animationFrame !== undefined) {
+        cancelAnimationFrame(animationFrame);
+      }
+
+      animationFrame = requestAnimationFrame(() => {
+        const viewport = window.visualViewport;
+        const width = Math.round(viewport?.width ?? window.innerWidth);
+        const height = Math.round(viewport?.height ?? window.innerHeight);
+        const detail = applyResponsiveUiScale(root, fontScale, width, height);
+
+        window.dispatchEvent(
+          new CustomEvent(UI_SCALE_EVENT, { detail }),
+        );
+      });
+    };
+
+    updateScale();
+    window.addEventListener("resize", updateScale, { passive: true });
+    window.visualViewport?.addEventListener("resize", updateScale, { passive: true });
+
+    return () => {
+      window.removeEventListener("resize", updateScale);
+      window.visualViewport?.removeEventListener("resize", updateScale);
+      if (animationFrame !== undefined) {
+        cancelAnimationFrame(animationFrame);
+      }
+    };
+  }, [fontScale]);
 
   useEffect(() => {
     const root = document.documentElement;

@@ -371,7 +371,7 @@ export default function CamerasPage() {
                   color: "#0ea5e9",
                   cursor: "pointer",
                   fontFamily: "var(--app-font-family)",
-                  fontSize: 12,
+                  fontSize: "0.75rem",
                   fontWeight: 600,
                 }}
               >

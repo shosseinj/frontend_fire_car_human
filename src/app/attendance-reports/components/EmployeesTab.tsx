@@ -487,7 +487,7 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
                 justifyContent: "center",
               }}
             >
-              <span style={{ fontSize: "16px" }}>{icon}</span>
+              <span style={{ fontSize: "1rem" }}>{icon}</span>
               <span
                 style={{
                   color,
@@ -547,7 +547,7 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
                   padding: "4px 8px",
                   color: "var(--accent-2)",
                   cursor: "pointer",
-                  fontSize: "12px",
+                  fontSize: "0.75rem",
                   fontWeight: 500,
                 }}
               >

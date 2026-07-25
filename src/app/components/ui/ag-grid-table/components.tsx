@@ -1598,9 +1598,9 @@ export function PivotView<T>({
           * { box-sizing: border-box; }
           body { margin: 0; font-family: 'Vazir Light UI', 'Vazir', 'Vazirmatn', Tahoma, Arial, sans-serif; color: #111827; background: #fff; }
           .report-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 18px; padding-bottom: 12px; border-bottom: 2px solid #e5e7eb; }
-          h1 { margin: 0 0 8px; font-size: 22px; font-weight: 700; }
-          .meta { font-size: 12px; color: #4b5563; line-height: 1.8; }
-          table { width: 100%; border-collapse: collapse; table-layout: auto; font-size: 14px; }
+          h1 { margin: 0 0 8px; font-size: 1.375rem; font-weight: 700; }
+          .meta { font-size: 0.75rem; color: #4b5563; line-height: 1.8; }
+          table { width: 100%; border-collapse: collapse; table-layout: auto; font-size: 0.875rem; }
           th, td { border: 1px solid #d1d5db; padding: 8px 10px; text-align: ${isFa ? 'right' : 'left'}; vertical-align: middle; white-space: nowrap; }
           th { background: #f3f4f6; color: #111827; font-weight: 700; }
           tbody tr:nth-child(even) td { background: #f9fafb; }
