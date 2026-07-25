@@ -1,11 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ChangeEvent, type ComponentType, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ComponentType, type ReactNode } from "react";
 import {
   Activity,
   CarFront,
   Check,
-  ChevronLeft,
   CircleCheck,
   Database,
   Eye,
@@ -123,14 +122,6 @@ type ToggleCardProps = {
   disabled?: boolean;
 };
 
-type SectionHeaderProps = {
-  eyebrow?: string;
-  icon: IconComponent;
-  title: string;
-  description: string;
-  action?: ReactNode;
-};
-
 type RangeControlProps = {
   label: string;
   description: string;
@@ -143,12 +134,10 @@ type RangeControlProps = {
   onChange: (value: number) => void;
 };
 
-type NavigationItem = {
+type NavigationTab = {
   id: SectionId;
-  title: string;
-  description: string;
+  label: string;
   icon: IconComponent;
-  count: number;
 };
 
 const cx = (...classes: Array<string | false | null | undefined>) => classes.filter(Boolean).join(" ");
@@ -239,50 +228,47 @@ const normalizeBackendProcessingSettings = (
   };
 };
 
-const navigationItems: NavigationItem[] = [
-  {
-    id: "frontend",
-    title: "رابط و رفتار فرانت",
-    description: "هویت سامانه، تازه‌سازی، جدول‌ها و رسانه",
-    icon: LayoutDashboard,
-    count: 8,
-  },
-  {
-    id: "processing",
-    title: "پردازش سراسری",
-    description: "سوییچ‌ها، امتیازها و آستانه‌های بک‌اند",
-    icon: Gauge,
-    count: 10,
-  },
-  {
-    id: "plate",
-    title: "تنظیمات پلاک",
-    description: "آستانه‌ها، ابعاد خودرو و حاشیه برش",
-    icon: CarFront,
-    count: 7,
-  },
-  {
-    id: "fire",
-    title: "تنظیمات حریق و دود",
-    description: "پنجره زمانی و آستانه‌های شدت رخداد",
-    icon: Flame,
-    count: 4,
-  },
-  {
-    id: "appearance",
-    title: "ظاهر و خوانایی",
-    description: "تم، رنگ، فونت، اندازه و کنتراست",
-    icon: Palette,
-    count: 5,
-  },
-  {
-    id: "connections",
-    title: "اتصال و وضعیت",
-    description: "سلامت سرویس‌ها، همگام‌سازی و endpointها",
-    icon: Wifi,
-    count: 7,
-  },
+const navigationTabs: NavigationTab[] = [
+  { id: "frontend", label: "رابط و رفتار", icon: LayoutDashboard },
+  { id: "processing", label: "پردازش سراسری", icon: Gauge },
+  { id: "plate", label: "تنظیمات پلاک", icon: CarFront },
+  { id: "fire", label: "حریق و دود", icon: Flame },
+  { id: "appearance", label: "ظاهر و خوانایی", icon: Palette },
+  { id: "connections", label: "اتصال و وضعیت", icon: Wifi },
 ];
+
+const sectionMeta: Record<SectionId, { title: string; description: string; icon: IconComponent }> = {
+  frontend: {
+    title: "رابط و رفتار فرانت",
+    description: "هویت سامانه، تازه‌سازی، جدول‌ها و نحوه نمایش رسانه",
+    icon: LayoutDashboard,
+  },
+  processing: {
+    title: "پردازش سراسری",
+    description: "کنترل لایه‌های خروجی و آستانه‌های پردازش بک‌اند",
+    icon: Gauge,
+  },
+  plate: {
+    title: "تنظیمات تشخیص پلاک",
+    description: "آستانه‌های مدل، ابعاد خودرو و حاشیه برش تصویر",
+    icon: CarFront,
+  },
+  fire: {
+    title: "تنظیمات حریق و دود",
+    description: "پنجره زمانی و آستانه‌های شدت رخدادهای تشخیص‌داده‌شده",
+    icon: Flame,
+  },
+  appearance: {
+    title: "ظاهر و خوانایی",
+    description: "تم، رنگ پوسته، فونت، اندازه نوشته و کنتراست رابط",
+    icon: Palette,
+  },
+  connections: {
+    title: "اتصال و وضعیت سرویس‌ها",
+    description: "سلامت بک‌اند، همگام‌سازی تنظیمات و endpointهای فعال",
+    icon: Wifi,
+  },
+};
 
 const languageOptions = [
   { value: "fa", label: "فارسی" },
@@ -352,26 +338,6 @@ const formatRangeValue = (value: number, step: number, suffix?: string) => {
   return suffix ? `${formatted} ${suffix}` : formatted;
 };
 
-function SectionHeader({ eyebrow, icon: Icon, title, description, action }: SectionHeaderProps) {
-  return (
-    <header className={styles.sectionHeader}>
-      <div className={styles.sectionHeaderCopy}>
-        {eyebrow && <span className={styles.sectionEyebrow}>{eyebrow}</span>}
-        <div className={styles.sectionTitleRow}>
-          <span className={styles.sectionIcon} aria-hidden="true">
-            <Icon size={20} strokeWidth={1.8} />
-          </span>
-          <div>
-            <h2 className={styles.sectionTitle}>{title}</h2>
-            <p className={styles.sectionDescription}>{description}</p>
-          </div>
-        </div>
-      </div>
-      {action && <div className={styles.sectionAction}>{action}</div>}
-    </header>
-  );
-}
-
 function ToggleCard({ title, description, checked, onChange, disabled = false }: ToggleCardProps) {
   return (
     <label className={cx(styles.toggleCard, disabled && styles.controlDisabled)}>
@@ -382,7 +348,15 @@ function ToggleCard({ title, description, checked, onChange, disabled = false }:
       <span className={styles.switchTrack} data-checked={checked ? "true" : "false"} aria-hidden="true">
         <span className={styles.switchThumb} />
       </span>
-      <input type="checkbox" role="switch" aria-checked={checked} className={styles.switchInput} checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} />
+      <input
+        type="checkbox"
+        role="switch"
+        aria-checked={checked}
+        className={styles.switchInput}
+        checked={checked}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.checked)}
+      />
     </label>
   );
 }
@@ -398,7 +372,17 @@ function RangeControl({ label, description, value, min, max, step, suffix, disab
         </div>
         <span className={styles.rangeValue}>{formatRangeValue(value, step, suffix)}</span>
       </div>
-      <input className={styles.rangeInput} type="range" min={min} max={max} step={step} value={value} disabled={disabled} style={{ ["--range-progress" as string]: `${percent}%` }} onChange={(event) => onChange(Number(event.target.value))} />
+      <input
+        className={styles.rangeInput}
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        disabled={disabled}
+        style={{ ["--range-progress" as string]: `${percent}%` }}
+        onChange={(event) => onChange(Number(event.target.value))}
+      />
     </div>
   );
 }
@@ -429,7 +413,6 @@ export default function GeneralSettingsPage() {
 
   const colorThemeOptions = useMemo(() => palettes.map((item) => ({ value: item.value, label: item.label })), [palettes]);
 
-  const activeSectionInfo = navigationItems.find((item) => item.id === activeSection) ?? navigationItems[0];
   const activePalette = palettes.find((item) => item.value === palette) ?? palettes[0];
   const activePaletteLabel = activePalette?.label ?? palette;
   const backendStatusLabel = backendStatus === "online" ? "آنلاین" : backendStatus === "offline" ? "قطع" : "نامشخص";
@@ -439,12 +422,10 @@ export default function GeneralSettingsPage() {
   const loadProcessingSettings = async () => {
     setProcessingLoading(true);
     try {
-      const response = await authFetch(URLs.fastapi.generalSettings, {
-        cache: "no-store",
-      });
+      const response = await authFetch(URLs.fastapi.generalSettings, { cache: "no-store" });
       if (!response.ok) throw await response.json().catch(() => response.statusText);
       const data = (await response.json()) as BackendGeneralSettingsSnapshot;
-      setProcessingSettings((current: BackendProcessingSettings) => normalizeBackendProcessingSettings(data, current));
+      setProcessingSettings((current) => normalizeBackendProcessingSettings(data, current));
       setProcessingLastSync(new Date().toISOString());
       setBackendStatus("online");
     } catch (error) {
@@ -458,12 +439,10 @@ export default function GeneralSettingsPage() {
   const loadPlateSettings = async () => {
     setPlateSettingsLoading(true);
     try {
-      const response = await authFetch(URLs.fastapi.plateSettingsGeneral, {
-        cache: "no-store",
-      });
+      const response = await authFetch(URLs.fastapi.plateSettingsGeneral, { cache: "no-store" });
       if (!response.ok) throw await response.json().catch(() => response.statusText);
       const data = (await response.json()) as BackendPlateSettings;
-      setPlateSettings((current: BackendPlateSettings) => normalizePlateSettings(data, current));
+      setPlateSettings((current) => normalizePlateSettings(data, current));
       setPlateSettingsLastSync(new Date().toISOString());
       setBackendStatus("online");
     } catch (error) {
@@ -477,12 +456,10 @@ export default function GeneralSettingsPage() {
   const loadFireSmokeSettings = async () => {
     setFireSmokeSettingsLoading(true);
     try {
-      const response = await authFetch(URLs.fastapi.fireSmokeSettings, {
-        cache: "no-store",
-      });
+      const response = await authFetch(URLs.fastapi.fireSmokeSettings, { cache: "no-store" });
       if (!response.ok) throw await response.json().catch(() => response.statusText);
       const data = (await response.json()) as BackendFireSmokeSettings;
-      setFireSmokeSettings((current: BackendFireSmokeSettings) => normalizeFireSmokeSettings(data, current));
+      setFireSmokeSettings((current) => normalizeFireSmokeSettings(data, current));
       setFireSmokeSettingsLastSync(new Date().toISOString());
       setBackendStatus("online");
     } catch (error) {
@@ -519,11 +496,11 @@ export default function GeneralSettingsPage() {
   };
 
   const updatePlateSetting = <K extends keyof BackendPlateSettings>(key: K, value: BackendPlateSettings[K]) => {
-    setPlateSettings((previous: BackendPlateSettings) => ({ ...previous, [key]: value }));
+    setPlateSettings((previous) => ({ ...previous, [key]: value }));
   };
 
   const updateFireSmokeSetting = <K extends keyof BackendFireSmokeSettings>(key: K, value: BackendFireSmokeSettings[K]) => {
-    setFireSmokeSettings((previous: BackendFireSmokeSettings) => ({ ...previous, [key]: value }));
+    setFireSmokeSettings((previous) => ({ ...previous, [key]: value }));
   };
 
   const saveFrontendSettings = async () => {
@@ -536,19 +513,8 @@ export default function GeneralSettingsPage() {
     const stored = readStoredSettings();
     const next: StoredSettings = {
       ...stored,
-      general: {
-        ...(stored.general ?? {}),
-        ...frontendSettings,
-        siteName: frontendSettings.siteName.trim(),
-      },
-      appearance: {
-        ...(stored.appearance ?? {}),
-        theme,
-        palette,
-        fontFamily,
-        fontScale,
-        textTone,
-      },
+      general: { ...(stored.general ?? {}), ...frontendSettings, siteName: frontendSettings.siteName.trim() },
+      appearance: { ...(stored.appearance ?? {}), theme, palette, fontFamily, fontScale, textTone },
       backend: {
         ...(stored.backend ?? {}),
         apiBaseUrl: URLs.fastapi.base,
@@ -613,7 +579,7 @@ export default function GeneralSettingsPage() {
       });
       if (!response.ok) throw await response.json().catch(() => response.statusText);
       const data = (await response.json()) as BackendGeneralSettingsSnapshot;
-      setProcessingSettings((current: BackendProcessingSettings) => normalizeBackendProcessingSettings(data, current));
+      setProcessingSettings((current) => normalizeBackendProcessingSettings(data, current));
       setProcessingLastSync(new Date().toISOString());
       setBackendStatus("online");
       void alertSuccess("تنظیمات پردازش بک‌اند با موفقیت ذخیره شد.", "ذخیره موفق");
@@ -634,7 +600,7 @@ export default function GeneralSettingsPage() {
       const response = await authFetch(`${URLs.fastapi.generalSettings}/reset`, { method: "POST" });
       if (!response.ok) throw await response.json().catch(() => response.statusText);
       const data = (await response.json()) as BackendGeneralSettingsSnapshot;
-      setProcessingSettings((current: BackendProcessingSettings) => normalizeBackendProcessingSettings(data, current));
+      setProcessingSettings((current) => normalizeBackendProcessingSettings(data, current));
       setProcessingLastSync(new Date().toISOString());
       void alertSuccess("تنظیمات پردازش به مقدار پیش‌فرض برگشت.", "بازنشانی موفق");
     } catch (error) {
@@ -690,7 +656,7 @@ export default function GeneralSettingsPage() {
       });
       if (!response.ok) throw await response.json().catch(() => response.statusText);
       const data = (await response.json()) as BackendPlateSettings;
-      setPlateSettings((current: BackendPlateSettings) => normalizePlateSettings(data, current));
+      setPlateSettings((current) => normalizePlateSettings(data, current));
       setPlateSettingsLastSync(new Date().toISOString());
       setBackendStatus("online");
       void alertSuccess("تنظیمات تشخیص پلاک با موفقیت ذخیره شد.", "ذخیره موفق");
@@ -739,7 +705,7 @@ export default function GeneralSettingsPage() {
       });
       if (!response.ok) throw await response.json().catch(() => response.statusText);
       const data = (await response.json()) as BackendFireSmokeSettings;
-      setFireSmokeSettings((current: BackendFireSmokeSettings) => normalizeFireSmokeSettings(data, current));
+      setFireSmokeSettings((current) => normalizeFireSmokeSettings(data, current));
       setFireSmokeSettingsLastSync(new Date().toISOString());
       setBackendStatus("online");
       void alertSuccess("تنظیمات تشخیص حریق و دود با موفقیت ذخیره شد.", "ذخیره موفق");
@@ -765,35 +731,105 @@ export default function GeneralSettingsPage() {
     }
   };
 
-  const statusPillClass = cx(styles.statusPill, backendStatus === "online" && styles.statusPillOnline, backendStatus === "offline" && styles.statusPillOffline, backendStatus === "unknown" && styles.statusPillUnknown);
-
   const setThemeMode = (target: "light" | "dark") => {
     if (theme !== target) toggleTheme();
   };
 
+  const activeSectionMeta = sectionMeta[activeSection];
+  const ActiveSectionIcon = activeSectionMeta.icon;
+
+  const renderActiveSectionActions = (): ReactNode => {
+    switch (activeSection) {
+      case "frontend":
+      case "appearance":
+        return (
+          <button type="button" className={styles.primaryButton} onClick={saveFrontendSettings}>
+            <Save size={18} />
+            ذخیره تنظیمات فرانت
+          </button>
+        );
+      case "processing":
+        return (
+          <>
+            <button type="button" className={styles.secondaryButton} onClick={() => void loadProcessingSettings()} disabled={processingLoading || processingSaving}>
+              <RefreshCcw size={17} />
+              {processingLoading ? "در حال دریافت..." : "دریافت از بک‌اند"}
+            </button>
+            <button type="button" className={styles.secondaryButton} onClick={resetProcessingSettings} disabled={processingSaving || !canEditProcessingSettings}>
+              <RefreshCcw size={17} />
+              بازنشانی پیش‌فرض
+            </button>
+            <button type="button" className={styles.primaryButton} onClick={saveProcessingSettings} disabled={processingSaving || processingLoading || !canEditProcessingSettings}>
+              <Save size={18} />
+              {processingSaving ? "در حال ذخیره..." : "ذخیره پردازش"}
+            </button>
+          </>
+        );
+      case "plate":
+        return (
+          <>
+            <button type="button" className={styles.secondaryButton} onClick={() => void loadPlateSettings()} disabled={plateSettingsLoading || plateSettingsSaving}>
+              <RefreshCcw size={17} />
+              {plateSettingsLoading ? "در حال دریافت..." : "دریافت تنظیمات"}
+            </button>
+            <button type="button" className={styles.primaryButton} onClick={savePlateSettings} disabled={plateSettingsSaving || plateSettingsLoading || !canEditProcessingSettings}>
+              <Save size={18} />
+              {plateSettingsSaving ? "در حال ذخیره..." : "ذخیره تنظیمات پلاک"}
+            </button>
+          </>
+        );
+      case "fire":
+        return (
+          <>
+            <button type="button" className={styles.secondaryButton} onClick={() => void loadFireSmokeSettings()} disabled={fireSmokeSettingsLoading || fireSmokeSettingsSaving}>
+              <RefreshCcw size={17} />
+              {fireSmokeSettingsLoading ? "در حال دریافت..." : "دریافت تنظیمات"}
+            </button>
+            <button type="button" className={styles.primaryButton} onClick={saveFireSmokeSettings} disabled={fireSmokeSettingsSaving || fireSmokeSettingsLoading || !canEditProcessingSettings}>
+              <Save size={18} />
+              {fireSmokeSettingsSaving ? "در حال ذخیره..." : "ذخیره تنظیمات حریق"}
+            </button>
+          </>
+        );
+      case "connections":
+        return (
+          <button type="button" className={styles.secondaryButton} onClick={checkBackend} disabled={checkingBackend}>
+            <Wifi size={17} />
+            {checkingBackend ? "در حال بررسی..." : "بررسی اتصال سرویس‌ها"}
+          </button>
+        );
+      default:
+        return null;
+    }
+  };
+
+  // ---- JSX ----
   return (
     <Layout title="تنظیمات عمومی" subtitle="مدیریت یکپارچه رابط کاربری، پردازش بک‌اند و اتصال سرویس‌ها" showHeader showFooter>
       <main className={cx("app-page-full", styles.page)} dir="rtl" data-theme={theme}>
-        <section className={styles.hero}>
-          <div className={styles.heroGlow} aria-hidden="true" />
+        <div className={styles.pageShell}>
+        {/* Hero section */}
+        <div className={styles.hero}>
           <div className={styles.heroMain}>
             <div className={styles.heroIcon}>
-              <Settings2 size={27} strokeWidth={1.8} aria-hidden="true" />
+              <Settings2 size={28} strokeWidth={1.8} />
             </div>
             <div className={styles.heroCopy}>
               <span className={styles.eyebrow}>
-                <Sparkles size={14} aria-hidden="true" />
+                <Sparkles size={14} />
                 مرکز کنترل تنظیمات سامانه
               </span>
               <h1 className={styles.heroTitle}>تنظیمات عمومی</h1>
-              <p className={styles.heroDescription}>تمام قابلیت‌های قبلی این صفحه حفظ شده‌اند؛ تنظیمات فرانت در مرورگر ذخیره می‌شوند و تنظیمات پردازش مستقیماً از بک‌اند خوانده و در همان سرویس ذخیره می‌شوند.</p>
+              <p className={styles.heroDescription}>
+                تمام قابلیت‌های قبلی این صفحه حفظ شده‌اند؛ تنظیمات فرانت در مرورگر ذخیره می‌شوند و تنظیمات پردازش مستقیماً از بک‌اند خوانده و در همان سرویس ذخیره می‌شوند.
+              </p>
             </div>
           </div>
 
           <div className={styles.heroStatusGrid}>
             <div className={styles.statusCard}>
               <span className={styles.statusIcon} data-status={backendStatus}>
-                <Server size={18} aria-hidden="true" />
+                <Server size={18} />
               </span>
               <span>
                 <strong>بک‌اند {backendStatusLabel}</strong>
@@ -802,7 +838,7 @@ export default function GeneralSettingsPage() {
             </div>
             <div className={styles.statusCard}>
               <span className={styles.statusIcon}>
-                <Activity size={18} aria-hidden="true" />
+                <Activity size={18} />
               </span>
               <span>
                 <strong>پردازش {processingSettings.enable_processing ? "فعال" : "غیرفعال"}</strong>
@@ -811,7 +847,7 @@ export default function GeneralSettingsPage() {
             </div>
             <div className={styles.statusCard}>
               <span className={styles.statusIcon}>
-                <MonitorCog size={18} aria-hidden="true" />
+                <MonitorCog size={18} />
               </span>
               <span>
                 <strong>{frontendActiveCount.toLocaleString("fa-IR")} رفتار فعال</strong>
@@ -820,7 +856,7 @@ export default function GeneralSettingsPage() {
             </div>
             <div className={styles.statusCard}>
               <span className={styles.statusIcon}>
-                <ShieldCheck size={18} aria-hidden="true" />
+                <ShieldCheck size={18} />
               </span>
               <span>
                 <strong>{canEditProcessingSettings ? "دسترسی ویرایش" : "فقط خواندنی"}</strong>
@@ -829,7 +865,7 @@ export default function GeneralSettingsPage() {
             </div>
             <div className={styles.statusCard}>
               <span className={styles.statusIcon}>
-                <RefreshCcw size={18} aria-hidden="true" />
+                <RefreshCcw size={18} />
               </span>
               <span>
                 <strong>{formatDateTime(processingLastSync || processingSettings.updated_at || lastSavedAt)}</strong>
@@ -837,85 +873,67 @@ export default function GeneralSettingsPage() {
               </span>
             </div>
           </div>
-        </section>
-
-        <div className={styles.mobileNavigation}>
-          <label htmlFor="general-settings-section">بخش تنظیمات</label>
-          <select id="general-settings-section" value={activeSection} onChange={(event) => setActiveSection(event.target.value as SectionId)}>
-            {navigationItems.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.title}
-              </option>
-            ))}
-          </select>
         </div>
 
-        <div className={styles.workspace}>
-          <aside className={styles.sidebar} aria-label="دسته‌بندی تنظیمات عمومی">
-            <div className={styles.sidebarHeader}>
-              <span>دسته‌بندی‌ها</span>
-              <small>{navigationItems.reduce((total, item) => total + item.count, 0).toLocaleString("fa-IR")} تنظیم و اطلاعات</small>
+        {/* Sticky enterprise command header */}
+        <header className={styles.stickyNav}>
+          <div className={styles.commandBar}>
+            <div className={styles.commandIdentity}>
+              <span className={styles.commandIcon}>
+                <ActiveSectionIcon size={22} strokeWidth={1.8} />
+              </span>
+              <div className={styles.commandCopy}>
+                <span className={styles.commandEyebrow}>بخش فعال</span>
+                <h2>{activeSectionMeta.title}</h2>
+                <p>{activeSectionMeta.description}</p>
+              </div>
             </div>
-
-            <nav className={styles.navigation}>
-              {navigationItems.map((item) => {
-                const Icon = item.icon;
-                const active = activeSection === item.id;
-                return (
-                  <button key={item.id} type="button" className={styles.navigationItem} data-active={active ? "true" : "false"} onClick={() => setActiveSection(item.id)} aria-current={active ? "page" : undefined}>
-                    <span className={styles.navigationIcon}>
-                      <Icon size={19} strokeWidth={1.8} aria-hidden="true" />
-                    </span>
-                    <span className={styles.navigationCopy}>
-                      <strong>{item.title}</strong>
-                      <small>{item.description}</small>
-                    </span>
-                    <span className={styles.navigationCount}>{item.count.toLocaleString("fa-IR")}</span>
-                    <ChevronLeft size={17} className={styles.navigationArrow} aria-hidden="true" />
-                  </button>
-                );
-              })}
-            </nav>
-
-            <div className={styles.sidebarNote}>
-              <Info size={17} aria-hidden="true" />
-              <p>هر تب به منبع داده مشخص خود متصل است؛ تنظیمات پلاک مستقیماً از endpoint اختصاصی بک‌اند خوانده و ذخیره می‌شوند.</p>
+            <div className={styles.toolbarActions} aria-label="عملیات بخش فعال">
+              {renderActiveSectionActions()}
             </div>
-          </aside>
+          </div>
 
-          <section key={activeSection} className={styles.content} data-section={activeSection} aria-labelledby={`general-settings-${activeSection}`}>
-            <SectionHeader
-              eyebrow="تنظیمات عمومی سامانه"
-              icon={activeSectionInfo.icon}
-              title={activeSectionInfo.title}
-              description={activeSectionInfo.description}
-              action={
-                activeSection === "frontend" || activeSection === "appearance" ? (
-                  <button type="button" className={styles.primaryButton} onClick={saveFrontendSettings}>
-                    <Save size={17} aria-hidden="true" />
-                    ذخیره تنظیمات فرانت
-                  </button>
-                ) : activeSection === "processing" ? (
-                  <span className={statusPillClass}>{processingLoading ? "در حال دریافت" : backendStatusLabel}</span>
-                ) : activeSection === "plate" ? (
-                  <span className={statusPillClass}>{plateSettingsLoading ? "در حال دریافت" : backendStatusLabel}</span>
-                ) : activeSection === "fire" ? (
-                  <span className={statusPillClass}>{fireSmokeSettingsLoading ? "در حال دریافت" : backendStatusLabel}</span>
-                ) : (
-                  <button type="button" className={styles.secondaryButton} onClick={checkBackend} disabled={checkingBackend}>
-                    <RefreshCcw size={17} aria-hidden="true" />
-                    {checkingBackend ? "در حال بررسی..." : "بررسی اتصال"}
-                  </button>
-                )
-              }
-            />
+          <nav className={styles.tabsContainer} aria-label="دسته‌بندی تنظیمات">
+            {navigationTabs.map((tab) => {
+              const Icon = tab.icon;
+              const isActive = activeSection === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  className={cx(styles.tabButton, isActive && styles.tabActive)}
+                  data-active={isActive}
+                  onClick={() => setActiveSection(tab.id)}
+                  aria-current={isActive ? "page" : undefined}
+                >
+                  <Icon size={18} strokeWidth={1.8} />
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </header>
 
-            {activeSection === "frontend" && (
+        {/* Content area */}
+        <div className={styles.contentArea}>
+          {activeSection === "frontend" && (
+            <section className={styles.sectionCard}>
+              <div className={styles.sectionToolbar}>
+                <div className={styles.sectionTitleGroup}>
+                  <LayoutDashboard size={22} className={styles.sectionIcon} />
+                  <div>
+                    <h2 className={styles.sectionTitle}>رابط و رفتار فرانت</h2>
+                    <p className={styles.sectionDescription}>هویت سامانه، تازه‌سازی، جدول‌ها و رسانه</p>
+                  </div>
+                </div>
+
+              </div>
+
               <div className={styles.sectionBody}>
                 <article className={styles.settingCard}>
                   <div className={styles.cardHeading}>
                     <span className={styles.cardIcon}>
-                      <Languages size={20} aria-hidden="true" />
+                      <Languages size={20} />
                     </span>
                     <div>
                       <h3>هویت رابط و رفتار تازه‌سازی</h3>
@@ -927,22 +945,19 @@ export default function GeneralSettingsPage() {
                   <div className={styles.fieldGrid}>
                     <label className={styles.fieldLabel}>
                       نام سامانه
-                      <input className="app-field" value={frontendSettings.siteName} onChange={(event) => updateFrontendSetting("siteName", event.target.value)} placeholder="نام نمایشی سامانه" />
+                      <input className="app-field" value={frontendSettings.siteName} onChange={(e) => updateFrontendSetting("siteName", e.target.value)} placeholder="نام نمایشی سامانه" />
                       <span className={styles.fieldHint}>در header و بعضی بخش‌های رابط کاربری استفاده می‌شود.</span>
                     </label>
-
                     <label className={styles.fieldLabel}>
                       زبان رابط کاربری
                       <ComboBox options={languageOptions} value={frontendSettings.language} onChange={(value) => updateFrontendSetting("language", value as FrontendSettings["language"])} placeholder="انتخاب زبان" icon="زبان" width="100%" />
                       <span className={styles.fieldHint}>زبان اصلی پروژه فارسی و RTL است.</span>
                     </label>
-
                     <label className={styles.fieldLabel}>
                       بازه refresh خودکار
                       <ComboBox options={refreshIntervalOptions} value={frontendSettings.refreshInterval} onChange={(value) => updateFrontendSetting("refreshInterval", Number(value))} placeholder="انتخاب بازه" icon="⟳" width="100%" />
                       <span className={styles.fieldHint}>مقدار فعلی: {refreshLabel}</span>
                     </label>
-
                     <label className={styles.fieldLabel}>
                       حالت مسیر رسانه
                       <ComboBox
@@ -961,7 +976,7 @@ export default function GeneralSettingsPage() {
                 <article className={styles.settingCard}>
                   <div className={styles.cardHeading}>
                     <span className={styles.cardIcon}>
-                      <SlidersHorizontal size={20} aria-hidden="true" />
+                      <SlidersHorizontal size={20} />
                     </span>
                     <div>
                       <h3>رفتار صفحات و جدول‌ها</h3>
@@ -973,109 +988,69 @@ export default function GeneralSettingsPage() {
                   <div className={styles.toggleGrid}>
                     <ToggleCard title="refresh خودکار" description="صفحات عملیاتی می‌توانند داده‌ها را در بازه انتخابی به‌روزرسانی کنند." checked={frontendSettings.autoRefresh} onChange={(value) => updateFrontendSetting("autoRefresh", value)} />
                     <ToggleCard title="جدول فشرده" description="تراکم جداول مدیریتی بیشتر شود تا داده بیشتری دیده شود." checked={frontendSettings.compactTables} onChange={(value) => updateFrontendSetting("compactTables", value)} />
-                    <ToggleCard
-                      title="نمایش toolbar جدول"
-                      description="ابزارهای جستجو، export و کنترل ستون‌ها در جداول نمایش داده شود."
-                      checked={frontendSettings.showTableToolbars}
-                      onChange={(value) => updateFrontendSetting("showTableToolbars", value)}
-                    />
-                    <ToggleCard
-                      title="بررسی وضعیت WebSocket"
-                      description="فرانت وضعیت اتصال realtime را در بخش‌های پشتیبانی‌شده کنترل کند."
-                      checked={frontendSettings.websocketStatusCheck}
-                      onChange={(value) => updateFrontendSetting("websocketStatusCheck", value)}
-                    />
+                    <ToggleCard title="نمایش toolbar جدول" description="ابزارهای جستجو، export و کنترل ستون‌ها در جداول نمایش داده شود." checked={frontendSettings.showTableToolbars} onChange={(value) => updateFrontendSetting("showTableToolbars", value)} />
+                    <ToggleCard title="بررسی وضعیت WebSocket" description="فرانت وضعیت اتصال realtime را در بخش‌های پشتیبانی‌شده کنترل کند." checked={frontendSettings.websocketStatusCheck} onChange={(value) => updateFrontendSetting("websocketStatusCheck", value)} />
                   </div>
                 </article>
 
                 <div className={styles.infoBanner}>
-                  <Database size={20} aria-hidden="true" />
+                  <Database size={20} />
                   <div>
                     <strong>محل ذخیره تنظیمات فرانت</strong>
                     <p>این گزینه‌ها در `app_settings` مرورگر ذخیره می‌شوند و با دکمه «ذخیره تنظیمات فرانت» ثبت نهایی خواهند شد.</p>
                   </div>
                 </div>
               </div>
-            )}
+            </section>
+          )}
 
-            {activeSection === "processing" && (
-              <div className={styles.sectionBody}>
-                {!canEditProcessingSettings && (
-                  <div className={styles.permissionNote} role="note">
-                    این بخش برای شما فقط خواندنی است. ذخیره و بازنشانی تنظیمات پردازش به نقش مدیر یا ابرمدیر نیاز دارد.
+          {activeSection === "processing" && (
+            <section className={styles.sectionCard}>
+              <div className={styles.sectionToolbar}>
+                <div className={styles.sectionTitleGroup}>
+                  <Gauge size={22} className={styles.sectionIcon} />
+                  <div>
+                    <h2 className={styles.sectionTitle}>پردازش سراسری</h2>
+                    <p className={styles.sectionDescription}>سوییچ‌ها، امتیازها و آستانه‌های بک‌اند</p>
                   </div>
-                )}
-
-                <div className={styles.processingToolbar}>
-                  <button type="button" className={styles.secondaryButton} onClick={() => void loadProcessingSettings()} disabled={processingLoading || processingSaving}>
-                    <RefreshCcw size={17} aria-hidden="true" />
-                    {processingLoading ? "در حال دریافت..." : "دریافت از بک‌اند"}
-                  </button>
-                  <button type="button" className={styles.secondaryButton} onClick={resetProcessingSettings} disabled={processingSaving || !canEditProcessingSettings}>
-                    <RefreshCcw size={17} aria-hidden="true" />
-                    بازنشانی پیش‌فرض
-                  </button>
-                  <button type="button" className={styles.primaryButton} onClick={saveProcessingSettings} disabled={processingSaving || processingLoading || !canEditProcessingSettings}>
-                    <Save size={17} aria-hidden="true" />
-                    {processingSaving ? "در حال ذخیره..." : "ذخیره تنظیمات پردازش"}
-                  </button>
                 </div>
 
+              </div>
+
+              {!canEditProcessingSettings && (
+                <div className={styles.permissionNote} role="note">
+                  این بخش برای شما فقط خواندنی است. ذخیره و بازنشانی تنظیمات پردازش به نقش مدیر یا ابرمدیر نیاز دارد.
+                </div>
+              )}
+
+              <div className={styles.sectionBody}>
                 <article className={styles.settingCard}>
                   <div className={styles.cardHeading}>
                     <span className={styles.cardIcon}>
-                      <Activity size={20} aria-hidden="true" />
+                      <Activity size={20} />
                     </span>
                     <div>
                       <h3>فعال‌سازی و لایه‌های خروجی</h3>
                       <p>رفتار پیش‌فرض پردازش و اجزایی که روی خروجی تصویری رسم می‌شوند.</p>
                     </div>
-                    <span className={statusPillClass}>{backendStatusLabel}</span>
+                    <span className={cx(styles.statusPill, backendStatus === "online" ? styles.statusPillOnline : backendStatus === "offline" ? styles.statusPillOffline : styles.statusPillUnknown)}>
+                      {backendStatusLabel}
+                    </span>
                   </div>
 
                   <div className={styles.toggleGrid}>
-                    <ToggleCard
-                      title="فعال‌سازی پردازش"
-                      description="backend فعلی سوییچ پردازش سراسری قابل‌ویرایش ارائه نمی‌کند."
-                      checked={processingSettings.enable_processing}
-                      disabled
-                      onChange={(value) => updateProcessingSetting("enable_processing", value)}
-                    />
-                    <ToggleCard
-                      title="نمایش کادر چهره"
-                      description="کادر تشخیص در خروجی و نمایش‌های پردازشی رسم شود."
-                      checked={processingSettings.draw_box}
-                      disabled={processingLoading || !canEditProcessingSettings}
-                      onChange={(value) => updateProcessingSetting("draw_box", value)}
-                    />
-                    <ToggleCard
-                      title="نمایش تصویر چهره"
-                      description="اطلاعات و باکس مربوط به چهره در خروجی فعال باشد."
-                      checked={processingSettings.draw_face}
-                      disabled={processingLoading || !canEditProcessingSettings}
-                      onChange={(value) => updateProcessingSetting("draw_face", value)}
-                    />
-                    <ToggleCard
-                      title="نمایش اسکلت"
-                      description="نمایش skeleton انسان در خروجی‌های پشتیبانی‌شده فعال شود."
-                      checked={processingSettings.draw_skeleton}
-                      disabled={processingLoading || !canEditProcessingSettings}
-                      onChange={(value) => updateProcessingSetting("draw_skeleton", value)}
-                    />
-                    <ToggleCard
-                      title="نمایش نواحی"
-                      description="زون‌ها و محدوده‌های تعریف‌شده روی تصویر نمایش داده شوند."
-                      checked={processingSettings.draw_zones}
-                      disabled={processingLoading || !canEditProcessingSettings}
-                      onChange={(value) => updateProcessingSetting("draw_zones", value)}
-                    />
+                    <ToggleCard title="فعال‌سازی پردازش" description="backend فعلی سوییچ پردازش سراسری قابل‌ویرایش ارائه نمی‌کند." checked={processingSettings.enable_processing} disabled onChange={(value) => updateProcessingSetting("enable_processing", value)} />
+                    <ToggleCard title="نمایش کادر چهره" description="کادر تشخیص در خروجی و نمایش‌های پردازشی رسم شود." checked={processingSettings.draw_box} disabled={processingLoading || !canEditProcessingSettings} onChange={(value) => updateProcessingSetting("draw_box", value)} />
+                    <ToggleCard title="نمایش تصویر چهره" description="اطلاعات و باکس مربوط به چهره در خروجی فعال باشد." checked={processingSettings.draw_face} disabled={processingLoading || !canEditProcessingSettings} onChange={(value) => updateProcessingSetting("draw_face", value)} />
+                    <ToggleCard title="نمایش اسکلت" description="نمایش skeleton انسان در خروجی‌های پشتیبانی‌شده فعال شود." checked={processingSettings.draw_skeleton} disabled={processingLoading || !canEditProcessingSettings} onChange={(value) => updateProcessingSetting("draw_skeleton", value)} />
+                    <ToggleCard title="نمایش نواحی" description="زون‌ها و محدوده‌های تعریف‌شده روی تصویر نمایش داده شوند." checked={processingSettings.draw_zones} disabled={processingLoading || !canEditProcessingSettings} onChange={(value) => updateProcessingSetting("draw_zones", value)} />
                   </div>
                 </article>
 
                 <article className={styles.settingCard}>
                   <div className={styles.cardHeading}>
                     <span className={styles.cardIcon}>
-                      <Gauge size={20} aria-hidden="true" />
+                      <Gauge size={20} />
                     </span>
                     <div>
                       <h3>امتیازها و آستانه‌ها</h3>
@@ -1085,85 +1060,41 @@ export default function GeneralSettingsPage() {
                   </div>
 
                   <div className={styles.processingGrid}>
-                    <RangeControl
-                      label="سطح حاشیه"
-                      description="backend فعلی فیلد margin_level ارائه نمی‌کند."
-                      value={processingSettings.margin_level}
-                      min={1}
-                      max={5}
-                      step={0.1}
-                      suffix="سطح"
-                      disabled
-                      onChange={(value) => updateProcessingSetting("margin_level", clampMargin(value))}
-                    />
-                    <RangeControl
-                      label="استانه تشخیص چهره"
-                      description="face_det_score؛ مقدار مجاز ۰ تا ۱"
-                      value={processingSettings.face_det_score}
-                      min={0}
-                      max={1}
-                      step={0.01}
-                      disabled={processingLoading || !canEditProcessingSettings}
-                      onChange={(value) => updateProcessingSetting("face_det_score", clampScore(value))}
-                    />
-                    <RangeControl
-                      label="آستانه شناسایی چهره"
-                      description="این کنترل با آستانه تأیید هویت backend همگام است."
-                      value={processingSettings.face_rec_score}
-                      min={0}
-                      max={1}
-                      step={0.01}
-                      disabled={processingLoading || !canEditProcessingSettings}
-                      onChange={(value) => updateProcessingSetting("face_rec_score", clampScore(value))}
-                    />
-                    <RangeControl
-                      label="استانه تشخیص انسان"
-                      description="human_det_score؛ مقدار مجاز ۰ تا ۱"
-                      value={processingSettings.human_det_score}
-                      min={0}
-                      max={1}
-                      step={0.01}
-                      disabled={processingLoading || !canEditProcessingSettings}
-                      onChange={(value) => updateProcessingSetting("human_det_score", clampScore(value))}
-                    />
-                    <RangeControl
-                      label="آستانه تأیید هویت"
-                      description="confirmation_threshold؛ مرز تشخیص قطعی"
-                      value={processingSettings.confirmation_threshold}
-                      min={0}
-                      max={1}
-                      step={0.01}
-                      disabled={processingLoading || !canEditProcessingSettings}
-                      onChange={(value) => updateProcessingSetting("confirmation_threshold", clampScore(value))}
-                    />
+                    <RangeControl label="سطح حاشیه" description="backend فعلی فیلد margin_level ارائه نمی‌کند." value={processingSettings.margin_level} min={1} max={5} step={0.1} suffix="سطح" disabled onChange={(value) => updateProcessingSetting("margin_level", clampMargin(value))} />
+                    <RangeControl label="استانه تشخیص چهره" description="face_det_score؛ مقدار مجاز ۰ تا ۱" value={processingSettings.face_det_score} min={0} max={1} step={0.01} disabled={processingLoading || !canEditProcessingSettings} onChange={(value) => updateProcessingSetting("face_det_score", clampScore(value))} />
+                    <RangeControl label="آستانه شناسایی چهره" description="این کنترل با آستانه تأیید هویت backend همگام است." value={processingSettings.face_rec_score} min={0} max={1} step={0.01} disabled={processingLoading || !canEditProcessingSettings} onChange={(value) => updateProcessingSetting("face_rec_score", clampScore(value))} />
+                    <RangeControl label="استانه تشخیص انسان" description="human_det_score؛ مقدار مجاز ۰ تا ۱" value={processingSettings.human_det_score} min={0} max={1} step={0.01} disabled={processingLoading || !canEditProcessingSettings} onChange={(value) => updateProcessingSetting("human_det_score", clampScore(value))} />
+                    <RangeControl label="آستانه تأیید هویت" description="confirmation_threshold؛ مرز تشخیص قطعی" value={processingSettings.confirmation_threshold} min={0} max={1} step={0.01} disabled={processingLoading || !canEditProcessingSettings} onChange={(value) => updateProcessingSetting("confirmation_threshold", clampScore(value))} />
                   </div>
                 </article>
               </div>
-            )}
+            </section>
+          )}
 
-            {activeSection === "plate" && (
-              <div className={styles.sectionBody}>
-                {!canEditProcessingSettings && (
-                  <div className={styles.permissionNote} role="note">
-                    این بخش برای شما فقط خواندنی است. ذخیره تنظیمات تشخیص پلاک به نقش مدیر یا ابرمدیر نیاز دارد.
+          {activeSection === "plate" && (
+            <section className={styles.sectionCard}>
+              <div className={styles.sectionToolbar}>
+                <div className={styles.sectionTitleGroup}>
+                  <CarFront size={22} className={styles.sectionIcon} />
+                  <div>
+                    <h2 className={styles.sectionTitle}>تنظیمات پلاک</h2>
+                    <p className={styles.sectionDescription}>آستانه‌ها، ابعاد خودرو و حاشیه برش</p>
                   </div>
-                )}
-
-                <div className={styles.processingToolbar}>
-                  <button type="button" className={styles.secondaryButton} onClick={() => void loadPlateSettings()} disabled={plateSettingsLoading || plateSettingsSaving}>
-                    <RefreshCcw size={17} aria-hidden="true" />
-                    {plateSettingsLoading ? "در حال دریافت..." : "دریافت تنظیمات پلاک"}
-                  </button>
-                  <button type="button" className={styles.primaryButton} onClick={savePlateSettings} disabled={plateSettingsSaving || plateSettingsLoading || !canEditProcessingSettings}>
-                    <Save size={17} aria-hidden="true" />
-                    {plateSettingsSaving ? "در حال ذخیره..." : "ذخیره تنظیمات پلاک"}
-                  </button>
                 </div>
 
+              </div>
+
+              {!canEditProcessingSettings && (
+                <div className={styles.permissionNote} role="note">
+                  این بخش برای شما فقط خواندنی است. ذخیره تنظیمات تشخیص پلاک به نقش مدیر یا ابرمدیر نیاز دارد.
+                </div>
+              )}
+
+              <div className={styles.sectionBody}>
                 <article className={styles.settingCard}>
                   <div className={styles.cardHeading}>
                     <span className={styles.cardIcon}>
-                      <CarFront size={20} aria-hidden="true" />
+                      <CarFront size={20} />
                     </span>
                     <div>
                       <h3>آستانه‌های تشخیص و OCR</h3>
@@ -1173,43 +1104,16 @@ export default function GeneralSettingsPage() {
                   </div>
 
                   <div className={styles.processingGrid}>
-                    <RangeControl
-                      label="اطمینان تشخیص خودرو"
-                      description="vehicle_confidence؛ حداقل امتیاز مدل تشخیص خودرو"
-                      value={plateSettings.vehicle_confidence}
-                      min={0}
-                      max={1}
-                      step={0.01}
-                      disabled={plateSettingsLoading || !canEditProcessingSettings}
-                      onChange={(value) => updatePlateSetting("vehicle_confidence", clampScore(value))}
-                    />
-                    <RangeControl
-                      label="اطمینان تشخیص پلاک"
-                      description="plate_confidence؛ حداقل امتیاز کادر پلاک"
-                      value={plateSettings.plate_confidence}
-                      min={0}
-                      max={1}
-                      step={0.01}
-                      disabled={plateSettingsLoading || !canEditProcessingSettings}
-                      onChange={(value) => updatePlateSetting("plate_confidence", clampScore(value))}
-                    />
-                    <RangeControl
-                      label="اطمینان OCR"
-                      description="ocr_confidence؛ حداقل اطمینان متن استخراج‌شده"
-                      value={plateSettings.ocr_confidence}
-                      min={0}
-                      max={1}
-                      step={0.01}
-                      disabled={plateSettingsLoading || !canEditProcessingSettings}
-                      onChange={(value) => updatePlateSetting("ocr_confidence", clampScore(value))}
-                    />
+                    <RangeControl label="اطمینان تشخیص خودرو" description="vehicle_confidence؛ حداقل امتیاز مدل تشخیص خودرو" value={plateSettings.vehicle_confidence} min={0} max={1} step={0.01} disabled={plateSettingsLoading || !canEditProcessingSettings} onChange={(value) => updatePlateSetting("vehicle_confidence", clampScore(value))} />
+                    <RangeControl label="اطمینان تشخیص پلاک" description="plate_confidence؛ حداقل امتیاز کادر پلاک" value={plateSettings.plate_confidence} min={0} max={1} step={0.01} disabled={plateSettingsLoading || !canEditProcessingSettings} onChange={(value) => updatePlateSetting("plate_confidence", clampScore(value))} />
+                    <RangeControl label="اطمینان OCR" description="ocr_confidence؛ حداقل اطمینان متن استخراج‌شده" value={plateSettings.ocr_confidence} min={0} max={1} step={0.01} disabled={plateSettingsLoading || !canEditProcessingSettings} onChange={(value) => updatePlateSetting("ocr_confidence", clampScore(value))} />
                   </div>
                 </article>
 
                 <article className={styles.settingCard}>
                   <div className={styles.cardHeading}>
                     <span className={styles.cardIcon}>
-                      <SlidersHorizontal size={20} aria-hidden="true" />
+                      <SlidersHorizontal size={20} />
                     </span>
                     <div>
                       <h3>ابعاد خودرو و حاشیه برش</h3>
@@ -1229,7 +1133,7 @@ export default function GeneralSettingsPage() {
                         step={1}
                         value={plateSettings.min_vehicle_width_pixels}
                         disabled={plateSettingsLoading || !canEditProcessingSettings}
-                        onChange={(event: ChangeEvent<HTMLInputElement>) => updatePlateSetting("min_vehicle_width_pixels", Number(event.target.value))}
+                        onChange={(e) => updatePlateSetting("min_vehicle_width_pixels", Number(e.target.value))}
                       />
                       <span className={styles.fieldHint}>min_vehicle_width_pixels؛ عدد صحیح بین ۱ تا ۴۰۹۶</span>
                     </label>
@@ -1243,63 +1147,47 @@ export default function GeneralSettingsPage() {
                         step={1}
                         value={plateSettings.min_vehicle_height_pixels}
                         disabled={plateSettingsLoading || !canEditProcessingSettings}
-                        onChange={(event: ChangeEvent<HTMLInputElement>) => updatePlateSetting("min_vehicle_height_pixels", Number(event.target.value))}
+                        onChange={(e) => updatePlateSetting("min_vehicle_height_pixels", Number(e.target.value))}
                       />
                       <span className={styles.fieldHint}>min_vehicle_height_pixels؛ عدد صحیح بین ۱ تا ۴۰۹۶</span>
                     </label>
                   </div>
 
                   <div className={styles.processingGrid}>
-                    <RangeControl
-                      label="حداقل نسبت مساحت خودرو"
-                      description="min_vehicle_area_ratio؛ سهم خودرو از کل تصویر"
-                      value={plateSettings.min_vehicle_area_ratio}
-                      min={0}
-                      max={1}
-                      step={0.001}
-                      disabled={plateSettingsLoading || !canEditProcessingSettings}
-                      onChange={(value) => updatePlateSetting("min_vehicle_area_ratio", clampScore(value))}
-                    />
-                    <RangeControl
-                      label="نسبت حاشیه برش خودرو"
-                      description="vehicle_crop_padding_ratio؛ فضای اضافه اطراف crop"
-                      value={plateSettings.vehicle_crop_padding_ratio}
-                      min={0}
-                      max={0.5}
-                      step={0.01}
-                      disabled={plateSettingsLoading || !canEditProcessingSettings}
-                      onChange={(value) => updatePlateSetting("vehicle_crop_padding_ratio", Math.min(0.5, Math.max(0, value)))}
-                    />
+                    <RangeControl label="حداقل نسبت مساحت خودرو" description="min_vehicle_area_ratio؛ سهم خودرو از کل تصویر" value={plateSettings.min_vehicle_area_ratio} min={0} max={1} step={0.001} disabled={plateSettingsLoading || !canEditProcessingSettings} onChange={(value) => updatePlateSetting("min_vehicle_area_ratio", clampScore(value))} />
+                    <RangeControl label="نسبت حاشیه برش خودرو" description="vehicle_crop_padding_ratio؛ فضای اضافه اطراف crop" value={plateSettings.vehicle_crop_padding_ratio} min={0} max={0.5} step={0.01} disabled={plateSettingsLoading || !canEditProcessingSettings} onChange={(value) => updatePlateSetting("vehicle_crop_padding_ratio", Math.min(0.5, Math.max(0, value)))} />
                   </div>
 
                   <p className={styles.fieldHint}>آخرین همگام‌سازی: {formatDateTime(plateSettingsLastSync || plateSettings.updated_at_utc)}</p>
                 </article>
               </div>
-            )}
+            </section>
+          )}
 
-            {activeSection === "fire" && (
-              <div className={styles.sectionBody}>
-                {!canEditProcessingSettings && (
-                  <div className={styles.permissionNote} role="note">
-                    این بخش برای شما فقط خواندنی است. ذخیره تنظیمات تشخیص حریق و دود به نقش مدیر یا ابرمدیر نیاز دارد.
+          {activeSection === "fire" && (
+            <section className={styles.sectionCard}>
+              <div className={styles.sectionToolbar}>
+                <div className={styles.sectionTitleGroup}>
+                  <Flame size={22} className={styles.sectionIcon} />
+                  <div>
+                    <h2 className={styles.sectionTitle}>تنظیمات حریق و دود</h2>
+                    <p className={styles.sectionDescription}>پنجره زمانی و آستانه‌های شدت رخداد</p>
                   </div>
-                )}
-
-                <div className={styles.processingToolbar}>
-                  <button type="button" className={styles.secondaryButton} onClick={() => void loadFireSmokeSettings()} disabled={fireSmokeSettingsLoading || fireSmokeSettingsSaving}>
-                    <RefreshCcw size={17} aria-hidden="true" />
-                    {fireSmokeSettingsLoading ? "در حال دریافت..." : "دریافت تنظیمات حریق"}
-                  </button>
-                  <button type="button" className={styles.primaryButton} onClick={saveFireSmokeSettings} disabled={fireSmokeSettingsSaving || fireSmokeSettingsLoading || !canEditProcessingSettings}>
-                    <Save size={17} aria-hidden="true" />
-                    {fireSmokeSettingsSaving ? "در حال ذخیره..." : "ذخیره تنظیمات حریق"}
-                  </button>
                 </div>
 
+              </div>
+
+              {!canEditProcessingSettings && (
+                <div className={styles.permissionNote} role="note">
+                  این بخش برای شما فقط خواندنی است. ذخیره تنظیمات تشخیص حریق و دود به نقش مدیر یا ابرمدیر نیاز دارد.
+                </div>
+              )}
+
+              <div className={styles.sectionBody}>
                 <article className={styles.settingCard}>
                   <div className={styles.cardHeading}>
                     <span className={styles.cardIcon}>
-                      <Flame size={20} aria-hidden="true" />
+                      <Flame size={20} />
                     </span>
                     <div>
                       <h3>پنجره زمانی تشخیص</h3>
@@ -1309,24 +1197,14 @@ export default function GeneralSettingsPage() {
                   </div>
 
                   <div className={styles.processingGrid}>
-                    <RangeControl
-                      label="مدت پنجره زمانی"
-                      description="window_seconds؛ بازه تجمیع تشخیص‌ها"
-                      value={fireSmokeSettings.window_seconds}
-                      min={0.25}
-                      max={300}
-                      step={0.25}
-                      suffix="ثانیه"
-                      disabled={fireSmokeSettingsLoading || !canEditProcessingSettings}
-                      onChange={(value) => updateFireSmokeSetting("window_seconds", value)}
-                    />
+                    <RangeControl label="مدت پنجره زمانی" description="window_seconds؛ بازه تجمیع تشخیص‌ها" value={fireSmokeSettings.window_seconds} min={0.25} max={300} step={0.25} suffix="ثانیه" disabled={fireSmokeSettingsLoading || !canEditProcessingSettings} onChange={(value) => updateFireSmokeSetting("window_seconds", value)} />
                   </div>
                 </article>
 
                 <article className={styles.settingCard}>
                   <div className={styles.cardHeading}>
                     <span className={styles.cardIcon}>
-                      <SlidersHorizontal size={20} aria-hidden="true" />
+                      <SlidersHorizontal size={20} />
                     </span>
                     <div>
                       <h3>آستانه‌های شدت رخداد</h3>
@@ -1346,7 +1224,7 @@ export default function GeneralSettingsPage() {
                         step={1}
                         value={fireSmokeSettings.low_count}
                         disabled={fireSmokeSettingsLoading || !canEditProcessingSettings}
-                        onChange={(event: ChangeEvent<HTMLInputElement>) => updateFireSmokeSetting("low_count", Number(event.target.value))}
+                        onChange={(e) => updateFireSmokeSetting("low_count", Number(e.target.value))}
                       />
                       <span className={styles.fieldHint}>low_count؛ عدد صحیح بین ۱ تا ۱۰۰٬۰۰۰</span>
                     </label>
@@ -1360,7 +1238,7 @@ export default function GeneralSettingsPage() {
                         step={1}
                         value={fireSmokeSettings.medium_count}
                         disabled={fireSmokeSettingsLoading || !canEditProcessingSettings}
-                        onChange={(event: ChangeEvent<HTMLInputElement>) => updateFireSmokeSetting("medium_count", Number(event.target.value))}
+                        onChange={(e) => updateFireSmokeSetting("medium_count", Number(e.target.value))}
                       />
                       <span className={styles.fieldHint}>medium_count؛ باید بیشتر از آستانه پایین باشد</span>
                     </label>
@@ -1374,7 +1252,7 @@ export default function GeneralSettingsPage() {
                         step={1}
                         value={fireSmokeSettings.high_count}
                         disabled={fireSmokeSettingsLoading || !canEditProcessingSettings}
-                        onChange={(event: ChangeEvent<HTMLInputElement>) => updateFireSmokeSetting("high_count", Number(event.target.value))}
+                        onChange={(e) => updateFireSmokeSetting("high_count", Number(e.target.value))}
                       />
                       <span className={styles.fieldHint}>high_count؛ باید بیشتر از آستانه متوسط باشد</span>
                     </label>
@@ -1383,13 +1261,26 @@ export default function GeneralSettingsPage() {
                   <p className={styles.fieldHint}>آخرین همگام‌سازی: {formatDateTime(fireSmokeSettingsLastSync || fireSmokeSettings.updated_at_utc)}</p>
                 </article>
               </div>
-            )}
+            </section>
+          )}
 
-            {activeSection === "appearance" && (
+          {activeSection === "appearance" && (
+            <section className={styles.sectionCard}>
+              <div className={styles.sectionToolbar}>
+                <div className={styles.sectionTitleGroup}>
+                  <Palette size={22} className={styles.sectionIcon} />
+                  <div>
+                    <h2 className={styles.sectionTitle}>ظاهر و خوانایی</h2>
+                    <p className={styles.sectionDescription}>تم، رنگ، فونت، اندازه و کنتراست</p>
+                  </div>
+                </div>
+
+              </div>
+
               <div className={styles.sectionBody}>
                 <article className={styles.settingCard}>
                   <div className={styles.cardHeading}>
-                    <span className={styles.cardIcon}>{theme === "dark" ? <Moon size={20} aria-hidden="true" /> : <Sun size={20} aria-hidden="true" />}</span>
+                    <span className={styles.cardIcon}>{theme === "dark" ? <Moon size={20} /> : <Sun size={20} />}</span>
                     <div>
                       <h3>حالت نمایش</h3>
                       <p>حالت روشن یا تاریک را متناسب با محیط کاری انتخاب کنید.</p>
@@ -1405,13 +1296,13 @@ export default function GeneralSettingsPage() {
                         <i />
                       </span>
                       <span className={styles.modeLabel}>
-                        <Sun size={19} aria-hidden="true" />
+                        <Sun size={19} />
                         <span>
                           <strong>حالت روشن</strong>
                           <small>مناسب محیط‌های پرنور</small>
                         </span>
                       </span>
-                      {theme === "light" && <Check size={17} className={styles.selectedCheck} aria-hidden="true" />}
+                      {theme === "light" && <Check size={17} className={styles.selectedCheck} />}
                     </button>
 
                     <button type="button" className={styles.modeCard} data-active={theme === "dark" ? "true" : "false"} role="radio" aria-checked={theme === "dark"} onClick={() => setThemeMode("dark")}>
@@ -1421,13 +1312,13 @@ export default function GeneralSettingsPage() {
                         <i />
                       </span>
                       <span className={styles.modeLabel}>
-                        <Moon size={19} aria-hidden="true" />
+                        <Moon size={19} />
                         <span>
                           <strong>حالت تاریک</strong>
                           <small>کاهش درخشش و خستگی چشم</small>
                         </span>
                       </span>
-                      {theme === "dark" && <Check size={17} className={styles.selectedCheck} aria-hidden="true" />}
+                      {theme === "dark" && <Check size={17} className={styles.selectedCheck} />}
                     </button>
                   </div>
                 </article>
@@ -1435,7 +1326,7 @@ export default function GeneralSettingsPage() {
                 <article className={styles.settingCard}>
                   <div className={styles.cardHeading}>
                     <span className={styles.cardIcon}>
-                      <Type size={20} aria-hidden="true" />
+                      <Type size={20} />
                     </span>
                     <div>
                       <h3>فونت و خوانایی</h3>
@@ -1463,7 +1354,7 @@ export default function GeneralSettingsPage() {
                 <article className={styles.settingCard}>
                   <div className={styles.cardHeading}>
                     <span className={styles.cardIcon} style={{ color: activePalette?.color }}>
-                      <Palette size={20} aria-hidden="true" />
+                      <Palette size={20} />
                     </span>
                     <div>
                       <h3>رنگ پوسته</h3>
@@ -1488,7 +1379,7 @@ export default function GeneralSettingsPage() {
                       return (
                         <button key={item.value} type="button" className={styles.paletteOption} data-active={selected ? "true" : "false"} role="radio" aria-checked={selected} onClick={() => setPalette(item.value)}>
                           <span className={styles.paletteSwatch} style={{ backgroundColor: item.color }}>
-                            {selected && <Check size={16} aria-hidden="true" />}
+                            {selected && <Check size={16} />}
                           </span>
                           <span>{item.label}</span>
                         </button>
@@ -1500,7 +1391,7 @@ export default function GeneralSettingsPage() {
                 <article className={styles.previewCard}>
                   <div className={styles.previewHeader}>
                     <span>
-                      <Eye size={18} aria-hidden="true" />
+                      <Eye size={18} />
                       پیش‌نمایش زنده
                     </span>
                     <small>تغییرات ThemeProvider بلافاصله اعمال می‌شوند</small>
@@ -1508,7 +1399,7 @@ export default function GeneralSettingsPage() {
                   <div className={styles.previewSurface}>
                     <div className={styles.previewToolbar}>
                       <span className={styles.previewLogo}>
-                        <Sparkles size={16} aria-hidden="true" />
+                        <Sparkles size={16} />
                       </span>
                       <span className={styles.previewLines}>
                         <i />
@@ -1528,14 +1419,27 @@ export default function GeneralSettingsPage() {
                   </div>
                 </article>
               </div>
-            )}
+            </section>
+          )}
 
-            {activeSection === "connections" && (
+          {activeSection === "connections" && (
+            <section className={styles.sectionCard}>
+              <div className={styles.sectionToolbar}>
+                <div className={styles.sectionTitleGroup}>
+                  <Wifi size={22} className={styles.sectionIcon} />
+                  <div>
+                    <h2 className={styles.sectionTitle}>اتصال و وضعیت</h2>
+                    <p className={styles.sectionDescription}>سلامت سرویس‌ها، همگام‌سازی و endpointها</p>
+                  </div>
+                </div>
+
+              </div>
+
               <div className={styles.sectionBody}>
                 <div className={styles.connectionSummaryGrid}>
                   <article className={styles.summaryCard}>
                     <span className={styles.summaryIcon}>
-                      <Database size={20} aria-hidden="true" />
+                      <Database size={20} />
                     </span>
                     <span>
                       <small>آخرین ذخیره فرانت</small>
@@ -1544,7 +1448,7 @@ export default function GeneralSettingsPage() {
                   </article>
                   <article className={styles.summaryCard}>
                     <span className={styles.summaryIcon}>
-                      <RefreshCcw size={20} aria-hidden="true" />
+                      <RefreshCcw size={20} />
                     </span>
                     <span>
                       <small>آخرین sync پردازش</small>
@@ -1553,7 +1457,7 @@ export default function GeneralSettingsPage() {
                   </article>
                   <article className={styles.summaryCard}>
                     <span className={styles.summaryIcon}>
-                      <Server size={20} aria-hidden="true" />
+                      <Server size={20} />
                     </span>
                     <span>
                       <small>شناسه تنظیمات بک‌اند</small>
@@ -1562,7 +1466,7 @@ export default function GeneralSettingsPage() {
                   </article>
                   <article className={styles.summaryCard}>
                     <span className={styles.summaryIcon} data-status={backendStatus}>
-                      {backendStatus === "online" ? <CircleCheck size={20} aria-hidden="true" /> : <Wifi size={20} aria-hidden="true" />}
+                      {backendStatus === "online" ? <CircleCheck size={20} /> : <Wifi size={20} />}
                     </span>
                     <span>
                       <small>وضعیت اتصال</small>
@@ -1574,82 +1478,54 @@ export default function GeneralSettingsPage() {
                 <article className={styles.settingCard}>
                   <div className={styles.cardHeading}>
                     <span className={styles.cardIcon}>
-                      <Server size={20} aria-hidden="true" />
+                      <Server size={20} />
                     </span>
                     <div>
                       <h3>Endpointهای فعال</h3>
                       <p>مسیرهای واقعی مورد استفاده صفحه بدون تغییر در ساختار پروژه.</p>
                     </div>
-                    <span className={statusPillClass}>{backendStatusLabel}</span>
+                    <span className={cx(styles.statusPill, backendStatus === "online" ? styles.statusPillOnline : backendStatus === "offline" ? styles.statusPillOffline : styles.statusPillUnknown)}>
+                      {backendStatusLabel}
+                    </span>
                   </div>
 
                   <div className={styles.endpointGrid} role="table" aria-label="Endpointهای فعال">
                     <div className={styles.endpointTile} role="row">
-                      <span className={styles.endpointName} role="cell">
-                        FastAPI
-                      </span>
-                      <span className={styles.endpointMethod} role="cell">
-                        BASE
-                      </span>
+                      <span className={styles.endpointName} role="cell">FastAPI</span>
+                      <span className={styles.endpointMethod} role="cell">BASE</span>
                       <code role="cell">{URLs.fastapi.api}</code>
-                      <span className={styles.endpointStatus} data-status={backendStatus} role="cell">
-                        {backendStatusLabel}
-                      </span>
+                      <span className={styles.endpointStatus} data-status={backendStatus} role="cell">{backendStatusLabel}</span>
                     </div>
                     <div className={styles.endpointTile} role="row">
-                      <span className={styles.endpointName} role="cell">
-                        General Settings
-                      </span>
-                      <span className={styles.endpointMethod} role="cell">
-                        GET / PATCH
-                      </span>
+                      <span className={styles.endpointName} role="cell">General Settings</span>
+                      <span className={styles.endpointMethod} role="cell">GET / PATCH</span>
                       <code role="cell">{URLs.fastapi.generalSettings}</code>
-                      <span className={styles.endpointStatus} data-status={backendStatus} role="cell">
-                        {backendStatusLabel}
-                      </span>
+                      <span className={styles.endpointStatus} data-status={backendStatus} role="cell">{backendStatusLabel}</span>
                     </div>
                     <div className={styles.endpointTile} role="row">
-                      <span className={styles.endpointName} role="cell">
-                        Plate Settings
-                      </span>
-                      <span className={styles.endpointMethod} role="cell">
-                        GET / PUT
-                      </span>
+                      <span className={styles.endpointName} role="cell">Plate Settings</span>
+                      <span className={styles.endpointMethod} role="cell">GET / PUT</span>
                       <code role="cell">{URLs.fastapi.plateSettingsGeneral}</code>
-                      <span className={styles.endpointStatus} data-status={backendStatus} role="cell">
-                        {backendStatusLabel}
-                      </span>
+                      <span className={styles.endpointStatus} data-status={backendStatus} role="cell">{backendStatusLabel}</span>
                     </div>
                     <div className={styles.endpointTile} role="row">
-                      <span className={styles.endpointName} role="cell">
-                        Fire / Smoke Settings
-                      </span>
-                      <span className={styles.endpointMethod} role="cell">
-                        GET / PUT
-                      </span>
+                      <span className={styles.endpointName} role="cell">Fire / Smoke Settings</span>
+                      <span className={styles.endpointMethod} role="cell">GET / PUT</span>
                       <code role="cell">{URLs.fastapi.fireSmokeSettings}</code>
-                      <span className={styles.endpointStatus} data-status={backendStatus} role="cell">
-                        {backendStatusLabel}
-                      </span>
+                      <span className={styles.endpointStatus} data-status={backendStatus} role="cell">{backendStatusLabel}</span>
                     </div>
                     <div className={styles.endpointTile} role="row">
-                      <span className={styles.endpointName} role="cell">
-                        WebSocket
-                      </span>
-                      <span className={styles.endpointMethod} role="cell">
-                        WS
-                      </span>
+                      <span className={styles.endpointName} role="cell">WebSocket</span>
+                      <span className={styles.endpointMethod} role="cell">WS</span>
                       <code role="cell">{URLs.websocket.base}</code>
-                      <span className={styles.endpointStatus} data-status={backendStatus} role="cell">
-                        {backendStatusLabel}
-                      </span>
+                      <span className={styles.endpointStatus} data-status={backendStatus} role="cell">{backendStatusLabel}</span>
                     </div>
                   </div>
                 </article>
 
                 <article className={styles.managementCard}>
                   <span className={styles.managementIcon}>
-                    <Info size={21} aria-hidden="true" />
+                    <Info size={21} />
                   </span>
                   <div>
                     <h3>منبع داده و سطح دسترسی</h3>
@@ -1661,37 +1537,38 @@ export default function GeneralSettingsPage() {
 
                 <div className={styles.connectionActions}>
                   <button type="button" className={styles.secondaryButton} onClick={checkBackend} disabled={checkingBackend}>
-                    <Wifi size={17} aria-hidden="true" />
+                    <Wifi size={17} />
                     {checkingBackend ? "در حال بررسی..." : "بررسی بک‌اند و WebSocket"}
                   </button>
                   <button type="button" className={styles.secondaryButton} onClick={() => void loadProcessingSettings()} disabled={processingLoading || processingSaving}>
-                    <RefreshCcw size={17} aria-hidden="true" />
+                    <RefreshCcw size={17} />
                     {processingLoading ? "در حال همگام‌سازی..." : "همگام‌سازی پردازش"}
                   </button>
                   <button type="button" className={styles.secondaryButton} onClick={() => void loadPlateSettings()} disabled={plateSettingsLoading || plateSettingsSaving}>
-                    <CarFront size={17} aria-hidden="true" />
+                    <CarFront size={17} />
                     {plateSettingsLoading ? "در حال همگام‌سازی..." : "همگام‌سازی تنظیمات پلاک"}
                   </button>
                   <button type="button" className={styles.secondaryButton} onClick={() => void loadFireSmokeSettings()} disabled={fireSmokeSettingsLoading || fireSmokeSettingsSaving}>
-                    <Flame size={17} aria-hidden="true" />
+                    <Flame size={17} />
                     {fireSmokeSettingsLoading ? "در حال همگام‌سازی..." : "همگام‌سازی تنظیمات حریق"}
                   </button>
                 </div>
               </div>
-            )}
-          </section>
+            </section>
+          )}
         </div>
 
         <footer className={styles.pageFooter}>
           <span>
-            <CircleCheck size={17} aria-hidden="true" />
+            <CircleCheck size={17} />
             تمام قابلیت‌های نسخه قبلی حفظ شده‌اند
           </span>
           <span>
-            <ShieldCheck size={17} aria-hidden="true" />
+            <ShieldCheck size={17} />
             دسترسی‌های پردازش بدون تغییر
           </span>
         </footer>
+        </div>
       </main>
     </Layout>
   );

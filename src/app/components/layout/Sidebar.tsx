@@ -400,7 +400,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
               rgba(var(--accent-rgb, 99, 102, 241), 0.18),
               transparent 34%
             ),
-            rgba(2, 6, 23, 0.66);
+            rgba(8, 10, 14, 0.68);
           backdrop-filter: blur(0);
           opacity: 0;
           visibility: hidden;
@@ -429,12 +429,12 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
           color: var(--text-primary);
           border-radius: 26px;
           background: ${isDark
-            ? "linear-gradient(180deg, #16162A 0%, #1E1E2E 100%)"
+            ? "linear-gradient(180deg, var(--navbar-bg) 0%, var(--background-solid) 100%)"
             : "linear-gradient(180deg, #E4E8F0 0%, #F0F2F8 100%)"};
-          border: 1px solid ${isDark ? "#3D3D5C" : "#C8CDE0"};
+          border: 1px solid ${isDark ? "var(--navbar-border)" : "#C8CDE0"};
           box-shadow:
             ${isDark
-              ? "-24px 0 72px rgba(5,5,16,0.58), 0 0 28px rgba(var(--accent-rgb, 74, 108, 247), 0.12)"
+              ? "-24px 0 72px rgba(5,7,10,0.6), 0 0 22px rgba(var(--accent-rgb, 74, 108, 247), 0.07)"
               : "-20px 0 58px rgba(31,36,48,0.2)"},
             inset 0 1px 0 rgba(255, 255, 255, ${isDark ? "0.06" : "0.5"});
           transition: right 320ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -736,7 +736,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
           border-radius: 16px;
           cursor: pointer;
           color: var(--text-secondary);
-          background: ${isDark ? "rgba(45, 45, 68, 0.42)" : "rgba(255, 255, 255, 0.46)"};
+          background: ${isDark ? "color-mix(in srgb, var(--card-bg) 84%, transparent)" : "rgba(255, 255, 255, 0.46)"};
           text-align: right;
           transition:
             color 160ms ease,

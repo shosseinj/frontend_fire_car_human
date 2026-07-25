@@ -594,12 +594,12 @@
 .lightPreview > span { background: #cbd5e1; }
 
 .darkPreview {
-  border: 1px solid #263247;
-  background: #111827;
+  border: 1px solid #343a46;
+  background: #14161b;
 }
 
-.darkPreview::before { background: #e2e8f0; }
-.darkPreview > span { background: #475569; }
+.darkPreview::before { background: #f4f6fa; }
+.darkPreview > span { background: #454c5a; }
 
 .modeLabel {
   display: flex;
