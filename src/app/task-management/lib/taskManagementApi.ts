@@ -14,6 +14,8 @@ type CameraApiItem = {
   name: string;
   source_uri: string | null;
   source_type?: string;
+  enabled?: boolean;
+  tasks?: CameraTask[];
   frame_width?: number;
   frame_height?: number;
   metadata?: Record<string, unknown>;
@@ -26,6 +28,7 @@ type SourceApiItem = {
   enabled: boolean;
   tasks: CameraTask[];
   source_uri: string | null;
+  source_type?: string;
   frame_width?: number;
   frame_height?: number;
   metadata?: Record<string, unknown>;
@@ -40,6 +43,46 @@ type StaticVideoApiItem = {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
+const THRESHOLD_KEYS: Array<keyof TaskThresholds> = [
+  "fire_confidence",
+  "smoke_confidence",
+  "plate_confidence",
+  "plate_iou",
+  "vehicle_confidence",
+  "vehicle_iou",
+  "face_human_confidence",
+  "face_detection_confidence",
+  "face_recognition_threshold",
+];
+
+const firstString = (record: Record<string, unknown>, keys: string[]): string | undefined => {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === "string" && value.trim()) return value;
+  }
+  return undefined;
+};
+
+const firstNumber = (record: Record<string, unknown>, keys: string[]): number | undefined => {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === "number" && Number.isFinite(value)) return value;
+  }
+  return undefined;
+};
+
+const extractList = (payload: unknown, preferredKeys: string[]): unknown[] => {
+  if (Array.isArray(payload)) return payload;
+  if (!isRecord(payload)) return [];
+
+  for (const key of [...preferredKeys, "items", "data", "results", "records"]) {
+    const value = payload[key];
+    if (Array.isArray(value)) return value;
+  }
+
+  return [];
+};
+
 const readJson = async (response: Response, fallbackMessage: string): Promise<unknown> => {
   const payload = await response.json().catch(() => null);
   if (!response.ok) {
@@ -49,61 +92,94 @@ const readJson = async (response: Response, fallbackMessage: string): Promise<un
   return payload;
 };
 
-const parseCameraItems = (value: unknown): CameraApiItem[] => {
-  if (!Array.isArray(value)) return [];
-  return value.flatMap((item) => {
-    if (!isRecord(item) || typeof item.camera_id !== "string" || typeof item.name !== "string") return [];
+const fetchPayload = async (url: string, fallbackMessage: string): Promise<unknown> =>
+  readJson(await authFetch(url, { cache: "no-store" }), fallbackMessage);
+
+const parseCameraItems = (value: unknown): CameraApiItem[] =>
+  extractList(value, ["cameras"]).flatMap((item) => {
+    if (!isRecord(item)) return [];
+
+    const cameraId = firstString(item, ["camera_id", "source_id", "id"]);
+    const name = firstString(item, ["name", "camera_name", "title"]);
+    if (!cameraId || !name) return [];
+
+    const topLevelSettings: Record<string, unknown> = {};
+    THRESHOLD_KEYS.forEach((key) => {
+      if (typeof item[key] === "number") topLevelSettings[key] = item[key];
+    });
+
     return [{
-      camera_id: item.camera_id,
-      name: item.name,
-      source_uri: typeof item.source_uri === "string" ? item.source_uri : null,
-      source_type: typeof item.source_type === "string" ? item.source_type : undefined,
-      frame_width: typeof item.frame_width === "number" ? item.frame_width : undefined,
-      frame_height: typeof item.frame_height === "number" ? item.frame_height : undefined,
+      camera_id: cameraId,
+      name,
+      source_uri: firstString(item, ["source_uri", "camera_url", "path", "file_path"]) ?? null,
+      source_type: firstString(item, ["source_type", "camera_type", "type"]),
+      enabled: typeof item.enabled === "boolean" ? item.enabled : undefined,
+      tasks: Array.isArray(item.tasks) ? item.tasks.filter(isCameraTask) : undefined,
+      frame_width: firstNumber(item, ["frame_width", "width"]),
+      frame_height: firstNumber(item, ["frame_height", "height"]),
       metadata: isRecord(item.metadata) ? item.metadata : {},
-      effective_settings: isRecord(item.effective_settings) ? item.effective_settings : {},
+      effective_settings: isRecord(item.effective_settings)
+        ? item.effective_settings
+        : isRecord(item.effective)
+          ? item.effective
+          : topLevelSettings,
     }];
   });
-};
 
-const parseSourceItems = (value: unknown): SourceApiItem[] => {
-  if (!Array.isArray(value)) return [];
-  return value.flatMap((item) => {
-    if (!isRecord(item) || typeof item.source_id !== "string" || typeof item.name !== "string") return [];
+const parseSourceItems = (value: unknown): SourceApiItem[] =>
+  extractList(value, ["sources"]).flatMap((item) => {
+    if (!isRecord(item)) return [];
+
+    const sourceId = firstString(item, ["source_id", "camera_id", "id"]);
+    const name = firstString(item, ["name", "camera_name", "title"]);
+    if (!sourceId || !name) return [];
+
     const tasks = Array.isArray(item.tasks) ? item.tasks.filter(isCameraTask) : [];
     return [{
-      source_id: item.source_id,
-      name: item.name,
+      source_id: sourceId,
+      name,
       enabled: typeof item.enabled === "boolean" ? item.enabled : true,
       tasks,
-      source_uri: typeof item.source_uri === "string" ? item.source_uri : null,
-      frame_width: typeof item.frame_width === "number" ? item.frame_width : undefined,
-      frame_height: typeof item.frame_height === "number" ? item.frame_height : undefined,
+      source_uri: firstString(item, ["source_uri", "camera_url", "path", "file_path"]) ?? null,
+      source_type: firstString(item, ["source_type", "type"]),
+      frame_width: firstNumber(item, ["frame_width", "width"]),
+      frame_height: firstNumber(item, ["frame_height", "height"]),
       metadata: isRecord(item.metadata) ? item.metadata : {},
     }];
   });
-};
 
-const parseStaticVideoItems = (value: unknown): StaticVideoApiItem[] => {
-  if (!Array.isArray(value)) return [];
-  return value.flatMap((item) => {
-    if (!isRecord(item) || typeof item.source_uri !== "string" || typeof item.name !== "string") return [];
-    return [{ source_uri: item.source_uri, name: item.name, source_type: "static_video" }];
+const parseStaticVideoItems = (value: unknown): StaticVideoApiItem[] =>
+  extractList(value, ["static_videos", "staticVideos", "videos"]).flatMap((item) => {
+    if (!isRecord(item)) return [];
+
+    const sourceUri = firstString(item, ["source_uri", "file_path", "path", "url", "source_id", "id"]);
+    const name = firstString(item, ["name", "title", "filename", "file_name"]);
+    if (!sourceUri || !name) return [];
+
+    return [{
+      source_uri: sourceUri,
+      name,
+      source_type: firstString(item, ["source_type", "type"]) ?? "static_video",
+    }];
   });
-};
 
 export const fetchProcessingSources = async (): Promise<ProcessingSource[]> => {
-  const [cameraResponse, sourceResponse, staticVideoResponse] = await Promise.all([
-    authFetch(URLs.fastapi.cameras, { cache: "no-store" }),
-    authFetch(URLs.fastapi.sources, { cache: "no-store" }),
-    authFetch(URLs.fastapi.staticVideos, { cache: "no-store" }),
+  const results = await Promise.allSettled([
+    fetchPayload(URLs.fastapi.cameras, "خطا در دریافت دوربین‌ها"),
+    fetchPayload(URLs.fastapi.sources, "خطا در دریافت منابع پردازشی"),
+    fetchPayload(URLs.fastapi.staticVideos, "خطا در دریافت ویدئوهای استاتیک"),
   ]);
 
-  const [cameraPayload, sourcePayload, staticVideoPayload] = await Promise.all([
-    readJson(cameraResponse, "خطا در دریافت دوربین‌ها"),
-    readJson(sourceResponse, "خطا در دریافت منابع پردازشی"),
-    readJson(staticVideoResponse, "خطا در دریافت ویدئوهای استاتیک"),
-  ]);
+  const cameraPayload = results[0].status === "fulfilled" ? results[0].value : [];
+  const sourcePayload = results[1].status === "fulfilled" ? results[1].value : [];
+  const staticVideoPayload = results[2].status === "fulfilled" ? results[2].value : [];
+
+  if (results.every((result) => result.status === "rejected")) {
+    const messages = results.flatMap((result) =>
+      result.status === "rejected" && result.reason instanceof Error ? [result.reason.message] : [],
+    );
+    throw new Error(messages[0] ?? "دریافت دوربین‌ها و ویدئوها با خطا روبه‌رو شد.");
+  }
 
   const cameras = parseCameraItems(cameraPayload);
   const sources = parseSourceItems(sourcePayload);
@@ -113,16 +189,22 @@ export const fetchProcessingSources = async (): Promise<ProcessingSource[]> => {
   const merged = new Map<string, ProcessingSource>();
 
   cameras.forEach((camera) => {
-    const source = sourceById.get(camera.camera_id);
-    const staticVideo = staticById.get(camera.camera_id);
-    const isStaticVideo = camera.source_type === "static_video" || Boolean(staticVideo);
+    const source = sourceById.get(camera.camera_id)
+      ?? (camera.source_uri ? sourceById.get(camera.source_uri) : undefined);
+    const staticVideo = staticById.get(camera.camera_id)
+      ?? (camera.source_uri ? staticById.get(camera.source_uri) : undefined);
+    const sourceType = camera.source_type?.toLocaleLowerCase();
+    const isStaticVideo = sourceType === "static_video"
+      || sourceType === "static-video"
+      || Boolean(staticVideo);
+
     merged.set(camera.camera_id, {
       id: camera.camera_id,
       name: staticVideo?.name ?? camera.name,
       type: isStaticVideo ? "static-video" : "camera",
-      enabled: source?.enabled ?? true,
-      tasks: source?.tasks ?? [],
-      sourceUri: camera.source_uri ?? source?.source_uri ?? (isStaticVideo ? camera.camera_id : null),
+      enabled: source?.enabled ?? camera.enabled ?? true,
+      tasks: source?.tasks ?? camera.tasks ?? [],
+      sourceUri: camera.source_uri ?? source?.source_uri ?? staticVideo?.source_uri ?? null,
       frameWidth: camera.frame_width ?? source?.frame_width,
       frameHeight: camera.frame_height ?? source?.frame_height,
       metadata: { ...(source?.metadata ?? {}), ...(camera.metadata ?? {}) },
@@ -131,7 +213,12 @@ export const fetchProcessingSources = async (): Promise<ProcessingSource[]> => {
   });
 
   staticVideos.forEach((video) => {
-    if (merged.has(video.source_uri)) return;
+    const existing = merged.get(video.source_uri);
+    if (existing) {
+      merged.set(video.source_uri, { ...existing, name: video.name, type: "static-video", sourceUri: video.source_uri });
+      return;
+    }
+
     const source = sourceById.get(video.source_uri);
     merged.set(video.source_uri, {
       id: video.source_uri,
@@ -149,7 +236,12 @@ export const fetchProcessingSources = async (): Promise<ProcessingSource[]> => {
 
   sources.forEach((source) => {
     if (merged.has(source.source_id)) return;
-    const isStaticVideo = staticById.has(source.source_id);
+    const sourceType = source.source_type?.toLocaleLowerCase();
+    const isStaticVideo = sourceType === "static_video"
+      || sourceType === "static-video"
+      || staticById.has(source.source_id)
+      || Boolean(source.source_uri && staticById.has(source.source_uri));
+
     merged.set(source.source_id, {
       id: source.source_id,
       name: source.name,

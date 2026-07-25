@@ -8,6 +8,9 @@ import {
   Plus,
   RefreshCcw,
   Video,
+  Trash2,
+  CheckSquare,
+  X,
 } from "lucide-react";
 import Layout from "../components/layout/Layout";
 import { confirmApp, toastApiError, toastSuccess, toastWarning } from "../utils/alerts";
@@ -52,6 +55,7 @@ export default function TaskManagementPage() {
   const [sourceError, setSourceError] = useState("");
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [selectedTaskIds, setSelectedTaskIds] = useState<Set<string>>(() => new Set());
 
   useEffect(() => {
     setTasks(readTaskWorkspace());
@@ -92,6 +96,8 @@ export default function TaskManagementPage() {
   const cameraCount = sources.filter((source) => source.type === "camera").length;
   const staticVideoCount = sources.filter((source) => source.type === "static-video").length;
   const configuredTaskCount = tasks.filter((task) => task.sourceId).length;
+  const selectedTasks = tasks.filter((task) => selectedTaskIds.has(task.id));
+  const allTasksSelected = tasks.length > 0 && selectedTaskIds.size === tasks.length;
 
   const addTask = () => {
     setTasks((current) => [...current, createBlankTask()]);
@@ -110,6 +116,11 @@ export default function TaskManagementPage() {
     try {
       if (task.sourceId) await assignProcessingTasks(task.sourceId, []);
       setTasks((current) => current.filter((item) => item.id !== task.id));
+      setSelectedTaskIds((current) => {
+        const next = new Set(current);
+        next.delete(task.id);
+        return next;
+      });
       setEditingTaskId(null);
       if (task.sourceId) {
         setSources((current) => current.map((source) => source.id === task.sourceId ? { ...source, tasks: [] } : source));
@@ -117,6 +128,66 @@ export default function TaskManagementPage() {
       toastSuccess("وظیفه از فضای کاری حذف شد.", "حذف موفق");
     } catch (error) {
       toastApiError(error, "خطا در حذف وظیفه");
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const toggleTaskSelection = (taskId: string, selected: boolean) => {
+    setSelectedTaskIds((current) => {
+      const next = new Set(current);
+      if (selected) next.add(taskId);
+      else next.delete(taskId);
+      return next;
+    });
+  };
+
+  const toggleSelectAll = () => {
+    setSelectedTaskIds(allTasksSelected ? new Set() : new Set(tasks.map((task) => task.id)));
+  };
+
+  const removeSelectedTasks = async () => {
+    if (selectedTasks.length === 0) return;
+    const configuredCount = selectedTasks.filter((task) => task.sourceId).length;
+    const confirmed = await confirmApp(
+      configuredCount > 0
+        ? `${selectedTasks.length.toLocaleString("fa-IR")} وظیفه حذف می‌شوند و پردازش ${configuredCount.toLocaleString("fa-IR")} منبع نیز غیرفعال خواهد شد. ادامه می‌دهید؟`
+        : `${selectedTasks.length.toLocaleString("fa-IR")} وظیفه انتخاب‌شده حذف شوند؟`,
+      "حذف وظایف انتخاب‌شده",
+    );
+    if (!confirmed) return;
+
+    setIsSaving(true);
+    try {
+      const configuredTasks = selectedTasks.filter((task) => task.sourceId);
+      const results = await Promise.allSettled(
+        configuredTasks.map((task) => assignProcessingTasks(task.sourceId as string, [])),
+      );
+      const failedSourceIds = new Set(
+        results.flatMap((result, index) => result.status === "rejected" ? [configuredTasks[index].sourceId as string] : []),
+      );
+      const removableIds = new Set(
+        selectedTasks.filter((task) => !task.sourceId || !failedSourceIds.has(task.sourceId)).map((task) => task.id),
+      );
+      const removedSourceIds = new Set(
+        selectedTasks.filter((task) => task.sourceId && removableIds.has(task.id)).map((task) => task.sourceId as string),
+      );
+
+      setTasks((current) => current.filter((task) => !removableIds.has(task.id)));
+      setSources((current) => current.map((source) => removedSourceIds.has(source.id) ? { ...source, tasks: [] } : source));
+      setSelectedTaskIds(new Set());
+      if (editingTaskId && removableIds.has(editingTaskId)) setEditingTaskId(null);
+
+      if (failedSourceIds.size > 0) {
+        toastWarning(
+          `${removableIds.size.toLocaleString("fa-IR")} وظیفه حذف شد؛ حذف ${failedSourceIds.size.toLocaleString("fa-IR")} مورد به‌دلیل خطای غیرفعال‌سازی منبع انجام نشد.`,
+          "حذف ناقص",
+        );
+      } else {
+        toastSuccess(`${removableIds.size.toLocaleString("fa-IR")} وظیفه حذف شد.`, "حذف گروهی موفق");
+      }
+    } catch (error) {
+      toastApiError(error, "خطا در حذف وظایف انتخاب‌شده");
     } finally {
       setIsSaving(false);
     }
@@ -228,8 +299,33 @@ export default function TaskManagementPage() {
 
           <section className={styles.workspaceHeader}>
             <div><h2>فضای کاری</h2><p>برای ساخت کارت جدید روی «افزودن وظیفه» بزنید؛ سپس خود کارت را برای پیکربندی باز کنید.</p></div>
-            <span>{tasks.length.toLocaleString("fa-IR")} کارت</span>
+            <div className={styles.workspaceHeaderActions}>
+              {tasks.length > 0 && (
+                <button type="button" className={styles.selectAllButton} onClick={toggleSelectAll}>
+                  <CheckSquare size={17} />
+                  {allTasksSelected ? "لغو انتخاب همه" : "انتخاب همه"}
+                </button>
+              )}
+              <span>{tasks.length.toLocaleString("fa-IR")} کارت</span>
+            </div>
           </section>
+
+          {selectedTaskIds.size > 0 && (
+            <section className={styles.bulkActionBar} aria-label="عملیات گروهی وظایف">
+              <div>
+                <CheckSquare size={19} />
+                <strong>{selectedTaskIds.size.toLocaleString("fa-IR")} وظیفه انتخاب شده</strong>
+              </div>
+              <div className={styles.bulkActionButtons}>
+                <button type="button" className={styles.clearSelectionButton} onClick={() => setSelectedTaskIds(new Set())} disabled={isSaving}>
+                  <X size={17} /> لغو انتخاب
+                </button>
+                <button type="button" className={styles.bulkDeleteButton} onClick={() => void removeSelectedTasks()} disabled={isSaving}>
+                  <Trash2 size={17} /> {isSaving ? "در حال حذف..." : "حذف انتخاب‌شده‌ها"}
+                </button>
+              </div>
+            </section>
+          )}
 
           <section className={styles.taskGrid} aria-label="کارت‌های مدیریت وظایف">
             {tasks.map((task) => (
@@ -239,6 +335,8 @@ export default function TaskManagementPage() {
                 source={task.sourceId ? sources.find((source) => source.id === task.sourceId) : undefined}
                 onOpen={() => setEditingTaskId(task.id)}
                 onDelete={() => void removeTask(task)}
+                selected={selectedTaskIds.has(task.id)}
+                onSelect={(selected) => toggleTaskSelection(task.id, selected)}
               />
             ))}
 
