@@ -91,22 +91,22 @@ function ShortcutHelp({ isFa, onClose }: ShortcutHelpProps) {
     >
       <motion.div
         initial={{ scale: 0.9, y: 20 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.9, y: 20 }}
-        className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl max-w-md w-full p-6"
+        className="bg-[var(--card-bg)] rounded-xl shadow-2xl max-w-md w-full p-6"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between mb-4">
-          <h3 className="text-lg font-bold text-slate-800 dark:text-slate-200">
+          <h3 className="text-lg font-bold text-[var(--text-primary)]">
             {isFa ? '⌨️ کلیدهای میانبر' : '⌨️ Shortcut Keys'}
           </h3>
-          <button onClick={onClose} className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800">
-            <X className="w-5 h-5 text-slate-500" />
+          <button onClick={onClose} className="p-1 rounded hover:bg-[var(--primary-surface)]">
+            <X className="w-5 h-5 text-[var(--text-secondary)]" />
           </button>
         </div>
         <div className="space-y-2 max-h-[60vh] overflow-auto">
           {shortcuts.map(({ keys, desc }) => (
             <div key={keys.join('-')} className="flex items-center justify-between text-sm">
-              <span className="text-slate-600 dark:text-slate-400">{desc}</span>
-              <span className="font-mono text-xs bg-slate-100 dark:bg-slate-800 px-2 py-1 rounded text-slate-700 dark:text-slate-300">
+              <span className="text-[var(--text-secondary)]">{desc}</span>
+              <span className="font-mono text-xs bg-[var(--primary-surface)] px-2 py-1 rounded text-[var(--text-secondary)]">
                 {keys.join(' ')}
               </span>
             </div>
@@ -248,7 +248,7 @@ export function JalaliDatePicker({
               ? 'text-white font-semibold shadow-sm shadow-amber-500/40'
               : isInRange
               ? 'bg-amber-100 dark:bg-amber-900/50'
-              : 'hover:bg-slate-100 dark:hover:bg-slate-800'
+              : 'hover:bg-[var(--primary-surface)]'
           }`}
         >
           {toPersianDigits(d)}
@@ -282,21 +282,21 @@ export function JalaliDatePicker({
     <div className="relative" ref={pickerRef}>
       <button
         type="button" onClick={() => setShowPicker(!showPicker)}
-        className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm flex items-center justify-between hover:bg-slate-50"
+        className="w-full h-9 px-3 rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] text-sm flex items-center justify-between hover:bg-[var(--primary-surface)]"
       >
-        <span className="truncate text-slate-600 dark:text-slate-300">{displayValue()}</span>
-        <Calendar className="w-4 h-4 text-slate-400" />
+        <span className="truncate text-[var(--text-secondary)]">{displayValue()}</span>
+        <Calendar className="w-4 h-4 text-[var(--text-tertiary)]" />
       </button>
       {showPicker && (
-        <div className="absolute z-[9999999] mt-1 w-72 bg-white dark:bg-slate-800 rounded-xl shadow-xl border border-slate-200 p-3">
+        <div className="absolute z-[9999999] mt-1 w-72 bg-[var(--card-bg)] rounded-xl shadow-xl border border-[var(--card-border)] p-3">
           <div className="flex justify-between items-center mb-3">
-            <button onClick={goPrevMonth} className="p-1 rounded hover:bg-slate-100">&lt;</button>
+            <button onClick={goPrevMonth} className="p-1 rounded hover:bg-[var(--primary-surface)]">&lt;</button>
             <span className="font-medium">
               {JALALI_MONTHS[currentMonth.month - 1]} {toPersianDigits(currentMonth.year)}
             </span>
-            <button onClick={goNextMonth} className="p-1 rounded hover:bg-slate-100">&gt;</button>
+            <button onClick={goNextMonth} className="p-1 rounded hover:bg-[var(--primary-surface)]">&gt;</button>
           </div>
-          <div className="grid grid-cols-7 gap-1 text-center text-xs text-slate-500 mb-2">
+          <div className="grid grid-cols-7 gap-1 text-center text-xs text-[var(--text-secondary)] mb-2">
             {['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج'].map((d, i) => (<div key={i}>{d}</div>))}
           </div>
           <div className="grid grid-cols-7 gap-1">{renderCalendar()}</div>
@@ -609,21 +609,21 @@ export function PivotPagination({ total, page, pageSize, onPageChange, onPageSiz
     <div className="flex items-center gap-2 flex-wrap">
       <div className="flex items-center gap-0.5">
         <button disabled={page === 1} onClick={() => onPageChange(1)}
-          className="w-7 h-7 flex items-center justify-center rounded border border-slate-200 dark:border-slate-700 text-xs disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors">«</button>
+          className="w-7 h-7 flex items-center justify-center rounded border border-[var(--card-border)] text-xs disabled:opacity-40 hover:bg-[var(--primary-surface)] transition-colors">«</button>
         <button disabled={page === 1} onClick={() => onPageChange(page - 1)}
-          className="w-7 h-7 flex items-center justify-center rounded border border-slate-200 dark:border-slate-700 text-xs disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors">‹</button>
-        <span className="text-xs text-slate-500 px-2 min-w-[70px] text-center">
+          className="w-7 h-7 flex items-center justify-center rounded border border-[var(--card-border)] text-xs disabled:opacity-40 hover:bg-[var(--primary-surface)] transition-colors">‹</button>
+        <span className="text-xs text-[var(--text-secondary)] px-2 min-w-[70px] text-center">
           {isFa ? `${toPersianDigits(page)} / ${toPersianDigits(totalPages)}` : `${page} / ${totalPages}`}
         </span>
         <button disabled={page === totalPages} onClick={() => onPageChange(page + 1)}
-          className="w-7 h-7 flex items-center justify-center rounded border border-slate-200 dark:border-slate-700 text-xs disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors">›</button>
+          className="w-7 h-7 flex items-center justify-center rounded border border-[var(--card-border)] text-xs disabled:opacity-40 hover:bg-[var(--primary-surface)] transition-colors">›</button>
         <button disabled={page === totalPages} onClick={() => onPageChange(totalPages)}
-          className="w-7 h-7 flex items-center justify-center rounded border border-slate-200 dark:border-slate-700 text-xs disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors">»</button>
+          className="w-7 h-7 flex items-center justify-center rounded border border-[var(--card-border)] text-xs disabled:opacity-40 hover:bg-[var(--primary-surface)] transition-colors">»</button>
       </div>
       <select
         value={pageSize}
         onChange={(e) => { onPageSizeChange(Number(e.target.value)); onPageChange(1); }}
-        className="h-7 px-2 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs focus:ring-2 focus:ring-[var(--accent)] outline-none"
+        className="h-7 px-2 rounded border border-[var(--card-border)] bg-[var(--card-bg)] text-xs focus:ring-2 focus:ring-[var(--accent)] outline-none"
       >
         {pageSizes.map((s) => (
           <option key={s} value={s}>{isFa ? toPersianDigits(s) : s} {isFa ? 'ردیف' : 'rows'}</option>
@@ -645,7 +645,7 @@ export function PivotPagination({ total, page, pageSize, onPageChange, onPageSiz
 //   };
 //   if (metrics.totalCells === 0) {
 //     return (
-//       <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 py-2 text-xs text-slate-400">
+//       <div className="rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] px-4 py-2 text-xs text-slate-400">
 //         {isFa ? '⬡ سلولی انتخاب نشده — برای مشاهده آمار، محدوده‌ای را انتخاب کنید' : '⬡ No cells selected — select a range to see aggregation'}
 //       </div>
 //     );
@@ -771,7 +771,7 @@ function DetailModal<T>({ show, data, columns, title, isFa, onClose }: DetailMod
               {data.length > 0 && (
                 <>
                   <div className="relative hidden sm:block">
-                    <Search className={`absolute top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 ${isFa ? 'right-2' : 'left-2'}`} />
+                    <Search className={`absolute top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[var(--text-tertiary)] ${isFa ? 'right-2' : 'left-2'}`} />
                     <input
                       type="text"
                       value={quickFilter}
@@ -799,7 +799,7 @@ function DetailModal<T>({ show, data, columns, title, isFa, onClose }: DetailMod
           </div>
           <div className="flex-1 overflow-hidden p-4 min-h-0">
             {data.length === 0 ? (
-              <p className="text-center text-slate-500 py-8">{isFa ? 'هیچ داده‌ای یافت نشد' : 'No data found'}</p>
+              <p className="text-center text-[var(--text-secondary)] py-8">{isFa ? 'هیچ داده‌ای یافت نشد' : 'No data found'}</p>
             ) : gridReady ? (
               <div
                 ref={detailGridContainerRef}

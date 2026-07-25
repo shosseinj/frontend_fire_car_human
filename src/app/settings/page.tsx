@@ -292,7 +292,7 @@ export default function SettingsPage() {
     const confirmed = await showAppAlert({
       type: "warning",
       title: "بازنشانی ظاهر",
-      message: "حالت نمایش براساس تنظیم دستگاه انتخاب می‌شود و رنگ پوسته به فیروزه‌ای بازمی‌گردد. ادامه می‌دهید؟",
+      message: "حالت نمایش براساس تنظیم دستگاه انتخاب می‌شود و رنگ پوسته به آبی بازمی‌گردد. ادامه می‌دهید؟",
       confirmText: "بازنشانی",
       cancelText: "انصراف",
       showCancel: true,
@@ -302,7 +302,7 @@ export default function SettingsPage() {
 
     const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
     setMode(prefersDark ? "dark" : "light");
-    setPalette("cyan");
+    setPalette("blue");
     markPreferenceChanged();
     void alertSuccess("ظاهر سامانه به مقادیر پیش‌فرض بازگشت.", "بازنشانی موفق");
   };
@@ -340,7 +340,7 @@ export default function SettingsPage() {
 
     const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
     setMode(prefersDark ? "dark" : "light");
-    setPalette("cyan");
+    setPalette("blue");
     setFontFamily("vazir");
     setFontScale("normal");
     setTextTone("default");

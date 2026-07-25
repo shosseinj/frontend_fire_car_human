@@ -48,14 +48,14 @@ export const themePalettes: {
   color: string;
 }[] = [
   { value: "cyan", label: "Cyan", icon: "🩵", color: "#06b6d4" },
-  { value: "blue", label: "Blue", icon: "🔵", color: "#3b82f6" },
-  { value: "emerald", label: "Emerald", icon: "🟢", color: "#10b981" },
-  { value: "violet", label: "Violet", icon: "🟣", color: "#8b5cf6" },
-  { value: "rose", label: "Rose", icon: "🌹", color: "#f43f5e" },
+  { value: "blue", label: "آبی", icon: "🔵", color: "#4A6CF7" },
+  { value: "emerald", label: "سبز", icon: "🟢", color: "#10B981" },
+  { value: "violet", label: "بنفش", icon: "🟣", color: "#7C3AED" },
+  { value: "rose", label: "قرمز", icon: "🔴", color: "#EF4444" },
   { value: "ocean", label: "Ocean", icon: "🌊", color: "#0ea5e9" },
-  { value: "orange", label: "Orange", icon: "🍊", color: "#f97316" },
+  { value: "orange", label: "نارنجی", icon: "🟠", color: "#F59E0B" },
   { value: "grape", label: "Grape", icon: "🍇", color: "#a855f7" },
-  { value: "pink", label: "Pink", icon: "🎀", color: "#ec4899" },
+  { value: "pink", label: "صورتی", icon: "🩷", color: "#EC4899" },
   { value: "mint", label: "Mint", icon: "🌿", color: "#34d399" },
   { value: "amber", label: "Amber", icon: "☀️", color: "#f59e0b" },
   { value: "crimson", label: "Crimson", icon: "❤️", color: "#dc2626" },
@@ -140,7 +140,7 @@ function isAppTextTone(value: string | null): value is AppTextTone {
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [mode, setModeState] = useState<ThemeMode>("dark");
-  const [palette, setPaletteState] = useState<ThemePalette>("cyan");
+  const [palette, setPaletteState] = useState<ThemePalette>("blue");
   const [fontFamily, setFontFamilyState] = useState<AppFontFamily>("vazir");
   const [fontScale, setFontScaleState] = useState<AppFontScale>("normal");
   const [textTone, setTextToneState] = useState<AppTextTone>("default");
