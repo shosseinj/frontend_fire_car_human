@@ -2,7 +2,7 @@
 import type { BackendContractSnapshot } from './types';
 
 export const backendContractSnapshot = {
-  "generatedAt": "2026-07-24T20:00:44.810056Z",
+  "generatedAt": "2026-07-25T07:03:36.428725Z",
   "source": "app",
   "schemas": {
     "AuthError": {
@@ -272,40 +272,6 @@ export const backendContractSnapshot = {
           "computed": false,
           "excluded": false
         },
-        "enabled": {
-          "name": "enabled",
-          "type": "boolean",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "tasks": {
-          "name": "tasks",
-          "type": "array",
-          "items": {
-            "type": "string",
-            "enum": [
-              "plate_recognition",
-              "fire_smoke",
-              "face_recognition"
-            ],
-            "schema": "TaskName",
-            "nullable": false
-          },
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {
-            "description": "Use [] to keep streaming this camera without AI inference."
-          },
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
         "source_uri": {
           "name": "source_uri",
           "type": "string",
@@ -341,6 +307,17 @@ export const backendContractSnapshot = {
             "ge": 16,
             "le": 4096
           },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "source_type": {
+          "name": "source_type",
+          "type": "string",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {},
           "readOnly": false,
           "computed": false,
           "excluded": false
@@ -404,42 +381,6 @@ export const backendContractSnapshot = {
           "computed": false,
           "excluded": false
         },
-        "enabled": {
-          "name": "enabled",
-          "type": "boolean",
-          "nullable": false,
-          "required": false,
-          "default": true,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "tasks": {
-          "name": "tasks",
-          "type": "array",
-          "items": {
-            "type": "string",
-            "enum": [
-              "plate_recognition",
-              "fire_smoke",
-              "face_recognition"
-            ],
-            "schema": "TaskName",
-            "nullable": false
-          },
-          "nullable": false,
-          "required": false,
-          "default": {
-            "factory": "set"
-          },
-          "constraints": {
-            "description": "AI tasks. Use [] for play-only or select any combination of tasks."
-          },
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
         "source_uri": {
           "name": "source_uri",
           "type": "string",
@@ -475,6 +416,17 @@ export const backendContractSnapshot = {
             "ge": 16,
             "le": 4096
           },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "source_type": {
+          "name": "source_type",
+          "type": "string",
+          "nullable": false,
+          "required": false,
+          "default": "RTSP",
+          "constraints": {},
           "readOnly": false,
           "computed": false,
           "excluded": false
@@ -677,42 +629,6 @@ export const backendContractSnapshot = {
           "computed": false,
           "excluded": false
         },
-        "enabled": {
-          "name": "enabled",
-          "type": "boolean",
-          "nullable": false,
-          "required": false,
-          "default": true,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "tasks": {
-          "name": "tasks",
-          "type": "array",
-          "items": {
-            "type": "string",
-            "enum": [
-              "plate_recognition",
-              "fire_smoke",
-              "face_recognition"
-            ],
-            "schema": "TaskName",
-            "nullable": false
-          },
-          "nullable": false,
-          "required": false,
-          "default": {
-            "factory": "set"
-          },
-          "constraints": {
-            "description": "Use [] for play-only mode."
-          },
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
         "source_uri": {
           "name": "source_uri",
           "type": "string",
@@ -748,6 +664,17 @@ export const backendContractSnapshot = {
             "ge": 16,
             "le": 4096
           },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "source_type": {
+          "name": "source_type",
+          "type": "string",
+          "nullable": false,
+          "required": false,
+          "default": "RTSP",
+          "constraints": {},
           "readOnly": false,
           "computed": false,
           "excluded": false
@@ -793,38 +720,6 @@ export const backendContractSnapshot = {
           "computed": false,
           "excluded": false
         },
-        "enabled": {
-          "name": "enabled",
-          "type": "boolean",
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "tasks": {
-          "name": "tasks",
-          "type": "array",
-          "items": {
-            "type": "string",
-            "enum": [
-              "plate_recognition",
-              "fire_smoke",
-              "face_recognition"
-            ],
-            "schema": "TaskName",
-            "nullable": false
-          },
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
         "source_uri": {
           "name": "source_uri",
           "type": "string",
@@ -853,6 +748,17 @@ export const backendContractSnapshot = {
           "nullable": false,
           "required": true,
           "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "source_type": {
+          "name": "source_type",
+          "type": "string",
+          "nullable": false,
+          "required": false,
+          "default": "RTSP",
           "constraints": {},
           "readOnly": false,
           "computed": false,
@@ -1166,37 +1072,6 @@ export const backendContractSnapshot = {
         }
       }
     },
-    "CameraTaskUpdate": {
-      "name": "CameraTaskUpdate",
-      "bases": [],
-      "fields": {
-        "tasks": {
-          "name": "tasks",
-          "type": "array",
-          "items": {
-            "type": "string",
-            "enum": [
-              "plate_recognition",
-              "fire_smoke",
-              "face_recognition"
-            ],
-            "schema": "TaskName",
-            "nullable": false
-          },
-          "nullable": false,
-          "required": false,
-          "default": {
-            "factory": "set"
-          },
-          "constraints": {
-            "description": "Choose [], [fire_smoke], [plate_recognition], [face_recognition], or any combination. An empty list keeps video playback active and disables AI work."
-          },
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        }
-      }
-    },
     "CameraUpdate": {
       "name": "CameraUpdate",
       "bases": [],
@@ -1210,40 +1085,6 @@ export const backendContractSnapshot = {
           "constraints": {
             "min_length": 1,
             "max_length": 300
-          },
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "enabled": {
-          "name": "enabled",
-          "type": "boolean",
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {},
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "tasks": {
-          "name": "tasks",
-          "type": "array",
-          "items": {
-            "type": "string",
-            "enum": [
-              "plate_recognition",
-              "fire_smoke",
-              "face_recognition"
-            ],
-            "schema": "TaskName",
-            "nullable": false
-          },
-          "nullable": true,
-          "required": false,
-          "default": null,
-          "constraints": {
-            "description": "Use [] to keep streaming this camera without AI inference."
           },
           "readOnly": false,
           "computed": false,
@@ -1284,6 +1125,17 @@ export const backendContractSnapshot = {
             "ge": 16,
             "le": 4096
           },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "source_type": {
+          "name": "source_type",
+          "type": "string",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {},
           "readOnly": false,
           "computed": false,
           "excluded": false
@@ -2311,6 +2163,54 @@ export const backendContractSnapshot = {
           "required": false,
           "default": null,
           "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        }
+      }
+    },
+    "ChangePasswordRequest": {
+      "name": "ChangePasswordRequest",
+      "bases": [],
+      "fields": {
+        "current_password": {
+          "name": "current_password",
+          "type": "string",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {
+            "min_length": 1,
+            "max_length": 500
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "new_password": {
+          "name": "new_password",
+          "type": "string",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {
+            "min_length": 8,
+            "max_length": 72
+          },
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
+        "confirm_password": {
+          "name": "confirm_password",
+          "type": "string",
+          "nullable": false,
+          "required": true,
+          "default": null,
+          "constraints": {
+            "min_length": 1,
+            "max_length": 72
+          },
           "readOnly": false,
           "computed": false,
           "excluded": false
@@ -3708,46 +3608,6 @@ export const backendContractSnapshot = {
         }
       }
     },
-    "LegacyCameraBatchActiveUpdate": {
-      "name": "LegacyCameraBatchActiveUpdate",
-      "bases": [],
-      "fields": {
-        "ids": {
-          "name": "ids",
-          "type": "array",
-          "items": {
-            "type": "string",
-            "nullable": false
-          },
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {
-            "min_length": 1
-          },
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        },
-        "active_status": {
-          "name": "active_status",
-          "type": "array",
-          "items": {
-            "type": "boolean",
-            "nullable": false
-          },
-          "nullable": false,
-          "required": true,
-          "default": null,
-          "constraints": {
-            "min_length": 1
-          },
-          "readOnly": false,
-          "computed": false,
-          "excluded": false
-        }
-      }
-    },
     "LegacyCameraHealthCheckRequest": {
       "name": "LegacyCameraHealthCheckRequest",
       "bases": [],
@@ -3846,8 +3706,8 @@ export const backendContractSnapshot = {
         "email": {
           "name": "email",
           "type": "string",
-          "nullable": false,
-          "required": true,
+          "nullable": true,
+          "required": false,
           "default": null,
           "constraints": {},
           "readOnly": false,
@@ -7051,6 +6911,17 @@ export const backendContractSnapshot = {
           "computed": false,
           "excluded": false
         },
+        "source_type": {
+          "name": "source_type",
+          "type": "string",
+          "nullable": false,
+          "required": false,
+          "default": "RTSP",
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
         "metadata": {
           "name": "metadata",
           "type": "object",
@@ -7281,6 +7152,17 @@ export const backendContractSnapshot = {
           "computed": false,
           "excluded": false
         },
+        "source_type": {
+          "name": "source_type",
+          "type": "string",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        },
         "metadata": {
           "name": "metadata",
           "type": "object",
@@ -7288,6 +7170,26 @@ export const backendContractSnapshot = {
           "required": false,
           "default": null,
           "constraints": {},
+          "readOnly": false,
+          "computed": false,
+          "excluded": false
+        }
+      }
+    },
+    "StaticVideoUpdate": {
+      "name": "StaticVideoUpdate",
+      "bases": [],
+      "fields": {
+        "name": {
+          "name": "name",
+          "type": "string",
+          "nullable": true,
+          "required": false,
+          "default": null,
+          "constraints": {
+            "min_length": 1,
+            "max_length": 300
+          },
           "readOnly": false,
           "computed": false,
           "excluded": false
@@ -7450,8 +7352,8 @@ export const backendContractSnapshot = {
         "email": {
           "name": "email",
           "type": "string",
-          "nullable": false,
-          "required": true,
+          "nullable": true,
+          "required": false,
           "default": null,
           "constraints": {},
           "readOnly": false,

@@ -13,16 +13,14 @@ import { parsePaginatedResponse } from "../../utils/locationApi";
 import { parseSectionResponse, type SectionResponse } from "../../types/location";
 import {
   getCameraSectionId,
-  isCameraResponse,
+  parseCameraResponse,
   type CameraResponse,
-  type CameraTask,
 } from "../../types/camera";
 
-const TASK_LABELS: Record<CameraTask, string> = {
-  face_recognition: "تشخیص چهره",
-  plate_recognition: "تشخیص پلاک",
-  fire_smoke: "حریق و دود",
-};
+const sourceTypeLabel = (value: CameraResponse["source_type"]): string =>
+  value === "static_video" ? "ویدیوی ثابت" : "RTSP";
+
+const jsonText = (value: Record<string, unknown>): string => JSON.stringify(value, null, 2);
 
 export default function CameraDetailsPage() {
   const params = useParams<{ id: string }>();
@@ -41,12 +39,15 @@ export default function CameraDetailsPage() {
       ]);
       if (!cameraResponse.ok) throw await readApiResponseError(cameraResponse, "خطا در دریافت دوربین");
       if (!sectionResponse.ok) throw await readApiResponseError(sectionResponse, "خطا در دریافت بخش‌ها");
+
       const [cameraPayload, sectionPayload]: [unknown, unknown] = await Promise.all([
         cameraResponse.json(),
         sectionResponse.json(),
       ]);
-      if (!isCameraResponse(cameraPayload)) throw new Error("پاسخ دوربین با قرارداد فعلی سازگار نیست");
-      setCamera(cameraPayload);
+      const parsedCamera = parseCameraResponse(cameraPayload);
+      if (!parsedCamera) throw new Error("پاسخ دوربین با قرارداد جدید بک‌اند سازگار نیست");
+
+      setCamera(parsedCamera);
       setSections(parsePaginatedResponse(sectionPayload, parseSectionResponse).items);
     } catch (error) {
       setCamera(null);
@@ -65,11 +66,6 @@ export default function CameraDetailsPage() {
     if (!sectionId) return "—";
     return sections.find((section) => section.id === sectionId)?.name ?? `بخش ${sectionId}`;
   }, [camera, sections]);
-
-  const metadataText = useMemo(() => {
-    if (!camera) return "{}";
-    return JSON.stringify(camera.metadata, null, 2);
-  }, [camera]);
 
   return (
     <Layout title="📹 جزئیات دوربین" subtitle={camera?.name ?? cameraId}>
@@ -127,16 +123,10 @@ export default function CameraDetailsPage() {
                 {[
                   ["شناسه", camera.camera_id],
                   ["نام", camera.name],
-                  ["وضعیت", camera.enabled ? "فعال" : "غیرفعال"],
+                  ["نوع منبع", sourceTypeLabel(camera.source_type)],
                   ["بخش", sectionName],
                   ["منبع", maskCameraUrl(camera.source_uri)],
                   ["ابعاد فریم", `${camera.frame_width} × ${camera.frame_height}`],
-                  [
-                    "وظایف",
-                    camera.tasks.length
-                      ? camera.tasks.map((task: CameraTask) => TASK_LABELS[task]).join("، ")
-                      : "فقط پخش",
-                  ],
                   ["زمان ایجاد", formatLocalDateTime(camera.created_at_utc)],
                   ["آخرین ویرایش", formatLocalDateTime(camera.updated_at_utc)],
                 ].map(([label, value]) => (
@@ -155,22 +145,28 @@ export default function CameraDetailsPage() {
                 ))}
               </div>
 
-              <div style={{ marginTop: 18 }}>
-                <div style={{ color: "var(--text-muted)", marginBottom: 8 }}>metadata</div>
-                <pre
-                  style={{
-                    direction: "ltr",
-                    textAlign: "left",
-                    background: "var(--surface-soft)",
-                    borderRadius: 12,
-                    padding: 14,
-                    overflow: "auto",
-                    color: "var(--text)",
-                  }}
-                >
-                  {metadataText}
-                </pre>
-              </div>
+              {[
+                ["metadata", camera.metadata],
+                ["settings_overrides", camera.settings_overrides],
+                ["effective_settings", camera.effective_settings],
+              ].map(([label, value]) => (
+                <div key={String(label)} style={{ marginTop: 18 }}>
+                  <div style={{ color: "var(--text-muted)", marginBottom: 8 }}>{String(label)}</div>
+                  <pre
+                    style={{
+                      direction: "ltr",
+                      textAlign: "left",
+                      background: "var(--surface-soft)",
+                      borderRadius: 12,
+                      padding: 14,
+                      overflow: "auto",
+                      color: "var(--text)",
+                    }}
+                  >
+                    {jsonText(value as Record<string, unknown>)}
+                  </pre>
+                </div>
+              ))}
             </section>
           </div>
         )}

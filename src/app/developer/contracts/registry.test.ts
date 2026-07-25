@@ -15,6 +15,7 @@ describe("contract registry", () => {
       "sections",
       "rooms",
       "cameras",
+      "static-videos",
       "shifts",
       "holidays",
       "personnel-requests",
@@ -36,7 +37,8 @@ describe("contract registry", () => {
   it("contains the current camera fields in the generated backend snapshot", () => {
     expect(backendContractSnapshot.schemas.CameraCreate.fields.camera_id).toBeDefined();
     expect(backendContractSnapshot.schemas.CameraCreate.fields.source_uri).toBeDefined();
-    expect(backendContractSnapshot.schemas.CameraCreate.fields.tasks).toBeDefined();
+    expect(backendContractSnapshot.schemas.CameraCreate.fields.source_type).toBeDefined();
+    expect("tasks" in backendContractSnapshot.schemas.CameraCreate.fields).toBe(false);
   });
   it("registers the current camera contract without legacy camera fields", () => {
     const cameras = frontendContractRegistry.find((module) => module.key === "cameras");
@@ -51,6 +53,18 @@ describe("contract registry", () => {
       expect(fields.has("confirmation_threshold")).toBe(false);
     }
   });
+
+  it("registers static videos on the camera page with the live backend routes", () => {
+    const staticVideos = frontendContractRegistry.find((module) => module.key === "static-videos");
+    expect(staticVideos).toBeDefined();
+    expect(staticVideos?.route).toBe("/cameras");
+    expect(staticVideos?.endpoints.list?.path).toBe("/api/v1/static-videos");
+    expect(staticVideos?.endpoints.create?.method).toBe("POST");
+    expect(staticVideos?.endpoints.delete).toBeUndefined();
+    expect(URLs.fastapi.staticVideos).toContain("/api/v1/static-videos");
+    expect(backendContractSnapshot.schemas.StaticVideoUpdate.fields.name.type).toBe("string");
+  });
+
   it("registers nested operational and display general settings payloads", () => {
     const generalSettings = frontendContractRegistry.find((module) => module.key === "general-settings");
     expect(generalSettings).toBeDefined();
