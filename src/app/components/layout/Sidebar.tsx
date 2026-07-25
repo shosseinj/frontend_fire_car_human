@@ -56,6 +56,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
         ],
       },
       { path: "/cameras", label: "مدیریت دوربین‌ها", icon: "▰" },
+      { path: "/task-management", label: "مدیریت وظایف", icon: "☷" },
       { path: "/fire-logs", label: "لاگ‌های حریق و دود", icon: "♨" },
       {
         label: "مدیریت پلاک خودرو",

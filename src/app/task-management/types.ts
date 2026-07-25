@@ -1,0 +1,113 @@
+import type { CameraTask } from "../types/camera";
+
+export type ProcessingType = "face" | "plate" | "fire";
+export type TaskSourceType = "camera" | "static-video";
+
+export type TaskThresholds = {
+  fire_confidence: number;
+  smoke_confidence: number;
+  plate_confidence: number;
+  plate_iou: number;
+  vehicle_confidence: number;
+  vehicle_iou: number;
+  face_human_confidence: number;
+  face_detection_confidence: number;
+  face_recognition_threshold: number;
+};
+
+export type TaskThresholdKey = keyof TaskThresholds;
+
+export type TaskDrawOptions = {
+  draw_fire: boolean;
+  draw_smoke: boolean;
+  draw_human: boolean;
+  draw_face: boolean;
+  draw_skeleton: boolean;
+  draw_vehicle: boolean;
+  draw_plate: boolean;
+};
+
+export type TaskDrawOptionKey = keyof TaskDrawOptions;
+
+export type TaskItem = {
+  id: string;
+  title?: string;
+  sourceType: TaskSourceType | null;
+  sourceId: string | null;
+  sourceName?: string;
+  enabledProcesses: ProcessingType[];
+  thresholds: TaskThresholds;
+  drawOptions: TaskDrawOptions;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type TaskDraft = Pick<
+  TaskItem,
+  "title" | "sourceType" | "sourceId" | "sourceName" | "enabledProcesses" | "thresholds" | "drawOptions"
+>;
+
+export type ProcessingSource = {
+  id: string;
+  name: string;
+  type: TaskSourceType;
+  enabled: boolean;
+  tasks: CameraTask[];
+  sourceUri: string | null;
+  frameWidth?: number;
+  frameHeight?: number;
+  metadata: Record<string, unknown>;
+  effectiveSettings: Record<string, unknown>;
+};
+
+export const DEFAULT_THRESHOLDS: TaskThresholds = {
+  fire_confidence: 0.3,
+  smoke_confidence: 0.3,
+  plate_confidence: 0.3,
+  plate_iou: 0.45,
+  vehicle_confidence: 0.35,
+  vehicle_iou: 0.45,
+  face_human_confidence: 0.4,
+  face_detection_confidence: 0.5,
+  face_recognition_threshold: 0.45,
+};
+
+export const DEFAULT_DRAW_OPTIONS: TaskDrawOptions = {
+  draw_fire: true,
+  draw_smoke: true,
+  draw_human: true,
+  draw_face: true,
+  draw_skeleton: false,
+  draw_vehicle: true,
+  draw_plate: true,
+};
+
+export const DRAW_OPTION_KEYS = Object.keys(DEFAULT_DRAW_OPTIONS) as TaskDrawOptionKey[];
+
+export const PROCESSING_TO_BACKEND_TASK: Record<ProcessingType, CameraTask> = {
+  face: "face_recognition",
+  plate: "plate_recognition",
+  fire: "fire_smoke",
+};
+
+export const BACKEND_TASK_TO_PROCESSING: Partial<Record<CameraTask, ProcessingType>> = {
+  face_recognition: "face",
+  plate_recognition: "plate",
+  fire_smoke: "fire",
+};
+
+export const clampThreshold = (value: number): number => {
+  if (!Number.isFinite(value)) return 0.5;
+  return Math.min(1, Math.max(0, Math.round(value * 100) / 100));
+};
+
+export const readDrawOptionsFromMetadata = (
+  metadata: Record<string, unknown>,
+  fallback: TaskDrawOptions = DEFAULT_DRAW_OPTIONS,
+): TaskDrawOptions => {
+  const next = { ...fallback };
+  DRAW_OPTION_KEYS.forEach((key) => {
+    if (typeof metadata[key] === "boolean") next[key] = metadata[key] as boolean;
+  });
+  return next;
+};
