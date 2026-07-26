@@ -30,6 +30,8 @@ type SourceApiItem = {
   frameHeight?: number;
   metadata: Record<string, unknown>;
   effectiveSettings: Record<string, unknown>;
+  createdAt?: string;
+  updatedAt?: string;
 };
 
 type PreviewSourceItem = {
@@ -309,6 +311,8 @@ const parseSourceItems = (
       frameHeight: firstNumber(item, ["frame_height", "height", "high"]),
       metadata: extractMetadata(item),
       effectiveSettings: extractEffectiveSettings(item),
+      createdAt: firstString(item, ["created_at_utc", "created_at"]),
+      updatedAt: firstString(item, ["updated_at_utc", "updated_at"]),
     }];
   });
 };
@@ -387,6 +391,8 @@ export const fetchProcessingSources = async (): Promise<ProcessingSource[]> => {
       frameHeight: camera.frameHeight ?? source?.frameHeight,
       metadata: source?.metadata ?? {},
       effectiveSettings: source?.effectiveSettings ?? {},
+      createdAt: source?.createdAt,
+      updatedAt: source?.updatedAt,
     };
   });
 
@@ -406,6 +412,8 @@ export const fetchProcessingSources = async (): Promise<ProcessingSource[]> => {
       frameHeight: source?.frameHeight,
       metadata: source?.metadata ?? {},
       effectiveSettings: source?.effectiveSettings ?? {},
+      createdAt: source?.createdAt,
+      updatedAt: source?.updatedAt,
     };
   });
 
@@ -439,6 +447,8 @@ const mergePatchedSource = (
   frameHeight: source.frameHeight ?? updated.frameHeight,
   metadata: updated.metadata,
   effectiveSettings: updated.effectiveSettings,
+  createdAt: updated.createdAt ?? source.createdAt,
+  updatedAt: updated.updatedAt ?? source.updatedAt,
 });
 
 const requireSourceApiId = (source: ProcessingSource): string => {
@@ -596,6 +606,7 @@ export const updateProcessingSourceTaskConfig = async (
   thresholds: TaskThresholds,
   drawOptions: TaskDrawOptions,
   enabled = true,
+  taskTitle?: string,
 ): Promise<ProcessingSource> =>
   patchProcessingSource(source, {
     tasks: processes.map((process) => PROCESSING_TO_BACKEND_TASK[process]),
@@ -606,5 +617,24 @@ export const updateProcessingSourceTaskConfig = async (
     draw_smoke: drawOptions.draw_smoke,
     draw_vehicle: drawOptions.draw_vehicle,
     draw_plate: drawOptions.draw_plate,
-    metadata: { ...source.metadata, ...drawOptions },
+    metadata: {
+      ...source.metadata,
+      ...drawOptions,
+      task_managed: true,
+      task_title: taskTitle?.trim() || source.name,
+    },
   });
+
+export const deleteProcessingTaskConfig = async (
+  source: ProcessingSource,
+): Promise<ProcessingSource> => {
+  const metadata = { ...source.metadata };
+  delete metadata.task_title;
+  metadata.task_managed = false;
+
+  return patchProcessingSource(source, {
+    tasks: [],
+    enabled: false,
+    metadata,
+  });
+};

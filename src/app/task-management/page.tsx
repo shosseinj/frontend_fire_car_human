@@ -16,13 +16,18 @@ import Layout from "../components/layout/Layout";
 import { confirmApp, toastApiError, toastSuccess, toastWarning } from "../utils/alerts";
 import TaskCard from "./components/TaskCard";
 import TaskConfigModal from "./components/TaskConfigModal";
-import { assignProcessingTasks, fetchProcessingSources, updateProcessingSourceTaskConfig } from "./lib/taskManagementApi";
-import { readTaskWorkspace, writeTaskWorkspace } from "./lib/taskStorage";
+import {
+  deleteProcessingTaskConfig,
+  fetchProcessingSources,
+  updateProcessingSourceTaskConfig,
+} from "./lib/taskManagementApi";
 import styles from "./TaskManagementPage.module.css";
 import {
   DEFAULT_DRAW_OPTIONS,
   DEFAULT_THRESHOLDS,
+  getProcessingSourceIdentifier,
   matchesProcessingSourceIdentifier,
+  processingSourceToTaskItem,
   type ProcessingSource,
   type TaskDraft,
   type TaskItem,
@@ -51,21 +56,11 @@ const createBlankTask = (): TaskItem => {
 export default function TaskManagementPage() {
   const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [sources, setSources] = useState<ProcessingSource[]>([]);
-  const [isHydrated, setIsHydrated] = useState(false);
   const [isLoadingSources, setIsLoadingSources] = useState(true);
   const [sourceError, setSourceError] = useState("");
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [selectedTaskIds, setSelectedTaskIds] = useState<Set<string>>(() => new Set());
-
-  useEffect(() => {
-    setTasks(readTaskWorkspace());
-    setIsHydrated(true);
-  }, []);
-
-  useEffect(() => {
-    if (isHydrated) writeTaskWorkspace(tasks);
-  }, [tasks, isHydrated]);
 
   const loadSources = useCallback(async () => {
     setIsLoadingSources(true);
@@ -73,13 +68,13 @@ export default function TaskManagementPage() {
     try {
       const data = await fetchProcessingSources();
       setSources(data);
-      setTasks((current) => current.map((task) => {
-        if (!task.sourceId) return task;
-        const source = data.find((item) => matchesProcessingSourceIdentifier(item, task.sourceId));
-        return source
-          ? { ...task, sourceId: source.id, sourceName: source.name, sourceType: source.type }
-          : task;
-      }));
+      const registeredTasks = data
+        .map(processingSourceToTaskItem)
+        .filter((task): task is TaskItem => task !== null);
+      setTasks((current) => [
+        ...registeredTasks,
+        ...current.filter((task) => task.sourceId === null),
+      ]);
     } catch (error) {
       setSourceError(error instanceof Error ? error.message : "دریافت منابع با خطا روبه‌رو شد.");
     } finally {
@@ -96,7 +91,10 @@ export default function TaskManagementPage() {
     () => new Set(
       tasks
         .filter((task) => task.sourceId && task.id !== editingTaskId)
-        .map((task) => sources.find((source) => matchesProcessingSourceIdentifier(source, task.sourceId))?.id ?? (task.sourceId as string)),
+        .map((task) => {
+          const source = sources.find((item) => matchesProcessingSourceIdentifier(item, task.sourceId));
+          return source ? getProcessingSourceIdentifier(source) : (task.sourceId as string);
+        }),
     ),
     [tasks, editingTaskId, sources],
   );
@@ -124,7 +122,9 @@ export default function TaskManagementPage() {
       const taskSource = task.sourceId
         ? sources.find((source) => matchesProcessingSourceIdentifier(source, task.sourceId))
         : undefined;
-      if (taskSource) await assignProcessingTasks(taskSource, [], false);
+      const updatedSource = taskSource
+        ? await deleteProcessingTaskConfig(taskSource)
+        : undefined;
       setTasks((current) => current.filter((item) => item.id !== task.id));
       setSelectedTaskIds((current) => {
         const next = new Set(current);
@@ -132,8 +132,12 @@ export default function TaskManagementPage() {
         return next;
       });
       setEditingTaskId(null);
-      if (task.sourceId) {
-        setSources((current) => current.map((source) => matchesProcessingSourceIdentifier(source, task.sourceId) ? { ...source, enabled: false, tasks: [] } : source));
+      if (updatedSource) {
+        setSources((current) => current.map((source) =>
+          matchesProcessingSourceIdentifier(source, task.sourceId)
+            ? updatedSource
+            : source,
+        ));
       }
       toastSuccess("وظیفه از فضای کاری حذف شد.", "حذف موفق");
     } catch (error) {
@@ -177,7 +181,7 @@ export default function TaskManagementPage() {
       const results = await Promise.allSettled(
         configuredSources.map(({ source }) => {
           if (!source) return Promise.reject(new Error("منبع پردازشی پیدا نشد"));
-          return assignProcessingTasks(source, [], false);
+          return deleteProcessingTaskConfig(source);
         }),
       );
       const failedSourceIds = new Set<string>(
@@ -186,12 +190,15 @@ export default function TaskManagementPage() {
       const removableIds = new Set<string>(
         selectedTasks.filter((task) => !task.sourceId || !failedSourceIds.has(task.sourceId)).map((task) => task.id),
       );
-      const removedSourceIds = new Set<string>(
-        selectedTasks.filter((task) => task.sourceId && removableIds.has(task.id)).map((task) => task.sourceId as string),
-      );
-
       setTasks((current) => current.filter((task) => !removableIds.has(task.id)));
-      setSources((current) => current.map((source) => [...removedSourceIds].some((sourceId) => matchesProcessingSourceIdentifier(source, sourceId)) ? { ...source, enabled: false, tasks: [] } : source));
+      const updatedSources = results.flatMap((result) =>
+        result.status === "fulfilled" ? [result.value] : [],
+      );
+      setSources((current) => current.map((source) =>
+        updatedSources.find((updated) =>
+          matchesProcessingSourceIdentifier(source, getProcessingSourceIdentifier(updated)),
+        ) ?? source,
+      ));
       setSelectedTaskIds(new Set());
       if (editingTaskId && removableIds.has(editingTaskId)) setEditingTaskId(null);
 
@@ -226,6 +233,7 @@ export default function TaskManagementPage() {
         draft.thresholds,
         draft.drawOptions,
         true,
+        draft.title,
       );
 
       if (sourceChanged && task.sourceId) {
@@ -233,29 +241,40 @@ export default function TaskManagementPage() {
           (source) => matchesProcessingSourceIdentifier(source, task.sourceId),
         );
         try {
-          if (previousSource) await assignProcessingTasks(previousSource, [], false);
+          if (previousSource) await deleteProcessingTaskConfig(previousSource);
         } catch {
           toastWarning("منبع جدید ذخیره شد، اما پاک‌کردن وظایف منبع قبلی موفق نبود.", "نیاز به بررسی");
         }
       }
 
-      const timestamp = new Date().toISOString();
-      const normalizedDraft: TaskDraft = {
-        ...draft,
-        sourceId: processingSource.id,
-        sourceName: processingSource.name,
-        sourceType: processingSource.type,
-      };
-      setTasks((current) => current.map((item) => item.id === task.id ? {
-        ...item,
-        ...normalizedDraft,
-        title: normalizedDraft.title?.trim() || normalizedDraft.sourceName,
-        updatedAt: timestamp,
-      } : item));
+      const savedTask = processingSourceToTaskItem(processingSource);
+      if (!savedTask) throw new Error("پاسخ ذخیره وظیفه معتبر نیست");
+      setTasks((current) => {
+        let replaced = false;
+        const next = current.flatMap((item) => {
+          if (item.id === task.id) {
+            replaced = true;
+            return [savedTask];
+          }
+          if (item.sourceId && matchesProcessingSourceIdentifier(processingSource, item.sourceId)) {
+            return [];
+          }
+          return [item];
+        });
+        if (!replaced) next.push(savedTask);
+        return next;
+      });
       setSources((current) => {
         const withoutSelected = current.filter((source) => !matchesProcessingSourceIdentifier(source, selectedSource.id));
         return withoutSelected.map((source) => {
-          if (sourceChanged && task.sourceId && matchesProcessingSourceIdentifier(source, task.sourceId)) return { ...source, enabled: false, tasks: [] };
+          if (sourceChanged && task.sourceId && matchesProcessingSourceIdentifier(source, task.sourceId)) {
+            return {
+              ...source,
+              enabled: false,
+              tasks: [],
+              metadata: { ...source.metadata, task_managed: false },
+            };
+          }
           return source;
         }).concat(processingSource).sort((left, right) => left.name.localeCompare(right.name, "fa"));
       });
