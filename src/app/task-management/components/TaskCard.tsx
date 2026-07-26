@@ -79,7 +79,7 @@ export default function TaskCard({
             <div className={styles.taskPreviewPlayer} aria-label={`خروجی زنده ${taskNumberLabel}`}>
               <VideoPlayer
                 cameraId={runtimeSourceId}
-                title={task.sourceName ?? source.name}
+                title={task.sourceName ?? source?.name ?? "منبع پردازشی"}
                 compact
                 hideHeader
               />

@@ -135,7 +135,11 @@ export default function TaskConfigModal({
   }, [sourceSearch, typedSources]);
 
   const selectedSource = sources.find((source) =>
-    source.id === draft.sourceId || source.sourceUri === draft.sourceId || source.runtimeSourceId === draft.sourceId,
+    source.id === draft.sourceId
+    || source.cameraApiId === draft.sourceId
+    || source.sourceApiId === draft.sourceId
+    || source.sourceUri === draft.sourceId
+    || source.runtimeSourceId === draft.sourceId,
   );
 
   useEffect(() => {
@@ -182,6 +186,8 @@ export default function TaskConfigModal({
 
   const selectSource = (source: ProcessingSource) => {
     const belongsToCurrentTask = source.id === task.sourceId
+      || source.cameraApiId === task.sourceId
+      || source.sourceApiId === task.sourceId
       || source.sourceUri === task.sourceId
       || source.runtimeSourceId === task.sourceId;
     if (usedSourceIds.has(source.id) && !belongsToCurrentTask) return;
@@ -314,6 +320,8 @@ export default function TaskConfigModal({
                       <div className={styles.sourceList} role="listbox" aria-label="منابع موجود">
                         {filteredSources.map((source) => {
                           const belongsToCurrentTask = source.id === task.sourceId
+                            || source.cameraApiId === task.sourceId
+                            || source.sourceApiId === task.sourceId
                             || source.sourceUri === task.sourceId
                             || source.runtimeSourceId === task.sourceId;
                           const isUsed = usedSourceIds.has(source.id) && !belongsToCurrentTask;
