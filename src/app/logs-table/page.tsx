@@ -27,6 +27,7 @@ import AGGridTable from "../components/ui/ag-grid-table";
 import type { AGGridColumn } from "../components/ui/ag-grid-table/types";
 import CheckInFilterToolbar from "../attendance-reports/components/CheckInFilterToolbar";
 import {
+  DEFAULT_CHECK_IN_FILTERS,
   buildDetectionLogFilterQuery,
   type CheckInFilters,
 } from "../attendance-reports/utils/checkInFilters";
@@ -251,7 +252,9 @@ export default function LogsTablePage() {
   const [hasNextPage, setHasNextPage] = useState(false);
   const [knownTotal, setKnownTotal] = useState<number | null>(null);
   const [loadedRange, setLoadedRange] = useState<LoadedRange>({ start: 0, end: 0 });
-  const [appliedFilters, setAppliedFilters] = useState<CheckInFilters>({});
+  const [appliedFilters, setAppliedFilters] = useState<CheckInFilters>(
+    DEFAULT_CHECK_IN_FILTERS,
+  );
   const [nationalCodeSearch, setNationalCodeSearch] = useState("");
   const [debouncedNationalCode, setDebouncedNationalCode] = useState("");
   const [loading, setLoading] = useState(true);
@@ -354,7 +357,7 @@ export default function LogsTablePage() {
   }, []);
 
   const handleResetFilters = useCallback(() => {
-    setAppliedFilters({});
+    setAppliedFilters(DEFAULT_CHECK_IN_FILTERS);
     setNationalCodeSearch("");
     setDebouncedNationalCode("");
     setKnownTotal(null);

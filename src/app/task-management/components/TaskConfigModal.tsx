@@ -21,6 +21,7 @@ import {
   DEFAULT_DRAW_OPTIONS,
   DEFAULT_THRESHOLDS,
   clampThreshold,
+  matchesProcessingSourceIdentifier,
   readDrawOptionsFromMetadata,
   type ProcessingSource,
   type ProcessingType,
@@ -135,11 +136,7 @@ export default function TaskConfigModal({
   }, [sourceSearch, typedSources]);
 
   const selectedSource = sources.find((source) =>
-    source.id === draft.sourceId
-    || source.cameraApiId === draft.sourceId
-    || source.sourceApiId === draft.sourceId
-    || source.sourceUri === draft.sourceId
-    || source.runtimeSourceId === draft.sourceId,
+    matchesProcessingSourceIdentifier(source, draft.sourceId),
   );
 
   useEffect(() => {
@@ -185,11 +182,7 @@ export default function TaskConfigModal({
   };
 
   const selectSource = (source: ProcessingSource) => {
-    const belongsToCurrentTask = source.id === task.sourceId
-      || source.cameraApiId === task.sourceId
-      || source.sourceApiId === task.sourceId
-      || source.sourceUri === task.sourceId
-      || source.runtimeSourceId === task.sourceId;
+    const belongsToCurrentTask = matchesProcessingSourceIdentifier(source, task.sourceId);
     if (usedSourceIds.has(source.id) && !belongsToCurrentTask) return;
     const effective = source.effectiveSettings;
     setValidationError("");
@@ -319,20 +312,16 @@ export default function TaskConfigModal({
                     ) : (
                       <div className={styles.sourceList} role="listbox" aria-label="منابع موجود">
                         {filteredSources.map((source) => {
-                          const belongsToCurrentTask = source.id === task.sourceId
-                            || source.cameraApiId === task.sourceId
-                            || source.sourceApiId === task.sourceId
-                            || source.sourceUri === task.sourceId
-                            || source.runtimeSourceId === task.sourceId;
+                          const belongsToCurrentTask = matchesProcessingSourceIdentifier(source, task.sourceId);
                           const isUsed = usedSourceIds.has(source.id) && !belongsToCurrentTask;
-                          const isSelected = draft.sourceId === source.id;
+                          const isSelected = matchesProcessingSourceIdentifier(source, draft.sourceId);
                           const SourceIcon = source.type === "camera" ? Camera : Video;
                           return (
                             <button key={source.id} type="button" className={styles.sourceOption} data-selected={isSelected} disabled={isUsed} onClick={() => selectSource(source)} role="option" aria-selected={isSelected}>
                               <span className={styles.sourceOptionIcon}><SourceIcon size={21} /></span>
                               <span className={styles.sourceOptionCopy}>
                                 <strong>{source.name}</strong>
-                                <small dir="ltr" title={source.sourceUri ?? source.id}>{source.sourceUri ?? source.id}</small>
+                                <small dir="ltr" title={source.displaySourceUri ?? source.id}>{source.displaySourceUri ?? source.id}</small>
                               </span>
                               <span className={styles.sourceOptionState}>{isUsed ? "در وظیفه دیگر" : source.enabled ? "فعال" : "غیرفعال"}</span>
                               {isSelected && <Check size={18} />}

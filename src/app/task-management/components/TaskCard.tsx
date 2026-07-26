@@ -136,7 +136,11 @@ export default function TaskCard({
 
           <div className={styles.taskMeta}>
             <span>{isConfigured && source?.enabled ? <CircleCheck size={17} /> : <CircleOff size={17} />}{statusLabel}</span>
-            {isConfigured && <code title={runtimeSourceId || task.sourceId || ""}>{runtimeSourceId || task.sourceId}</code>}
+            {isConfigured && (
+              <code title={source?.displaySourceUri ?? task.sourceId ?? ""}>
+                {source?.displaySourceUri ?? source?.sourceApiId ?? task.sourceId}
+              </code>
+            )}
           </div>
         </button>
       </div>

@@ -20,6 +20,7 @@ type CameraApiItem = {
 type SourceApiItem = {
   apiId: string;
   sourceUri: string;
+  displaySourceUri: string;
   runtimeSourceUri: string;
   name: string;
   enabled: boolean;
@@ -31,12 +32,12 @@ type SourceApiItem = {
   effectiveSettings: Record<string, unknown>;
 };
 
-type StaticVideoApiItem = {
+type PreviewSourceItem = {
   sourceUri: string;
   name: string;
 };
 
-type PreviewSourceItem = {
+type StaticVideoApiItem = {
   sourceUri: string;
   name: string;
 };
@@ -138,17 +139,33 @@ const extractMetadata = (
   return metadata;
 };
 
+const validationDetailMessage = (value: unknown): string | undefined => {
+  if (typeof value === "string" && value.trim()) return value.trim();
+  if (Array.isArray(value)) {
+    const messages = value.flatMap((item) => {
+      if (!isRecord(item)) return [];
+      const message = typeof item.msg === "string" ? item.msg : undefined;
+      const location = Array.isArray(item.loc)
+        ? item.loc.filter((part) => typeof part === "string" || typeof part === "number").join(".")
+        : "";
+      return message ? [`${location ? `${location}: ` : ""}${message}`] : [];
+    });
+    return messages.length > 0 ? messages.join("، ") : undefined;
+  }
+  if (isRecord(value)) return JSON.stringify(value);
+  return undefined;
+};
+
 const readJson = async (
   response: Response,
   fallbackMessage: string,
 ): Promise<unknown> => {
   const payload = await response.json().catch(() => null);
   if (!response.ok) {
-    if (isRecord(payload)) {
-      if (typeof payload.detail === "string") throw new Error(payload.detail);
-      if (isRecord(payload.detail)) throw new Error(JSON.stringify(payload.detail));
-    }
-    throw new Error(fallbackMessage);
+    const detail = isRecord(payload)
+      ? validationDetailMessage(payload.detail)
+      : undefined;
+    throw new Error(detail ?? fallbackMessage);
   }
   return payload;
 };
@@ -165,10 +182,32 @@ const redactSourceUriForMatching = (sourceUri: string): string => {
   try {
     const url = new URL(normalized);
     const credentials = url.username ? "***:***@" : "";
-    const port = url.port ? `:${url.port}` : "";
-    return `${url.protocol}//${credentials}${url.hostname}${port}${url.pathname}`;
+    return `${url.protocol}//${credentials}${url.host}${url.pathname}${url.search}${url.hash}`;
   } catch {
     return normalized;
+  }
+};
+
+const hasRedactedCredentials = (sourceUri: string): boolean =>
+  /^rtsps?:\/\/\*\*\*:\*\*\*@/i.test(sourceUri.trim());
+
+const normalizeSourceUriForMatching = (sourceUri: string): string => {
+  const normalized = sourceUri.trim().replace(/\\/g, "/");
+  if (!normalized) return "";
+
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(normalized)) {
+    return normalized.replace(/\/+$/, "");
+  }
+
+  try {
+    const url = new URL(normalized);
+    const credentials = url.username ? "***:***@" : "";
+    const pathname = url.pathname.length > 1
+      ? url.pathname.replace(/\/+$/, "")
+      : url.pathname;
+    return `${url.protocol.toLowerCase()}//${credentials}${url.host.toLowerCase()}${pathname}${url.search}${url.hash}`;
+  } catch {
+    return redactSourceUriForMatching(normalized).replace(/\/+$/, "");
   }
 };
 
@@ -177,11 +216,24 @@ const sameSourceUri = (
   right: string | null | undefined,
 ): boolean =>
   Boolean(
-    left &&
-      right &&
-      (left === right ||
-        redactSourceUriForMatching(left) === redactSourceUriForMatching(right)),
+    left
+      && right
+      && normalizeSourceUriForMatching(left) === normalizeSourceUriForMatching(right),
   );
+
+const isValidSourceApiId = (value: string | null | undefined): value is string =>
+  Boolean(value && /^[1-9]\d*$/.test(value.trim()));
+
+const parsePreviewSources = (value: unknown): PreviewSourceItem[] =>
+  extractList(value, ["sources"]).flatMap((item) => {
+    if (!isRecord(item)) return [];
+    const sourceUri = firstString(item, ["source_uri"]);
+    if (!sourceUri) return [];
+    return [{
+      sourceUri,
+      name: firstString(item, ["name", "camera_name"]) ?? "",
+    }];
+  });
 
 const parseCameraItems = (value: unknown): CameraApiItem[] =>
   extractList(value, ["cameras"]).flatMap((item) => {
@@ -197,49 +249,6 @@ const parseCameraItems = (value: unknown): CameraApiItem[] =>
       sourceUri,
       frameWidth: firstNumber(item, ["width", "frame_width"]),
       frameHeight: firstNumber(item, ["high", "height", "frame_height"]),
-    }];
-  });
-
-const parsePreviewSources = (value: unknown): PreviewSourceItem[] =>
-  extractList(value, ["sources"]).flatMap((item) => {
-    if (!isRecord(item)) return [];
-    const sourceUri = firstString(item, ["source_uri"]);
-    if (!sourceUri) return [];
-    return [{
-      sourceUri,
-      name: firstString(item, ["name", "camera_name"]) ?? "",
-    }];
-  });
-
-const parseSourceItems = (
-  value: unknown,
-  previewItems: PreviewSourceItem[],
-): SourceApiItem[] =>
-  extractList(value, ["sources"]).flatMap((item) => {
-    if (!isRecord(item)) return [];
-
-    const apiId = firstIdentifier(item, ["id"]);
-    const sourceUri = firstString(item, ["source_uri", "camera_url", "path"]);
-    const name = firstString(item, ["name", "camera_name", "title"]);
-    if (!apiId || !sourceUri || !name) return [];
-
-    const preview = previewItems.find((candidate) =>
-      sameSourceUri(candidate.sourceUri, sourceUri) ||
-      (candidate.name && candidate.name === name),
-    );
-
-    return [{
-      apiId,
-      sourceUri,
-      runtimeSourceUri: preview?.sourceUri ?? sourceUri,
-      name,
-      enabled: typeof item.enabled === "boolean" ? item.enabled : true,
-      tasks: Array.isArray(item.tasks) ? item.tasks.filter(isCameraTask) : [],
-      sourceType: firstString(item, ["source_type", "type"]) ?? "rtsp",
-      frameWidth: firstNumber(item, ["frame_width", "width"]),
-      frameHeight: firstNumber(item, ["frame_height", "height", "high"]),
-      metadata: extractMetadata(item),
-      effectiveSettings: extractEffectiveSettings(item),
     }];
   });
 
@@ -259,152 +268,239 @@ const parseStaticVideoItems = (value: unknown): StaticVideoApiItem[] =>
     },
   );
 
-const sourceTypeToUiType = (
-  sourceType: string,
-  metadata: Record<string, unknown> = {},
-): ProcessingSource["type"] => {
-  const normalized = sourceType.trim().toLowerCase().replaceAll("-", "_");
-  const metadataKind = typeof metadata.kind === "string"
-    ? metadata.kind.trim().toLowerCase().replaceAll("-", "_")
-    : "";
-  return normalized === "static_video" || metadataKind === "video_file"
-    ? "static-video"
-    : "camera";
+const parseSourceItems = (
+  value: unknown,
+  previewItems: PreviewSourceItem[],
+): SourceApiItem[] => {
+  const usedPreviewIndexes = new Set<number>();
+
+  return extractList(value, ["sources"]).flatMap((item) => {
+    if (!isRecord(item)) return [];
+
+    const apiId = firstIdentifier(item, ["id"]);
+    const displaySourceUri = firstString(item, ["source_uri", "camera_url", "path"]);
+    const name = firstString(item, ["name", "camera_name", "title"]);
+    if (!apiId || !displaySourceUri || !name) return [];
+
+    const exactIndex = previewItems.findIndex((candidate, index) =>
+      !usedPreviewIndexes.has(index) && sameSourceUri(candidate.sourceUri, displaySourceUri),
+    );
+    const previewIndex = exactIndex >= 0
+      ? exactIndex
+      : previewItems.findIndex((candidate, index) =>
+        !usedPreviewIndexes.has(index) && Boolean(candidate.name) && candidate.name === name,
+      );
+    const preview = previewIndex >= 0 ? previewItems[previewIndex] : undefined;
+    if (previewIndex >= 0) usedPreviewIndexes.add(previewIndex);
+
+    const realSourceUri = preview?.sourceUri
+      ?? (hasRedactedCredentials(displaySourceUri) ? "" : displaySourceUri);
+
+    return [{
+      apiId,
+      sourceUri: realSourceUri,
+      displaySourceUri,
+      runtimeSourceUri: realSourceUri,
+      name,
+      enabled: typeof item.enabled === "boolean" ? item.enabled : true,
+      tasks: Array.isArray(item.tasks) ? item.tasks.filter(isCameraTask) : [],
+      sourceType: firstString(item, ["source_type", "type"]) ?? "rtsp",
+      frameWidth: firstNumber(item, ["frame_width", "width"]),
+      frameHeight: firstNumber(item, ["frame_height", "height", "high"]),
+      metadata: extractMetadata(item),
+      effectiveSettings: extractEffectiveSettings(item),
+    }];
+  });
 };
 
+/**
+ * Build Task Management choices exclusively from the camera and static-video
+ * CRUD endpoints. The generic sources endpoint only attaches the processing
+ * source database id, tasks and settings; it never adds selector rows.
+ *
+ * Camera `url` is intentionally retained as the real runtime `sourceUri`, so
+ * RTSP credentials are never replaced by the public source response's
+ * credential-safe `***:***` value.
+ */
 export const fetchProcessingSources = async (): Promise<ProcessingSource[]> => {
-  const [cameraResult, sourceResult, staticVideoResult, previewResult] =
-    await Promise.allSettled([
-      fetchPayload(
-        buildUrl(URLs.fastapi.cameras, { skip: 0, limit: 1000 }),
-        "خطا در دریافت دوربین‌ها",
-      ),
-      fetchPayload(URLs.fastapi.sources, "خطا در دریافت منابع پردازشی"),
-      fetchPayload(URLs.fastapi.staticVideos, "خطا در دریافت ویدئوهای استاتیک"),
-      fetchPayload(URLs.fastapi.sourcePreviewConfig, "خطا در دریافت تنظیمات پیش‌نمایش"),
-    ]);
+  const [cameraPayload, sourcePayload, staticVideoPayload] = await Promise.all([
+    fetchPayload(
+      buildUrl(URLs.fastapi.cameras, { skip: 0, limit: 1000 }),
+      "خطا در دریافت دوربین‌ها",
+    ),
+    fetchPayload(URLs.fastapi.sources, "خطا در دریافت منابع پردازشی"),
+    fetchPayload(URLs.fastapi.staticVideos, "خطا در دریافت ویدئوهای استاتیک"),
+  ]);
 
-  if (
-    cameraResult.status === "rejected" &&
-    sourceResult.status === "rejected" &&
-    staticVideoResult.status === "rejected"
-  ) {
-    const firstError = [cameraResult, sourceResult, staticVideoResult].find(
-      (result) => result.status === "rejected" && result.reason instanceof Error,
+  let previewPayload: unknown = [];
+  try {
+    previewPayload = await fetchPayload(
+      URLs.fastapi.sourcePreviewConfig,
+      "خطا در دریافت آدرس واقعی منابع ویدیویی",
     );
-    throw new Error(
-      firstError?.status === "rejected" && firstError.reason instanceof Error
-        ? firstError.reason.message
-        : "دریافت دوربین‌ها و ویدئوها با خطا روبه‌رو شد.",
-    );
+  } catch {
+    // Optional here: /cams already provides the real RTSP URL and credentials.
   }
 
-  const previewItems = parsePreviewSources(
-    previewResult.status === "fulfilled" ? previewResult.value : [],
-  );
-  const cameras = parseCameraItems(
-    cameraResult.status === "fulfilled" ? cameraResult.value : [],
-  );
   const sources = parseSourceItems(
-    sourceResult.status === "fulfilled" ? sourceResult.value : [],
-    previewItems,
+    sourcePayload,
+    parsePreviewSources(previewPayload),
   );
-  const staticVideos = parseStaticVideoItems(
-    staticVideoResult.status === "fulfilled" ? staticVideoResult.value : [],
-  );
+  const cameras = parseCameraItems(cameraPayload);
+  const staticVideos = parseStaticVideoItems(staticVideoPayload);
 
-  const merged = new Map<string, ProcessingSource>();
-
-  sources.forEach((source) => {
-    const matchingCamera = cameras.find((camera) =>
-      sameSourceUri(camera.sourceUri, source.sourceUri),
+  const findMappedSource = (
+    sourceUri: string,
+    name: string,
+    sourceType: "camera" | "static-video",
+  ): SourceApiItem | undefined => {
+    const uriMatch = sources.find((source) =>
+      sameSourceUri(source.displaySourceUri, sourceUri)
+      || sameSourceUri(source.runtimeSourceUri, sourceUri),
     );
-    const matchingStaticVideo = staticVideos.find((video) =>
-      sameSourceUri(video.sourceUri, source.sourceUri),
+    if (uriMatch) return uriMatch;
+
+    const expectedBackendType = sourceType === "static-video" ? "static_video" : "rtsp";
+    const normalizedName = name.trim().toLocaleLowerCase("fa");
+    const nameMatches = sources.filter((source) =>
+      source.name.trim().toLocaleLowerCase("fa") === normalizedName
+      && source.sourceType === expectedBackendType,
     );
-    const type = matchingStaticVideo
-      ? "static-video"
-      : sourceTypeToUiType(source.sourceType, source.metadata);
+    return nameMatches.length === 1 ? nameMatches[0] : undefined;
+  };
 
-    merged.set(`source:${source.apiId}`, {
-      id: `source:${source.apiId}`,
-      cameraApiId: matchingCamera?.id,
-      sourceApiId: source.apiId,
-      runtimeSourceId: source.runtimeSourceUri,
-      name: matchingStaticVideo?.name ?? matchingCamera?.name ?? source.name,
-      type,
-      enabled: source.enabled,
-      tasks: source.tasks,
-      sourceUri: matchingCamera?.sourceUri ?? matchingStaticVideo?.sourceUri ?? source.sourceUri,
-      frameWidth: matchingCamera?.frameWidth ?? source.frameWidth,
-      frameHeight: matchingCamera?.frameHeight ?? source.frameHeight,
-      metadata: source.metadata,
-      effectiveSettings: source.effectiveSettings,
-    });
-  });
-
-  cameras.forEach((camera) => {
-    const existing = [...merged.values()].find((source) =>
-      sameSourceUri(source.sourceUri, camera.sourceUri),
-    );
-    if (existing) return;
-
-    merged.set(`camera:${camera.id}`, {
+  const cameraSources = cameras.map((camera): ProcessingSource => {
+    const source = findMappedSource(camera.sourceUri, camera.name, "camera");
+    return {
       id: `camera:${camera.id}`,
       cameraApiId: camera.id,
+      sourceApiId: source?.apiId,
+      runtimeSourceId: camera.sourceUri,
       name: camera.name,
       type: "camera",
-      enabled: true,
-      tasks: [],
+      enabled: source?.enabled ?? true,
+      tasks: source?.tasks ?? [],
       sourceUri: camera.sourceUri,
-      runtimeSourceId: camera.sourceUri,
-      frameWidth: camera.frameWidth,
-      frameHeight: camera.frameHeight,
-      metadata: {},
-      effectiveSettings: {},
-    });
+      displaySourceUri: source?.displaySourceUri
+        ?? redactSourceUriForMatching(camera.sourceUri),
+      frameWidth: camera.frameWidth ?? source?.frameWidth,
+      frameHeight: camera.frameHeight ?? source?.frameHeight,
+      metadata: source?.metadata ?? {},
+      effectiveSettings: source?.effectiveSettings ?? {},
+    };
   });
 
-  staticVideos.forEach((video) => {
-    const existing = [...merged.values()].find((source) =>
-      sameSourceUri(source.sourceUri, video.sourceUri),
-    );
-    if (existing) return;
-
-    merged.set(`static:${video.sourceUri}`, {
+  const staticVideoSources = staticVideos.map((video): ProcessingSource => {
+    const source = findMappedSource(video.sourceUri, video.name, "static-video");
+    return {
       id: `static:${video.sourceUri}`,
+      sourceApiId: source?.apiId,
+      runtimeSourceId: video.sourceUri,
       name: video.name,
       type: "static-video",
-      enabled: true,
-      tasks: [],
+      enabled: source?.enabled ?? true,
+      tasks: source?.tasks ?? [],
       sourceUri: video.sourceUri,
-      runtimeSourceId: video.sourceUri,
-      metadata: {},
-      effectiveSettings: {},
-    });
+      displaySourceUri: source?.displaySourceUri ?? video.sourceUri,
+      frameWidth: source?.frameWidth,
+      frameHeight: source?.frameHeight,
+      metadata: source?.metadata ?? {},
+      effectiveSettings: source?.effectiveSettings ?? {},
+    };
   });
 
-  return [...merged.values()].sort((left, right) =>
+  return [...cameraSources, ...staticVideoSources].sort((left, right) =>
     left.name.localeCompare(right.name, "fa"),
   );
 };
 
-const parseSingleSource = (value: unknown): SourceApiItem | null => {
-  const parsed = parseSourceItems([value], []);
+const parseSingleSource = (
+  value: unknown,
+  currentSource: ProcessingSource,
+): SourceApiItem | null => {
+  const realSourceUri = currentSource.runtimeSourceId ?? currentSource.sourceUri ?? "";
+  const parsed = parseSourceItems(
+    [value],
+    realSourceUri ? [{ sourceUri: realSourceUri, name: currentSource.name }] : [],
+  );
   return parsed[0] ?? null;
 };
 
-export const ensureProcessingSource = async (
+const mergePatchedSource = (
   source: ProcessingSource,
-): Promise<ProcessingSource> => {
-  if (source.sourceApiId) return source;
-  if (!source.sourceUri) throw new Error("آدرس منبع انتخاب‌شده موجود نیست");
+  updated: SourceApiItem,
+): ProcessingSource => ({
+  ...source,
+  sourceApiId: updated.apiId,
+  runtimeSourceId: source.runtimeSourceId ?? updated.runtimeSourceUri,
+  enabled: updated.enabled,
+  tasks: updated.tasks,
+  frameWidth: source.frameWidth ?? updated.frameWidth,
+  frameHeight: source.frameHeight ?? updated.frameHeight,
+  metadata: updated.metadata,
+  effectiveSettings: updated.effectiveSettings,
+});
+
+const requireSourceApiId = (source: ProcessingSource): string => {
+  const id = source.sourceApiId?.trim();
+  if (!isValidSourceApiId(id)) {
+    throw new Error("شناسه معتبر منبع پردازشی برای ذخیره پیدا نشد");
+  }
+  return id;
+};
+
+const loadSourceRegistryItems = async (): Promise<SourceApiItem[]> => {
+  const sourcePayload = await fetchPayload(
+    URLs.fastapi.sources,
+    "خطا در دریافت منابع پردازشی",
+  );
+
+  let previewPayload: unknown = [];
+  try {
+    previewPayload = await fetchPayload(
+      URLs.fastapi.sourcePreviewConfig,
+      "خطا در دریافت آدرس واقعی منابع ویدیویی",
+    );
+  } catch {
+    // Matching can still use the camera's clear URL against the redacted list URI.
+  }
+
+  return parseSourceItems(sourcePayload, parsePreviewSources(previewPayload));
+};
+
+const findSourceForProcessingItem = (
+  items: SourceApiItem[],
+  source: ProcessingSource,
+): SourceApiItem | undefined => {
+  const runtimeUri = source.runtimeSourceId ?? source.sourceUri ?? "";
+  const uriMatch = items.find((item) =>
+    sameSourceUri(item.runtimeSourceUri, runtimeUri)
+    || sameSourceUri(item.displaySourceUri, runtimeUri),
+  );
+  if (uriMatch) return uriMatch;
+
+  const expectedBackendType = source.type === "static-video" ? "static_video" : "rtsp";
+  const normalizedName = source.name.trim().toLocaleLowerCase("fa");
+  const nameMatches = items.filter((item) =>
+    item.name.trim().toLocaleLowerCase("fa") === normalizedName
+    && item.sourceType === expectedBackendType,
+  );
+  return nameMatches.length === 1 ? nameMatches[0] : undefined;
+};
+
+const registerProcessingSource = async (
+  source: ProcessingSource,
+): Promise<SourceApiItem> => {
+  const sourceUri = (source.runtimeSourceId ?? source.sourceUri ?? "").trim();
+  if (!sourceUri || hasRedactedCredentials(sourceUri)) {
+    throw new Error("آدرس واقعی و بدون ماسک منبع برای ثبت پردازش پیدا نشد");
+  }
 
   const response = await authFetch(URLs.fastapi.sources, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      source_uri: source.sourceUri,
+      source_uri: sourceUri,
       name: source.name,
       enabled: source.enabled,
       tasks: source.tasks,
@@ -415,41 +511,33 @@ export const ensureProcessingSource = async (
     }),
   });
 
-  const payload = await readJson(response, "ثبت منبع پردازشی با خطا روبه‌رو شد");
-  const created = parseSingleSource(payload);
-  if (!created) throw new Error("پاسخ ثبت منبع پردازشی معتبر نیست");
+  if (response.status === 409) {
+    const refreshedItems = await loadSourceRegistryItems();
+    const existing = findSourceForProcessingItem(refreshedItems, source);
+    if (existing && isValidSourceApiId(existing.apiId)) return existing;
+  }
 
-  return {
-    ...source,
-    id: `source:${created.apiId}`,
-    sourceApiId: created.apiId,
-    runtimeSourceId: source.runtimeSourceId ?? source.sourceUri ?? created.runtimeSourceUri,
-    enabled: created.enabled,
-    tasks: created.tasks,
-    sourceUri: source.sourceUri,
-    metadata: created.metadata,
-    effectiveSettings: created.effectiveSettings,
-  };
+  const payload = await readJson(response, "خطا در ثبت منبع پردازشی");
+  const created = parseSingleSource(payload, source);
+  if (!created || !isValidSourceApiId(created.apiId)) {
+    throw new Error("منبع پردازشی ثبت شد اما شناسه عددی معتبر دریافت نشد");
+  }
+  return created;
 };
 
-const sourceMutationId = (source: ProcessingSource): string =>
-  source.sourceApiId ?? source.runtimeSourceId ?? source.sourceUri ?? source.id;
-
-export const assignProcessingTasks = async (
+const ensureSourceForMutation = async (
   source: ProcessingSource,
-  processes: ProcessingType[],
-  enabled?: boolean,
-): Promise<void> => {
-  const response = await authFetch(URLs.fastapi.sourceTaskAssignment, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      source_ids: [sourceMutationId(source)],
-      tasks: processes.map((process) => PROCESSING_TO_BACKEND_TASK[process]),
-      ...(typeof enabled === "boolean" ? { enabled } : {}),
-    }),
-  });
-  await readJson(response, "خطا در اعمال وظایف پردازشی");
+): Promise<ProcessingSource> => {
+  if (isValidSourceApiId(source.sourceApiId)) return source;
+
+  const registryItems = await loadSourceRegistryItems();
+  const matched = findSourceForProcessingItem(registryItems, source);
+  if (matched && isValidSourceApiId(matched.apiId)) {
+    return mergePatchedSource(source, matched);
+  }
+
+  const created = await registerProcessingSource(source);
+  return mergePatchedSource(source, created);
 };
 
 const buildThresholdPayload = (
@@ -475,32 +563,48 @@ const buildThresholdPayload = (
   return payload;
 };
 
-export const updateProcessingSourceSettings = async (
+const patchProcessingSource = async (
+  source: ProcessingSource,
+  body: Record<string, unknown>,
+): Promise<ProcessingSource> => {
+  const resolvedSource = await ensureSourceForMutation(source);
+  const sourceApiId = requireSourceApiId(resolvedSource);
+  const response = await authFetch(URLs.fastapi.sourceById(sourceApiId), {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const payload = await readJson(response, "خطا در به‌روزرسانی منبع پردازشی");
+  const updated = parseSingleSource(payload, resolvedSource);
+  if (!updated) throw new Error("پاسخ به‌روزرسانی منبع پردازشی معتبر نیست");
+  return mergePatchedSource(resolvedSource, updated);
+};
+
+export const assignProcessingTasks = async (
+  source: ProcessingSource,
+  processes: ProcessingType[],
+  enabled?: boolean,
+): Promise<ProcessingSource> =>
+  patchProcessingSource(source, {
+    tasks: processes.map((process) => PROCESSING_TO_BACKEND_TASK[process]),
+    ...(typeof enabled === "boolean" ? { enabled } : {}),
+  });
+
+export const updateProcessingSourceTaskConfig = async (
   source: ProcessingSource,
   processes: ProcessingType[],
   thresholds: TaskThresholds,
   drawOptions: TaskDrawOptions,
-): Promise<void> => {
-  if (!source.sourceApiId) throw new Error("شناسه منبع پردازشی موجود نیست");
-
-  const response = await authFetch(
-    `${URLs.fastapi.sources}/${encodeURIComponent(source.sourceApiId)}`,
-    {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        ...buildThresholdPayload(processes, thresholds),
-        draw_human: drawOptions.draw_human,
-        draw_fire: drawOptions.draw_fire,
-        draw_smoke: drawOptions.draw_smoke,
-        draw_vehicle: drawOptions.draw_vehicle,
-        draw_plate: drawOptions.draw_plate,
-        metadata: { ...source.metadata, ...drawOptions },
-      }),
-    },
-  );
-  await readJson(
-    response,
-    "وظیفه ذخیره شد، اما تنظیمات منبع پردازشی اعمال نشدند",
-  );
-};
+  enabled = true,
+): Promise<ProcessingSource> =>
+  patchProcessingSource(source, {
+    tasks: processes.map((process) => PROCESSING_TO_BACKEND_TASK[process]),
+    enabled,
+    ...buildThresholdPayload(processes, thresholds),
+    draw_human: drawOptions.draw_human,
+    draw_fire: drawOptions.draw_fire,
+    draw_smoke: drawOptions.draw_smoke,
+    draw_vehicle: drawOptions.draw_vehicle,
+    draw_plate: drawOptions.draw_plate,
+    metadata: { ...source.metadata, ...drawOptions },
+  });

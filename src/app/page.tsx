@@ -16,7 +16,7 @@ import { toastError, toastInfo, toastSuccess } from "./utils/alerts";
 import { formatConfidenceThreshold, type LogCategory } from "./utils/logConfidence";
 import { buildDetectionPatchFromLogResponse, updateLogPerson } from "./utils/logReclassification";
 import { matchLogPersonToPersonnel } from "./utils/logPersonSelection";
-import { fetchCameraRecords } from "./services/cameraApi";
+import { fetchSourceVideoRecords } from "./services/sourceVideoApi";
 import styles from "./Dashboard.module.css";
 import modalStyles from "./components/modals/AppModal.module.css";
 
@@ -91,29 +91,29 @@ export default function Home() {
     try {
       setIsLoadingCameras(true);
       setCameraError(null);
-      const data = (await fetchCameraRecords({ cache: "no-store" })).filter(
-        (camera) => camera.enabled,
+      const data = (await fetchSourceVideoRecords({ cache: "no-store" })).filter(
+        (source) => source.enabled,
       );
       if (data.length > 0) {
-        const selectorCameras = data.map((camera) => ({
-          id: String(camera.id),
-          wsId: camera.source_id,
-          name: camera.name || `دوربین ${camera.id}`,
+        const selectorCameras = data.map((source) => ({
+          id: String(source.id),
+          wsId: source.source_id,
+          name: source.name || `منبع ${source.id}`,
           location:
-            camera.tasks.length > 0
-              ? camera.tasks.join("، ")
-              : `${camera.frame_width}×${camera.frame_height}`,
+            source.tasks.length > 0
+              ? source.tasks.join("، ")
+              : `${source.frame_width}×${source.frame_height}`,
         }));
         setCameras(selectorCameras);
         loadSavedSelections(selectorCameras);
       } else {
-        setCameraError("هیچ دوربین فعالی یافت نشد");
+        setCameraError("هیچ منبع ویدیویی فعالی یافت نشد");
         setCameras([]);
         setIsLoadingStorage(false);
       }
     } catch (error) {
       console.error("Error fetching cameras:", error);
-      setCameraError(error instanceof Error ? error.message : "خطا در دریافت لیست دوربین‌ها");
+      setCameraError(error instanceof Error ? error.message : "خطا در دریافت منابع ویدیویی");
       setCameras([]);
       setIsLoadingStorage(false);
     } finally {

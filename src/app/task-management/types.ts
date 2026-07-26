@@ -60,12 +60,32 @@ export type ProcessingSource = {
   type: TaskSourceType;
   enabled: boolean;
   tasks: CameraTask[];
+  /** Real unredacted URI used only for runtime playback. */
   sourceUri: string | null;
+  /** Credential-safe URI shown in the interface. */
+  displaySourceUri?: string;
   frameWidth?: number;
   frameHeight?: number;
   metadata: Record<string, unknown>;
   effectiveSettings: Record<string, unknown>;
 };
+
+export const matchesProcessingSourceIdentifier = (
+  source: ProcessingSource,
+  identifier: string | null | undefined,
+): boolean =>
+  Boolean(
+    identifier
+      && (
+        source.id === identifier
+        || source.cameraApiId === identifier
+        || (source.cameraApiId && `camera:${source.cameraApiId}` === identifier)
+        || source.sourceApiId === identifier
+        || (source.sourceApiId && `source:${source.sourceApiId}` === identifier)
+        || source.sourceUri === identifier
+        || source.runtimeSourceId === identifier
+      ),
+  );
 
 export const DEFAULT_THRESHOLDS: TaskThresholds = {
   fire_confidence: 0.3,

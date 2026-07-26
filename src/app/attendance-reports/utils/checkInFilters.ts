@@ -23,7 +23,7 @@ export type CheckInFilterQuery = Record<
 >;
 
 export const DEFAULT_CHECK_IN_FILTERS: CheckInFilters = {
-  period: "today",
+  period: "last_month",
 };
 
 const normalizedDate = (value: string | undefined): string | undefined => {

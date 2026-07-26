@@ -5,8 +5,8 @@ import VideoPlayer from "../components/video/VideoPlayer";
 import { useTheme } from "../providers/ThemeProvider";
 import { alertInfo } from "../utils/alerts";
 import { websocketManager, type CameraChangedEvent } from "../services/websocketManager";
-import type { CameraResponse } from "../types/camera";
-import { fetchCameraRecords } from "../services/cameraApi";
+import type { SourceVideoRecord } from "../types/videoSource";
+import { fetchSourceVideoRecords } from "../services/sourceVideoApi";
 
 // Inline Grid Icon renderer
 function GridIcon({ size, isActive, color, activeColor }: { size: 1 | 4 | 9 | 16; isActive: boolean; color: string; activeColor: string }) {
@@ -46,7 +46,7 @@ function GridIcon({ size, isActive, color, activeColor }: { size: 1 | 4 | 9 | 16
 
 export default function VideosPage() {
   const { theme } = useTheme();
-  const [cameras, setCameras] = useState<CameraResponse[]>([]);
+  const [cameras, setCameras] = useState<SourceVideoRecord[]>([]);
   const [gridLayout, setGridLayout] = useState(4);
   const [gridSlots, setGridSlots] = useState<(number | null)[]>(
     Array(16).fill(null),
@@ -64,7 +64,7 @@ export default function VideosPage() {
     if (showLoading) setIsLoadingCameras(true);
 
     try {
-      const nextCameras = await fetchCameraRecords({ cache: "no-store" });
+      const nextCameras = await fetchSourceVideoRecords({ cache: "no-store" });
       const enabledCameras = nextCameras.filter((camera) => camera.enabled);
       const enabledCameraIds = new Set(
         enabledCameras.map((camera) => camera.id),
@@ -92,7 +92,7 @@ export default function VideosPage() {
       });
     } catch (error) {
       console.error("Failed to fetch cameras", error);
-      setCameraLoadError("خطا در دریافت لیست دوربین‌ها");
+      setCameraLoadError("خطا در دریافت منابع ویدیویی");
     } finally {
       if (showLoading) setIsLoadingCameras(false);
     }
