@@ -55,7 +55,7 @@
   align-items: center;
   gap: 7px;
   color: var(--accent);
-  font-size: 0.78rem;
+  font-size: var(--app-font-size-2xs);
   font-weight: 800;
   letter-spacing: 0.04em;
 }
@@ -92,7 +92,7 @@
   background: rgba(var(--accent-rgb), 0.08);
   color: var(--text-primary);
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: 0.78rem;
+  font-size: var(--app-font-size-2xs);
 }
 
 .availabilityBadge,
@@ -102,7 +102,7 @@
   gap: 6px;
   padding: 7px 10px;
   border-radius: 999px;
-  font-size: 0.75rem;
+  font-size: var(--app-font-size-xs);
   font-weight: 800;
 }
 
@@ -154,7 +154,7 @@
 
 .lastRefresh span {
   color: var(--text-tertiary);
-  font-size: 0.74rem;
+  font-size: var(--app-font-size-xs);
 }
 
 .lastRefresh strong {
@@ -376,7 +376,7 @@
 }
 
 .metricCopy span {
-  font-size: 0.78rem;
+  font-size: var(--app-font-size-xs);
   font-weight: 700;
 }
 
@@ -386,7 +386,7 @@
 }
 
 .metricCopy small {
-  font-size: 0.69rem;
+  font-size: var(--app-font-size-xs);
   line-height: 1.6;
 }
 
@@ -439,7 +439,7 @@
 .reportHeader span,
 .panelTitle p {
   color: var(--text-tertiary);
-  font-size: 0.72rem;
+  font-size: var(--app-font-size-sm);
 }
 
 .barList,
@@ -460,13 +460,13 @@
 
 .barRow span,
 .ratioList span {
-  font-size: 0.76rem;
+  font-size: var(--app-font-size-sm);
   color: var(--text-secondary);
 }
 
 .barRow strong,
 .ratioList strong {
-  font-size: 0.79rem;
+  font-size: var(--app-font-size-sm);
 }
 
 .barTrack {
@@ -531,7 +531,7 @@
   direction: ltr;
   unicode-bidi: isolate;
   color: var(--text-secondary);
-  font-size: 0.75rem;
+  font-size: var(--app-font-size-2xs);
 }
 
 .appStats {
@@ -556,7 +556,7 @@
 
 .appStats span {
   color: var(--text-tertiary);
-  font-size: 0.67rem;
+  font-size: var(--app-font-size-xs);
 }
 
 .appStats strong {
@@ -615,7 +615,7 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: 0.74rem;
+  font-size: var(--app-font-size-2xs);
 }
 
 .endpointMiniItem small {
@@ -650,7 +650,7 @@
 
 .emptyState p {
   max-width: 460px;
-  font-size: 0.77rem;
+  font-size: var(--app-font-size-sm);
   line-height: 1.8;
 }
 
@@ -676,7 +676,7 @@
   border-radius: 10px;
   background: rgba(239, 68, 68, 0.08);
   color: #ef4444;
-  font-size: 0.75rem;
+  font-size: var(--app-font-size-sm);
 }
 
 .inlineError span {
@@ -722,7 +722,7 @@
   gap: 12px;
   margin: 8px 2px;
   color: var(--text-tertiary);
-  font-size: 0.72rem;
+  font-size: var(--app-font-size-2xs);
 }
 
 .gridShell {
@@ -762,7 +762,7 @@
   min-height: 24px;
   padding: 3px 8px;
   border-radius: 7px;
-  font-size: 0.68rem;
+  font-size: var(--app-font-size-xs);
   font-weight: 900;
   white-space: nowrap;
 }
@@ -849,7 +849,7 @@
 
 .pathTemplateBox > div > span {
   color: var(--text-tertiary);
-  font-size: 0.72rem;
+  font-size: var(--app-font-size-xs);
   white-space: nowrap;
 }
 
@@ -887,7 +887,7 @@
   align-items: center;
   gap: 7px;
   color: var(--text-secondary);
-  font-size: 0.76rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 800;
 }
 
@@ -935,7 +935,7 @@
 .fieldHint {
   margin: 3px 0 0;
   color: var(--text-tertiary);
-  font-size: 0.67rem;
+  font-size: var(--app-font-size-sm);
 }
 
 .codeTextarea {
@@ -945,7 +945,7 @@
   padding: 13px;
   border-radius: 10px;
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: 0.75rem;
+  font-size: var(--app-font-size-2xs);
   line-height: 1.75;
   text-align: left;
 }
@@ -989,12 +989,12 @@
 
 .responseStats span {
   color: var(--text-tertiary);
-  font-size: 0.68rem;
+  font-size: var(--app-font-size-xs);
 }
 
 .responseStats strong {
   margin-top: 4px;
-  font-size: 0.78rem;
+  font-size: var(--app-font-size-xs);
   overflow-wrap: anywhere;
 }
 
@@ -1022,7 +1022,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 0.74rem;
+  font-size: var(--app-font-size-2xs);
 }
 
 .responseCode,
@@ -1040,7 +1040,7 @@
   background: var(--developer-code-bg);
   color: var(--developer-code-text);
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: 0.73rem;
+  font-size: var(--app-font-size-2xs);
   line-height: 1.75;
   white-space: pre;
   overflow-wrap: normal;
@@ -1130,7 +1130,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 0.78rem;
+  font-size: var(--app-font-size-2xs);
 }
 
 .drawerHeader h2 {
@@ -1142,7 +1142,7 @@
   margin: 0;
   color: var(--text-secondary);
   line-height: 1.8;
-  font-size: 0.78rem;
+  font-size: var(--app-font-size-xs);
 }
 
 .drawerBody {
@@ -1178,12 +1178,12 @@
 
 .detailMetaGrid span {
   color: var(--text-tertiary);
-  font-size: 0.67rem;
+  font-size: var(--app-font-size-2xs);
 }
 
 .detailMetaGrid strong {
   margin-top: 4px;
-  font-size: 0.78rem;
+  font-size: var(--app-font-size-2xs);
   overflow-wrap: anywhere;
 }
 
@@ -1214,7 +1214,7 @@
   text-align: left;
   margin: 0 0 8px;
   color: var(--accent);
-  font-size: 0.72rem;
+  font-size: var(--app-font-size-xs);
 }
 
 .parameterRow {
@@ -1234,11 +1234,11 @@
   direction: ltr;
   unicode-bidi: isolate;
   text-align: left;
-  font-size: 0.72rem;
+  font-size: var(--app-font-size-2xs);
 }
 
 .parameterRow span {
-  font-size: 0.7rem;
+  font-size: var(--app-font-size-sm);
   color: var(--accent);
 }
 
@@ -1246,7 +1246,7 @@
 .emptyInline {
   margin: 0;
   color: var(--text-secondary);
-  font-size: 0.72rem;
+  font-size: var(--app-font-size-sm);
 }
 
 .detailJsonGrid {
@@ -1504,7 +1504,7 @@
 .auditContractMeta span,
 .auditContractMeta small {
   color: var(--text-tertiary);
-  font-size: 0.72rem;
+  font-size: var(--app-font-size-2xs);
 }
 
 .auditContractMeta strong {
@@ -1549,7 +1549,7 @@
 
 .auditPickerHeader span {
   color: var(--text-tertiary);
-  font-size: 0.75rem;
+  font-size: var(--app-font-size-xs);
 }
 
 .auditPickerHeader > div:last-child {
@@ -1606,7 +1606,7 @@
 .auditModuleChips button small {
   overflow: hidden;
   color: var(--text-tertiary);
-  font-size: 0.64rem;
+  font-size: var(--app-font-size-sm);
   direction: ltr;
   text-overflow: ellipsis;
 }
@@ -1655,7 +1655,7 @@
 .auditProgressCopy small,
 .auditProgressTimes {
   color: var(--text-tertiary);
-  font-size: 0.72rem;
+  font-size: var(--app-font-size-xs);
 }
 
 .auditProgressCopy > strong {
@@ -1727,7 +1727,7 @@
 .auditEmptyReport p {
   margin: 0;
   color: var(--text-secondary);
-  font-size: 0.78rem;
+  font-size: var(--app-font-size-sm);
   line-height: 1.85;
 }
 
@@ -1750,7 +1750,7 @@
   direction: ltr;
   padding: 4px 7px;
   border-radius: 999px;
-  font-size: 0.62rem;
+  font-size: var(--app-font-size-xs);
   font-weight: 900;
   color: var(--text-tertiary);
   background: color-mix(in srgb, var(--body-bg) 72%, var(--card-bg));
@@ -1803,14 +1803,14 @@
   direction: ltr;
   unicode-bidi: isolate;
   color: var(--text-secondary);
-  font-size: 0.66rem;
+  font-size: var(--app-font-size-2xs);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .auditCrudCard li span {
   color: var(--text-tertiary);
-  font-size: 0.65rem;
+  font-size: var(--app-font-size-xs);
 }
 
 .auditScorePanel {
@@ -1865,7 +1865,7 @@
 .auditScoreRing span {
   margin-top: 4px;
   color: var(--text-tertiary);
-  font-size: 0.66rem;
+  font-size: var(--app-font-size-xs);
 }
 
 .auditExportButtons {
@@ -1890,7 +1890,7 @@
 
 .auditSummaryCard span {
   color: var(--text-tertiary);
-  font-size: 0.7rem;
+  font-size: var(--app-font-size-sm);
 }
 
 .auditSummaryCard strong {
@@ -1949,7 +1949,7 @@
   min-height: 26px;
   padding: 2px 8px;
   border-radius: 999px;
-  font-size: 0.7rem;
+  font-size: var(--app-font-size-xs);
   font-weight: 900;
   white-space: nowrap;
 }
@@ -2086,7 +2086,7 @@
 .auditCleanupAlert p {
   margin: 3px 0 0;
   color: var(--text-secondary);
-  font-size: 0.76rem;
+  font-size: var(--app-font-size-xs);
 }
 
 @media (max-width: 1280px) {
@@ -2146,7 +2146,7 @@
   padding-top: 9px;
   border-top: 1px solid var(--card-border);
   color: var(--text-tertiary);
-  font-size: 0.72rem;
+  font-size: var(--app-font-size-xs);
 }
 
 .auditFilterStatus strong {
@@ -2334,7 +2334,7 @@
   border: 1px solid rgba(var(--accent-rgb), 0.18);
   border-radius: 999px;
   background: rgba(var(--accent-rgb), 0.075);
-  font-size: 0.73rem;
+  font-size: var(--app-font-size-2xs);
   letter-spacing: 0.055em;
 }
 
@@ -2349,7 +2349,7 @@
   padding-inline: 12px;
   border-color: var(--dev-border-strong);
   background: color-mix(in srgb, var(--body-bg) 64%, transparent);
-  font-size: 0.75rem;
+  font-size: var(--app-font-size-2xs);
 }
 
 .availabilityBadge {
@@ -2393,7 +2393,7 @@
 
 .heroStatusGrid span:not(.heroStatusIcon) {
   color: var(--text-tertiary);
-  font-size: 0.67rem;
+  font-size: var(--app-font-size-xs);
 }
 
 .heroStatusGrid strong {
@@ -2470,7 +2470,7 @@
   padding: 8px 12px;
   border: 1px solid transparent;
   border-radius: 9px;
-  font-size: 0.76rem;
+  font-size: var(--app-font-size-xs);
 }
 
 .localNav a:hover,
@@ -2591,7 +2591,7 @@
 }
 
 .metricCopy span {
-  font-size: 0.76rem;
+  font-size: var(--app-font-size-xs);
 }
 
 .metricCopy strong {
@@ -2600,7 +2600,7 @@
 }
 
 .metricCopy small {
-  font-size: 0.68rem;
+  font-size: var(--app-font-size-xs);
 }
 
 .reportsGrid {
@@ -2720,7 +2720,7 @@
   border-bottom: 0;
   border-radius: 12px 12px 0 0;
   background: color-mix(in srgb, var(--card-bg) 88%, var(--body-bg));
-  font-size: 0.73rem;
+  font-size: var(--app-font-size-2xs);
 }
 
 .catalogGridShell,
@@ -2744,7 +2744,7 @@
   min-height: 25px;
   padding: 3px 9px;
   border-radius: 999px;
-  font-size: 0.66rem;
+  font-size: var(--app-font-size-xs);
   letter-spacing: 0.015em;
 }
 
@@ -2813,7 +2813,7 @@
   background: var(--developer-code-bg);
   color: var(--developer-code-text);
   caret-color: var(--developer-code-text);
-  font-size: 0.76rem;
+  font-size: var(--app-font-size-2xs);
   line-height: 1.85;
   scrollbar-color: var(--developer-code-scrollbar) transparent;
 }
@@ -3022,7 +3022,7 @@
   border-radius: 999px;
   background: color-mix(in srgb, var(--card-bg) 78%, transparent);
   color: var(--text-secondary);
-  font-size: 0.68rem;
+  font-size: var(--app-font-size-2xs);
   font-weight: 750;
 }
 
@@ -3059,7 +3059,7 @@
   gap: 7px;
   border: 1px solid transparent;
   border-radius: 9px;
-  font-size: 0.75rem;
+  font-size: var(--app-font-size-sm);
 }
 
 .auditTabs button > span {
@@ -3085,7 +3085,7 @@
   border-radius: 999px;
   color: var(--text-secondary);
   background: color-mix(in srgb, var(--body-bg) 66%, var(--card-bg));
-  font-size: 0.62rem;
+  font-size: var(--app-font-size-xs);
   font-weight: 900;
 }
 
@@ -3274,7 +3274,7 @@
   padding: 4px 8px;
   border: 1px solid var(--dev-border);
   border-radius: 999px;
-  font-size: 0.66rem;
+  font-size: var(--app-font-size-xs);
   font-weight: 800;
 }
 
@@ -3356,7 +3356,7 @@
 
 .auditSummaryCard > div > span {
   color: var(--text-tertiary);
-  font-size: 0.68rem;
+  font-size: var(--app-font-size-sm);
 }
 
 .auditSummaryCard strong {
@@ -3410,7 +3410,7 @@
   border-radius: 999px;
   background: rgba(var(--accent-rgb), 0.08);
   color: var(--accent);
-  font-size: 0.64rem;
+  font-size: var(--app-font-size-xs);
   font-weight: 850;
 }
 
@@ -3426,7 +3426,7 @@
   min-height: 27px;
   padding-inline: 9px;
   border-radius: 999px;
-  font-size: 0.67rem;
+  font-size: var(--app-font-size-xs);
 }
 
 .auditHistoryPanel {
@@ -3648,4 +3648,54 @@
   .dangerButton {
     transition: none !important;
   }
+}
+
+/* ============================================================
+   Module explorer readability across font-scale modes
+   ============================================================ */
+.endpointMiniList {
+  max-height: min(480px, 56dvh);
+}
+
+.endpointMiniItem {
+  min-height: 68px;
+  align-items: start;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  padding: 12px;
+}
+
+.endpointMiniItem > span:nth-child(2) {
+  gap: 5px;
+}
+
+.endpointMiniItem code {
+  width: 100%;
+  font-size: var(--app-font-size-xs);
+}
+
+.endpointMiniItem small {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text-tertiary);
+  font-size: var(--app-font-size-sm);
+  line-height: 1.55;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.endpointMiniItem > :last-child,
+.methodBadge {
+  align-self: start;
+}
+
+:global([data-font-scale="comfortable"]) .endpointMiniItem {
+  min-height: 82px;
+  gap: 12px;
+  padding: 13px;
+}
+
+:global([data-font-scale="comfortable"]) .endpointMiniList {
+  max-height: min(520px, 58dvh);
 }

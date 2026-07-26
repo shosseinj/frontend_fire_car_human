@@ -111,7 +111,7 @@ const PasswordStrength: React.FC<PasswordStrengthProps> = ({ password }) => {
               display: "flex",
               alignItems: "center",
               gap: "6px",
-              fontSize: "0.75rem",
+              fontSize: "var(--app-font-size-2xs)",
               color: req.met ? (theme === "dark" ? "#4ade80" : "#16a34a") : theme === "dark" ? "#94a3b8" : "#64748b",
             }}
           >

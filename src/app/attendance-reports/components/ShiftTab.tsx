@@ -223,7 +223,7 @@ export default function ShiftTab() {
               border: "1px solid rgba(var(--accent-rgb), 0.24)",
               background: "rgba(var(--accent-rgb), 0.1)",
               color: "var(--accent)",
-              fontSize: "0.75rem",
+              fontSize: "var(--app-font-size-xs)",
               fontWeight: 700,
             }}
           >
@@ -251,7 +251,7 @@ export default function ShiftTab() {
                 ? "rgba(148, 163, 184, 0.08)"
                 : "rgba(100, 116, 139, 0.08)",
               color: isDark ? "#cbd5e1" : "#475569",
-              fontSize: "0.75rem",
+              fontSize: "var(--app-font-size-xs)",
               fontWeight: 700,
             }}
           >
@@ -291,7 +291,7 @@ export default function ShiftTab() {
               background: "rgba(var(--accent-rgb), 0.08)",
               color: "var(--accent)",
               fontFamily: "var(--app-font-family)",
-              fontSize: "0.6875rem",
+              fontSize: "var(--app-font-size-sm)",
               fontWeight: 650,
               whiteSpace: "nowrap",
             }}
@@ -354,7 +354,7 @@ export default function ShiftTab() {
                 border: "1px solid rgba(var(--accent-rgb), 0.2)",
                 background: "rgba(var(--accent-rgb), 0.08)",
                 color: "var(--accent)",
-                fontSize: "0.75rem",
+                fontSize: "var(--app-font-size-sm)",
                 fontWeight: 700,
               }}
             >
@@ -444,7 +444,7 @@ export default function ShiftTab() {
                   ? "rgba(148, 163, 184, 0.07)"
                   : "rgba(100, 116, 139, 0.06)",
                 color: isDark ? "#cbd5e1" : "#475569",
-                fontSize: "0.75rem",
+                fontSize: "var(--app-font-size-sm)",
                 fontWeight: 650,
               }}
             >
@@ -478,7 +478,7 @@ export default function ShiftTab() {
                   ? "rgba(148, 163, 184, 0.07)"
                   : "rgba(100, 116, 139, 0.06)",
                 color: isDark ? "#cbd5e1" : "#475569",
-                fontSize: "0.75rem",
+                fontSize: "var(--app-font-size-sm)",
                 fontWeight: 650,
               }}
             >
@@ -512,7 +512,7 @@ export default function ShiftTab() {
                   ? "rgba(148, 163, 184, 0.07)"
                   : "rgba(100, 116, 139, 0.06)",
                 color: isDark ? "#cbd5e1" : "#475569",
-                fontSize: "0.75rem",
+                fontSize: "var(--app-font-size-sm)",
                 fontWeight: 650,
               }}
             >
@@ -554,7 +554,7 @@ export default function ShiftTab() {
                 border: "1px solid rgba(var(--accent-rgb), 0.18)",
                 background: "rgba(var(--accent-rgb), 0.07)",
                 color: "var(--accent)",
-                fontSize: "0.75rem",
+                fontSize: "var(--app-font-size-sm)",
                 fontWeight: 750,
               }}
             >
@@ -594,7 +594,7 @@ export default function ShiftTab() {
                   padding: "4px 10px",
                   color: "#8b5cf6",
                   cursor: "pointer",
-                  fontSize: "0.6875rem",
+                  fontSize: "var(--app-font-size-sm)",
                   fontWeight: "500",
                   transition: "all 0.2s ease",
                   display: "flex",

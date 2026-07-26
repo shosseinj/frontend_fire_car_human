@@ -158,7 +158,7 @@ export default function CameraSelector({ availableCameras, selectedCameraIds, on
             color: "#fff",
             padding: "6px 12px",
             borderRadius: "8px",
-            fontSize: "0.75rem",
+            fontSize: "var(--app-font-size-xs)",
             whiteSpace: "nowrap",
             zIndex: 10001,
             animation: "fadeInOut 2s ease-in-out",
@@ -208,7 +208,7 @@ export default function CameraSelector({ availableCameras, selectedCameraIds, on
                   background: "none",
                   border: "none",
                   color: textColors.accent,
-                  fontSize: "0.75rem",
+                  fontSize: "var(--app-font-size-sm)",
                   cursor: "pointer",
                   padding: "4px 8px",
                   borderRadius: "6px",
@@ -229,7 +229,7 @@ export default function CameraSelector({ availableCameras, selectedCameraIds, on
                   background: "none",
                   border: "none",
                   color: textColors.secondary,
-                  fontSize: "0.75rem",
+                  fontSize: "var(--app-font-size-sm)",
                   cursor: "pointer",
                   padding: "4px 8px",
                   borderRadius: "6px",
@@ -302,11 +302,11 @@ export default function CameraSelector({ availableCameras, selectedCameraIds, on
                   />
                   <div style={{ flex: 1 }}>
                     <div style={{ color: textColors.primary, fontSize: "0.85rem", fontWeight: "500" }}>{camera.name}</div>
-                    <div style={{ color: textColors.secondary, fontSize: "0.7rem" }}>{camera.location}</div>
+                    <div style={{ color: textColors.secondary, fontSize: "var(--app-font-size-sm)" }}>{camera.location}</div>
                   </div>
                   {isSelected && <span style={{ color: textColors.success, fontSize: "0.8rem" }}>✓</span>}
                   {!isSelected && isAtMaxSelection && (
-                    <span style={{ color: textColors.warning, fontSize: "0.7rem" }} title="حداکثر تعداد دوربین انتخاب شده">
+                    <span style={{ color: textColors.warning, fontSize: "var(--app-font-size-sm)" }} title="حداکثر تعداد دوربین انتخاب شده">
                       🔒
                     </span>
                   )}
@@ -321,7 +321,7 @@ export default function CameraSelector({ availableCameras, selectedCameraIds, on
               marginTop: "10px",
               paddingTop: "10px",
               borderTop: `1px solid ${textColors.border}`,
-              fontSize: "0.7rem",
+              fontSize: "var(--app-font-size-sm)",
               color: isAtMaxSelection ? textColors.warning : textColors.secondary,
               textAlign: "center",
             }}

@@ -143,7 +143,7 @@ const PersonCard: React.FC<PersonCardProps> = ({ person, isLatest = false, isHov
   const [localHovered, setLocalHovered] = useState(false);
 
   const hovered = isHovered || localHovered;
-  const CARD_HEIGHT = 110 * scale;
+  const cardHeight = `clamp(${116 * scale}px, ${9 * scale}rem, ${210 * scale}px)`;
   const rawDisplayImageUrl = person.face_image_url || logFaceUrl(person as LogMediaLike) || "";
   const displayImageUrl = withMediaVersion(
     rawDisplayImageUrl,
@@ -273,14 +273,15 @@ const PersonCard: React.FC<PersonCardProps> = ({ person, isLatest = false, isHov
         cursor: "pointer",
         position: "relative",
         overflow: "hidden",
-        height: `${CARD_HEIGHT}px`,
+        height: cardHeight,
+        minHeight: cardHeight,
         display: "flex",
         alignItems: "center",
         transition: "all 300ms cubic-bezier(0.4, 0, 0.2, 1)",
         direction: "rtl",
         borderRadius: `${16 * scale}px`,
         ...glassStyle,
-        transform: hovered ? `translateY(-${3 * scale}px) scale(1.01)` : "translateY(0) scale(1)",
+        transform: hovered ? `translateY(-${2 * scale}px)` : "translateY(0)",
       }}
     >
       {/* Image Section with Enhanced Effects */}
@@ -288,6 +289,8 @@ const PersonCard: React.FC<PersonCardProps> = ({ person, isLatest = false, isHov
         style={{
           position: "relative",
           width: `${imageWidth}px`,
+          maxWidth: "38%",
+          minWidth: `${Math.min(72, imageWidth)}px`,
           height: "100%",
           background: theme === "dark" ? "linear-gradient(145deg, rgba(var(--accent-rgb), 0.2), rgba(0,0,0,0.4))" : "linear-gradient(145deg, rgba(var(--accent-rgb), 0.15), rgba(255,255,255,0.4))",
           display: "flex",
@@ -389,7 +392,7 @@ const PersonCard: React.FC<PersonCardProps> = ({ person, isLatest = false, isHov
           display: "flex",
           flexDirection: "column",
           justifyContent: "space-between",
-          padding: `${12 * scale}px ${14 * scale}px`,
+          padding: `clamp(${10 * scale}px, ${0.72 * scale}rem, ${16 * scale}px) clamp(${11 * scale}px, ${0.82 * scale}rem, ${18 * scale}px)`,
           minWidth: 0,
         }}
       >
@@ -405,7 +408,7 @@ const PersonCard: React.FC<PersonCardProps> = ({ person, isLatest = false, isHov
           <h4
             style={{
               fontWeight: "700",
-              fontSize: `${1 * scale}rem`,
+              fontSize: "var(--app-font-size-sm)",
               color: theme === "dark" ? "#ffffff" : "#1e293b",
               margin: 0,
               lineHeight: 1.3,
@@ -422,7 +425,7 @@ const PersonCard: React.FC<PersonCardProps> = ({ person, isLatest = false, isHov
             style={{
               padding: `${2 * scale}px ${8 * scale}px`,
               borderRadius: `${12 * scale}px`,
-              fontSize: `${0.65 * scale}rem`,
+              fontSize: "var(--app-font-size-2xs)",
               fontWeight: "700",
               background: person.type === "employee" ? "var(--hover-bg)" : "rgba(168, 85, 247, 0.15)",
               color: person.type === "employee" ? "var(--accent)" : "var(--accent-2)",
@@ -434,55 +437,59 @@ const PersonCard: React.FC<PersonCardProps> = ({ person, isLatest = false, isHov
           </span>
         </div>
 
-        {/* Detail action */}
-        {hovered && (
-          <div
+        {/* Detail action: its space is always reserved so hover never shifts or hides metadata. */}
+        <div
+          onMouseDown={(event) => event.stopPropagation()}
+          onClick={(event) => event.stopPropagation()}
+          aria-hidden={!hovered}
+          style={{
+            display: "flex",
+            minHeight: `${30 * scale}px`,
+            marginTop: `${4 * scale}px`,
+            marginBottom: `${4 * scale}px`,
+            opacity: hovered ? 1 : 0,
+            visibility: hovered ? "visible" : "hidden",
+            pointerEvents: hovered ? "auto" : "none",
+            transform: hovered ? "translateY(0)" : `translateY(${3 * scale}px)`,
+            transition: "opacity 180ms ease, transform 180ms ease, visibility 180ms ease",
+          }}
+        >
+          <button
+            onClick={handleDetailClick}
             onMouseDown={(event) => event.stopPropagation()}
-            onClick={(event) => event.stopPropagation()}
+            onPointerDown={(event) => event.stopPropagation()}
+            type="button"
+            tabIndex={hovered ? 0 : -1}
             style={{
+              background: "var(--accent-gradient)",
+              color: "white",
+              border: "none",
+              padding: `${5 * scale}px ${11 * scale}px`,
+              borderRadius: `${8 * scale}px`,
+              cursor: "pointer",
+              fontSize: "var(--app-font-size-2xs)",
+              fontWeight: "700",
               display: "flex",
-              gap: `${6 * scale}px`,
-              marginTop: `${4 * scale}px`,
-              marginBottom: `${4 * scale}px`,
-              animation: "slideInUp 250ms ease-out",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: `${5 * scale}px`,
+              transition: "transform 180ms ease, box-shadow 180ms ease",
+              width: "100%",
+              minHeight: `${28 * scale}px`,
+              boxShadow: "0 4px 12px rgba(var(--accent-rgb), 0.28)",
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.transform = "translateY(-1px)";
+              e.currentTarget.style.boxShadow = "0 6px 16px rgba(var(--accent-rgb), 0.38)";
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.transform = "translateY(0)";
+              e.currentTarget.style.boxShadow = "0 4px 12px rgba(var(--accent-rgb), 0.28)";
             }}
           >
-            <button
-              onClick={handleDetailClick}
-              onMouseDown={(event) => event.stopPropagation()}
-              onPointerDown={(event) => event.stopPropagation()}
-              type="button"
-              style={{
-                background: "var(--accent-gradient)",
-                color: "white",
-                border: "none",
-                padding: `${6 * scale}px ${12 * scale}px`,
-                borderRadius: `${8 * scale}px`,
-                cursor: "pointer",
-                fontSize: `${0.68 * scale}rem`,
-                fontWeight: "700",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: `${5 * scale}px`,
-                transition: "all 200ms ease",
-                width: "100%",
-                minHeight: `${30 * scale}px`,
-                boxShadow: "0 4px 12px rgba(var(--accent-rgb), 0.28)",
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.transform = "scale(1.02) translateY(-1px)";
-                e.currentTarget.style.boxShadow = "0 6px 16px rgba(var(--accent-rgb), 0.38)";
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.transform = "translateY(0)";
-                e.currentTarget.style.boxShadow = "0 4px 12px rgba(var(--accent-rgb), 0.28)";
-              }}
-            >
-              <span style={{ fontSize: `${0.8 * scale}rem` }}>جزئیات</span>
-            </button>
-          </div>
-        )}
+            <span>جزئیات</span>
+          </button>
+        </div>
 
         {/* Bottom Info Row */}
         <div
@@ -492,20 +499,27 @@ const PersonCard: React.FC<PersonCardProps> = ({ person, isLatest = false, isHov
             justifyContent: "space-between",
             gap: `${6 * scale}px`,
             flexWrap: "wrap",
+            alignContent: "center",
             marginTop: "auto",
+            minWidth: 0,
           }}
         >
           {/* Area Badge */}
           <span
             style={{
-              fontSize: `${0.7 * scale}rem`,
+              fontSize: "var(--app-font-size-2xs)",
               color: "var(--accent)",
               fontWeight: "700",
               background: "var(--hover-bg)",
               padding: `${4 * scale}px ${8 * scale}px`,
               borderRadius: `${20 * scale}px`,
               border: "1px solid rgba(var(--accent-rgb), 0.2)",
+              maxWidth: "100%",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              whiteSpace: "nowrap",
             }}
+            title={person.area}
           >
             {person.area}
           </span>
@@ -524,7 +538,7 @@ const PersonCard: React.FC<PersonCardProps> = ({ person, isLatest = false, isHov
           >
             <span
               style={{
-                fontSize: `${0.75 * scale}rem`,
+                fontSize: "var(--app-font-size-xs)",
                 color: "var(--accent)",
                 fontWeight: "700",
                 direction: "ltr",
@@ -534,7 +548,7 @@ const PersonCard: React.FC<PersonCardProps> = ({ person, isLatest = false, isHov
             </span>
             <span
               style={{
-                fontSize: `${0.55 * scale}rem`,
+                fontSize: "var(--app-font-size-2xs)",
                 color: theme === "dark" ? "#94a3b8" : "#64748b",
                 fontWeight: "500",
               }}
@@ -569,7 +583,7 @@ const PersonCard: React.FC<PersonCardProps> = ({ person, isLatest = false, isHov
               </div>
               <span
                 style={{
-                  fontSize: `${0.75 * scale}rem`,
+                  fontSize: "var(--app-font-size-xs)",
                   fontWeight: "700",
                   color: getConfidenceColor(),
                   minWidth: `${35 * scale}px`,

@@ -397,7 +397,7 @@ export default function SettingsPage() {
             </div>
             <div className={styles.heroCopy}>
               <span className={styles.eyebrow}>
-                <Sparkles size={14} aria-hidden="true" />
+                <Sparkles size={16} aria-hidden="true" />
                 مرکز ترجیحات شخصی
               </span>
               <h1 className={styles.heroTitle}>تنظیمات حساب و تجربه کاربری</h1>

@@ -187,7 +187,7 @@ export default function PlateLogsPage() {
     if (!url) return <span>—</span>;
     return (
       <a className={styles.mediaLink} href={url} target="_blank" rel="noreferrer" title="مشاهده تصویر">
-        <ExternalLink size={15} />
+        <ExternalLink size={17} />
       </a>
     );
   }, []);

@@ -48,7 +48,14 @@ export type TaskDraft = Pick<
 >;
 
 export type ProcessingSource = {
+  /** Stable UI identity; camera API `id` when available. */
   id: string;
+  /** Numeric camera record identifier when the camera list supplied one. */
+  cameraApiId?: string;
+  /** Identifier used by source mutation endpoints. */
+  sourceApiId?: string;
+  /** Runtime source key returned by the sources API. */
+  runtimeSourceId?: string;
   name: string;
   type: TaskSourceType;
   enabled: boolean;

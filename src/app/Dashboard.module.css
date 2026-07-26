@@ -219,7 +219,7 @@
   border: 1px solid rgba(var(--accent-rgb), 0.24);
   background: color-mix(in srgb, var(--card-bg) 86%, transparent);
   color: var(--text-secondary);
-  font-size: 0.68rem;
+  font-size: var(--app-font-size-xs);
   font-weight: 700;
   backdrop-filter: blur(14px);
   box-shadow: 0 8px 20px rgba(2, 6, 23, 0.12);
@@ -258,7 +258,7 @@
 .collapsedLabel {
   writing-mode: vertical-rl;
   color: var(--text-secondary);
-  font-size: 0.72rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 800;
   letter-spacing: 1px;
 }
@@ -273,7 +273,7 @@
   border-radius: 999px;
   background: rgba(var(--accent-rgb), 0.1);
   color: var(--accent);
-  font-size: 0.7rem;
+  font-size: var(--app-font-size-xs);
   font-weight: 900;
 }
 
@@ -319,7 +319,7 @@
   border-radius: 999px;
   background: rgba(2, 6, 23, 0.72);
   color: white;
-  font-size: 0.66rem;
+  font-size: var(--app-font-size-xs);
   backdrop-filter: blur(12px);
   overflow-x: auto;
 }

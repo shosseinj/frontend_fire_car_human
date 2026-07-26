@@ -473,10 +473,10 @@ export default function ContractAuditWorkspace({ endpoints, isDark, apiReady }: 
     {
       field: "result", headerName: "نتیجه", width: 105,
       cellRenderer: ({ value }) => value === "passed"
-        ? <span className={styles.auditResultPassed}><CheckCircle2 size={14} /> موفق</span>
+        ? <span className={styles.auditResultPassed}><CheckCircle2 size={16} /> موفق</span>
         : value === "failed"
-          ? <span className={styles.auditResultFailed}><XCircle size={14} /> ناموفق</span>
-          : <span className={styles.auditResultSkipped}><PauseCircle size={14} /> {value === "info" ? "اطلاعات" : "رد شده"}</span>,
+          ? <span className={styles.auditResultFailed}><XCircle size={16} /> ناموفق</span>
+          : <span className={styles.auditResultSkipped}><PauseCircle size={16} /> {value === "info" ? "اطلاعات" : "رد شده"}</span>,
     },
     { field: "message", headerName: "پیام", minWidth: 360, wrapText: true, autoHeight: true, tooltipField: "message" },
     { field: "suggestion", headerName: "پیشنهاد اصلاح", minWidth: 320, wrapText: true, autoHeight: true, tooltipField: "suggestion" },
@@ -730,10 +730,10 @@ export default function ContractAuditWorkspace({ endpoints, isDark, apiReady }: 
           <h2>ممیزی کامل فرانت‌اند، قرارداد backend و CRUD امن</h2>
           <p>فیلدهای اختیاری مفقود، mappingهای قدیمی، enum و type ناسازگار، پوشش جدول و فرم، endpointهای اشتباه و شکست‌های runtime را در یک اجرای کنترل‌شده پیدا می‌کند.</p>
           <div className={styles.auditHeroMeta}>
-            <span><DatabaseZap size={15} /> {selectedBackendModules.length.toLocaleString("fa-IR")} ماژول backend منتخب</span>
-            <span><ListChecks size={15} /> {auditEndpointCount.toLocaleString("fa-IR")} endpoint در دامنه اجرا</span>
+            <span><DatabaseZap size={17} /> {selectedBackendModules.length.toLocaleString("fa-IR")} ماژول backend منتخب</span>
+            <span><ListChecks size={17} /> {auditEndpointCount.toLocaleString("fa-IR")} endpoint در دامنه اجرا</span>
             <span className={apiReady ? styles.auditApiReady : styles.auditApiUnavailable}>
-              {apiReady ? <CheckCircle2 size={15} /> : <AlertOctagon size={15} />}
+              {apiReady ? <CheckCircle2 size={17} /> : <AlertOctagon size={17} />}
               {apiReady ? "Developer API آماده" : "Developer API در دسترس نیست"}
             </span>
           </div>
@@ -793,7 +793,7 @@ export default function ContractAuditWorkspace({ endpoints, isDark, apiReady }: 
             <button key={module.key} type="button" aria-pressed={selectedModules.includes(module.key)} onClick={() => toggleModule(module.key)} className={selectedModules.includes(module.key) ? styles.auditModuleSelected : ""} disabled={running}>
               <span>{module.title}</span>
               <small>{module.endpointCount.toLocaleString("fa-IR")} endpoint · {module.contractKeys.length ? `${module.contractKeys.length.toLocaleString("fa-IR")} قرارداد frontend` : "backend-only"}</small>
-              {selectedModules.includes(module.key) ? <CheckCircle2 size={15} /> : <span className={styles.auditUnchecked} />}
+              {selectedModules.includes(module.key) ? <CheckCircle2 size={17} /> : <span className={styles.auditUnchecked} />}
             </button>
           ))}
         </div>
@@ -864,9 +864,9 @@ export default function ContractAuditWorkspace({ endpoints, isDark, apiReady }: 
               <h3>{summary.critical ? "ناسازگاری بحرانی وجود دارد" : summary.errors ? "نیازمند اصلاح" : summary.warnings ? "سازگار با هشدار" : "سازگار"}</h3>
               <p>امتیاز با وجود خطای بحرانی حداکثر ۴۹ است تا گزارش عددی خطاهای جدی را پنهان نکند.</p>
               <div className={styles.auditScoreSignals}>
-                <span className={styles.auditSignalCritical}><AlertOctagon size={14} /> {summary.critical.toLocaleString("fa-IR")} بحرانی</span>
-                <span className={styles.auditSignalError}><XCircle size={14} /> {summary.errors.toLocaleString("fa-IR")} خطا</span>
-                <span className={styles.auditSignalWarning}><TriangleAlert size={14} /> {summary.warnings.toLocaleString("fa-IR")} هشدار</span>
+                <span className={styles.auditSignalCritical}><AlertOctagon size={16} /> {summary.critical.toLocaleString("fa-IR")} بحرانی</span>
+                <span className={styles.auditSignalError}><XCircle size={16} /> {summary.errors.toLocaleString("fa-IR")} خطا</span>
+                <span className={styles.auditSignalWarning}><TriangleAlert size={16} /> {summary.warnings.toLocaleString("fa-IR")} هشدار</span>
               </div>
             </div>
             <div className={styles.auditExportButtons}>

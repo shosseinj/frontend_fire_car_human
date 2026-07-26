@@ -897,7 +897,7 @@ export default function CheckInFilterToolbar({
                 className={styles.secondaryButton}
                 onClick={clearDraft}
               >
-                <RotateCcw size={15} />
+                <RotateCcw size={17} />
                 پاک کردن پنل
               </button>
               <div>
@@ -966,7 +966,7 @@ export default function CheckInFilterToolbar({
                 title={`${chip.label} — حذف فیلتر`}
               >
                 <span>{chip.label}</span>
-                <X size={12} />
+                <X size={14} />
               </button>
             ))}
           </div>

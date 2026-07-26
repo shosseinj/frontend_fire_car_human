@@ -306,14 +306,14 @@ const AGGridTable: React.FC<AGGridTableProps> = ({
       
       .ag-column-drop-title {
         color: ${accent} !important;
-        font-size: 0.7rem !important;
+        font-size: var(--app-font-size-xs) !important;
         font-weight: 600 !important;
         letter-spacing: 1px !important;
       }
       
       .ag-column-drop-empty-message {
         color: ${isDark ? "#64748b" : "#94a3b8"} !important;
-        font-size: 0.7rem !important;
+        font-size: var(--app-font-size-xs) !important;
       }
       
       .ag-column-drop-cell {
@@ -328,7 +328,7 @@ const AGGridTable: React.FC<AGGridTableProps> = ({
       
       .ag-column-drop-cell-text {
         color: ${accent} !important;
-        font-size: 0.75rem !important;
+        font-size: var(--app-font-size-xs) !important;
         font-weight: 500 !important;
       }
       
@@ -603,7 +603,7 @@ const AGGridTable: React.FC<AGGridTableProps> = ({
                   padding: "2px 10px",
                   borderRadius: "20px",
                   color: accent,
-                  fontSize: "0.7rem",
+                  fontSize: "var(--app-font-size-2xs)",
                   fontWeight: "600",
                   fontFamily: "'Space Mono', monospace",
                 }}
@@ -626,7 +626,7 @@ const AGGridTable: React.FC<AGGridTableProps> = ({
                 border: `1px solid ${currentPivotMode ? accent : borderColor}`,
                 borderRadius: "4px",
                 color: currentPivotMode ? accent : isDark ? "#94a3b8" : "#64748b",
-                fontSize: "0.7rem",
+                fontSize: "var(--app-font-size-2xs)",
                 fontWeight: "600",
                 cursor: "pointer",
                 transition: "all 0.2s ease",
@@ -660,7 +660,7 @@ const AGGridTable: React.FC<AGGridTableProps> = ({
               border: `1px solid ${borderColor}`,
               borderRadius: "4px",
               color: isDark ? "#94a3b8" : "#64748b",
-              fontSize: "0.7rem",
+              fontSize: "var(--app-font-size-xs)",
               fontWeight: "600",
               cursor: "pointer",
               transition: "all 0.2s ease",
@@ -710,7 +710,7 @@ const AGGridTable: React.FC<AGGridTableProps> = ({
             background: accentDim,
             border: `1px solid ${borderColor}`,
             borderRadius: "6px",
-            fontSize: "0.7rem",
+            fontSize: "var(--app-font-size-sm)",
             color: accent,
             display: "flex",
             alignItems: "center",
@@ -720,7 +720,7 @@ const AGGridTable: React.FC<AGGridTableProps> = ({
         >
           <span>📐</span>
           <span>حالت محوری فعال است. ستون‌ها را به بخش "Rows" یا "Values" بکشید تا داده‌ها گروه‌بندی شوند.</span>
-          <span style={{ fontSize: "0.65rem", opacity: 0.7 }}>| دکمه "Columns" در نوار کناری را باز کنید</span>
+          <span style={{ fontSize: "var(--app-font-size-sm)", opacity: 0.7 }}>| دکمه "Columns" در نوار کناری را باز کنید</span>
         </div>
       )}
 

@@ -213,7 +213,7 @@ export default function HelpPage() {
 
             <div className={styles.quickLinks} aria-label="دسترسی سریع">
               <span className={styles.quickLinksTitle}>
-                <Sparkles size={15} aria-hidden="true" />
+                <Sparkles size={17} aria-hidden="true" />
                 دسترسی سریع
               </span>
               {helpQuickLinks.map((link) => (
@@ -284,7 +284,7 @@ export default function HelpPage() {
                           className={styles.searchCategoryLabel}
                           onClick={() => selectCategory(category.id)}
                         >
-                          <HelpIcon name={category.icon} size={15} />
+                          <HelpIcon name={category.icon} size={17} />
                           {category.title}
                         </button>
                         <HelpArticleCard

@@ -14,6 +14,7 @@ import {
   Video,
   Check,
 } from "lucide-react";
+import VideoPlayer from "../../components/video/VideoPlayer";
 import styles from "../TaskManagementPage.module.css";
 import type { ProcessingSource, ProcessingType, TaskItem } from "../types";
 
@@ -25,6 +26,7 @@ const processMeta: Record<ProcessingType, { label: string; icon: typeof ScanFace
 
 type TaskCardProps = {
   task: TaskItem;
+  taskNumber: number;
   source?: ProcessingSource;
   onOpen: () => void;
   onDelete: () => void;
@@ -32,10 +34,21 @@ type TaskCardProps = {
   onSelect: (selected: boolean) => void;
 };
 
-export default function TaskCard({ task, source, onOpen, onDelete, selected, onSelect }: TaskCardProps) {
+export default function TaskCard({
+  task,
+  taskNumber,
+  source,
+  onOpen,
+  onDelete,
+  selected,
+  onSelect,
+}: TaskCardProps) {
   const isConfigured = Boolean(task.sourceType && task.sourceId);
   const sourceMissing = Boolean(isConfigured && !source);
   const SourceIcon = task.sourceType === "static-video" ? Video : Camera;
+  const runtimeSourceId = source?.runtimeSourceId ?? source?.sourceUri ?? source?.id ?? "";
+  const hasPreview = Boolean(isConfigured && source && runtimeSourceId);
+  const taskNumberLabel = `وظیفه ${taskNumber.toLocaleString("fa-IR")}`;
   const statusLabel = !isConfigured
     ? "تعریف نشده"
     : sourceMissing
@@ -45,24 +58,60 @@ export default function TaskCard({ task, source, onOpen, onDelete, selected, onS
         : "منبع غیرفعال";
 
   return (
-    <article className={styles.taskCard} data-configured={isConfigured ? "true" : "false"} data-selected={selected ? "true" : "false"}>
+    <article
+      className={styles.taskCard}
+      data-configured={isConfigured ? "true" : "false"}
+      data-selected={selected ? "true" : "false"}
+    >
       <label className={styles.selectCardControl} title={selected ? "لغو انتخاب" : "انتخاب وظیفه"}>
         <input
           type="checkbox"
           checked={selected}
           onChange={(event) => onSelect(event.target.checked)}
-          aria-label={`انتخاب ${task.title?.trim() || task.sourceName || "وظیفه"}`}
+          aria-label={`انتخاب ${taskNumberLabel}`}
         />
-        <span aria-hidden="true">{selected && <Check size={15} strokeWidth={3} />}</span>
+        <span aria-hidden="true">{selected && <Check size={17} strokeWidth={3} />}</span>
       </label>
-      <button type="button" className={styles.taskCardMain} onClick={onOpen} aria-label={isConfigured ? `ویرایش ${task.sourceName ?? "وظیفه"}` : "تنظیم وظیفه جدید"}>
+
+      <div className={styles.taskCardMain}>
         <div className={styles.taskVisual}>
-          <span className={styles.sourceIcon}><SourceIcon size={30} strokeWidth={1.8} /></span>
-          <span className={styles.taskIndex}>وظیفه</span>
-          {sourceMissing && <span className={styles.missingBadge}><AlertTriangle size={14} /> منبع یافت نشد</span>}
+          {hasPreview ? (
+            <div className={styles.taskPreviewPlayer} aria-label={`خروجی زنده ${taskNumberLabel}`}>
+              <VideoPlayer
+                cameraId={runtimeSourceId}
+                title={task.sourceName ?? source.name}
+                compact
+                hideHeader
+              />
+            </div>
+          ) : (
+            <div className={styles.taskPreviewFallback}>
+              <span className={styles.sourceIcon}>
+                {isConfigured ? <SourceIcon size={34} strokeWidth={1.8} /> : <Settings2 size={34} strokeWidth={1.8} />}
+              </span>
+              <span>{isConfigured ? "پیش‌نمایش منبع در دسترس نیست" : "ابتدا منبع وظیفه را انتخاب کنید"}</span>
+            </div>
+          )}
+
+          <span className={styles.taskIndex}>{taskNumberLabel}</span>
+          {hasPreview && (
+            <span className={styles.previewModeBadge}>
+              {task.enabledProcesses.length > 0 ? "خروجی پردازش" : "نمایش زنده"}
+            </span>
+          )}
+          {sourceMissing && (
+            <span className={styles.missingBadge}>
+              <AlertTriangle size={16} /> منبع یافت نشد
+            </span>
+          )}
         </div>
 
-        <div className={styles.taskContent}>
+        <button
+          type="button"
+          className={styles.taskContent}
+          onClick={onOpen}
+          aria-label={isConfigured ? `ویرایش ${taskNumberLabel}` : `تنظیم ${taskNumberLabel}`}
+        >
           <div className={styles.taskTitleRow}>
             <div>
               <h2>{isConfigured ? task.title?.trim() || task.sourceName || "وظیفه پردازشی" : "وظیفه تنظیم نشده"}</h2>
@@ -73,26 +122,32 @@ export default function TaskCard({ task, source, onOpen, onDelete, selected, onS
 
           <div className={styles.processBadges}>
             {!isConfigured ? (
-              <span className={styles.neutralBadge}><Settings2 size={14} /> نیازمند پیکربندی</span>
+              <span className={styles.neutralBadge}><Settings2 size={16} /> نیازمند پیکربندی</span>
             ) : task.enabledProcesses.length === 0 ? (
-              <span className={styles.neutralBadge}><CircleCheck size={14} /> نمایش عادی</span>
+              <span className={styles.neutralBadge}><CircleCheck size={16} /> نمایش عادی</span>
             ) : (
               task.enabledProcesses.map((process) => {
                 const meta = processMeta[process];
                 const Icon = meta.icon;
-                return <span key={process} className={styles.processBadge}><Icon size={14} />{meta.label}</span>;
+                return <span key={process} className={styles.processBadge}><Icon size={16} />{meta.label}</span>;
               })
             )}
           </div>
 
           <div className={styles.taskMeta}>
-            <span>{isConfigured && source?.enabled ? <CircleCheck size={15} /> : <CircleOff size={15} />}{statusLabel}</span>
-            {isConfigured && <code title={task.sourceId ?? ""}>{task.sourceId}</code>}
+            <span>{isConfigured && source?.enabled ? <CircleCheck size={17} /> : <CircleOff size={17} />}{statusLabel}</span>
+            {isConfigured && <code title={runtimeSourceId || task.sourceId || ""}>{runtimeSourceId || task.sourceId}</code>}
           </div>
-        </div>
-      </button>
+        </button>
+      </div>
 
-      <button type="button" className={styles.deleteCardButton} onClick={onDelete} aria-label={`حذف ${task.sourceName ?? "وظیفه"}`} title="حذف وظیفه">
+      <button
+        type="button"
+        className={styles.deleteCardButton}
+        onClick={onDelete}
+        aria-label={`حذف ${taskNumberLabel}`}
+        title="حذف وظیفه"
+      >
         <Trash2 size={17} />
       </button>
     </article>

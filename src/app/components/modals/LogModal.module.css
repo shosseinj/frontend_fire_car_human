@@ -31,7 +31,7 @@
   border-radius: 999px;
   background: rgba(var(--accent-rgb), 0.1);
   color: var(--accent);
-  font-size: 0.6875rem;
+  font-size: var(--app-font-size-2xs);
   font-weight: 900;
 }
 
@@ -46,7 +46,7 @@
 .description {
   margin: 3px 0 0;
   color: var(--text-secondary);
-  font-size: 0.75rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 650;
   line-height: 1.8;
 }
@@ -91,7 +91,7 @@
   border-radius: 9px;
   background: rgba(var(--accent-rgb), 0.11);
   color: var(--accent);
-  font-size: 0.75rem;
+  font-size: var(--app-font-size-xs);
   font-weight: 950;
 }
 
@@ -106,7 +106,7 @@
 .sectionDescription {
   margin: 2px 0 0;
   color: var(--text-secondary);
-  font-size: 0.71875rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 650;
   line-height: 1.75;
 }
@@ -142,7 +142,7 @@
   gap: 7px;
   margin: 0;
   color: var(--text-secondary);
-  font-size: 0.75rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 850;
   line-height: 1.7;
 }
@@ -158,14 +158,14 @@
   border: 1px solid var(--modal-border);
   border-radius: 999px;
   color: var(--text-secondary);
-  font-size: 0.59375rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 800;
 }
 
 .hint {
   min-height: 17px;
   color: var(--text-secondary);
-  font-size: 0.65625rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 600;
   line-height: 1.65;
 }
@@ -175,7 +175,7 @@
   height: 44px;
   border-radius: 12px;
   padding: 9px 13px;
-  font-size: 0.78125rem;
+  font-size: var(--app-font-size-sm);
 }
 
 .datePicker {
@@ -192,7 +192,7 @@
   border-radius: 12px;
   background: color-mix(in srgb, var(--modal-field-bg) 84%, transparent);
   color: var(--text-primary);
-  font-size: 0.78125rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 850;
 }
 
@@ -211,7 +211,7 @@
   color: var(--accent);
   cursor: pointer;
   font-family: var(--app-font-family);
-  font-size: 0.65625rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 850;
 }
 
@@ -245,14 +245,14 @@
 
 .switchText strong {
   color: var(--text-primary);
-  font-size: 0.75rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 900;
   line-height: 1.7;
 }
 
 .switchText span {
   color: var(--text-secondary);
-  font-size: 0.65625rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 600;
   line-height: 1.7;
 }
@@ -261,7 +261,7 @@
 .inlineWarning {
   margin: 0;
   border-radius: 12px;
-  font-size: 0.71875rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 750;
   line-height: 1.75;
 }

@@ -227,7 +227,7 @@ export default function AuthPageShell({
 
                 <div className={styles.appearanceSection}>
                   <span className={styles.appearanceLabel}>
-                    <Palette size={14} /> رنگ پوسته
+                    <Palette size={16} /> رنگ پوسته
                   </span>
                   <div className={styles.paletteGrid} role="radiogroup" aria-label="رنگ پوسته">
                     {palettes.map((item) => {
@@ -245,7 +245,7 @@ export default function AuthPageShell({
                           style={{ "--palette-color": item.color } as CSSProperties}
                           onClick={() => applyPalette(item.value)}
                         >
-                          {selected && <Check size={15} strokeWidth={3} />}
+                          {selected && <Check size={17} strokeWidth={3} />}
                         </button>
                       );
                     })}
@@ -255,7 +255,7 @@ export default function AuthPageShell({
                 {themeContext.setFontScale && (
                   <div className={styles.appearanceSection}>
                     <span className={styles.appearanceLabel}>
-                      <Type size={14} /> اندازه متن
+                      <Type size={16} /> اندازه متن
                     </span>
                     <div className={styles.optionGrid}>
                       {fontScaleLabels.map((item) => (
@@ -276,7 +276,7 @@ export default function AuthPageShell({
                 {themeContext.setTextTone && (
                   <div className={styles.appearanceSection}>
                     <span className={styles.appearanceLabel}>
-                      <Contrast size={14} /> کنتراست نوشته‌ها
+                      <Contrast size={16} /> کنتراست نوشته‌ها
                     </span>
                     <div className={styles.optionGrid}>
                       {textToneLabels.map((item) => (
@@ -322,7 +322,7 @@ export default function AuthPageShell({
         <div className={styles.cardColumn}>
           <section className={styles.authCard}>{children}</section>
           <div className={styles.pageSecurityNote}>
-            <ShieldCheck size={15} />
+            <ShieldCheck size={17} />
             ارتباط با سامانه در بستر امن انجام می‌شود.
           </div>
         </div>

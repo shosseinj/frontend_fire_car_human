@@ -301,8 +301,8 @@ export default function VideoPlayer({ cameraId, title, compact = false, isSpotli
             {compact ? title.split("-")[0] : title}
           </span>
           <div style={{ display: "flex", gap: compact ? "4px" : "8px", alignItems: "center" }}>
-            {fps > 0 && !compact && <span style={{ fontSize: "0.625rem", color: "#4ade80" }}>{fps} fps</span>}
-            {isFullscreen && !compact && <span style={{ fontSize: "0.625rem", color: "#fbbf24" }}>⛶</span>}
+            {fps > 0 && !compact && <span style={{ fontSize: "var(--app-font-size-sm)", color: "#4ade80" }}>{fps} fps</span>}
+            {isFullscreen && !compact && <span style={{ fontSize: "var(--app-font-size-xs)", color: "#fbbf24" }}>⛶</span>}
             <span
               style={{
                 fontSize: compact ? "8px" : "10px",
@@ -343,7 +343,7 @@ export default function VideoPlayer({ cameraId, title, compact = false, isSpotli
               }}
             >
               <div style={{ fontSize: compact ? "20px" : "32px", opacity: 0.5 }}>📷</div>
-              {!compact && <div style={{ color: "#64748b", fontSize: "0.75rem" }}>{error || "اتصال برقرار نیست"}</div>}
+              {!compact && <div style={{ color: "#64748b", fontSize: "var(--app-font-size-sm)" }}>{error || "اتصال برقرار نیست"}</div>}
               {!compact && (
                 <button
                   onClick={(e) => {
@@ -357,7 +357,7 @@ export default function VideoPlayer({ cameraId, title, compact = false, isSpotli
                     borderRadius: "6px",
                     color: "white",
                     cursor: "pointer",
-                    fontSize: "0.6875rem",
+                    fontSize: "var(--app-font-size-sm)",
                   }}
                 >
                   تلاش مجدد
@@ -424,7 +424,7 @@ export default function VideoPlayer({ cameraId, title, compact = false, isSpotli
                 padding: "6px 12px",
                 borderRadius: "20px",
                 color: "#fbbf24",
-                fontSize: "0.6875rem",
+                fontSize: "var(--app-font-size-sm)",
                 fontWeight: "600",
                 display: "flex",
                 alignItems: "center",
@@ -490,7 +490,7 @@ export default function VideoPlayer({ cameraId, title, compact = false, isSpotli
           >
             <div
               style={{
-                fontSize: "0.6875rem",
+                fontSize: "var(--app-font-size-xs)",
                 color: theme === "dark" ? "#94a3b8" : "#64748b",
                 fontWeight: "600",
                 marginBottom: "2px",
@@ -500,7 +500,7 @@ export default function VideoPlayer({ cameraId, title, compact = false, isSpotli
             </div>
             <div
               style={{
-                fontSize: "0.625rem",
+                fontSize: "var(--app-font-size-sm)",
                 color: isConnected ? "#10b981" : "#ef4444",
                 display: "flex",
                 alignItems: "center",
@@ -588,7 +588,7 @@ export default function VideoPlayer({ cameraId, title, compact = false, isSpotli
                   {menuItem.shortcut && (
                     <span
                       style={{
-                        fontSize: "0.625rem",
+                        fontSize: "var(--app-font-size-2xs)",
                         color: theme === "dark" ? "#64748b" : "#94a3b8",
                         padding: "2px 6px",
                         background: theme === "dark" ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.05)",
@@ -610,7 +610,7 @@ export default function VideoPlayer({ cameraId, title, compact = false, isSpotli
               padding: "8px 14px",
               borderTop: theme === "dark" ? "1px solid rgba(255, 255, 255, 0.08)" : "1px solid rgba(0, 0, 0, 0.08)",
               background: theme === "dark" ? "rgba(0, 0, 0, 0.2)" : "rgba(0, 0, 0, 0.02)",
-              fontSize: "0.625rem",
+              fontSize: "var(--app-font-size-sm)",
               color: theme === "dark" ? "#64748b" : "#94a3b8",
               textAlign: "center",
             }}

@@ -34,11 +34,12 @@ import {
 const processOptions: Array<{
   id: ProcessingType;
   label: string;
+  description: string;
   icon: typeof ScanFace;
 }> = [
-  { id: "face", label: "تشخیص چهره", icon: ScanFace },
-  { id: "plate", label: "تشخیص پلاک", icon: CarFront },
-  { id: "fire", label: "تشخیص حریق و دود", icon: Flame },
+  { id: "face", label: "تشخیص چهره", description: "انسان، چهره و شناسایی هویت", icon: ScanFace },
+  { id: "plate", label: "تشخیص پلاک", description: "خودرو، پلاک و کنترل هم‌پوشانی", icon: CarFront },
+  { id: "fire", label: "تشخیص حریق و دود", description: "تشخیص مستقل آتش و دود", icon: Flame },
 ];
 
 type ThresholdOption = {
@@ -117,8 +118,6 @@ export default function TaskConfigModal({
     drawOptions: { ...DEFAULT_DRAW_OPTIONS, ...task.drawOptions },
   });
   const [sourceSearch, setSourceSearch] = useState("");
-  const [activeThreshold, setActiveThreshold] = useState<TaskThresholdKey | null>(null);
-  const [draggingThreshold, setDraggingThreshold] = useState<TaskThresholdKey | null>(null);
   const [validationError, setValidationError] = useState("");
 
   const typedSources = useMemo(
@@ -135,7 +134,9 @@ export default function TaskConfigModal({
     );
   }, [sourceSearch, typedSources]);
 
-  const selectedSource = sources.find((source) => source.id === draft.sourceId);
+  const selectedSource = sources.find((source) =>
+    source.id === draft.sourceId || source.sourceUri === draft.sourceId || source.runtimeSourceId === draft.sourceId,
+  );
 
   useEffect(() => {
     const previousActive = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -180,7 +181,10 @@ export default function TaskConfigModal({
   };
 
   const selectSource = (source: ProcessingSource) => {
-    if (usedSourceIds.has(source.id) && source.id !== task.sourceId) return;
+    const belongsToCurrentTask = source.id === task.sourceId
+      || source.sourceUri === task.sourceId
+      || source.runtimeSourceId === task.sourceId;
+    if (usedSourceIds.has(source.id) && !belongsToCurrentTask) return;
     const effective = source.effectiveSettings;
     setValidationError("");
     const sourceProcesses = source.tasks
@@ -253,7 +257,9 @@ export default function TaskConfigModal({
       >
         <header className={styles.modalHeader}>
           <div>
+            <span className={styles.modalEyebrow}>پیکربندی منبع پردازشی</span>
             <h2 id="task-config-title">تنظیم وظیفه</h2>
+            <p>منبع، تشخیص‌ها، آستانه‌ها و نحوه ترسیم خروجی را در یک نمای یکپارچه تنظیم کنید.</p>
           </div>
           <button type="button" className={styles.iconButton} onClick={onClose} disabled={isSaving} aria-label="بستن پنجره"><X size={20} /></button>
         </header>
@@ -270,10 +276,10 @@ export default function TaskConfigModal({
                 <div className={styles.panelLabel}>نوع منبع</div>
                 <div className={styles.sourceTypeGrid} role="radiogroup" aria-label="نوع منبع">
                   <button type="button" className={styles.sourceTypeCard} data-active={draft.sourceType === "camera"} role="radio" aria-checked={draft.sourceType === "camera"} onClick={() => setSourceType("camera")}>
-                    <Camera size={23} /><span><strong>دوربین</strong></span>{draft.sourceType === "camera" && <Check size={18} />}
+                    <Camera size={23} /><span><strong>دوربین</strong><small>{sources.filter((source) => source.type === "camera").length.toLocaleString("fa-IR")} منبع زنده</small></span>{draft.sourceType === "camera" && <Check size={18} />}
                   </button>
                   <button type="button" className={styles.sourceTypeCard} data-active={draft.sourceType === "static-video"} role="radio" aria-checked={draft.sourceType === "static-video"} onClick={() => setSourceType("static-video")}>
-                    <Video size={23} /><span><strong>ویدئوی استاتیک</strong></span>{draft.sourceType === "static-video" && <Check size={18} />}
+                    <Video size={23} /><span><strong>ویدئوی استاتیک</strong><small>{sources.filter((source) => source.type === "static-video").length.toLocaleString("fa-IR")} فایل ثبت‌شده</small></span>{draft.sourceType === "static-video" && <Check size={18} />}
                   </button>
                 </div>
               </div>
@@ -307,7 +313,10 @@ export default function TaskConfigModal({
                     ) : (
                       <div className={styles.sourceList} role="listbox" aria-label="منابع موجود">
                         {filteredSources.map((source) => {
-                          const isUsed = usedSourceIds.has(source.id) && source.id !== task.sourceId;
+                          const belongsToCurrentTask = source.id === task.sourceId
+                            || source.sourceUri === task.sourceId
+                            || source.runtimeSourceId === task.sourceId;
+                          const isUsed = usedSourceIds.has(source.id) && !belongsToCurrentTask;
                           const isSelected = draft.sourceId === source.id;
                           const SourceIcon = source.type === "camera" ? Camera : Video;
                           return (
@@ -342,10 +351,13 @@ export default function TaskConfigModal({
                 const Icon = option.icon;
                 return (
                   <label key={option.id} className={styles.processOption} data-active={active}>
-                    <span className={styles.processIcon}><Icon size={22} /></span>
-                    <strong>{option.label}</strong>
+                    <span className={styles.processIcon}><Icon size={24} /></span>
+                    <span className={styles.processOptionCopy}>
+                      <strong>{option.label}</strong>
+                      <small>{option.description}</small>
+                    </span>
                     <input type="checkbox" checked={active} onChange={() => toggleProcess(option.id)} />
-                    <i aria-hidden="true"><b /></i>
+                    <span className={styles.processCheck} aria-hidden="true">{active && <Check size={16} />}</span>
                   </label>
                 );
               })}
@@ -370,19 +382,16 @@ export default function TaskConfigModal({
                             <div className={styles.thresholdList}>
                               {thresholdOptions[option.id].map((threshold) => {
                                 const value = draft.thresholds[threshold.key];
-                                const showValue = activeThreshold === threshold.key || draggingThreshold === threshold.key;
                                 return (
                                   <div key={threshold.key} className={styles.thresholdControl}>
-                                    <label htmlFor={`threshold-${threshold.key}`}>{threshold.label}</label>
+                                    <div className={styles.thresholdLabelRow}>
+                                      <label htmlFor={`threshold-${threshold.key}`}>{threshold.label}</label>
+                                      <output htmlFor={`threshold-${threshold.key}`}>{Math.round(value * 100).toLocaleString("fa-IR")}٪</output>
+                                    </div>
                                     <div
                                       className={styles.thresholdSliderWrap}
                                       style={{ "--threshold-progress": `${value * 100}%` } as CSSProperties}
-                                      onMouseEnter={() => setActiveThreshold(threshold.key)}
-                                      onMouseLeave={() => draggingThreshold !== threshold.key && setActiveThreshold(null)}
                                     >
-                                      <output className={styles.thresholdValueBubble} data-visible={showValue}>
-                                        {value.toFixed(2)}
-                                      </output>
                                       <input
                                         id={`threshold-${threshold.key}`}
                                         className={styles.thresholdRange}
@@ -391,18 +400,7 @@ export default function TaskConfigModal({
                                         max={1}
                                         step={0.01}
                                         value={value}
-                                        aria-valuetext={`${threshold.label}: ${value.toFixed(2)}`}
-                                        onFocus={() => setActiveThreshold(threshold.key)}
-                                        onBlur={() => {
-                                          setActiveThreshold(null);
-                                          setDraggingThreshold(null);
-                                        }}
-                                        onPointerDown={() => {
-                                          setDraggingThreshold(threshold.key);
-                                          setActiveThreshold(threshold.key);
-                                        }}
-                                        onPointerUp={() => setDraggingThreshold(null)}
-                                        onPointerCancel={() => setDraggingThreshold(null)}
+                                        aria-valuetext={`${threshold.label}: ${Math.round(value * 100)} درصد`}
                                         onChange={(event: ChangeEvent<HTMLInputElement>) => setThreshold(threshold.key, Number(event.target.value))}
                                       />
                                     </div>

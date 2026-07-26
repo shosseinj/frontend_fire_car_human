@@ -28,7 +28,7 @@ const JsonBlock = ({ title, value }: { title: string; value: JsonValue | undefin
       <div className={styles.detailJsonHeader}>
         <h4>{title}</h4>
         <button type="button" className={styles.iconButton} onClick={copy} aria-label={`کپی ${title}`}>
-          <Clipboard size={15} />
+          <Clipboard size={17} />
         </button>
       </div>
       <pre dir="ltr" className={styles.codeBlock}>{text}</pre>
@@ -60,7 +60,7 @@ export default function EndpointDetails({ endpoint, onClose, onLoadInTester }: E
           <div className={styles.detailMetaGrid}>
             <div><span>ماژول</span><strong>{endpoint.app_title}</strong></div>
             <div><span>Operation ID</span><strong dir="ltr">{endpoint.operation_id || "—"}</strong></div>
-            <div><span>احراز هویت</span><strong>{endpoint.auth_required ? <><LockKeyhole size={15} /> الزامی</> : <><ShieldCheck size={15} /> عمومی</>}</strong></div>
+            <div><span>احراز هویت</span><strong>{endpoint.auth_required ? <><LockKeyhole size={17} /> الزامی</> : <><ShieldCheck size={17} /> عمومی</>}</strong></div>
             <div><span>منسوخ</span><strong>{endpoint.deprecated ? "بله" : "خیر"}</strong></div>
           </div>
 

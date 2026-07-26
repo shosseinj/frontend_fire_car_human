@@ -913,7 +913,7 @@ export default function PersonnelRequestsTab({
       //           justifyContent: "center",
       //           minWidth: "82px",
       //           padding: "3px 9px",
-      //           fontSize: "0.75rem",
+      //           fontSize: "var(--app-font-size-xs)",
       //           fontWeight: 800,
       //           whiteSpace: "nowrap",
       //         }}
@@ -977,7 +977,7 @@ export default function PersonnelRequestsTab({
                   background: "rgba(59, 130, 246, 0.1)",
                   color: "#3b82f6",
                   cursor: "pointer",
-                  fontSize: "0.74rem",
+                  fontSize: "var(--app-font-size-sm)",
                   fontWeight: 800,
                   whiteSpace: "nowrap",
                 }}
@@ -1001,7 +1001,7 @@ export default function PersonnelRequestsTab({
                       background: "rgba(16, 185, 129, 0.1)",
                       color: "#10b981",
                       cursor: "pointer",
-                      fontSize: "0.74rem",
+                      fontSize: "var(--app-font-size-xs)",
                       fontWeight: 900,
                       whiteSpace: "nowrap",
                     }}
@@ -1023,7 +1023,7 @@ export default function PersonnelRequestsTab({
                       background: "rgba(239, 68, 68, 0.1)",
                       color: "#ef4444",
                       cursor: "pointer",
-                      fontSize: "0.74rem",
+                      fontSize: "var(--app-font-size-xs)",
                       fontWeight: 900,
                       whiteSpace: "nowrap",
                     }}
@@ -1221,7 +1221,7 @@ export default function PersonnelRequestsTab({
                           ? "#cbd5e1"
                           : "#475569",
                       cursor: "pointer",
-                      fontSize: "0.77rem",
+                      fontSize: "var(--app-font-size-sm)",
                       fontWeight: 850,
                       whiteSpace: "nowrap",
                     }}
@@ -1343,7 +1343,7 @@ export default function PersonnelRequestsTab({
                   style={{
                     margin: "5px 0 0",
                     color: isDark ? "#94a3b8" : "#64748b",
-                    fontSize: "0.78rem",
+                    fontSize: "var(--app-font-size-sm)",
                   }}
                 >
                   {reviewRequest.personnel_name_display}
@@ -1449,7 +1449,7 @@ export default function PersonnelRequestsTab({
                         style={{
                           marginBottom: "5px",
                           color: isDark ? "#94a3b8" : "#64748b",
-                          fontSize: "0.72rem",
+                          fontSize: "var(--app-font-size-sm)",
                           fontWeight: 700,
                         }}
                       >
@@ -1487,7 +1487,7 @@ export default function PersonnelRequestsTab({
                     style={{
                       marginBottom: "9px",
                       color: isDark ? "#cbd5e1" : "#334155",
-                      fontSize: "0.75rem",
+                      fontSize: "var(--app-font-size-xs)",
                       fontWeight: 850,
                     }}
                   >
@@ -1501,7 +1501,7 @@ export default function PersonnelRequestsTab({
                         placeItems: "center",
                         minHeight: "86px",
                         color: isDark ? "#94a3b8" : "#64748b",
-                        fontSize: "0.72rem",
+                        fontSize: "var(--app-font-size-sm)",
                         fontWeight: 700,
                       }}
                     >
@@ -1567,7 +1567,7 @@ export default function PersonnelRequestsTab({
                                   borderRadius: "999px",
                                   background: "rgba(16, 185, 129, 0.9)",
                                   color: "#ffffff",
-                                  fontSize: "0.58rem",
+                                  fontSize: "var(--app-font-size-xs)",
                                   fontWeight: 900,
                                 }}
                               >
@@ -1591,7 +1591,7 @@ export default function PersonnelRequestsTab({
                             : "rgba(100, 116, 139, 0.3)"
                         }`,
                         color: isDark ? "#94a3b8" : "#64748b",
-                        fontSize: "0.72rem",
+                        fontSize: "var(--app-font-size-sm)",
                         fontWeight: 700,
                         textAlign: "center",
                       }}
@@ -1607,7 +1607,7 @@ export default function PersonnelRequestsTab({
                   style={{
                     display: "block",
                     marginBottom: "6px",
-                    fontSize: "0.78rem",
+                    fontSize: "var(--app-font-size-sm)",
                     fontWeight: 800,
                   }}
                 >
@@ -1642,7 +1642,7 @@ export default function PersonnelRequestsTab({
                       style={{
                         display: "block",
                         marginBottom: "6px",
-                        fontSize: "0.78rem",
+                        fontSize: "var(--app-font-size-sm)",
                         fontWeight: 800,
                       }}
                     >
@@ -1678,7 +1678,7 @@ export default function PersonnelRequestsTab({
                       style={{
                         display: "block",
                         marginBottom: "6px",
-                        fontSize: "0.78rem",
+                        fontSize: "var(--app-font-size-sm)",
                         fontWeight: 800,
                       }}
                     >

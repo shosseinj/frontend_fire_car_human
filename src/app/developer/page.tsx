@@ -639,7 +639,7 @@ export default function DeveloperPage() {
       headerName: "احراز هویت",
       width: 130,
       filter: "agSetColumnFilter",
-      cellRenderer: ({ value }) => value ? <span className={styles.booleanTrue}><LockKeyhole size={14} /> الزامی</span> : <span className={styles.booleanFalse}><ShieldCheck size={14} /> عمومی</span>,
+      cellRenderer: ({ value }) => value ? <span className={styles.booleanTrue}><LockKeyhole size={16} /> الزامی</span> : <span className={styles.booleanFalse}><ShieldCheck size={16} /> عمومی</span>,
     },
     {
       field: "deprecated",
@@ -678,9 +678,9 @@ export default function DeveloperPage() {
         const endpoint = data ? endpointByGridId.get(data.id) : undefined;
         return endpoint ? (
           <div className={styles.gridActions}>
-            <button type="button" onClick={() => void copyText(endpoint.path, "مسیر کپی شد.")} aria-label="کپی مسیر" title="کپی مسیر"><Clipboard size={15} /></button>
-            <button type="button" onClick={() => setDetailsEndpoint(endpoint)} aria-label="نمایش جزئیات" title="جزئیات"><Search size={15} /></button>
-            <button type="button" disabled={!isEndpointTestable(endpoint)} onClick={() => populateTester(endpoint)} aria-label="انتقال به تستر" title="تست endpoint"><Play size={15} /></button>
+            <button type="button" onClick={() => void copyText(endpoint.path, "مسیر کپی شد.")} aria-label="کپی مسیر" title="کپی مسیر"><Clipboard size={17} /></button>
+            <button type="button" onClick={() => setDetailsEndpoint(endpoint)} aria-label="نمایش جزئیات" title="جزئیات"><Search size={17} /></button>
+            <button type="button" disabled={!isEndpointTestable(endpoint)} onClick={() => populateTester(endpoint)} aria-label="انتقال به تستر" title="تست endpoint"><Play size={17} /></button>
           </div>
         ) : null;
       },
@@ -726,8 +726,8 @@ export default function DeveloperPage() {
         const execution = data ? historyById.get(data.id) : undefined;
         return execution ? (
           <div className={styles.gridActions}>
-            <button type="button" onClick={() => setTestResult(execution)} aria-label="مشاهده نتیجه" title="مشاهده"><Search size={15} /></button>
-            <button type="button" onClick={() => reuseExecution(execution)} aria-label="استفاده مجدد" title="استفاده مجدد"><UploadCloud size={15} /></button>
+            <button type="button" onClick={() => setTestResult(execution)} aria-label="مشاهده نتیجه" title="مشاهده"><Search size={17} /></button>
+            <button type="button" onClick={() => reuseExecution(execution)} aria-label="استفاده مجدد" title="استفاده مجدد"><UploadCloud size={17} /></button>
           </div>
         ) : null;
       },
@@ -771,7 +771,7 @@ export default function DeveloperPage() {
             <div className={styles.heroBadges}>
               <code dir="ltr">/api/v1/developer</code>
               <span className={`${styles.availabilityBadge} ${apiState === "available" ? styles.available : apiState === "unavailable" ? styles.unavailable : styles.checking}`}>
-                {apiState === "available" ? <CheckCircle2 size={15} /> : apiState === "unavailable" ? <CloudOff size={15} /> : <Activity size={15} />}
+                {apiState === "available" ? <CheckCircle2 size={17} /> : apiState === "unavailable" ? <CloudOff size={17} /> : <Activity size={17} />}
                 {apiState === "available" ? "API در دسترس" : apiState === "unavailable" ? "API خارج از دسترس" : "در حال بررسی"}
               </span>
             </div>
@@ -973,7 +973,7 @@ export default function DeveloperPage() {
 
               <div className={styles.pathTemplateBox}>
                 <div><span>مسیر انتخاب‌شده</span><code dir="ltr">{pathTemplate || "/api/v1/..."}</code></div>
-                {selectedEndpoint?.auth_required && <span className={styles.authNotice}><LockKeyhole size={15} /> توکن هنگام اجرا به‌صورت امن افزوده می‌شود</span>}
+                {selectedEndpoint?.auth_required && <span className={styles.authNotice}><LockKeyhole size={17} /> توکن هنگام اجرا به‌صورت امن افزوده می‌شود</span>}
               </div>
 
               {selectedEndpoint && selectedEndpoint.parameters.path.length > 0 && (
@@ -1018,7 +1018,7 @@ export default function DeveloperPage() {
                     <div><span>Content-Type</span><strong dir="ltr">{testResult.result.response.headers["content-type"] || "—"}</strong></div>
                     <div><span>Content-Length</span><strong dir="ltr">{testResult.result.response.headers["content-length"] || "—"}</strong></div>
                   </div>
-                  <div className={styles.responseRequestLine}><span className={`${styles.methodBadge} ${styles[`method${testResult.result.request.method}`] ?? ""}`}>{testResult.result.request.method}</span><code dir="ltr">{testResult.result.request.path}</code><button type="button" className={styles.iconButton} onClick={() => void copyText(testResult.result.request.path, "مسیر کپی شد.")} aria-label="کپی مسیر درخواست" title="کپی مسیر"><Clipboard size={15} /></button></div>
+                  <div className={styles.responseRequestLine}><span className={`${styles.methodBadge} ${styles[`method${testResult.result.request.method}`] ?? ""}`}>{testResult.result.request.method}</span><code dir="ltr">{testResult.result.request.path}</code><button type="button" className={styles.iconButton} onClick={() => void copyText(testResult.result.request.path, "مسیر کپی شد.")} aria-label="کپی مسیر درخواست" title="کپی مسیر"><Clipboard size={17} /></button></div>
                   <pre dir="ltr" className={styles.responseCode}>{responseDisplayText}</pre>
                   <div className={styles.responseActions}>
                     <button type="button" className={styles.secondaryButton} onClick={() => void copyText(formatJson(testResult.result.response.body), "بدنه پاسخ کپی شد.")}><Clipboard size={16} /> کپی پاسخ</button>

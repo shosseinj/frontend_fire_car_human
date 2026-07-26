@@ -281,7 +281,7 @@ const VideoModal = ({ logId, onClose, theme }: { logId: number; onClose: () => v
         {error && (
           <div style={{ padding: "40px", textAlign: "center", color: "red" }}>
             <p>خطا: {error}</p>
-            <p style={{ fontSize: "0.75rem", marginTop: "8px", color: "white" }}>برای مشاهده ویدئو، روی دکمه دانلود کلیک کنید</p>
+            <p style={{ fontSize: "var(--app-font-size-sm)", marginTop: "8px", color: "white" }}>برای مشاهده ویدئو، روی دکمه دانلود کلیک کنید</p>
             <a
               href={getDownloadUrl()}
               download={`video_${logId}.mp4`}
@@ -495,7 +495,7 @@ const AGReportTable: React.FC<AGReportTableProps> = ({ data, loading = false, ti
           const thumb = logFaceUrl(log);
           return `
             <button class="ag-report-face-thumb" data-id="${log.id}" style="width:100%;height:100%;min-height:44px;border:0;background:transparent;display:flex;align-items:center;justify-content:center;cursor:${thumb ? "pointer" : "default"};padding:4px" title="نمایش تصویر بدن / فریم کامل">
-              ${thumb ? `<img src="${thumb}" alt="تصویر چهره" style="width:42px;height:42px;border-radius:10px;object-fit:cover;border:1px solid var(--app-border);box-shadow:0 2px 8px rgba(0,0,0,.12)" />` : `<span style="color:var(--app-muted);font-size:0.75rem">بدون تصویر</span>`}
+              ${thumb ? `<img src="${thumb}" alt="تصویر چهره" style="width:42px;height:42px;border-radius:10px;object-fit:cover;border:1px solid var(--app-border);box-shadow:0 2px 8px rgba(0,0,0,.12)" />` : `<span style="color:var(--app-muted);font-size: var(--app-font-size-xs)">بدون تصویر</span>`}
             </button>
           `;
         },
@@ -510,7 +510,7 @@ const AGReportTable: React.FC<AGReportTableProps> = ({ data, loading = false, ti
           const detectionId = params.value;
           return `
             <div style="display:flex;align-items:center;justify-content:center;height:100%;width:100%;padding:4px;">
-              <button class="ag-report-detail-btn" data-id="${detectionId}" style="border:1px solid rgba(var(--accent-rgb),.24);border-radius:9px;background:rgba(var(--accent-rgb),.14);color:var(--accent);padding:5px 10px;font-size:0.75rem;font-weight:700;cursor:pointer;">جزئیات</button>
+              <button class="ag-report-detail-btn" data-id="${detectionId}" style="border:1px solid rgba(var(--accent-rgb),.24);border-radius:9px;background:rgba(var(--accent-rgb),.14);color:var(--accent);padding:5px 10px;font-size: var(--app-font-size-2xs);font-weight:700;cursor:pointer;">جزئیات</button>
             </div>
           `;
         },

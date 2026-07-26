@@ -371,7 +371,7 @@ export default function VisualMapPage() {
               <div style={{ borderTop: theme === "dark" ? "1px solid rgba(255,255,255,0.1)" : "1px solid rgba(0,0,0,0.1)", paddingTop: "20px" }}>
                 <h4 style={{ margin: "0 0 12px 0", fontSize: "0.9rem", color: theme === "dark" ? "#cbd5e1" : "#475569" }}>🚪 بخش‌ها (اتاق‌ها)</h4>
                 {sections.length === 0 ? (
-                  <p style={{ fontSize: "0.75rem", color: "#94a3b8" }}>بخشی برای این ساختمان یافت نشد.</p>
+                  <p style={{ fontSize: "var(--app-font-size-xs)", color: "#94a3b8" }}>بخشی برای این ساختمان یافت نشد.</p>
                 ) : (
                   <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
                     {sections.map((sec) => (
@@ -397,7 +397,7 @@ export default function VisualMapPage() {
                             border: "none",
                             borderRadius: "6px",
                             cursor: "pointer",
-                            fontSize: "0.6875rem",
+                            fontSize: "var(--app-font-size-sm)",
                             fontWeight: "bold",
                           }}
                         >
@@ -412,7 +412,7 @@ export default function VisualMapPage() {
               <div style={{ borderTop: theme === "dark" ? "1px solid rgba(255,255,255,0.1)" : "1px solid rgba(0,0,0,0.1)", paddingTop: "20px" }}>
                 <h4 style={{ margin: "0 0 12px 0", fontSize: "0.9rem", color: theme === "dark" ? "#cbd5e1" : "#475569" }}>📷 دوربین‌ها</h4>
                 {cameras.length === 0 ? (
-                  <p style={{ fontSize: "0.75rem", color: "#94a3b8" }}>دوربین فعالی یافت نشد.</p>
+                  <p style={{ fontSize: "var(--app-font-size-sm)", color: "#94a3b8" }}>دوربین فعالی یافت نشد.</p>
                 ) : (
                   <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
                     {cameras.map((cam) => (
@@ -438,7 +438,7 @@ export default function VisualMapPage() {
                             border: "none",
                             borderRadius: "6px",
                             cursor: "pointer",
-                            fontSize: "0.6875rem",
+                            fontSize: "var(--app-font-size-sm)",
                             fontWeight: "bold",
                           }}
                         >
@@ -543,7 +543,7 @@ export default function VisualMapPage() {
                     }}
                   >
                     <span style={{ fontSize: "1rem", marginBottom: "4px" }}>🚪</span>
-                    <span style={{ fontSize: "0.75rem", textAlign: "center", padding: "0 4px", wordBreak: "break-word" }}>{item.entityName}</span>
+                    <span style={{ fontSize: "var(--app-font-size-sm)", textAlign: "center", padding: "0 4px", wordBreak: "break-word" }}>{item.entityName}</span>
                     {isSelected && <ResizeHandle onMouseDown={(e) => handleMouseDown(e, item, "resize")} />}
                   </div>
                 );

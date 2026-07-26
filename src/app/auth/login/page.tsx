@@ -257,7 +257,7 @@ export default function LoginPage() {
       <footer className={styles.cardFooter}>
         <span>Enterprise Security</span>
         <span>
-          <CheckCircle2 size={14} /> سامانه نیکان
+          <CheckCircle2 size={16} /> سامانه نیکان
         </span>
       </footer>
     </AuthPageShell>

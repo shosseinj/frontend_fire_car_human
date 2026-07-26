@@ -547,7 +547,7 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
                   padding: "4px 8px",
                   color: "var(--accent-2)",
                   cursor: "pointer",
-                  fontSize: "0.75rem",
+                  fontSize: "var(--app-font-size-sm)",
                   fontWeight: 500,
                 }}
               >
@@ -764,7 +764,7 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
           }
 
           .employees-topbar__subtitle {
-            font-size: 0.7rem;
+            font-size: var(--app-font-size-sm);
           }
 
           .employees-grid-card {

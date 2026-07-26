@@ -757,7 +757,7 @@ export default function LogDetailModal({
                 <span>گزارش تشخیص</span>
                 {logId !== null && (
                   <button type="button" onClick={handleCopyId} className={styles.logDetailIdButton}>
-                    {copied ? <Check size={14} /> : <Copy size={14} />}
+                    {copied ? <Check size={16} /> : <Copy size={16} />}
                     <span dir="ltr">#{logId}</span>
                   </button>
                 )}
@@ -783,11 +783,11 @@ export default function LogDetailModal({
                 )}
               >
                 {accessGranted === true ? (
-                  <CircleCheck size={15} />
+                  <CircleCheck size={17} />
                 ) : accessGranted === false ? (
-                  <CircleX size={15} />
+                  <CircleX size={17} />
                 ) : (
-                  <ShieldQuestion size={15} />
+                  <ShieldQuestion size={17} />
                 )}
                 {accessGranted === true
                   ? "دسترسی مجاز"
@@ -861,12 +861,12 @@ export default function LogDetailModal({
                     <p dir="ltr">{personCode}</p>
                     <div className={styles.logDetailIdentityMeta}>
                       <span>
-                        <Camera size={14} />
+                        <Camera size={16} />
                         {cameraName}
                       </span>
                       {locationPath && (
                         <span>
-                          <MapPin size={14} />
+                          <MapPin size={16} />
                           {locationPath}
                         </span>
                       )}
@@ -940,17 +940,17 @@ export default function LogDetailModal({
                 <span className={styles.logDetailSyncState} aria-live="polite">
                   {isLoading ? (
                     <>
-                      <LoaderCircle className={styles.logDetailSpin} size={15} />
+                      <LoaderCircle className={styles.logDetailSpin} size={17} />
                       در حال همگام‌سازی
                     </>
                   ) : details ? (
                     <>
-                      <CircleCheck size={15} />
+                      <CircleCheck size={17} />
                       داده کامل سرور
                     </>
                   ) : (
                     <>
-                      <AlertTriangle size={15} />
+                      <AlertTriangle size={17} />
                       اطلاعات اولیه
                     </>
                   )}
@@ -1078,7 +1078,7 @@ export default function LogDetailModal({
                                 item.key === activeVideo?.key ? styles.logDetailVideoChoiceActive : undefined
                               }
                             >
-                              <Video size={15} />
+                              <Video size={17} />
                               {item.label}
                             </button>
                           ))}

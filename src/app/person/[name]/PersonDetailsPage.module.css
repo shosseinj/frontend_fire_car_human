@@ -105,7 +105,7 @@
   gap: 6px;
   width: fit-content;
   color: var(--text-secondary);
-  font-size: 0.6875rem;
+  font-size: var(--app-font-size-2xs);
   font-weight: 800;
 }
 
@@ -141,7 +141,7 @@
   min-height: 26px;
   gap: 5px;
   padding: 4px 10px;
-  font-size: 0.65625rem;
+  font-size: var(--app-font-size-xs);
   font-weight: 900;
 }
 
@@ -160,7 +160,7 @@
 .subtitle {
   margin: 0;
   color: var(--text-secondary);
-  font-size: 0.78125rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 650;
   line-height: 1.8;
 }
@@ -186,7 +186,7 @@
   border-radius: 12px;
   cursor: pointer;
   font: inherit;
-  font-size: 0.75rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 850;
   transition:
     transform 150ms ease,
@@ -239,7 +239,7 @@
 
 .metaLabel {
   color: var(--text-secondary);
-  font-size: 0.65625rem;
+  font-size: var(--app-font-size-2xs);
   font-weight: 750;
 }
 
@@ -249,7 +249,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--text-primary);
-  font-size: 0.78125rem;
+  font-size: var(--app-font-size-2xs);
   font-weight: 850;
 }
 
@@ -311,13 +311,13 @@
 
 .statLabel {
   color: var(--text-primary);
-  font-size: 0.71875rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 850;
 }
 
 .statHint {
   color: var(--text-secondary);
-  font-size: 0.625rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 650;
 }
 
@@ -368,14 +368,14 @@
   border: 1px solid var(--card-border);
   background: var(--hover-bg);
   color: var(--text-secondary);
-  font-size: 0.65625rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 850;
 }
 
 .tableDescription {
   margin: 0;
   color: var(--text-secondary);
-  font-size: 0.6875rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 650;
 }
 
@@ -425,7 +425,7 @@
 .stateText {
   margin: 0;
   color: var(--text-secondary);
-  font-size: 0.75rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 650;
   line-height: 1.8;
 }

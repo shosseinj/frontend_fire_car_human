@@ -365,7 +365,7 @@ export default function AnalyticsPage() {
               <span
                 style={{
                   fontFamily: "'Space Mono', monospace",
-                  fontSize: "0.75rem",
+                  fontSize: "var(--app-font-size-2xs)",
                   color: isDark ? "#94a3b8" : "#64748b",
                 }}
               >
@@ -568,7 +568,7 @@ export default function AnalyticsPage() {
     },
     filterLabel: {
       color: "#94a3b8",
-      fontSize: "0.75rem",
+      fontSize: "var(--app-font-size-sm)",
       fontWeight: "600" as const,
       whiteSpace: "nowrap" as const,
     },
@@ -742,7 +742,7 @@ export default function AnalyticsPage() {
             </div>
 
             {error && (
-              <span style={{ color: "#ef4444", fontSize: "0.75rem", whiteSpace: "nowrap" }}>⚠️ {error}</span>
+              <span style={{ color: "#ef4444", fontSize: "var(--app-font-size-sm)", whiteSpace: "nowrap" }}>⚠️ {error}</span>
             )}
           </div>
         </div>
