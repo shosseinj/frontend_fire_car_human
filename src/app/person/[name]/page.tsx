@@ -85,6 +85,88 @@ type PersonReportRow = DetectionLog & {
   display_name: string;
 };
 
+type PersonnelApiRecord = {
+  id?: unknown;
+  fname?: unknown;
+  lname?: unknown;
+  full_name?: unknown;
+  fullname?: unknown;
+  national_code?: unknown;
+  department_name?: unknown;
+  created_at?: unknown;
+  employee_type?: unknown;
+};
+
+const normalizePersianLookup = (value: unknown): string =>
+  String(value ?? "")
+    .normalize("NFKC")
+    .replace(/\+/g, " ")
+    .replace(/ي/g, "ی")
+    .replace(/ك/g, "ک")
+    .replace(/[\u200c\u200d]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLocaleLowerCase("fa-IR");
+
+const normalizeNationalCode = (value: unknown): string =>
+  normalizePersianLookup(value)
+    .replace(/[۰-۹]/g, (digit) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit)))
+    .replace(/[٠-٩]/g, (digit) => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)))
+    .replace(/\s+/g, "");
+
+const personnelRecordsFromPayload = (payload: unknown): PersonnelApiRecord[] => {
+  if (Array.isArray(payload)) return payload as PersonnelApiRecord[];
+  if (!payload || typeof payload !== "object") return [];
+
+  const record = payload as Record<string, unknown>;
+  for (const key of ["items", "data", "results", "personnel"] as const) {
+    if (Array.isArray(record[key])) return record[key] as PersonnelApiRecord[];
+  }
+  return [];
+};
+
+const personnelFullName = (record: PersonnelApiRecord): string => {
+  const explicitName =
+    typeof record.full_name === "string"
+      ? record.full_name
+      : typeof record.fullname === "string"
+        ? record.fullname
+        : "";
+  if (explicitName.trim()) return explicitName.trim();
+
+  return `${typeof record.fname === "string" ? record.fname : ""} ${
+    typeof record.lname === "string" ? record.lname : ""
+  }`.trim();
+};
+
+const toPersonnelInfo = (
+  record: PersonnelApiRecord,
+  fallbackIdentifier: string,
+): PersonnelInfo | null => {
+  const id = Number(record.id);
+  if (!Number.isInteger(id) || id <= 0) return null;
+
+  const employeeType =
+    typeof record.employee_type === "string" ? record.employee_type : undefined;
+  const nationalCode =
+    typeof record.national_code === "string" && record.national_code.trim()
+      ? record.national_code.trim()
+      : fallbackIdentifier;
+
+  return {
+    id,
+    fullname: personnelFullName(record) || fallbackIdentifier,
+    national_code: nationalCode,
+    department:
+      typeof record.department_name === "string" && record.department_name.trim()
+        ? record.department_name
+        : null,
+    staff: employeeType ? employeeType === "employee" : null,
+    created_at: typeof record.created_at === "string" ? record.created_at : "",
+    person_type: employeeType,
+  };
+};
+
 const getEmployeeTypeLabel = (type: string): string => {
   const labels: Record<string, string> = {
     employee: "کارمند",
@@ -116,12 +198,19 @@ function PersonDetailsContent() {
   const params = useParams();
   const searchParams = useSearchParams();
   const router = useRouter();
-  const personNationalCode = decodeURIComponent(params.name as string);
+  const personIdentifier = normalizePersianLookup(
+    decodeURIComponent(params.name as string),
+  );
 
   // Use ref to track if this is the first mount
   const isFirstMount = useRef(true);
 
   const logIdFromQuery = searchParams.get("logId");
+  const personnelIdParam = Number(searchParams.get("personnel_id"));
+  const personnelIdFromQuery =
+    Number.isInteger(personnelIdParam) && personnelIdParam > 0
+      ? personnelIdParam
+      : null;
   const [selectedLogId, setSelectedLogId] = useState<number | null>(
     logIdFromQuery ? parseInt(logIdFromQuery) : null,
   );
@@ -153,184 +242,180 @@ function PersonDetailsContent() {
     lastDetection: "",
   });
 
-  // Function to get personnel info directly from national code
+  // Resolve either a national-code route or a legacy full-name route to one personnel record.
   const fetchPersonnelInfo = async (
-    nationalCode: string,
+    identifier: string,
   ): Promise<PersonnelInfo | null> => {
+    const normalizedIdentifier = normalizePersianLookup(identifier);
+    const normalizedIdentifierCode = normalizeNationalCode(identifier);
+    if (!normalizedIdentifier) return null;
+
     try {
-      // Try to get personnel info from the personnel endpoint
-      const response = await authFetch(
-        `${URLs.fastapi.personnel}/search/${encodeURIComponent(nationalCode)}`,
+      // The direct endpoint is authoritative when the route already contains a national code.
+      if (/^\d{8,12}$/.test(normalizedIdentifierCode)) {
+        const directResponse = await authFetch(
+          `${URLs.fastapi.personnel}/search/${encodeURIComponent(normalizedIdentifierCode)}`,
+          {
+            method: "GET",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            cache: "no-store",
+          },
+        );
+
+        if (directResponse.ok) {
+          const directPayload =
+            (await directResponse.json()) as PersonnelApiRecord | null;
+          if (directPayload) {
+            const directPerson = toPersonnelInfo(directPayload, identifier);
+            if (directPerson) return directPerson;
+          }
+        }
+      }
+
+      // Older cards/routes use the person's display name. Search personnel and resolve
+      // the actual national code/personnel ID instead of sending that name as national_code.
+      const listResponse = await authFetch(
+        buildUrl(`${URLs.fastapi.personnel}/`, {
+          skip: 0,
+          limit: 1000,
+          search: identifier,
+        }),
         {
           method: "GET",
           headers: {
             "Content-Type": "application/json",
           },
+          cache: "no-store",
         },
       );
 
-      if (response.ok) {
-        const data = await response.json();
-        if (data && data.id) {
-          const employeeType = typeof data.employee_type === "string" ? data.employee_type : undefined;
-          return {
-            id: data.id,
-            fullname: `${data.fname ?? ""} ${data.lname ?? ""}`.trim() || nationalCode,
-            national_code: data.national_code || nationalCode,
-            department: data.department_name || null,
-            staff: employeeType ? employeeType === "employee" : null,
-            created_at: data.created_at || "",
-            person_type: employeeType,
-          };
-        }
-      }
+      if (!listResponse.ok) return null;
 
-      // Fallback: try to get from all personnel list
-      const allPersonnelResponse = await authFetch(
-        buildUrl(`${URLs.fastapi.personnel}/`, { skip: 0, limit: 1000 }),
-        {
-          method: "GET",
-          headers: {
-            "Content-Type": "application/json",
-          },
-        },
-      );
+      const records = personnelRecordsFromPayload(await listResponse.json());
+      const exactMatch = records.find((record) => {
+        const recordCode = normalizeNationalCode(record.national_code);
+        const recordName = normalizePersianLookup(personnelFullName(record));
+        return (
+          (Boolean(recordCode) && recordCode === normalizedIdentifierCode) ||
+          (Boolean(recordName) && recordName === normalizedIdentifier)
+        );
+      });
 
-      if (allPersonnelResponse.ok) {
-        const allPersonnel = await allPersonnelResponse.json();
-        const found = Array.isArray(allPersonnel)
-          ? allPersonnel.find((p) => p.national_code === nationalCode)
-          : null;
-
-        if (found && found.id) {
-          const employeeType = typeof found.employee_type === "string" ? found.employee_type : undefined;
-          return {
-            id: found.id,
-            fullname: `${found.fname ?? ""} ${found.lname ?? ""}`.trim() || nationalCode,
-            national_code: found.national_code || nationalCode,
-            department: found.department_name || null,
-            staff: employeeType ? employeeType === "employee" : null,
-            created_at: found.created_at || "",
-            person_type: employeeType,
-          };
-        }
-      }
-
-      return null;
+      // The backend search is already restricted to fname/lname/national_code. A single
+      // result is a safe compatibility fallback for spacing or Persian/Arabic glyph variants.
+      const matchedRecord = exactMatch ?? (records.length === 1 ? records[0] : null);
+      return matchedRecord ? toPersonnelInfo(matchedRecord, identifier) : null;
     } catch (error) {
       console.error("Error fetching personnel info:", error);
       return null;
     }
   };
 
-  // Main function to fetch person logs
+  // Main function to fetch this person's logs by personnel_id.
   const fetchPersonLogs = async () => {
     try {
       setIsLoading(true);
       setError("");
       setSaveError("");
 
-      if (!personNationalCode || personNationalCode === "undefined") {
-        throw new Error("کد ملی معتبر نیست");
+      if (!personIdentifier || personIdentifier === "undefined") {
+        throw new Error("شناسه شخص معتبر نیست");
       }
 
       const isUnknownCode =
-        personNationalCode === "Unknown" ||
-        personNationalCode === "ناشناس" ||
-        personNationalCode === "مهمان ناشناس" ||
-        personNationalCode.toLowerCase().includes("unknown");
+        personIdentifier === "Unknown" ||
+        personIdentifier === "ناشناس" ||
+        personIdentifier === "مهمان ناشناس" ||
+        personIdentifier.toLowerCase().includes("unknown");
 
       if (isUnknownCode) {
         toastInfo("این بخش در حال آماده سازی است");
         setError("این بخش در حال آماده سازی است");
-        setIsLoading(false);
         return;
       }
 
-      // First, try to get personnel info to determine if this is a known person
-      const personnel = await fetchPersonnelInfo(personNationalCode);
+      let resolvedPersonnelId = personnelIdFromQuery;
 
-      if (personnel) {
-        setPersonnelInfo(personnel);
-        setNewName(personnel.fullname);
-
-        // Fetch logs using personnel ID
-        const logsResponse = await authFetch(
-          buildUrl(`${URLs.fastapi.logs}/filter`, {
-            personnel_id: personnel.id,
-            include_thumbnails: true,
-            limit: 200,
-          }),
-          {
-            method: "GET",
-            headers: {
-              "Content-Type": "application/json",
-            },
-            cache: "no-store",
-          },
+      // Compatibility fallback for old links that only contain logId.
+      if (!resolvedPersonnelId && selectedLogId) {
+        const logResponse = await authFetch(
+          `${URLs.fastapi.logs}/${selectedLogId}`,
+          { cache: "no-store" },
         );
-
-        if (logsResponse.ok) {
-          const logsArray = await logsResponse.json();
-          const sortedLogs = Array.isArray(logsArray)
-            ? logsArray.sort((a, b) =>
-                compareDateTimeValues(b.detection_time, a.detection_time),
-              )
-            : [];
-          setLogs(sortedLogs);
-          calculateStats(sortedLogs);
-        } else {
-          setLogs([]);
-          calculateStats([]);
-        }
-      } else {
-        setPersonnelInfo(null);
-        setNewName("");
-
-        const logsResponse = await authFetch(
-          buildUrl(`${URLs.fastapi.logs}/filter`, {
-            national_code: personNationalCode,
-            include_thumbnails: true,
-            limit: 200,
-          }),
-          {
-            method: "GET",
-            headers: {
-              "Content-Type": "application/json",
-            },
-            cache: "no-store",
-          },
-        );
-
-        if (logsResponse.ok) {
-          const logsArray = await logsResponse.json();
-          const sortedLogs = Array.isArray(logsArray)
-            ? logsArray.sort((a, b) =>
-                compareDateTimeValues(b.detection_time, a.detection_time),
-              )
-            : [];
-          setLogs(sortedLogs);
-          calculateStats(sortedLogs);
-        } else {
-          setLogs([]);
-          calculateStats([]);
-          toastError("پرسنل با این کد ملی یافت نشد", "خطا");
-          setError("پرسنل با این کد ملی یافت نشد");
+        if (logResponse.ok) {
+          const selectedLog = (await logResponse.json()) as {
+            personnel_id?: unknown;
+          };
+          const logPersonnelId = Number(selectedLog.personnel_id);
+          if (Number.isInteger(logPersonnelId) && logPersonnelId > 0) {
+            resolvedPersonnelId = logPersonnelId;
+          }
         }
       }
+
+      if (!resolvedPersonnelId) {
+        throw new Error("شناسه پرسنل برای نمایش لاگ‌ها پیدا نشد");
+      }
+
+      // Personnel details are loaded by the same numeric ID, but log loading never
+      // depends on name or national_code matching.
+      const personnelResponse = await authFetch(
+        `${URLs.fastapi.personnel}/${resolvedPersonnelId}`,
+        { cache: "no-store" },
+      );
+      if (personnelResponse.ok) {
+        const personnelPayload =
+          (await personnelResponse.json()) as PersonnelApiRecord;
+        const personnel = toPersonnelInfo(personnelPayload, personIdentifier);
+        if (personnel) {
+          setPersonnelInfo(personnel);
+          setNewName(personnel.fullname);
+        }
+      }
+
+      const logsResponse = await authFetch(
+        buildUrl(`${URLs.fastapi.logs}/filter`, {
+          include_thumbnails: true,
+          skip: 0,
+          limit: 1000,
+          period: "last_month",
+          personnel_id: resolvedPersonnelId,
+        }),
+        {
+          method: "GET",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          cache: "no-store",
+        },
+      );
+
+      if (!logsResponse.ok) {
+        throw new Error(`خطا در دریافت لاگ‌های شخص (${logsResponse.status})`);
+      }
+
+      const logsPayload = await logsResponse.json();
+      const logsArray = Array.isArray(logsPayload)
+        ? logsPayload
+        : Array.isArray((logsPayload as { items?: unknown[] })?.items)
+          ? (logsPayload as { items: DetectionLog[] }).items
+          : [];
+      const sortedLogs = logsArray.sort((a, b) =>
+        compareDateTimeValues(b.detection_time, a.detection_time),
+      );
+
+      setLogs(sortedLogs);
+      calculateStats(sortedLogs);
     } catch (error) {
       console.error("Error fetching person logs:", error);
-      toastError(
+      const message =
         error instanceof Error
           ? error.message
-          : "خطا در دریافت اطلاعات شخص. لطفا دوباره تلاش کنید.",
-        "خطا",
-      );
-      setError(
-        error instanceof Error
-          ? error.message
-          : "خطا در دریافت اطلاعات شخص. لطفا دوباره تلاش کنید.",
-      );
+          : "خطا در دریافت اطلاعات شخص. لطفا دوباره تلاش کنید.";
+      toastError(message, "خطا");
+      setError(message);
       setLogs([]);
       setStats({
         total: 0,
@@ -397,7 +482,7 @@ function PersonDetailsContent() {
 
     // Fetch new person data
     fetchPersonLogs();
-  }, [personNationalCode]);
+  }, [personIdentifier, personnelIdFromQuery]);
 
   const handleCreatePersonFromLog = async (formData: FormData) => {
     try {
@@ -743,12 +828,12 @@ function PersonDetailsContent() {
 
   const displayName =
     personnelInfo?.fullname ||
-    (personNationalCode === "Unknown" ||
-    personNationalCode === "ناشناس" ||
-    personNationalCode === "مهمان ناشناس" ||
-    personNationalCode?.toLowerCase().includes("unknown")
+    (personIdentifier === "Unknown" ||
+    personIdentifier === "ناشناس" ||
+    personIdentifier === "مهمان ناشناس" ||
+    personIdentifier?.toLowerCase().includes("unknown")
       ? "مهمان ناشناس"
-      : personNationalCode);
+      : personIdentifier);
 
   const personnelTypeLabel = personnelInfo?.person_type
     ? getEmployeeTypeLabel(personnelInfo.person_type)
@@ -878,7 +963,7 @@ function PersonDetailsContent() {
             <div className={pageStyles.metaItem}>
               <span className={pageStyles.metaLabel}>کد ملی</span>
               <span className={pageStyles.metaValue}>
-                {personnelInfo?.national_code || personNationalCode || "—"}
+                {personnelInfo?.national_code || personIdentifier || "—"}
               </span>
             </div>
             <div className={pageStyles.metaItem}>

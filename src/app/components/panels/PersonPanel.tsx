@@ -22,7 +22,7 @@ type PersonPanelProps = {
   isLoading: boolean;
   error: string;
   onRefresh: () => void;
-  onPersonClick?: (personName: string, logId?: number) => void;
+  onPersonClick?: (personName: string, logId?: number, personnelId?: number) => void;
   emptyMessage?: string;
   maxVisibleCards?: number;
   height?: number | string;
@@ -77,6 +77,7 @@ const PersonPanel: React.FC<PersonPanelProps> = ({
   const HEADER_MIN_HEIGHT = 80 * scale;
   const FOOTER_MIN_HEIGHT = 45 * scale;
   const CARD_MIN_HEIGHT = 95 * scale;
+  const NORMAL_CARD_HEIGHT = `clamp(${116 * scale}px, ${9 * scale}rem, ${210 * scale}px)`;
   const GAP = 8 * scale;
 
   useEffect(() => {
@@ -356,7 +357,7 @@ const PersonPanel: React.FC<PersonPanelProps> = ({
             padding: headerPlacement === "inline" ? `${9 * scale}px` : `${16 * scale}px`,
             display: "flex",
             flexDirection: orientation === "horizontal" ? "row" : "column",
-            alignItems: orientation === "horizontal" ? "stretch" : undefined,
+            alignItems: orientation === "horizontal" ? "center" : undefined,
             gap: `${GAP}px`,
             minHeight: 0,
             opacity: isSilentLoading ? 0.97 : 1,
@@ -372,8 +373,9 @@ const PersonPanel: React.FC<PersonPanelProps> = ({
               style={{
                 flex: orientation === "horizontal" ? `0 0 clamp(${150 * scale}px, 15vw, ${190 * scale}px)` : undefined,
                 minWidth: orientation === "horizontal" ? `${145 * scale}px` : undefined,
-                minHeight: `${86 * scale}px`,
-                alignSelf: "stretch",
+                minHeight: orientation === "horizontal" ? NORMAL_CARD_HEIGHT : `${86 * scale}px`,
+                height: orientation === "horizontal" ? NORMAL_CARD_HEIGHT : undefined,
+                alignSelf: orientation === "horizontal" ? "center" : "stretch",
                 display: "flex",
                 flexDirection: "column",
                 justifyContent: "center",
@@ -529,8 +531,9 @@ const PersonPanel: React.FC<PersonPanelProps> = ({
                   opacity: draggedPersonId === person.id ? 0.45 : isSilentLoading ? 0.98 : 1,
                   flex: orientation === "horizontal" ? "0 0 clamp(19rem, 31vw, 23rem)" : undefined,
                   minWidth: orientation === "horizontal" ? "19rem" : undefined,
-                  minHeight: orientation === "horizontal" ? "clamp(9.75rem, 10.5vw, 12rem)" : undefined,
-                  alignSelf: orientation === "horizontal" ? "stretch" : undefined,
+                  height: orientation === "horizontal" ? NORMAL_CARD_HEIGHT : undefined,
+                  minHeight: orientation === "horizontal" ? NORMAL_CARD_HEIGHT : undefined,
+                  alignSelf: orientation === "horizontal" ? "center" : undefined,
                   flexShrink: 0,
                   position: "relative" as const,
                   zIndex: hoveredCard === person.id ? 10 : 1,

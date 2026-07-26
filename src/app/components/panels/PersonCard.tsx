@@ -90,6 +90,7 @@ type PersonCardProps = {
   person: {
     id: number;
     person: string;
+    personnel_id?: number | null;
     full_name?: string;
     area?: string;
     confidence: number;
@@ -124,7 +125,7 @@ type PersonCardProps = {
   };
   isLatest?: boolean;
   isHovered?: boolean;
-  onClick?: (personName: string, logId?: number) => void;
+  onClick?: (personName: string, logId?: number, personnelId?: number) => void;
   onShowImage?: (imageUrl: string, personName: string) => void;
   onShowVideo?: (videoUrl: string, personName: string) => void;
   onShowDetails?: (person: PersonCardProps["person"]) => void;
@@ -156,9 +157,7 @@ const PersonCard: React.FC<PersonCardProps> = ({
 
   const hovered = isHovered || localHovered;
   const isHorizontalLayout = layout === "horizontal";
-  const cardHeight = isHorizontalLayout
-    ? "clamp(9.75rem, 10.5vw, 12rem)"
-    : `clamp(${116 * scale}px, ${9 * scale}rem, ${210 * scale}px)`;
+  const cardHeight = `clamp(${116 * scale}px, ${9 * scale}rem, ${210 * scale}px)`;
   const rawDisplayImageUrl = person.face_image_url || logFaceUrl(person as LogMediaLike) || "";
   const displayImageUrl = withMediaVersion(
     rawDisplayImageUrl,
@@ -212,13 +211,25 @@ const PersonCard: React.FC<PersonCardProps> = ({
 
   const localDetectionDateTime = getLocalDetectionDateTime(person.detection_time);
 
+  const openPersonPage = () => {
+    const query = new URLSearchParams();
+    if (person.logId) query.set("logId", String(person.logId));
+    if (person.personnel_id) {
+      query.set("personnel_id", String(person.personnel_id));
+    }
+    const queryString = query.toString();
+    router.push(
+      `/person/${encodeURIComponent(person.person)}${queryString ? `?${queryString}` : ""}`,
+    );
+  };
+
   const handleClick = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
     if (onClick) {
-      onClick(person.person, person.logId);
+      onClick(person.person, person.logId, person.personnel_id ?? undefined);
     } else {
-      router.push(`/person/${encodeURIComponent(person.person)}`);
+      openPersonPage();
     }
   };
 
@@ -230,10 +241,10 @@ const PersonCard: React.FC<PersonCardProps> = ({
       return;
     }
     if (onClick) {
-      onClick(person.person, person.logId);
+      onClick(person.person, person.logId, person.personnel_id ?? undefined);
       return;
     }
-    router.push(`/person/${encodeURIComponent(person.person)}`);
+    openPersonPage();
   };
 
   const getGlassStyle = () => {

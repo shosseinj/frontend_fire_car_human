@@ -93,10 +93,17 @@ export default function LogsPage() {
     targetCategory: LogCategory;
   } | null>(null);
 
-  const handlePersonClick = (personName: string, logId?: number) => {
+  const handlePersonClick = (
+    personName: string,
+    logId?: number,
+    personnelId?: number,
+  ) => {
     const params = new URLSearchParams();
     if (logId) params.set("logId", logId.toString());
-    router.push(`/person/${encodeURIComponent(personName)}${params.toString() ? `?${params.toString()}` : ""}`);
+    if (personnelId) params.set("personnel_id", personnelId.toString());
+    router.push(
+      `/person/${encodeURIComponent(personName)}${params.toString() ? `?${params.toString()}` : ""}`,
+    );
   };
 
   const handleShowDetails = (
