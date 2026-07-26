@@ -72,9 +72,9 @@ describe("live backend module catalog", () => {
   });
 
   it("normalizes path-parameter names when associating contracts", () => {
-    const contracts = [contract("camera-detail", "GET", "/api/v1/cameras/{id}")];
+    const contracts = [contract("camera-detail", "GET", "/api/v1/cams/{id}")];
     const modules = buildBackendAuditModules([
-      endpoint("cameras", "Cameras", "GET", "/api/v1/cameras/{camera_id}", ["camera_id"]),
+      endpoint("cameras", "Cameras", "GET", "/api/v1/cams/{cam_id}", ["cam_id"]),
     ], contracts);
 
     expect(modules[0].contractKeys).toEqual(["camera-detail"]);

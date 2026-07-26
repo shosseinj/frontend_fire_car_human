@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import ComboBox from "../ui/ComboBox";
 import styles from "./AppModal.module.css";
 import { toastError } from "../../utils/alerts";
-import type { CameraHealthCheckResponse, CameraResponse, CameraSourceType } from "../../types/camera";
+import type { CamSourceType, CameraHealthCheckResponse, CameraResponse } from "../../types/camera";
 import { getCameraSectionId } from "../../types/camera";
 import type { SectionResponse } from "../../types/location";
 import { staticVideoFilename, type StaticVideoResponse } from "../../types/staticVideo";
@@ -21,12 +21,11 @@ export type CameraModalResource = "camera" | "static-video";
 interface CameraFormState {
   name: string;
   rtsp: RtspConnectionFields;
+  camera_number: number;
   frame_width: number;
   frame_height: number;
-  source_type: CameraSourceType;
+  source_type: CamSourceType;
   section_id: number;
-  metadata_json: string;
-  remove_source_uri: boolean;
 }
 
 interface StaticVideoFormState {
@@ -49,28 +48,17 @@ export interface CameraModalProps {
 const emptyCameraForm = (): CameraFormState => ({
   name: "",
   rtsp: emptyRtspConnectionFields(),
+  camera_number: 1,
   frame_width: 640,
   frame_height: 640,
   source_type: "rtsp",
   section_id: 0,
-  metadata_json: "{}",
-  remove_source_uri: false,
 });
 
 const emptyStaticVideoForm = (): StaticVideoFormState => ({
   name: "",
   file: null,
 });
-
-const parseMetadataObject = (value: string): Record<string, unknown> => {
-  const trimmed = value.trim();
-  if (!trimmed) return {};
-  const parsed: unknown = JSON.parse(trimmed);
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    throw new Error("متادیتا باید یک شیء معتبر JSON باشد");
-  }
-  return parsed as Record<string, unknown>;
-};
 
 const isSupportedVideoFile = (file: File): boolean =>
   /\.(mp4|avi|mov|mkv|m4v|webm)$/i.test(file.name);
@@ -118,12 +106,11 @@ export default function CameraModal({
       setCameraForm({
         name: camera.name,
         rtsp: emptyRtspConnectionFields(),
+        camera_number: camera.camera_number,
         frame_width: camera.frame_width,
         frame_height: camera.frame_height,
         source_type: camera.source_type,
         section_id: currentSectionId ?? 0,
-        metadata_json: JSON.stringify(camera.metadata ?? {}, null, 2),
-        remove_source_uri: false,
       });
       return;
     }
@@ -140,7 +127,6 @@ export default function CameraModal({
     setCameraForm((current) => ({
       ...current,
       rtsp: { ...current.rtsp, [field]: value },
-      remove_source_uri: false,
     }));
     setHealthResult(null);
   };
@@ -208,53 +194,44 @@ export default function CameraModal({
       toastError("نام دوربین الزامی است", "خطای اعتبارسنجی");
       return;
     }
-    const rtspValidationError = validateRtspConnectionFields(cameraForm.rtsp);
+    const rtspValidationError = validateRtspConnectionFields(cameraForm.rtsp, {
+      requireHost: mode === "create",
+    });
     if (rtspValidationError) {
       toastError(rtspValidationError, "خطای آدرس RTSP");
       return;
     }
 
-    if (
-      !Number.isInteger(cameraForm.frame_width) ||
-      cameraForm.frame_width < 16 ||
-      cameraForm.frame_width > 4096 ||
-      !Number.isInteger(cameraForm.frame_height) ||
-      cameraForm.frame_height < 16 ||
-      cameraForm.frame_height > 4096
-    ) {
-      toastError("عرض و ارتفاع باید عدد صحیح بین ۱۶ و ۴۰۹۶ باشند", "خطای اعتبارسنجی");
+    if (!Number.isInteger(cameraForm.camera_number) || cameraForm.camera_number < 1) {
+      toastError("شماره دوربین باید یک عدد صحیح بزرگ‌تر از صفر باشد", "خطای اعتبارسنجی");
       return;
     }
-
-    let metadata: Record<string, unknown>;
-    try {
-      metadata = parseMetadataObject(cameraForm.metadata_json);
-    } catch (error) {
-      toastError(error instanceof Error ? error.message : "متادیتا معتبر نیست", "خطای اعتبارسنجی");
+    if (!Number.isInteger(cameraForm.section_id) || cameraForm.section_id < 1) {
+      toastError("انتخاب بخش دوربین الزامی است", "خطای اعتبارسنجی");
+      return;
+    }
+    if (
+      !Number.isInteger(cameraForm.frame_width) ||
+      cameraForm.frame_width < 1 ||
+      cameraForm.frame_width > 16384 ||
+      !Number.isInteger(cameraForm.frame_height) ||
+      cameraForm.frame_height < 1 ||
+      cameraForm.frame_height > 16384
+    ) {
+      toastError("عرض و ارتفاع باید عدد صحیح بین ۱ و ۱۶۳۸۴ باشند", "خطای اعتبارسنجی");
       return;
     }
 
     setLoading(true);
     try {
       const payload = new FormData();
-      payload.set("name", name);
-      payload.set("frame_width", String(cameraForm.frame_width));
-      payload.set("frame_height", String(cameraForm.frame_height));
+      payload.set("camera_name", name);
+      payload.set("camera_number", String(cameraForm.camera_number));
+      payload.set("width", String(cameraForm.frame_width));
+      payload.set("high", String(cameraForm.frame_height));
       payload.set("source_type", cameraForm.source_type);
-      payload.set("section_id", cameraForm.section_id ? String(cameraForm.section_id) : "");
-      payload.set("metadata_json", JSON.stringify(metadata));
-
-      if (mode === "create") {
-        payload.set("source_uri_mode", "replace");
-        payload.set("source_uri", builtRtspUrl ?? "");
-      } else if (cameraForm.remove_source_uri) {
-        payload.set("source_uri_mode", "remove");
-      } else if (builtRtspUrl) {
-        payload.set("source_uri_mode", "replace");
-        payload.set("source_uri", builtRtspUrl);
-      } else {
-        payload.set("source_uri_mode", "preserve");
-      }
+      payload.set("section_id", String(cameraForm.section_id));
+      if (builtRtspUrl) payload.set("url", builtRtspUrl);
 
       await onSubmit(payload, "camera");
     } catch (error) {
@@ -404,20 +381,24 @@ export default function CameraModal({
                 <div className={styles.sectionHeader}>
                   <h3 className={styles.sectionTitle}>مشخصات دوربین</h3>
                   <p className={styles.sectionDescription}>
-                    فیلدها مطابق CameraCreate و CameraUpdate بک‌اند هستند. وضعیت و وظایف دیگر در قرارداد camera قرار ندارند.
+                    شناسه به‌صورت خودکار در بک‌اند ساخته می‌شود. اطلاعات این فرم مطابق قرارداد جدید cams ارسال می‌شوند.
                   </p>
                 </div>
 
                 <div className={styles.cameraFieldGrid}>
                   <label className={styles.cameraFieldLabel}>
-                    <span>شناسه دوربین <span className={styles.required}>*</span></span>
+                    <span>شماره دوربین <span className={styles.required}>*</span></span>
                     <input
                       className={`${styles.input} ${styles.cameraFieldControl}`}
-                      disabled={loading || mode === "edit"}
-                      maxLength={200}
+                      type="number"
+                      min={1}
+                      step={1}
+                      value={cameraForm.camera_number}
+                      onChange={(event) => setCameraForm((current) => ({ ...current, camera_number: Number(event.target.value) }))}
+                      disabled={loading}
                       dir="ltr"
                     />
-                    {mode === "edit" && <span className={styles.fieldHint}>شناسه پس از ایجاد قابل تغییر نیست.</span>}
+                    <span className={styles.fieldHint}>شماره دوربین باید در بخش انتخاب‌شده یکتا باشد.</span>
                   </label>
 
                   <label className={styles.cameraFieldLabel}>
@@ -436,8 +417,8 @@ export default function CameraModal({
                     <input
                       className={`${styles.input} ${styles.cameraFieldControl}`}
                       type="number"
-                      min={16}
-                      max={4096}
+                      min={1}
+                      max={16384}
                       step={1}
                       value={cameraForm.frame_width}
                       onChange={(event) => setCameraForm((current) => ({ ...current, frame_width: Number(event.target.value) }))}
@@ -450,8 +431,8 @@ export default function CameraModal({
                     <input
                       className={`${styles.input} ${styles.cameraFieldControl}`}
                       type="number"
-                      min={16}
-                      max={4096}
+                      min={1}
+                      max={16384}
                       step={1}
                       value={cameraForm.frame_height}
                       onChange={(event) => setCameraForm((current) => ({ ...current, frame_height: Number(event.target.value) }))}
@@ -494,7 +475,7 @@ export default function CameraModal({
                             className={`${styles.input} ${styles.cameraFieldControl}`}
                             value={cameraForm.rtsp.protocol}
                             onChange={(event) => updateRtspField("protocol", event.target.value === "rtsps" ? "rtsps" : "rtsp")}
-                            disabled={loading || cameraForm.remove_source_uri}
+                            disabled={loading}
                             dir="ltr"
                           >
                             <option value="rtsp">rtsp</option>
@@ -508,7 +489,7 @@ export default function CameraModal({
                             className={`${styles.input} ${styles.cameraFieldControl}`}
                             value={cameraForm.rtsp.host}
                             onChange={(event) => updateRtspField("host", event.target.value)}
-                            disabled={loading || cameraForm.remove_source_uri}
+                            disabled={loading}
                             placeholder="192.168.1.20"
                             dir="ltr"
                             autoComplete="off"
@@ -521,7 +502,7 @@ export default function CameraModal({
                             className={`${styles.input} ${styles.cameraFieldControl}`}
                             value={cameraForm.rtsp.port}
                             onChange={(event) => updateRtspField("port", event.target.value.replace(/\D/g, ""))}
-                            disabled={loading || cameraForm.remove_source_uri}
+                            disabled={loading}
                             inputMode="numeric"
                             placeholder="554"
                             dir="ltr"
@@ -534,7 +515,7 @@ export default function CameraModal({
                             className={`${styles.input} ${styles.cameraFieldControl}`}
                             value={cameraForm.rtsp.username}
                             onChange={(event) => updateRtspField("username", event.target.value)}
-                            disabled={loading || cameraForm.remove_source_uri}
+                            disabled={loading}
                             autoComplete="username"
                             dir="ltr"
                           />
@@ -547,7 +528,7 @@ export default function CameraModal({
                             type="password"
                             value={cameraForm.rtsp.password}
                             onChange={(event) => updateRtspField("password", event.target.value)}
-                            disabled={loading || cameraForm.remove_source_uri}
+                            disabled={loading}
                             autoComplete="new-password"
                             dir="ltr"
                           />
@@ -559,7 +540,7 @@ export default function CameraModal({
                             className={`${styles.input} ${styles.cameraFieldControl}`}
                             value={cameraForm.rtsp.path}
                             onChange={(event) => updateRtspField("path", event.target.value)}
-                            disabled={loading || cameraForm.remove_source_uri}
+                            disabled={loading}
                             placeholder="Streaming/Channels/101"
                             dir="ltr"
                           />
@@ -571,7 +552,7 @@ export default function CameraModal({
                             className={`${styles.input} ${styles.cameraFieldControl}`}
                             value={cameraForm.rtsp.query}
                             onChange={(event) => updateRtspField("query", event.target.value)}
-                            disabled={loading || cameraForm.remove_source_uri}
+                            disabled={loading}
                             placeholder="transport=tcp&channel=1"
                             dir="ltr"
                           />
@@ -586,7 +567,7 @@ export default function CameraModal({
                           type="button"
                           className={styles.cameraHealthButton}
                           onClick={() => void handleHealthCheck()}
-                          disabled={loading || healthChecking || cameraForm.remove_source_uri || !builtRtspUrl}
+                          disabled={loading || healthChecking || !builtRtspUrl}
                         >
                           {healthChecking ? "در حال بررسی..." : "بررسی و نمایش تصویر"}
                         </button>
@@ -594,7 +575,7 @@ export default function CameraModal({
 
                       {mode === "edit" && (
                         <span className={styles.fieldHint}>
-                          برای حفظ source_uri فعلی، همه فیلدهای اتصال را خالی بگذارید. بک‌اند رمز فعلی را در پاسخ ماسک می‌کند.
+                          برای حفظ آدرس فعلی، همه فیلدهای اتصال را خالی بگذارید. فقط در صورت واردکردن آدرس جدید، مقدار url به‌روزرسانی می‌شود.
                         </span>
                       )}
                     </div>
@@ -634,43 +615,7 @@ export default function CameraModal({
                     </aside>
                   </div>
 
-                  {mode === "edit" && (
-                    <label className={`${styles.switchCard} ${styles.cameraFieldFull}`}>
-                      <span className={styles.switchText}>
-                        <strong className={styles.toggleTitle}>حذف آدرس منبع فعلی</strong>
-                        <span className={styles.toggleDescription}>در صورت فعال‌سازی، source_uri برابر null ارسال می‌شود.</span>
-                      </span>
-                      <input
-                        className={styles.switchInput}
-                        type="checkbox"
-                        checked={cameraForm.remove_source_uri}
-                        onChange={(event) =>
-                          setCameraForm((current) => ({
-                            ...current,
-                            remove_source_uri: event.target.checked,
-                            rtsp: emptyRtspConnectionFields(),
-                          }))
-                        }
-                        disabled={loading}
-                      />
-                      <span className={styles.switchTrack} aria-hidden="true"><span className={styles.switchThumb} /></span>
-                    </label>
-                  )}
-
-                  <label className={`${styles.cameraFieldLabel} ${styles.cameraFieldFull}`}>
-                    <span>متادیتا (JSON)</span>
-                    <textarea
-                      className={`${styles.textarea} ${styles.cameraFieldControl} ${styles.cameraMetadataTextarea}`}
-                      value={cameraForm.metadata_json}
-                      onChange={(event) => setCameraForm((current) => ({ ...current, metadata_json: event.target.value }))}
-                      disabled={loading}
-                      rows={5}
-                      dir="ltr"
-                      spellCheck={false}
-                    />
-                    <span className={styles.fieldHint}>انتخاب بخش، مقدار section_id را در همین metadata تنظیم می‌کند.</span>
-                  </label>
-                </div>
+               </div>
               </section>
             )}
           </div>

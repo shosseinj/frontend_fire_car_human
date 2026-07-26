@@ -15,24 +15,9 @@ import { readApiResponseError } from "../utils/apiError";
 import { alertSuccess, confirmApp, toastError } from "../utils/alerts";
 import { formatLocalDateTime, formatNullableText, maskCameraUrl } from "../utils/locationGrid";
 import { nullableTrimmed, parsePaginatedResponse } from "../utils/locationApi";
-import {
-  adminOnlyMessage,
-  canDeleteSections,
-  canManageSections,
-  readOnlyRoleMessage,
-} from "../utils/permissions";
-import {
-  type BuildingResponse,
-  type SectionCreateRequest,
-  type SectionResponse,
-  type SectionUpdateRequest,
-  parseBuildingResponse,
-  parseSectionResponse,
-} from "../types/location";
-import {
-  getCameraSectionId,
-  type CameraResponse,
-} from "../types/camera";
+import { adminOnlyMessage, canDeleteSections, canManageSections, readOnlyRoleMessage } from "../utils/permissions";
+import { type BuildingResponse, type SectionCreateRequest, type SectionResponse, type SectionUpdateRequest, parseBuildingResponse, parseSectionResponse } from "../types/location";
+import { getCameraSectionId, type CameraResponse } from "../types/camera";
 import { fetchCameraRecords } from "../services/cameraApi";
 
 type SectionRow = SectionResponse & {
@@ -88,7 +73,7 @@ function SectionsPageContent() {
       setSections(
         sectionPage.items.map((section) => ({
           ...section,
-          building_name: section.building_id ? buildingNames.get(section.building_id) ?? null : null,
+          building_name: section.building_id ? (buildingNames.get(section.building_id) ?? null) : null,
           cameras: cameras.filter((camera) => getCameraSectionId(camera) === section.id),
         })),
       );
@@ -231,9 +216,7 @@ function SectionsPageContent() {
                   }}
                 />
               )}
-              {canDelete && (
-                <TableActionButton action="delete" onClick={() => void deleteSection(section)} />
-              )}
+              {canDelete && <TableActionButton action="delete" onClick={() => void deleteSection(section)} />}
             </div>
           );
         },
@@ -244,8 +227,8 @@ function SectionsPageContent() {
 
   const cameraColumns = useMemo<AGGridColumn<CameraResponse>[]>(
     () => [
-      { field: "id", headerName: "شناسه دوربین", minWidth: 130, flex: 1 },
       { field: "name", headerName: "نام دوربین", minWidth: 180, flex: 1 },
+      { field: "camera_number", headerName: "شماره دوربین", width: 130 },
       {
         field: "source_uri",
         headerName: "منبع",
@@ -263,27 +246,16 @@ function SectionsPageContent() {
         field: "tasks",
         headerName: "وظایف",
         minWidth: 220,
-        valueFormatter: (params) =>
-          Array.isArray(params.value) && params.value.length > 0
-            ? params.value.join("، ")
-            : "فقط پخش",
+        valueFormatter: (params) => (Array.isArray(params.value) && params.value.length > 0 ? params.value.join("، ") : "فقط پخش"),
       },
     ],
     [],
   );
 
-  const tableDataVersion = useMemo(
-    () => sections.map((section) => `${section.id}:${section.updated_at_utc}`).join("|"),
-    [sections],
-  );
+  const tableDataVersion = useMemo(() => sections.map((section) => `${section.id}:${section.updated_at_utc}`).join("|"), [sections]);
 
   return (
-    <Layout
-      title="📍 مدیریت بخش‌ها"
-      subtitle="مدیریت بخش‌های ساختمان‌ها"
-      showHeader={true}
-      showFooter={true}
-    >
+    <Layout title="📍 مدیریت بخش‌ها" subtitle="مدیریت بخش‌های ساختمان‌ها" showHeader={true} showFooter={true}>
       <style>{`
         .hover-effect:hover {
           transform: translateY(-2px);
@@ -307,12 +279,8 @@ function SectionsPageContent() {
           style={{
             background: isDark ? "rgba(16, 18, 27, 0.7)" : "rgba(255, 255, 255, 0.9)",
             backdropFilter: "blur(12px)",
-            border: isDark
-              ? "1px solid rgba(255, 255, 255, 0.1)"
-              : "1px solid rgba(0, 0, 0, 0.1)",
-            boxShadow: isDark
-              ? "0 8px 32px rgba(0, 0, 0, 0.3)"
-              : "0 8px 32px rgba(0, 0, 0, 0.1)",
+            border: isDark ? "1px solid rgba(255, 255, 255, 0.1)" : "1px solid rgba(0, 0, 0, 0.1)",
+            boxShadow: isDark ? "0 8px 32px rgba(0, 0, 0, 0.3)" : "0 8px 32px rgba(0, 0, 0, 0.1)",
             borderRadius: "16px",
             flex: 1,
             minHeight: 0,
@@ -347,17 +315,11 @@ function SectionsPageContent() {
                   <span>📋</span>
                   <span>لیست بخش‌ها</span>
                 </h2>
-                <p style={{ fontSize: "0.85rem", color: isDark ? "#94a3b8" : "#64748b", marginTop: "4px" }}>
-                  مجموعاً {totalSections.toLocaleString("fa-IR")} بخش در سیستم ثبت شده است
-                </p>
+                <p style={{ fontSize: "0.85rem", color: isDark ? "#94a3b8" : "#64748b", marginTop: "4px" }}>مجموعاً {totalSections.toLocaleString("fa-IR")} بخش در سیستم ثبت شده است</p>
               </div>
 
               <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
-                {!canWrite && (
-                  <span style={{ color: "var(--text-muted)", fontSize: "0.8rem" }}>
-                    {readOnlyRoleMessage}
-                  </span>
-                )}
+                {!canWrite && <span style={{ color: "var(--text-muted)", fontSize: "0.8rem" }}>{readOnlyRoleMessage}</span>}
                 <button
                   type="button"
                   className="hover-effect"
@@ -407,10 +369,7 @@ function SectionsPageContent() {
                   getDetailRowId: (camera) => String(camera.id),
                   emptyMessage: "دوربینی به این بخش اختصاص داده نشده است",
                   detailTitle: (section) => `دوربین‌های بخش «${section.name}»`,
-                  detailDescription: (section) =>
-                    section.building_name
-                      ? `دوربین‌های مرتبط در ساختمان ${section.building_name}`
-                      : "فهرست دوربین‌های وابسته به این بخش",
+                  detailDescription: (section) => (section.building_name ? `دوربین‌های مرتبط در ساختمان ${section.building_name}` : "فهرست دوربین‌های وابسته به این بخش"),
                   detailEntityLabel: "دوربین",
                   getDetailCount: (section) => section.cameras.length,
                   detailIcon: "camera",
@@ -483,9 +442,7 @@ export default function SectionsPage() {
     <Suspense
       fallback={
         <Layout title="مدیریت بخش‌ها" subtitle="در حال آماده‌سازی صفحه">
-          <div style={{ minHeight: "60vh", display: "grid", placeItems: "center", color: "var(--text-secondary)" }}>
-            در حال بارگذاری بخش‌ها...
-          </div>
+          <div style={{ minHeight: "60vh", display: "grid", placeItems: "center", color: "var(--text-secondary)" }}>در حال بارگذاری بخش‌ها...</div>
         </Layout>
       }
     >

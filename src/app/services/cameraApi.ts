@@ -1,4 +1,4 @@
-import { URLs } from "../config/urls";
+import { buildUrl, URLs } from "../config/urls";
 import { authFetch } from "../providers/AuthProvider";
 import {
   mergeCameraSourceState,
@@ -27,7 +27,7 @@ export async function fetchCameraRecords(
   };
 
   const [cameraResponse, previewResponse] = await Promise.all([
-    authFetch(URLs.fastapi.cameras, requestInit),
+    authFetch(buildUrl(URLs.fastapi.cameras, { skip: 0, limit: 1000 }), requestInit),
     authFetch(URLs.fastapi.sourcePreviewConfig, requestInit).catch(() => null),
   ]);
 

@@ -131,7 +131,7 @@ export const carPlatesApi = {
 export const plateLogsApi = {
   list: async (signal?: AbortSignal) => {
     const payload = await request<unknown>(
-      buildUrl(`${URLs.fastapi.plateLogs}/`, { skip: 0, limit: 500 }),
+      buildUrl(URLs.fastapi.plateLogs, { skip: 0, limit: 500 }),
       { signal },
       "خطا در دریافت لاگ‌های پلاک",
     );

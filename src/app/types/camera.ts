@@ -3,52 +3,61 @@ export type CameraTask =
   | "fire_smoke"
   | "face_recognition";
 
-export type CameraSourceType = "rtsp" | "static_video";
+/** Camera source types accepted by the app(9) `/api/v1/cams` contract. */
+export type CamSourceType = "usb" | "rtsp" | "other";
+/** Runtime sources may additionally represent uploaded static videos. */
+export type CameraSourceType = CamSourceType | "static_video";
 
+/**
+ * Compatibility metadata used only by source/task flows. Camera CRUD no longer
+ * exposes or submits a user-editable metadata object.
+ */
 export interface CameraMetadata extends Record<string, unknown> {
   section_id?: number;
 }
 
+/**
+ * Normalized camera record. Canonical app(9) fields are kept alongside the
+ * established aliases used by selectors, players, and location screens.
+ */
 export interface CameraResponse {
   id: number;
+  camera_name: string;
+  camera_number: number;
+  width: number;
+  high: number;
+  source_type: CamSourceType;
+  section_id: number;
+  url: string;
+  created_at_utc: string;
+  updated_at_utc: string;
+
+  /** Existing frontend aliases normalized from the canonical camera fields. */
   name: string;
   source_uri: string;
-  /** Runtime/WebSocket key resolved from the preview-source contract. */
+  /** Runtime/WebSocket key resolved from the source preview contract. */
   source_id: string;
   frame_width: number;
   frame_height: number;
-  source_type: CameraSourceType;
   room_id: number | null;
   metadata: CameraMetadata;
-  created_at_utc: string;
-  updated_at_utc: string;
   settings_overrides: Record<string, unknown>;
   effective_settings: Record<string, unknown>;
-  /** Defaults for pages that combine the camera endpoint with source-state data. */
   enabled: boolean;
-  /** Defaults for pages that combine the camera endpoint with source-state data. */
   tasks: CameraTask[];
 }
 
 export interface CameraCreateRequest {
-  name: string;
-  source_uri: string;
-  frame_width?: number;
-  frame_height?: number;
-  source_type?: CameraSourceType;
-  room_id?: number | null;
-  metadata?: CameraMetadata;
+  camera_name: string;
+  camera_number: number;
+  width: number;
+  high: number;
+  source_type: CamSourceType;
+  section_id: number;
+  url: string;
 }
 
-export interface CameraUpdateRequest {
-  name?: string;
-  source_uri?: string | null;
-  frame_width?: number;
-  frame_height?: number;
-  source_type?: CameraSourceType;
-  room_id?: number | null;
-  metadata?: CameraMetadata;
-}
+export type CameraUpdateRequest = Partial<CameraCreateRequest>;
 
 export interface CameraHealthCheckResponse {
   status: string;
@@ -83,61 +92,79 @@ export const isCameraTask = (value: unknown): value is CameraTask =>
   value === "fire_smoke" ||
   value === "face_recognition";
 
+export const isCamSourceType = (value: unknown): value is CamSourceType =>
+  value === "usb" || value === "rtsp" || value === "other";
+
 export const isCameraSourceType = (value: unknown): value is CameraSourceType =>
-  value === "rtsp" || value === "static_video";
+  isCamSourceType(value) || value === "static_video";
 
 export const parseCameraResponse = (value: unknown): CameraResponse | null => {
   if (!isRecord(value)) return null;
+
+  const id = Number(value.id);
+  const cameraNumber = Number(value.camera_number);
+  const width = Number(value.width);
+  const high = Number(value.high);
+  const sectionId = Number(value.section_id);
+  const cameraName = typeof value.camera_name === "string" ? value.camera_name.trim() : "";
+  const url = typeof value.url === "string" ? value.url.trim() : "";
+
   if (
-    typeof value.id !== "number" ||
-    !Number.isInteger(value.id) ||
-    value.id <= 0 ||
-    typeof value.name !== "string" ||
-    typeof value.source_uri !== "string" ||
-    !value.source_uri.trim() ||
-    typeof value.frame_width !== "number" ||
-    typeof value.frame_height !== "number" ||
-    !isRecord(value.metadata) ||
+    !Number.isInteger(id) || id <= 0 ||
+    !cameraName ||
+    !Number.isInteger(cameraNumber) || cameraNumber <= 0 ||
+    !Number.isInteger(width) || width <= 0 ||
+    !Number.isInteger(high) || high <= 0 ||
+    !isCamSourceType(value.source_type) ||
+    !Number.isInteger(sectionId) || sectionId <= 0 ||
+    !url ||
     typeof value.created_at_utc !== "string" ||
     typeof value.updated_at_utc !== "string"
   ) {
     return null;
   }
 
-  const roomId = value.room_id;
-  if (!(roomId === null || roomId === undefined || (typeof roomId === "number" && Number.isInteger(roomId) && roomId > 0))) {
-    return null;
-  }
-
   return {
-    id: value.id,
-    name: value.name,
-    source_uri: value.source_uri,
-    source_id: value.source_uri,
-    frame_width: value.frame_width,
-    frame_height: value.frame_height,
-    source_type: isCameraSourceType(value.source_type) ? value.source_type : "rtsp",
-    room_id: typeof roomId === "number" ? roomId : null,
-    metadata: value.metadata,
+    id,
+    camera_name: cameraName,
+    camera_number: cameraNumber,
+    width,
+    high,
+    source_type: value.source_type,
+    section_id: sectionId,
+    url,
     created_at_utc: value.created_at_utc,
     updated_at_utc: value.updated_at_utc,
-    settings_overrides: isRecord(value.settings_overrides) ? value.settings_overrides : {},
-    effective_settings: isRecord(value.effective_settings) ? value.effective_settings : {},
-    enabled: typeof value.enabled === "boolean" ? value.enabled : true,
-    tasks: Array.isArray(value.tasks) ? value.tasks.filter(isCameraTask) : [],
+
+    name: cameraName,
+    source_uri: url,
+    source_id: url,
+    frame_width: width,
+    frame_height: high,
+    room_id: null,
+    metadata: { section_id: sectionId },
+    settings_overrides: {},
+    effective_settings: {},
+    enabled: true,
+    tasks: [],
   };
 };
 
 export const isCameraResponse = (value: unknown): value is CameraResponse =>
   parseCameraResponse(value) !== null;
 
-export const parseCameraResponseList = (value: unknown): CameraResponse[] =>
-  Array.isArray(value)
-    ? value.flatMap((item) => {
-        const camera = parseCameraResponse(item);
-        return camera ? [camera] : [];
-      })
-    : [];
+export const parseCameraResponseList = (value: unknown): CameraResponse[] => {
+  const items = Array.isArray(value)
+    ? value
+    : isRecord(value) && Array.isArray(value.items)
+      ? value.items
+      : [];
+
+  return items.flatMap((item) => {
+    const camera = parseCameraResponse(item);
+    return camera ? [camera] : [];
+  });
+};
 
 type CameraPreviewSource = {
   source_uri: string;
@@ -173,10 +200,9 @@ const parseCameraPreviewSources = (value: unknown): CameraPreviewSource[] => {
 };
 
 /**
- * Camera list responses redact RTSP credentials, while REST mutations and
- * broadcast frames are keyed by the registry's original source URI. The
- * preview-source contract supplies that runtime key without changing the
- * numeric camera record `id` used by selectors, routes, and row identity.
+ * Camera CRUD uses numeric `id`; stream frames and task APIs continue to use
+ * the source URI. Preview config restores the unredacted runtime URI when one
+ * can be matched to the camera record.
  */
 export const mergeCameraSourceState = (
   cameras: CameraResponse[],
@@ -187,15 +213,15 @@ export const mergeCameraSourceState = (
 
   const used = new Set<number>();
   return cameras.map((camera) => {
-    const redactedCameraUri = redactSourceUriForMatching(camera.source_uri);
+    const redactedCameraUri = redactSourceUriForMatching(camera.url);
     const matchIndex = previewSources.findIndex((source, index) => {
       if (used.has(index)) return false;
-      const sameUri = source.source_uri === camera.source_uri || redactSourceUriForMatching(source.source_uri) === redactedCameraUri;
-      return sameUri && (!source.name || source.name === camera.name);
+      const sameUri = source.source_uri === camera.url || redactSourceUriForMatching(source.source_uri) === redactedCameraUri;
+      return sameUri && (!source.name || source.name === camera.camera_name);
     });
     const fallbackIndex = matchIndex >= 0
       ? matchIndex
-      : previewSources.findIndex((source, index) => !used.has(index) && source.name === camera.name);
+      : previewSources.findIndex((source, index) => !used.has(index) && source.name === camera.camera_name);
     if (fallbackIndex < 0) return camera;
 
     used.add(fallbackIndex);
@@ -210,18 +236,15 @@ export const mergeCameraSourceState = (
 };
 
 export const getCameraSectionId = (
-  camera: Pick<CameraResponse, "metadata"> | null | undefined,
+  camera: Pick<CameraResponse, "section_id"> | null | undefined,
 ): number | null => {
-  const value = camera?.metadata?.section_id;
+  const value = camera?.section_id;
   return typeof value === "number" && Number.isInteger(value) && value > 0
     ? value
     : null;
 };
 
-/**
- * The backend uses the numeric `id` as the camera record identifier, while
- * video frames and camera mutation routes are still keyed by `source_uri`.
- */
+/** Numeric `id` identifies the camera record; `source_id` routes video frames. */
 export const getCameraSourceId = (
   camera: Pick<CameraResponse, "source_id"> | null | undefined,
 ): string => camera?.source_id.trim() ?? "";

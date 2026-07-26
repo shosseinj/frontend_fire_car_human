@@ -15,29 +15,11 @@ import { readApiResponseError } from "../utils/apiError";
 import { alertSuccess, confirmApp, toastError } from "../utils/alerts";
 import { formatLocalDateTime, formatNullableText, maskCameraUrl } from "../utils/locationGrid";
 import { parsePaginatedResponse } from "../utils/locationApi";
-import {
-  adminOnlyMessage,
-  canDeleteCameras,
-  canManageCameras,
-  readOnlyRoleMessage,
-} from "../utils/permissions";
+import { adminOnlyMessage, canDeleteCameras, canManageCameras, readOnlyRoleMessage } from "../utils/permissions";
 import { parseSectionResponse, type SectionResponse } from "../types/location";
-import {
-  getCameraSectionId,
-  parseCameraHealthCheckResponse,
-  type CameraCreateRequest,
-  type CameraHealthCheckResponse,
-  type CameraMetadata,
-  type CameraResponse,
-  type CameraUpdateRequest,
-} from "../types/camera";
+import { getCameraSectionId, parseCameraHealthCheckResponse, type CameraCreateRequest, type CameraHealthCheckResponse, type CameraResponse, type CameraUpdateRequest } from "../types/camera";
 import { fetchCameraRecords } from "../services/cameraApi";
-import {
-  parseStaticVideoResponseList,
-  staticVideoFilename,
-  staticVideoMediaUrl,
-  type StaticVideoResponse,
-} from "../types/staticVideo";
+import { parseStaticVideoResponseList, staticVideoFilename, staticVideoMediaUrl, type StaticVideoResponse } from "../types/staticVideo";
 
 type TableTab = "cameras" | "static-videos";
 
@@ -46,30 +28,7 @@ const readNumber = (value: FormDataEntryValue | null, fallback: number): number 
   return Number.isFinite(numeric) ? numeric : fallback;
 };
 
-const readMetadata = (value: FormDataEntryValue | null): CameraMetadata => {
-  if (typeof value !== "string" || !value.trim()) return {};
-  try {
-    const parsed: unknown = JSON.parse(value);
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
-      ? (parsed as CameraMetadata)
-      : {};
-  } catch {
-    return {};
-  }
-};
-
-const summarizeRecord = (value: unknown): string => {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return "—";
-  const entries = Object.entries(value as Record<string, unknown>);
-  if (!entries.length) return "—";
-  return entries
-    .slice(0, 4)
-    .map(([key, item]) => `${key}: ${typeof item === "object" ? JSON.stringify(item) : String(item)}`)
-    .join(" | ");
-};
-
-const sourceTypeLabel = (value: unknown): string =>
-  value === "static_video" ? "ویدیوی ثابت" : value === "rtsp" ? "RTSP" : formatNullableText(value);
+const sourceTypeLabel = (value: unknown): string => (value === "rtsp" ? "RTSP" : value === "usb" ? "USB" : value === "other" ? "سایر" : formatNullableText(value));
 
 export default function CamerasPage() {
   const router = useRouter();
@@ -104,9 +63,7 @@ export default function CamerasPage() {
       ]);
 
       if (cameraResult.ok) {
-        setCameras(
-          cameraResult.items.filter((camera) => camera.source_type !== "static_video"),
-        );
+        setCameras(cameraResult.items);
       } else {
         setCameras([]);
         errors.push(cameraResult.error instanceof Error ? cameraResult.error.message : "خطا در دریافت دوربین‌ها");
@@ -147,7 +104,7 @@ export default function CamerasPage() {
     const response = await authFetch(URLs.fastapi.cameraHealthCheck, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ camera_url: sourceUri }),
+      body: JSON.stringify({ url: sourceUri }),
     });
     if (!response.ok) throw await readApiResponseError(response, "خطا در بررسی اتصال دوربین");
 
@@ -159,22 +116,20 @@ export default function CamerasPage() {
 
   const createCamera = async (formData: FormData) => {
     if (!canWrite) throw new Error(adminOnlyMessage);
-    
-    const sourceUri = String(formData.get("source_uri") ?? "").trim();
-    const sectionId = Number(formData.get("section_id") ?? 0);
-    const metadata = readMetadata(formData.get("metadata_json"));
-    if (Number.isInteger(sectionId) && sectionId > 0) metadata.section_id = sectionId;
-    else delete metadata.section_id;
 
-    if (!sourceUri) throw new Error("آدرس منبع دوربین الزامی است");
+    const url = String(formData.get("url") ?? "").trim();
+    const sectionId = Number(formData.get("section_id") ?? 0);
+    if (!url) throw new Error("آدرس منبع دوربین الزامی است");
+    if (!Number.isInteger(sectionId) || sectionId <= 0) throw new Error("انتخاب بخش دوربین الزامی است");
 
     const payload: CameraCreateRequest = {
-      name: String(formData.get("name") ?? "").trim(),
-      source_uri: sourceUri,
-      frame_width: readNumber(formData.get("frame_width"), 640),
-      frame_height: readNumber(formData.get("frame_height"), 640),
+      camera_name: String(formData.get("camera_name") ?? "").trim(),
+      camera_number: readNumber(formData.get("camera_number"), 1),
+      width: readNumber(formData.get("width"), 640),
+      high: readNumber(formData.get("high"), 640),
       source_type: "rtsp",
-      metadata,
+      section_id: sectionId,
+      url,
     };
 
     const response = await authFetch(URLs.fastapi.cameras, {
@@ -198,10 +153,7 @@ export default function CamerasPage() {
     const upload = new FormData();
     upload.set("file", file);
 
-    const response = await authFetch(
-      buildUrl(URLs.fastapi.staticVideos, { name: name || undefined }),
-      { method: "POST", body: upload },
-    );
+    const response = await authFetch(buildUrl(URLs.fastapi.staticVideos, { name: name || undefined }), { method: "POST", body: upload });
     if (!response.ok) throw await readApiResponseError(response, "خطا در آپلود ویدیوی ثابت");
 
     setModalOpen(false);
@@ -220,25 +172,20 @@ export default function CamerasPage() {
     if (!editingCamera) return;
 
     const sectionId = Number(formData.get("section_id") ?? 0);
-    const sourceMode = String(formData.get("source_uri_mode") ?? "preserve");
-    const metadata = readMetadata(formData.get("metadata_json"));
-    if (Number.isInteger(sectionId) && sectionId > 0) metadata.section_id = sectionId;
-    else delete metadata.section_id;
+    if (!Number.isInteger(sectionId) || sectionId <= 0) throw new Error("انتخاب بخش دوربین الزامی است");
 
     const payload: CameraUpdateRequest = {
-      name: String(formData.get("name") ?? "").trim(),
-      frame_width: readNumber(formData.get("frame_width"), editingCamera.frame_width),
-      frame_height: readNumber(formData.get("frame_height"), editingCamera.frame_height),
-      source_type: "rtsp",
-      metadata,
+      camera_name: String(formData.get("camera_name") ?? "").trim(),
+      camera_number: readNumber(formData.get("camera_number"), editingCamera.camera_number),
+      width: readNumber(formData.get("width"), editingCamera.width),
+      high: readNumber(formData.get("high"), editingCamera.high),
+      source_type: editingCamera.source_type,
+      section_id: sectionId,
     };
-    if (sourceMode === "replace") {
-      payload.source_uri = String(formData.get("source_uri") ?? "").trim() || null;
-    } else if (sourceMode === "remove") {
-      payload.source_uri = null;
-    }
+    const replacementUrl = String(formData.get("url") ?? "").trim();
+    if (replacementUrl) payload.url = replacementUrl;
 
-    const response = await authFetch(URLs.fastapi.cameraBySourceUri(editingCamera.source_id), {
+    const response = await authFetch(URLs.fastapi.cameraById(editingCamera.id), {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
@@ -265,10 +212,7 @@ export default function CamerasPage() {
       payload.set("file", replacementFile);
     }
 
-    const response = await authFetch(
-      URLs.fastapi.staticVideoBySourceUri(editingStaticVideo.source_uri),
-      { method: "PATCH", body: payload },
-    );
+    const response = await authFetch(URLs.fastapi.staticVideoBySourceUri(editingStaticVideo.source_uri), { method: "PATCH", body: payload });
     if (!response.ok) throw await readApiResponseError(response, "خطا در ویرایش ویدیوی ثابت");
 
     setModalOpen(false);
@@ -287,13 +231,10 @@ export default function CamerasPage() {
       toastError(adminOnlyMessage, "دسترسی محدود");
       return;
     }
-    const confirmed = await confirmApp(
-      `آیا از حذف دوربین «${camera.name}» اطمینان دارید؟`,
-      "تأیید حذف دوربین",
-    );
+    const confirmed = await confirmApp(`آیا از حذف دوربین «${camera.name}» اطمینان دارید؟`, "تأیید حذف دوربین");
     if (!confirmed) return;
 
-    const response = await authFetch(URLs.fastapi.cameraBySourceUri(camera.source_id), { method: "DELETE" });
+    const response = await authFetch(URLs.fastapi.cameraById(camera.id), { method: "DELETE" });
     if (!response.ok) {
       toastError((await readApiResponseError(response, "خطا در حذف دوربین")).message, "خطا");
       return;
@@ -309,10 +250,7 @@ export default function CamerasPage() {
       return;
     }
 
-    const confirmed = await confirmApp(
-      `آیا از حذف ویدیوی ثابت «${video.name}» اطمینان دارید؟ فایل و رکورد منبع حذف می‌شوند.`,
-      "تأیید حذف ویدیوی ثابت",
-    );
+    const confirmed = await confirmApp(`آیا از حذف ویدیوی ثابت «${video.name}» اطمینان دارید؟ فایل و رکورد منبع حذف می‌شوند.`, "تأیید حذف ویدیوی ثابت");
     if (!confirmed) return;
 
     const response = await authFetch(URLs.fastapi.staticVideoBySourceUri(video.source_uri), {
@@ -328,15 +266,12 @@ export default function CamerasPage() {
     await alertSuccess("ویدیوی ثابت حذف شد", "حذف موفق");
   };
 
-  const sectionNameById = useMemo(
-    () => new Map(sections.map((section) => [section.id, section.name])),
-    [sections],
-  );
+  const sectionNameById = useMemo(() => new Map(sections.map((section) => [section.id, section.name])), [sections]);
 
   const cameraColumns = useMemo<AGGridColumn<CameraResponse>[]>(
     () => [
-      { field: "id", headerName: "شناسه دوربین", minWidth: 120, flex: 1 },
       { field: "name", headerName: "نام دوربین", minWidth: 180, flex: 1 },
+      { field: "camera_number", headerName: "شماره دوربین", width: 130 },
       {
         field: "source_type",
         headerName: "نوع منبع",
@@ -349,7 +284,7 @@ export default function CamerasPage() {
         minWidth: 150,
         valueGetter: (params) => {
           const sectionId = getCameraSectionId(params.data);
-          return sectionId ? sectionNameById.get(sectionId) ?? `بخش ${sectionId}` : null;
+          return sectionId ? (sectionNameById.get(sectionId) ?? `بخش ${sectionId}`) : null;
         },
         valueFormatter: (params) => formatNullableText(params.value),
       },
@@ -366,27 +301,6 @@ export default function CamerasPage() {
         headerName: "ابعاد فریم",
         width: 130,
         valueGetter: (params) => `${params.data?.frame_width ?? "—"} × ${params.data?.frame_height ?? "—"}`,
-      },
-      {
-        field: "metadata",
-        headerName: "متادیتا",
-        minWidth: 220,
-        valueFormatter: (params) => summarizeRecord(params.value),
-        tooltipValueGetter: (params) => JSON.stringify(params.value ?? {}, null, 2),
-      },
-      {
-        field: "settings_overrides",
-        headerName: "تنظیمات اختصاصی",
-        minWidth: 220,
-        valueFormatter: (params) => summarizeRecord(params.value),
-        tooltipValueGetter: (params) => JSON.stringify(params.value ?? {}, null, 2),
-      },
-      {
-        field: "effective_settings",
-        headerName: "تنظیمات مؤثر",
-        minWidth: 220,
-        valueFormatter: (params) => summarizeRecord(params.value),
-        tooltipValueGetter: (params) => JSON.stringify(params.value ?? {}, null, 2),
       },
       {
         field: "created_at_utc",
@@ -521,9 +435,7 @@ export default function CamerasPage() {
                   }}
                 />
               )}
-              {canDelete && (
-                <TableActionButton action="delete" onClick={() => void deleteStaticVideo(video)} />
-              )}
+              {canDelete && <TableActionButton action="delete" onClick={() => void deleteStaticVideo(video)} />}
             </div>
           );
         },
@@ -532,25 +444,14 @@ export default function CamerasPage() {
     [canDelete, canWrite, previewStaticVideo?.source_uri],
   );
 
-  const cameraDataVersion = useMemo(
-    () => cameras.map((camera) => `${camera.id}:${camera.updated_at_utc}`).join("|"),
-    [cameras],
-  );
-  const staticVideoDataVersion = useMemo(
-    () => staticVideos.map((video) => `${video.source_uri}:${video.name}`).join("|"),
-    [staticVideos],
-  );
+  const cameraDataVersion = useMemo(() => cameras.map((camera) => `${camera.id}:${camera.updated_at_utc}`).join("|"), [cameras]);
+  const staticVideoDataVersion = useMemo(() => staticVideos.map((video) => `${video.source_uri}:${video.name}`).join("|"), [staticVideos]);
 
   const isCameraTable = activeTable === "cameras";
   const activeCount = isCameraTable ? cameras.length : staticVideos.length;
 
   return (
-    <Layout
-      title="📷 مدیریت منابع ویدیویی"
-      subtitle="مدیریت دوربین‌های RTSP و ویدیوهای ثابت"
-      showHeader={true}
-      showFooter={true}
-    >
+    <Layout title="📷 مدیریت منابع ویدیویی" subtitle="مدیریت دوربین‌های RTSP و ویدیوهای ثابت" showHeader={true} showFooter={true}>
       <style>{`
         .camera-page-tab:hover { transform: translateY(-1px); }
         .camera-page-add:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2); }
@@ -586,10 +487,10 @@ export default function CamerasPage() {
                 flexShrink: 0,
               }}
             >
-              {([
+              {[
                 { key: "cameras" as const, label: "دوربین‌ها", icon: "📷", count: cameras.length },
                 { key: "static-videos" as const, label: "ویدیوهای ثابت", icon: "🎞️", count: staticVideos.length },
-              ]).map((tab) => {
+              ].map((tab) => {
                 const active = activeTable === tab.key;
                 return (
                   <button
@@ -626,11 +527,7 @@ export default function CamerasPage() {
                 <p style={{ fontSize: "0.85rem", color: isDark ? "#94a3b8" : "#64748b", marginTop: 4 }}>
                   مجموعاً {activeCount.toLocaleString("fa-IR")} {isCameraTable ? "دوربین" : "ویدیوی ثابت"} ثبت شده است
                 </p>
-                {!isCameraTable && (
-                  <p style={{ fontSize: "var(--app-font-size-sm)", color: "var(--text-muted)", margin: "3px 0 0" }}>
-                    از ستون عملیات برای پخش، ویرایش نام یا جایگزینی فایل و حذف ویدیوی ثابت استفاده کنید.
-                  </p>
-                )}
+                {!isCameraTable && <p style={{ fontSize: "var(--app-font-size-sm)", color: "var(--text-muted)", margin: "3px 0 0" }}>از ستون عملیات برای پخش، ویرایش نام یا جایگزینی فایل و حذف ویدیوی ثابت استفاده کنید.</p>}
               </div>
 
               <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>

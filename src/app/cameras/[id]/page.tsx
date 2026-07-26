@@ -18,9 +18,7 @@ import {
 import { fetchCameraRecords } from "../../services/cameraApi";
 
 const sourceTypeLabel = (value: CameraResponse["source_type"]): string =>
-  value === "static_video" ? "ویدیوی ثابت" : "RTSP";
-
-const jsonText = (value: Record<string, unknown>): string => JSON.stringify(value, null, 2);
+  value === "rtsp" ? "RTSP" : value === "usb" ? "USB" : "سایر";
 
 export default function CameraDetailsPage() {
   const params = useParams<{ id: string }>();
@@ -121,8 +119,8 @@ export default function CameraDetailsPage() {
                 }}
               >
                 {[
-                  ["شناسه", camera.id],
                   ["نام", camera.name],
+                  ["شماره دوربین", camera.camera_number],
                   ["نوع منبع", sourceTypeLabel(camera.source_type)],
                   ["بخش", sectionName],
                   ["منبع", maskCameraUrl(camera.source_uri)],
@@ -139,35 +137,13 @@ export default function CameraDetailsPage() {
                       overflowWrap: "anywhere",
                     }}
                   >
-                    <div style={{ color: "var(--text-muted)", fontSize: "0.8125rem", marginBottom: 6 }}>{label}</div>
+                    <div style={{ color: "var(--text-muted)", fontSize: 13, marginBottom: 6 }}>{label}</div>
                     <strong style={{ color: "var(--text)" }}>{formatNullableText(value)}</strong>
                   </div>
                 ))}
               </div>
 
-              {[
-                ["metadata", camera.metadata],
-                ["settings_overrides", camera.settings_overrides],
-                ["effective_settings", camera.effective_settings],
-              ].map(([label, value]) => (
-                <div key={String(label)} style={{ marginTop: 18 }}>
-                  <div style={{ color: "var(--text-muted)", marginBottom: 8 }}>{String(label)}</div>
-                  <pre
-                    style={{
-                      direction: "ltr",
-                      textAlign: "left",
-                      background: "var(--surface-soft)",
-                      borderRadius: 12,
-                      padding: 14,
-                      overflow: "auto",
-                      color: "var(--text)",
-                    }}
-                  >
-                    {jsonText(value as Record<string, unknown>)}
-                  </pre>
-                </div>
-              ))}
-            </section>
+           </section>
           </div>
         )}
       </div>
