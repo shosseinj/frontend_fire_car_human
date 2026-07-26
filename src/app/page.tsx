@@ -67,9 +67,7 @@ export default function Home() {
           const validCameras = parsed
             .filter((id): id is string => typeof id === "string")
             .flatMap((savedId) => {
-              const camera = availableCameras.find(
-                (item) => item.id === savedId || item.wsId === savedId,
-              );
+              const camera = availableCameras.find((item) => item.id === savedId || item.wsId === savedId);
               return camera ? [camera.id] : [];
             });
           setSelectedCameraIds(validCameras.length > 0 ? [...new Set(validCameras)] : [availableCameras[0].id]);
@@ -91,18 +89,13 @@ export default function Home() {
     try {
       setIsLoadingCameras(true);
       setCameraError(null);
-      const data = (await fetchSourceVideoRecords({ cache: "no-store" })).filter(
-        (source) => source.enabled,
-      );
+      const data = (await fetchSourceVideoRecords({ cache: "no-store" })).filter((source) => source.enabled);
       if (data.length > 0) {
         const selectorCameras = data.map((source) => ({
           id: String(source.id),
           wsId: source.source_id,
           name: source.name || `منبع ${source.id}`,
-          location:
-            source.tasks.length > 0
-              ? source.tasks.join("، ")
-              : `${source.frame_width}×${source.frame_height}`,
+          location: source.tasks.length > 0 ? source.tasks.join("، ") : `${source.frame_width}×${source.frame_height}`,
         }));
         setCameras(selectorCameras);
         loadSavedSelections(selectorCameras);
@@ -299,7 +292,7 @@ export default function Home() {
                 maxVisibleCards={100}
                 height="100%"
                 scale={0.74}
-                imageWidth={180}
+                imageWidth={160}
                 category="left"
                 draggableCards
                 draggedPersonId={dragState?.person.id}
@@ -346,13 +339,7 @@ export default function Home() {
             ) : selectedCameraCount === 0 ? (
               <div className={styles.emptyVideo}>
                 <span className={styles.emptyVideoIcon}>{cameraError ? "⚠️" : "🎥"}</span>
-                <span>
-                  {cameraError
-                    ? cameraError
-                    : cameras.length > 0
-                      ? "لطفاً حداقل یک دوربین را انتخاب کنید"
-                      : "دوربینی برای نمایش ثبت نشده است"}
-                </span>
+                <span>{cameraError ? cameraError : cameras.length > 0 ? "لطفاً حداقل یک دوربین را انتخاب کنید" : "دوربینی برای نمایش ثبت نشده است"}</span>
                 {cameraError ? (
                   <button className={styles.primaryButton} onClick={() => void fetchCameras()}>
                     تلاش مجدد برای دوربین‌ها
@@ -414,7 +401,7 @@ export default function Home() {
               maxVisibleCards={100}
               height="auto"
               scale={0.85}
-              imageWidth={116}
+              imageWidth={160}
               orientation="horizontal"
               headerPlacement="inline"
               compactEmptyState
