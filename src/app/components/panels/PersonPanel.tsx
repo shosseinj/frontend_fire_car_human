@@ -527,8 +527,10 @@ const PersonPanel: React.FC<PersonPanelProps> = ({
                       ? `translateY(-${2 * scale}px)`
                       : "translateX(0)",
                   opacity: draggedPersonId === person.id ? 0.45 : isSilentLoading ? 0.98 : 1,
-                  flex: orientation === "horizontal" ? `0 0 clamp(${260 * scale}px, 31vw, ${340 * scale}px)` : undefined,
-                  minWidth: orientation === "horizontal" ? `${250 * scale}px` : undefined,
+                  flex: orientation === "horizontal" ? "0 0 clamp(19rem, 31vw, 23rem)" : undefined,
+                  minWidth: orientation === "horizontal" ? "19rem" : undefined,
+                  minHeight: orientation === "horizontal" ? "clamp(9.75rem, 10.5vw, 12rem)" : undefined,
+                  alignSelf: orientation === "horizontal" ? "stretch" : undefined,
                   flexShrink: 0,
                   position: "relative" as const,
                   zIndex: hoveredCard === person.id ? 10 : 1,
@@ -555,7 +557,18 @@ const PersonPanel: React.FC<PersonPanelProps> = ({
                     جدید
                   </div>
                 )}
-                <PersonCard person={person} isLatest={index === 0} onClick={onPersonClick} isHovered={hoveredCard === person.id} onShowImage={handleShowImage} onShowVideo={handleShowVideo} onShowDetails={handleShowDetails} imageWidth={scaledImageWidth} scale={scale} />
+                <PersonCard
+                  person={person}
+                  isLatest={index === 0}
+                  onClick={onPersonClick}
+                  isHovered={hoveredCard === person.id}
+                  onShowImage={handleShowImage}
+                  onShowVideo={handleShowVideo}
+                  onShowDetails={handleShowDetails}
+                  imageWidth={scaledImageWidth}
+                  scale={scale}
+                  layout={orientation}
+                />
               </div>
             ))
           ) : (

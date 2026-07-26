@@ -413,8 +413,8 @@ export default function Home() {
               emptyMessage="تشخیص نامطمئنی در این بازه وجود ندارد"
               maxVisibleCards={100}
               height="auto"
-              scale={0.7}
-              imageWidth={120}
+              scale={0.85}
+              imageWidth={116}
               orientation="horizontal"
               headerPlacement="inline"
               compactEmptyState
