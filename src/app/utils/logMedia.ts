@@ -14,8 +14,11 @@ export type LogMediaLike = {
   body_thumbnail?: string | null;
   body_image?: string | null;
   snapshot_image_url?: string | null;
+  snapshot_url?: string | null;
+  snapshot_path?: string | null;
   snapshot_thumbnail?: string | null;
   snapshot_image?: string | null;
+  plate_crop_path?: string | null;
   reference_image?: string | null;
   full_frame_url?: string | null;
   full_frame_path?: string | null;
@@ -108,7 +111,9 @@ export const logSnapshotUrl = (log: LogMediaLike): string | null => {
   const explicit =
     resolveMediaPath(log.snapshot_image) ||
     resolveMediaPath(log.snapshot_thumbnail) ||
-    resolveMediaPath(log.snapshot_image_url);
+    resolveMediaPath(log.snapshot_image_url) ||
+    resolveMediaPath(log.snapshot_url) ||
+    resolveMediaPath(log.snapshot_path);
   if (explicit) return explicit;
   const id = getLogId(log);
   return id ? `${URLs.fastapi.logs}/${id}/snapshot` : null;

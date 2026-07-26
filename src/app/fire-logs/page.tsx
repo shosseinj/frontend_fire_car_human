@@ -3,6 +3,7 @@
 import { ExternalLink, Flame, Plus, RefreshCw, RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import Layout from "../components/layout/Layout";
+import LogDetailModal from "../components/modals/LogDetailModal";
 import ManagementModal from "../components/management/ManagementModal";
 import AGGridTable from "../components/ui/ag-grid-table";
 import type { AGGridColumn } from "../components/ui/ag-grid-table/types";
@@ -29,6 +30,7 @@ export default function FireLogsPage() {
   const isDark = theme === "dark";
 
   const [rows, setRows] = useState<FireLog[]>([]);
+  const [selectedLogDetail, setSelectedLogDetail] = useState<FireLog | null>(null);
   const [cameras, setCameras] = useState<CameraOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -323,7 +325,7 @@ export default function FireLogsPage() {
             loading={loading}
             error={loadError}
             title="لاگ‌های حریق و دود"
-            description={`${rows.length.toLocaleString("fa-IR")} رویداد بارگذاری‌شده`}
+            description={`${rows.length.toLocaleString("fa-IR")} رویداد بارگذاری‌شده — برای مشاهده جزئیات روی ردیف کلیک کنید`}
             lang="fa"
             withSearch
             withPagination
@@ -342,6 +344,7 @@ export default function FireLogsPage() {
             rowHeight={43}
             headerHeight={36}
             getRowId={(row) => row.id}
+            onRowClick={(row) => setSelectedLogDetail(row)}
             storageKey="fire-logs-grid"
             autoPersistColumnState
             autoRestoreColumnState
@@ -352,6 +355,15 @@ export default function FireLogsPage() {
           />
         </section>
       </div>
+
+
+      <LogDetailModal
+        isOpen={Boolean(selectedLogDetail)}
+        log={selectedLogDetail}
+        logKind="fire_smoke"
+        onClose={() => setSelectedLogDetail(null)}
+        title="جزئیات کامل لاگ حریق و دود"
+      />
 
       <ManagementModal
         key={editing?.id ?? "create"}

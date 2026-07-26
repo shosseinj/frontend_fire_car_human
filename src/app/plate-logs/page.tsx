@@ -3,6 +3,7 @@
 import { ClipboardList, ExternalLink, Plus, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import Layout from "../components/layout/Layout";
+import LogDetailModal from "../components/modals/LogDetailModal";
 import AGGridTable from "../components/ui/ag-grid-table";
 import ComboBox from "../components/ui/ComboBox";
 import { TableActionButton, TableActionGroup } from "../components/ui/TableActionButton";
@@ -82,6 +83,7 @@ export default function PlateLogsPage() {
   const canManage = canManagePlateLogs(user);
 
   const [rows, setRows] = useState<PlateLog[]>([]);
+  const [selectedLogDetail, setSelectedLogDetail] = useState<PlateLog | null>(null);
   const [plates, setPlates] = useState<CarPlate[]>([]);
   const [cameras, setCameras] = useState<CameraOption[]>([]);
   const [loading, setLoading] = useState(true);
@@ -385,7 +387,7 @@ export default function PlateLogsPage() {
             loading={loading}
             error={loadError}
             title="لاگ‌های تشخیص پلاک"
-            description={`${rows.length.toLocaleString("fa-IR")} رویداد`}
+            description={`${rows.length.toLocaleString("fa-IR")} رویداد — برای مشاهده جزئیات روی ردیف کلیک کنید`}
             lang="fa"
             withSearch
             withPagination
@@ -404,6 +406,7 @@ export default function PlateLogsPage() {
             rowHeight={43}
             headerHeight={36}
             getRowId={(row) => row.id}
+            onRowClick={(row) => setSelectedLogDetail(row)}
             storageKey="plate-logs-grid"
             autoPersistColumnState
             autoRestoreColumnState
@@ -414,6 +417,15 @@ export default function PlateLogsPage() {
           />
         </section>
       </div>
+
+
+      <LogDetailModal
+        isOpen={Boolean(selectedLogDetail)}
+        log={selectedLogDetail}
+        logKind="plate"
+        onClose={() => setSelectedLogDetail(null)}
+        title="جزئیات کامل لاگ پلاک"
+      />
 
       <ManagementModal
         key={editing?.id ?? "create"}

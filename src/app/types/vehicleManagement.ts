@@ -108,6 +108,7 @@ export type PlateLogPayload = {
   direction: PlateLogDirection;
   source_type: PlateLogSourceType;
   snapshot_path: string | null;
+  video_url?: string | null;
   plate_crop_path: string | null;
   notes: string | null;
 };
@@ -146,6 +147,14 @@ export type FireLogPayload = {
 
 export type FireLog = FireLogPayload & {
   id: number;
+  camera?: string;
+  time?: string;
+  incident_id?: string | null;
+  fire_count?: number;
+  smoke_count?: number;
+  fire_confidence?: number;
+  smoke_confidence?: number;
+  window_seconds?: number;
   created_at: string;
   updated_at: string;
 };

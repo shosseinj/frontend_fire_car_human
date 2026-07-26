@@ -13,8 +13,6 @@ import {
 import { createPortal } from "react-dom";
 import {
   AlertTriangle,
-  Building2,
-  CalendarClock,
   Camera,
   Check,
   CircleCheck,
@@ -22,12 +20,10 @@ import {
   Clock3,
   Copy,
   Database,
-  DoorOpen,
   ExternalLink,
   FileImage,
   Fingerprint,
   ImageIcon,
-  Layers3,
   LoaderCircle,
   MapPin,
   MonitorPlay,
@@ -56,18 +52,21 @@ import { safeMediaUrl } from "../../utils/safeMediaUrl";
 import styles from "./AppModal.module.css";
 import { formatBrowserLocalDateTime, formatDateTimeLiteral } from "../../utils/dateUtils";
 
+export type LogDetailKind = "face" | "plate" | "fire_smoke";
+
 type LogDetailModalProps = {
   isOpen: boolean;
   log: LogMediaLike | null;
   onClose: () => void;
   title?: string;
   initialFocus?: "face" | "body";
+  logKind?: LogDetailKind;
 };
 
 type LogDetailRecord = LogMediaLike & Record<string, unknown>;
-type DetailTab = "media" | "details" | "timeline";
+type DetailTab = "media" | "details";
 type MediaKind = "images" | "videos";
-type ImageKey = "face" | "body" | "snapshot" | "reference" | "unknown";
+type ImageKey = "face" | "body" | "snapshot" | "reference" | "unknown" | "plate";
 type VideoKey = "event" | "face";
 
 type ImageMediaItem = {
@@ -163,6 +162,90 @@ const logTypeLabel = (value: unknown) => {
     import: "ورودی فایل",
   };
   return labels[normalized] ?? raw;
+};
+
+
+const directionLabel = (value: unknown) => {
+  const normalized = cleanText(value)?.toLowerCase();
+  const labels: Record<string, string> = {
+    entry: "ورود",
+    exit: "خروج",
+    unknown: "نامشخص",
+  };
+  return normalized ? labels[normalized] ?? normalized : "نامشخص";
+};
+
+const sourceTypeLabel = (value: unknown) => {
+  const normalized = cleanText(value)?.toLowerCase();
+  const labels: Record<string, string> = {
+    camera: "دوربین",
+    manual: "ثبت دستی",
+    video: "ویدیوی ثابت",
+  };
+  return normalized ? labels[normalized] ?? normalized : "نامشخص";
+};
+
+const severityLabel = (value: unknown) => {
+  const normalized = cleanText(value)?.toLowerCase();
+  const labels: Record<string, string> = {
+    low: "کم",
+    medium: "متوسط",
+    high: "زیاد",
+  };
+  return normalized ? labels[normalized] ?? normalized : "نامشخص";
+};
+
+const detectLogKind = (record: LogDetailRecord | null): LogDetailKind => {
+  if (!record) return "face";
+  if (
+    cleanText(record.plate_full_number) ||
+    cleanText(record.raw_plate_text) ||
+    cleanText(record.plate_crop_path) ||
+    record.plate_id !== undefined
+  ) {
+    return "plate";
+  }
+  if (
+    record.fire_count !== undefined ||
+    record.smoke_count !== undefined ||
+    record.fire_confidence !== undefined ||
+    record.smoke_confidence !== undefined ||
+    cleanText(record.incident_id)
+  ) {
+    return "fire_smoke";
+  }
+  return "face";
+};
+
+const logDetailEndpoint = (kind: LogDetailKind, logId: number) => {
+  if (kind === "plate") return URLs.fastapi.plateLogById(logId);
+  if (kind === "fire_smoke") return URLs.fastapi.fireLogById(logId);
+  return URLs.fastapi.logById(logId);
+};
+
+const logDetailEndpointLabel = (kind: LogDetailKind, logId: number | null) => {
+  const id = logId ?? "{log_id}";
+  if (kind === "plate") return `GET /api/v1/plate-logs/${id}`;
+  if (kind === "fire_smoke") return `GET /api/v1/fire-logs/${id}`;
+  return `GET /api/v1/logs/${id}`;
+};
+
+const fireHazardLabel = (record: LogDetailRecord) => {
+  const explicit = cleanText(record.hazard_type)?.toLowerCase();
+  if (explicit === "fire") return "حریق";
+  if (explicit === "smoke") return "دود";
+  if (explicit === "fire_and_smoke") return "حریق و دود";
+
+  const fireCount = readNumber(record, "fire_count") ?? 0;
+  const smokeCount = readNumber(record, "smoke_count") ?? 0;
+  const fireConfidence = readNumber(record, "fire_confidence") ?? 0;
+  const smokeConfidence = readNumber(record, "smoke_confidence") ?? 0;
+  const hasFire = fireCount > 0 || fireConfidence > 0;
+  const hasSmoke = smokeCount > 0 || smokeConfidence > 0;
+  if (hasFire && hasSmoke) return "حریق و دود";
+  if (hasSmoke) return "دود";
+  if (hasFire) return "حریق";
+  return "رویداد حریق و دود";
 };
 
 const extractApiError = async (response: Response) => {
@@ -377,6 +460,7 @@ export default function LogDetailModal({
   onClose,
   title = "جزئیات کامل لاگ",
   initialFocus = "face",
+  logKind,
 }: LogDetailModalProps) {
   const [mounted, setMounted] = useState(false);
   const [details, setDetails] = useState<LogDetailRecord | null>(null);
@@ -394,7 +478,13 @@ export default function LogDetailModal({
 
   const sourceLog = log as LogDetailRecord | null;
   const logId = sourceLog ? getLogId(sourceLog) : null;
-  const resolvedLog = details && getLogId(details) === logId ? details : sourceLog;
+  const resolvedKind = logKind ?? detectLogKind(sourceLog);
+  const resolvedLog =
+    details &&
+    getLogId(details) === logId &&
+    detectLogKind(details) === resolvedKind
+      ? details
+      : sourceLog;
 
   useEffect(() => {
     const timer = window.setTimeout(() => setMounted(true), 0);
@@ -406,12 +496,12 @@ export default function LogDetailModal({
     const resetTimer = window.setTimeout(() => {
       setActiveTab("media");
       setMediaKind("images");
-      setActiveImageKey(initialFocus);
+      setActiveImageKey(resolvedKind === "face" ? initialFocus : "snapshot");
       setActiveVideoKey("event");
       setCopied(false);
     }, 0);
     return () => window.clearTimeout(resetTimer);
-  }, [initialFocus, isOpen, logId]);
+  }, [initialFocus, isOpen, logId, resolvedKind]);
 
   useEffect(() => {
     if (!isOpen || !sourceLog) return;
@@ -430,7 +520,7 @@ export default function LogDetailModal({
       setIsLoading(true);
       void (async () => {
         try {
-          const response = await authFetch(URLs.fastapi.logById(logId), {
+          const response = await authFetch(logDetailEndpoint(resolvedKind, logId), {
             cache: "no-store",
             signal: controller.signal,
             headers: { Accept: "application/json" },
@@ -462,7 +552,7 @@ export default function LogDetailModal({
       window.clearTimeout(startTimer);
       controller.abort();
     };
-  }, [isOpen, logId, retryKey, sourceLog]);
+  }, [isOpen, logId, resolvedKind, retryKey, sourceLog]);
 
   useEffect(() => {
     if (!isOpen || !mounted) return;
@@ -509,6 +599,56 @@ export default function LogDetailModal({
 
   const imageItems = useMemo<ImageMediaItem[]>(() => {
     if (!resolvedLog) return [];
+
+    if (resolvedKind === "plate") {
+      const snapshot = resolveImage(
+        resolvedLog.snapshot_path,
+        resolvedLog.snapshot_url,
+        resolvedLog.snapshot_image,
+        resolvedLog.snapshot_image_url,
+      );
+      const plateCrop = resolveImage(resolvedLog.plate_crop_path);
+
+      return [
+        {
+          key: "snapshot",
+          label: "تصویر خودرو و پلاک",
+          description: "فریم کامل ثبت‌شده در لحظه تشخیص پلاک",
+          src: snapshot,
+          thumbnail: snapshot,
+          icon: <Camera size={20} />,
+        },
+        {
+          key: "plate",
+          label: "برش پلاک",
+          description: "تصویر برش‌خورده پلاک در صورت ارسال توسط بک‌اند",
+          src: plateCrop,
+          thumbnail: plateCrop,
+          icon: <Fingerprint size={20} />,
+        },
+      ];
+    }
+
+    if (resolvedKind === "fire_smoke") {
+      const snapshot = resolveImage(
+        resolvedLog.snapshot_url,
+        resolvedLog.snapshot_path,
+        resolvedLog.snapshot_image,
+        resolvedLog.snapshot_image_url,
+        resolvedLog.thumbnail_url,
+      );
+
+      return [
+        {
+          key: "snapshot",
+          label: "تصویر رویداد",
+          description: "فریم ثبت‌شده در لحظه تشخیص حریق یا دود",
+          src: snapshot,
+          thumbnail: resolveImage(resolvedLog.thumbnail_url, snapshot),
+          icon: <AlertTriangle size={20} />,
+        },
+      ];
+    }
 
     const face = logFaceUrl(resolvedLog);
     const body = logBodyUrl(resolvedLog);
@@ -558,10 +698,25 @@ export default function LogDetailModal({
         icon: <FileImage size={20} />,
       },
     ];
-  }, [resolvedLog]);
+  }, [resolvedKind, resolvedLog]);
 
   const videoItems = useMemo<VideoMediaItem[]>(() => {
     if (!resolvedLog) return [];
+
+    if (resolvedKind !== "face") {
+      return [
+        {
+          key: "event",
+          label: resolvedKind === "plate" ? "ویدیوی تشخیص پلاک" : "ویدیوی رویداد",
+          description:
+            resolvedKind === "plate"
+              ? "کلیپ مربوط به زمان تشخیص پلاک"
+              : "کلیپ مربوط به رویداد حریق یا دود",
+          src: resolveImage(resolvedLog.video_url, resolvedLog.video_path),
+        },
+      ];
+    }
+
     return [
       {
         key: "event",
@@ -576,7 +731,7 @@ export default function LogDetailModal({
         src: logFaceVideoUrl(resolvedLog),
       },
     ];
-  }, [resolvedLog]);
+  }, [resolvedKind, resolvedLog]);
 
   const availableImages = useMemo(
     () => imageItems.filter((item) => Boolean(item.src)),
@@ -587,7 +742,15 @@ export default function LogDetailModal({
     [videoItems],
   );
 
-  const preferredImageKey: ImageKey = initialFocus === "body" ? "body" : "face";
+  useEffect(() => {
+    if (!isOpen) return;
+    if (availableImages.length === 0 && availableVideos.length > 0) {
+      setMediaKind("videos");
+    }
+  }, [availableImages.length, availableVideos.length, isOpen]);
+
+  const preferredImageKey: ImageKey =
+    resolvedKind === "face" ? (initialFocus === "body" ? "body" : "face") : "snapshot";
   const activeImage =
     imageItems.find((item) => item.key === activeImageKey && item.src) ||
     imageItems.find((item) => item.key === preferredImageKey && item.src) ||
@@ -614,13 +777,23 @@ export default function LogDetailModal({
   if (!mounted || !isOpen || !sourceLog) return null;
 
   const record = resolvedLog ?? sourceLog;
+  const kind = resolvedKind;
   const fullName =
     cleanText(record.full_name) ||
     [cleanText(record.fname), cleanText(record.lname)].filter(Boolean).join(" ") ||
     cleanText(record.person) ||
     "فرد ناشناس";
   const personCode = cleanText(record.person) || "---";
-  const cameraName = cleanText(record.camera_name) || "دوربین نامشخص";
+  const plateNumber =
+    cleanText(record.plate_full_number) ||
+    cleanText(record.raw_plate_text) ||
+    "پلاک نامشخص";
+  const hazardLabel = fireHazardLabel(record);
+  const cameraName =
+    cleanText(record.camera_name) ||
+    cleanText(record.camera_id) ||
+    cleanText(record.camera) ||
+    "دوربین نامشخص";
   const locationPath = [
     cleanText(record.building_name),
     cleanText(record.section_name),
@@ -628,26 +801,161 @@ export default function LogDetailModal({
   ]
     .filter(Boolean)
     .join(" / ");
-  const confidence = formatConfidence(record.confidence);
-  const confidenceValue = confidencePercent(record.confidence);
+  const fireConfidence = readNumber(record, "fire_confidence");
+  const smokeConfidence = readNumber(record, "smoke_confidence");
+  const confidenceRaw =
+    kind === "fire_smoke"
+      ? fireConfidence === null && smokeConfidence === null
+        ? record.confidence
+        : Math.max(fireConfidence ?? 0, smokeConfidence ?? 0)
+      : record.confidence;
+  const confidence = formatConfidence(confidenceRaw);
+  const confidenceValue = confidencePercent(confidenceRaw);
   const accessGranted =
     typeof record.access_granted === "boolean" ? record.access_granted : null;
   const countsForAttendance =
     typeof record.counts_for_attendance === "boolean"
       ? record.counts_for_attendance
       : null;
-  const logType = logTypeLabel(record.log_type);
+  const isPlateVerified =
+    typeof record.is_verified === "boolean" ? record.is_verified : false;
+  const fireSeverity = cleanText(record.severity)?.toLowerCase() || "medium";
+  const logType =
+    kind === "plate"
+      ? "تشخیص پلاک"
+      : kind === "fire_smoke"
+        ? hazardLabel
+        : logTypeLabel(record.log_type);
+  const detectionCanonical =
+    kind === "fire_smoke" ? record.time : record.detection_time;
   const detectionJalali =
     cleanText(record.detection_time_jalali) ||
-    formatPreferredLocalDateTime(record.detection_time_local, record.detection_time);
-  const avatar = resolveImage(record.face_thumbnail, record.face_image);
+    formatPreferredLocalDateTime(record.detection_time_local, detectionCanonical);
+  const avatar =
+    kind === "face" ? resolveImage(record.face_thumbnail, record.face_image) : null;
   const isKnown = Boolean(
     readNumber(record, "personnel_id") ||
       cleanText(record.full_name) ||
       (cleanText(record.fname) && cleanText(record.lname)),
   );
 
-  const identityItems: DetailItem[] = [
+  const headerIcon =
+    kind === "face" ? (
+      <ScanFace size={25} />
+    ) : kind === "plate" ? (
+      <Fingerprint size={25} />
+    ) : (
+      <AlertTriangle size={25} />
+    );
+  const headerEyebrow =
+    kind === "face"
+      ? "گزارش تشخیص چهره"
+      : kind === "plate"
+        ? "گزارش تشخیص پلاک"
+        : "گزارش حریق و دود";
+  const headerDescription =
+    kind === "face"
+      ? "اطلاعات کامل، تصاویر پایه‌۶۴ و ویدیوهای احراز هویت‌شده این رویداد"
+      : kind === "plate"
+        ? "اطلاعات کامل پلاک، تصویر خودرو، برش پلاک و ویدیوی ثبت‌شده"
+        : "اطلاعات کامل رویداد، تعداد تشخیص‌ها، سطح اطمینان، تصویر و ویدیو";
+  const primaryStatusLabel =
+    kind === "face" ? logType : kind === "plate" ? "تشخیص پلاک" : hazardLabel;
+  const secondaryStatusLabel =
+    kind === "face"
+      ? accessGranted === true
+        ? "دسترسی مجاز"
+        : accessGranted === false
+          ? "دسترسی رد شده"
+          : "وضعیت نامشخص"
+      : kind === "plate"
+        ? isPlateVerified
+          ? "تأیید شده"
+          : "تأیید نشده"
+        : `شدت ${severityLabel(record.severity)}`;
+  const secondaryStatusTone: "success" | "danger" | "neutral" =
+    kind === "face"
+      ? accessGranted === true
+        ? "success"
+        : accessGranted === false
+          ? "danger"
+          : "neutral"
+      : kind === "plate"
+        ? isPlateVerified
+          ? "success"
+          : "neutral"
+        : fireSeverity === "high"
+          ? "danger"
+          : fireSeverity === "low"
+            ? "success"
+            : "neutral";
+  const secondaryStatusIcon =
+    secondaryStatusTone === "success" ? (
+      <CircleCheck size={17} />
+    ) : secondaryStatusTone === "danger" ? (
+      <CircleX size={17} />
+    ) : (
+      <ShieldQuestion size={17} />
+    );
+
+  const heroLabel =
+    kind === "face"
+      ? isKnown
+        ? "هویت شناسایی‌شده"
+        : "هویت ناشناس"
+      : kind === "plate"
+        ? "پلاک شناسایی‌شده"
+        : "نوع رویداد";
+  const heroTitle =
+    kind === "face" ? fullName : kind === "plate" ? plateNumber : hazardLabel;
+  const heroSubtitle =
+    kind === "face"
+      ? personCode
+      : kind === "plate"
+        ? cleanText(record.raw_plate_text) || `شناسه لاگ: ${valueOrDash(record.id)}`
+        : cleanText(record.incident_id) || `شدت: ${severityLabel(record.severity)}`;
+  const heroGraphic =
+    kind === "face" ? (
+      avatar ? (
+        <img src={avatar} alt={`تصویر ${fullName}`} className={styles.logDetailAvatar} />
+      ) : (
+        <UserRound size={34} aria-hidden="true" />
+      )
+    ) : kind === "plate" ? (
+      <Fingerprint size={34} aria-hidden="true" />
+    ) : (
+      <AlertTriangle size={34} aria-hidden="true" />
+    );
+  const heroStatePositive =
+    kind === "face"
+      ? isKnown
+      : kind === "plate"
+        ? isPlateVerified
+        : fireSeverity !== "high";
+  const heroStateTitle =
+    kind === "face"
+      ? isKnown
+        ? "فرد شناسایی‌شده"
+        : "فرد ناشناس"
+      : kind === "plate"
+        ? isPlateVerified
+          ? "پلاک تأییدشده"
+          : "پلاک تأییدنشده"
+        : `شدت ${severityLabel(record.severity)}`;
+  const heroMetaSecondary =
+    kind === "face"
+      ? locationPath
+      : kind === "plate"
+        ? `${directionLabel(record.direction)} / ${sourceTypeLabel(record.source_type)}`
+        : `شدت ${severityLabel(record.severity)}`;
+  const metricConfidenceLabel =
+    kind === "face"
+      ? "سطح اعتماد"
+      : kind === "plate"
+        ? "اطمینان تشخیص پلاک"
+        : "بالاترین اطمینان";
+
+  const faceIdentityItems: DetailItem[] = [
     { label: "شناسه لاگ", value: record.id, direction: "ltr", emphasize: true },
     { label: "شناسه فرد / کد ملی", value: personCode, direction: "ltr" },
     { label: "نام و نام خانوادگی", value: fullName },
@@ -657,7 +965,7 @@ export default function LogDetailModal({
     { label: "شناسه تصویر مرجع", value: record.ref_img_id, direction: "ltr" },
   ];
 
-  const detectionItems: DetailItem[] = [
+  const faceDetectionItems: DetailItem[] = [
     { label: "سطح اعتماد", value: confidence, emphasize: true },
     { label: "نوع لاگ", value: logType },
     { label: "دسترسی مجاز", value: accessGranted },
@@ -671,7 +979,7 @@ export default function LogDetailModal({
     { label: "زمان تشخیص UTC", value: formatDateValue(record.detection_time_utc), direction: "ltr" },
   ];
 
-  const locationItems: DetailItem[] = [
+  const faceLocationItems: DetailItem[] = [
     { label: "ساختمان", value: record.building_name },
     { label: "شناسه ساختمان", value: record.building_id, direction: "ltr" },
     { label: "بخش", value: record.section_name },
@@ -682,7 +990,7 @@ export default function LogDetailModal({
     { label: "شناسه اتاق", value: record.room_id, direction: "ltr" },
   ];
 
-  const auditItems: DetailItem[] = [
+  const faceAuditItems: DetailItem[] = [
     { label: "ایجادکننده", value: record.created_by_username },
     { label: "شناسه ایجادکننده", value: record.created_by, direction: "ltr" },
     { label: "آخرین ویرایش‌کننده", value: record.updated_by_username },
@@ -699,35 +1007,147 @@ export default function LogDetailModal({
     },
   ];
 
-  const timelineRows = [
-    {
-      key: "detection",
-      title: "زمان تشخیص",
-      icon: <ScanFace size={20} />,
-      jalali: record.detection_time_jalali,
-      local: record.detection_time_local,
-      canonical: record.detection_time,
-      utc: record.detection_time_utc,
-    },
-    {
-      key: "created",
-      title: "زمان ایجاد رکورد",
-      icon: <Database size={20} />,
-      jalali: record.created_at_jalali,
-      local: record.created_at_local,
-      canonical: record.created_at || record.created_at_utc,
-      utc: record.created_at_utc,
-    },
-    {
-      key: "updated",
-      title: "آخرین به‌روزرسانی",
-      icon: <RefreshCw size={20} />,
-      jalali: record.updated_at_jalali,
-      local: record.updated_at_local,
-      canonical: record.updated_at || record.updated_at_utc,
-      utc: record.updated_at_utc,
-    },
-  ];
+  const detailGroups: Array<{
+    key: string;
+    icon: ReactNode;
+    title: string;
+    subtitle: string;
+    items: DetailItem[];
+  }> =
+    kind === "plate"
+      ? [
+          {
+            key: "plate",
+            icon: <Fingerprint size={20} />,
+            title: "اطلاعات پلاک",
+            subtitle: "شماره پلاک و شناسه‌های مرتبط",
+            items: [
+              { label: "شناسه لاگ", value: record.id, direction: "ltr", emphasize: true },
+              { label: "شماره کامل پلاک", value: plateNumber, direction: "ltr", emphasize: true },
+              { label: "متن خام پلاک", value: record.raw_plate_text, direction: "ltr" },
+              { label: "شناسه پلاک ثبت‌شده", value: record.plate_id, direction: "ltr" },
+            ],
+          },
+          {
+            key: "plate-detection",
+            icon: <ShieldCheck size={20} />,
+            title: "نتیجه تشخیص",
+            subtitle: "اعتماد، جهت حرکت و وضعیت تأیید",
+            items: [
+              { label: "سطح اعتماد", value: confidence, emphasize: true },
+              { label: "جهت حرکت", value: directionLabel(record.direction) },
+              { label: "نوع منبع", value: sourceTypeLabel(record.source_type) },
+              { label: "تأیید شده", value: isPlateVerified },
+              { label: "یادداشت", value: record.notes },
+            ],
+          },
+          {
+            key: "plate-source",
+            icon: <Camera size={20} />,
+            title: "منبع و رسانه",
+            subtitle: "دوربین و فایل‌های ذخیره‌شده رویداد",
+            items: [
+              { label: "شناسه دوربین", value: cameraName, direction: "ltr", emphasize: true },
+              { label: "تصویر صحنه", value: record.snapshot_path, direction: "ltr" },
+              { label: "برش پلاک", value: record.plate_crop_path, direction: "ltr" },
+              { label: "ویدیوی رویداد", value: record.video_url, direction: "ltr" },
+            ],
+          },
+          {
+            key: "plate-audit",
+            icon: <Database size={20} />,
+            title: "تأیید و ثبت",
+            subtitle: "اطلاعات ایجاد، تأیید و آخرین ویرایش",
+            items: [
+              { label: "ایجادکننده", value: record.created_by_user_id, direction: "ltr" },
+              { label: "تأییدکننده", value: record.verified_by_user_id, direction: "ltr" },
+              { label: "زمان تأیید", value: formatDateValue(record.verified_at), direction: "ltr" },
+              { label: "زمان ایجاد", value: formatDateValue(record.created_at), direction: "ltr" },
+              { label: "آخرین به‌روزرسانی", value: formatDateValue(record.updated_at), direction: "ltr" },
+            ],
+          },
+        ]
+      : kind === "fire_smoke"
+        ? [
+            {
+              key: "incident",
+              icon: <AlertTriangle size={20} />,
+              title: "رویداد حریق و دود",
+              subtitle: "شناسه رخداد، نوع خطر و سطح شدت",
+              items: [
+                { label: "شناسه لاگ", value: record.id, direction: "ltr", emphasize: true },
+                { label: "شناسه رخداد", value: record.incident_id, direction: "ltr" },
+                { label: "نوع خطر", value: hazardLabel, emphasize: true },
+                { label: "شدت", value: severityLabel(record.severity) },
+                { label: "پنجره تشخیص", value: record.window_seconds == null ? null : `${valueOrDash(record.window_seconds)} ثانیه` },
+              ],
+            },
+            {
+              key: "fire-detection",
+              icon: <ShieldCheck size={20} />,
+              title: "نتایج تشخیص",
+              subtitle: "تعداد و سطح اطمینان حریق و دود",
+              items: [
+                { label: "تعداد حریق", value: record.fire_count, emphasize: true },
+                { label: "اطمینان حریق", value: formatConfidence(record.fire_confidence) },
+                { label: "تعداد دود", value: record.smoke_count, emphasize: true },
+                { label: "اطمینان دود", value: formatConfidence(record.smoke_confidence) },
+              ],
+            },
+            {
+              key: "fire-source",
+              icon: <Camera size={20} />,
+              title: "منبع و زمان",
+              subtitle: "دوربین یا فایل ورودی و زمان ثبت رویداد",
+              items: [
+                { label: "منبع", value: cameraName, direction: "ltr", emphasize: true },
+                { label: "زمان رویداد", value: formatDateValue(record.time), direction: "ltr" },
+                { label: "زمان محلی مرورگر", value: formatBrowserLocalDateTime(record.time, { placeholder: "---" }), direction: "ltr" },
+              ],
+            },
+            {
+              key: "fire-media",
+              icon: <ImageIcon size={20} />,
+              title: "رسانه‌های رویداد",
+              subtitle: "تصویر و ویدیوی ذخیره‌شده توسط بک‌اند",
+              items: [
+                { label: "تصویر رویداد", value: record.snapshot_url, direction: "ltr" },
+                { label: "ویدیوی رویداد", value: record.video_url, direction: "ltr" },
+              ],
+            },
+          ]
+        : [
+            {
+              key: "identity",
+              icon: <UserRound size={20} />,
+              title: "هویت و تشخیص",
+              subtitle: "مشخصات فرد و شناسه‌های مرتبط",
+              items: faceIdentityItems,
+            },
+            {
+              key: "detection",
+              icon: <ShieldCheck size={20} />,
+              title: "نتیجه تشخیص",
+              subtitle: "اعتماد، نوع لاگ و وضعیت دسترسی",
+              items: faceDetectionItems,
+            },
+            {
+              key: "location",
+              icon: <MapPin size={20} />,
+              title: "موقعیت سازمانی",
+              subtitle: "ساختمان، بخش، دوربین و اتاق",
+              items: faceLocationItems,
+            },
+            {
+              key: "audit",
+              icon: <Database size={20} />,
+              title: "ردیابی و ثبت",
+              subtitle: "اطلاعات ایجاد و آخرین ویرایش رکورد",
+              items: faceAuditItems,
+            },
+          ];
+
+  const endpointLabel = logDetailEndpointLabel(kind, logId);
 
   return createPortal(
     <div
@@ -750,11 +1170,11 @@ export default function LogDetailModal({
         <header className={styles.logDetailHeader}>
           <div className={styles.logDetailTitleCluster}>
             <span className={styles.logDetailBrandIcon} aria-hidden="true">
-              <ScanFace size={25} />
+              {headerIcon}
             </span>
             <div className={styles.logDetailTitleCopy}>
               <div className={styles.logDetailEyebrow}>
-                <span>گزارش تشخیص</span>
+                <span>{headerEyebrow}</span>
                 {logId !== null && (
                   <button type="button" onClick={handleCopyId} className={styles.logDetailIdButton}>
                     {copied ? <Check size={16} /> : <Copy size={16} />}
@@ -763,37 +1183,25 @@ export default function LogDetailModal({
                 )}
               </div>
               <h2 id="log-detail-title">{title}</h2>
-              <p id="log-detail-description">
-                اطلاعات کامل، تصاویر پایه‌۶۴ و ویدیوهای احراز هویت‌شده این رویداد
-              </p>
+              <p id="log-detail-description">{headerDescription}</p>
             </div>
           </div>
 
           <div className={styles.logDetailHeaderActions}>
             <div className={styles.logDetailHeaderStatus}>
               <span className={cx(styles.logDetailStatusChip, styles.logDetailStatusNeutral)}>
-                {logType}
+                {primaryStatusLabel}
               </span>
               <span
                 className={cx(
                   styles.logDetailStatusChip,
-                  accessGranted === true && styles.logDetailStatusSuccess,
-                  accessGranted === false && styles.logDetailStatusDanger,
-                  accessGranted === null && styles.logDetailStatusNeutral,
+                  secondaryStatusTone === "success" && styles.logDetailStatusSuccess,
+                  secondaryStatusTone === "danger" && styles.logDetailStatusDanger,
+                  secondaryStatusTone === "neutral" && styles.logDetailStatusNeutral,
                 )}
               >
-                {accessGranted === true ? (
-                  <CircleCheck size={17} />
-                ) : accessGranted === false ? (
-                  <CircleX size={17} />
-                ) : (
-                  <ShieldQuestion size={17} />
-                )}
-                {accessGranted === true
-                  ? "دسترسی مجاز"
-                  : accessGranted === false
-                    ? "دسترسی رد شده"
-                    : "وضعیت نامشخص"}
+                {secondaryStatusIcon}
+                {secondaryStatusLabel}
               </span>
             </div>
             <button
@@ -840,34 +1248,30 @@ export default function LogDetailModal({
               <section className={styles.logDetailHero}>
                 <div className={styles.logDetailIdentity}>
                   <div className={styles.logDetailAvatarWrap}>
-                    {avatar ? (
-                      <img src={avatar} alt={`تصویر ${fullName}`} className={styles.logDetailAvatar} />
-                    ) : (
-                      <UserRound size={34} aria-hidden="true" />
-                    )}
+                    {heroGraphic}
                     <span
                       className={cx(
                         styles.logDetailIdentityDot,
-                        isKnown ? styles.logDetailIdentityKnown : styles.logDetailIdentityUnknown,
+                        heroStatePositive
+                          ? styles.logDetailIdentityKnown
+                          : styles.logDetailIdentityUnknown,
                       )}
-                      title={isKnown ? "فرد شناسایی‌شده" : "فرد ناشناس"}
+                      title={heroStateTitle}
                     />
                   </div>
                   <div className={styles.logDetailIdentityCopy}>
-                    <span className={styles.logDetailIdentityLabel}>
-                      {isKnown ? "هویت شناسایی‌شده" : "هویت ناشناس"}
-                    </span>
-                    <h3>{fullName}</h3>
-                    <p dir="ltr">{personCode}</p>
+                    <span className={styles.logDetailIdentityLabel}>{heroLabel}</span>
+                    <h3 dir={kind === "plate" ? "ltr" : undefined}>{heroTitle}</h3>
+                    <p dir="ltr">{heroSubtitle}</p>
                     <div className={styles.logDetailIdentityMeta}>
                       <span>
                         <Camera size={16} />
                         {cameraName}
                       </span>
-                      {locationPath && (
+                      {heroMetaSecondary && (
                         <span>
                           <MapPin size={16} />
-                          {locationPath}
+                          {heroMetaSecondary}
                         </span>
                       )}
                     </div>
@@ -880,7 +1284,7 @@ export default function LogDetailModal({
                       <ShieldCheck size={20} />
                     </span>
                     <div>
-                      <span>سطح اعتماد</span>
+                      <span>{metricConfidenceLabel}</span>
                       <strong>{confidence}</strong>
                     </div>
                     <div className={styles.logDetailConfidenceTrack} aria-hidden="true">
@@ -928,15 +1332,6 @@ export default function LogDetailModal({
                   <Fingerprint size={17} />
                   اطلاعات کامل
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("timeline")}
-                  className={activeTab === "timeline" ? styles.logDetailTabActive : undefined}
-                  aria-current={activeTab === "timeline" ? "page" : undefined}
-                >
-                  <CalendarClock size={17} />
-                  خط زمانی
-                </button>
                 <span className={styles.logDetailSyncState} aria-live="polite">
                   {isLoading ? (
                     <>
@@ -981,7 +1376,7 @@ export default function LogDetailModal({
                       </button>
                     </div>
                     <p>
-                      تصاویر کامل مستقیماً از پاسخ <code dir="ltr">GET /api/v1/logs/{logId ?? "{log_id}"}</code> نمایش داده می‌شوند.
+                      رسانه‌ها از پاسخ <code dir="ltr">{endpointLabel}</code> و مسیرهای ذخیره‌شده نمایش داده می‌شوند.
                     </p>
                   </div>
 
@@ -1094,30 +1489,15 @@ export default function LogDetailModal({
 
               {activeTab === "details" && (
                 <section className={cx(styles.logDetailTabPanel, styles.logDetailGroupsGrid)} aria-label="اطلاعات کامل لاگ">
-                  <DetailGroup
-                    icon={<UserRound size={20} />}
-                    title="هویت و تشخیص"
-                    subtitle="مشخصات فرد و شناسه‌های مرتبط"
-                    items={identityItems}
-                  />
-                  <DetailGroup
-                    icon={<ShieldCheck size={20} />}
-                    title="نتیجه تشخیص"
-                    subtitle="اعتماد، نوع لاگ و وضعیت دسترسی"
-                    items={detectionItems}
-                  />
-                  <DetailGroup
-                    icon={<MapPin size={20} />}
-                    title="موقعیت سازمانی"
-                    subtitle="ساختمان، بخش، دوربین و اتاق"
-                    items={locationItems}
-                  />
-                  <DetailGroup
-                    icon={<Database size={20} />}
-                    title="ردیابی و ثبت"
-                    subtitle="اطلاعات ایجاد و آخرین ویرایش رکورد"
-                    items={auditItems}
-                  />
+                  {detailGroups.map((group) => (
+                    <DetailGroup
+                      key={group.key}
+                      icon={group.icon}
+                      title={group.title}
+                      subtitle={group.subtitle}
+                      items={group.items}
+                    />
+                  ))}
 
                   {Boolean(record.import_source_parts) && typeof record.import_source_parts === "object" && (
                     <section className={cx(styles.logDetailGroup, styles.logDetailImportGroup)}>
@@ -1136,73 +1516,6 @@ export default function LogDetailModal({
                 </section>
               )}
 
-              {activeTab === "timeline" && (
-                <section className={cx(styles.logDetailTabPanel, styles.logDetailTimeline)} aria-label="خط زمانی لاگ">
-                  <header className={styles.logDetailTimelineIntro}>
-                    <span>
-                      <CalendarClock size={23} />
-                    </span>
-                    <div>
-                      <h3>خط زمانی چندمنطقه‌ای</h3>
-                      <p>زمان‌های شمسی، محلی و UTC مستقیماً از پاسخ به‌روزشده بک‌اند خوانده می‌شوند.</p>
-                    </div>
-                  </header>
-
-                  <div className={styles.logDetailTimelineList}>
-                    {timelineRows.map((row, index) => (
-                      <article key={row.key} className={styles.logDetailTimelineCard}>
-                        <div className={styles.logDetailTimelineMarker}>
-                          <span>{row.icon}</span>
-                          {index < timelineRows.length - 1 && <i aria-hidden="true" />}
-                        </div>
-                        <div className={styles.logDetailTimelineContent}>
-                          <header>
-                            <h4>{row.title}</h4>
-                            {index === 0 && <span>رویداد اصلی</span>}
-                          </header>
-                          <div className={styles.logDetailTimeGrid}>
-                            <div>
-                              <span>تقویم شمسی</span>
-                              <strong dir="ltr">{formatDateValue(row.jalali)}</strong>
-                            </div>
-                            <div>
-                              <span>زمان محلی</span>
-                              <strong dir="ltr">{formatPreferredLocalDateTime(row.local, row.canonical)}</strong>
-                            </div>
-                            <div>
-                              <span>زمان UTC</span>
-                              <strong dir="ltr">{formatDateValue(row.utc)}</strong>
-                            </div>
-                          </div>
-                        </div>
-                      </article>
-                    ))}
-                  </div>
-
-                  <div className={styles.logDetailLocationSummary}>
-                    <div>
-                      <Building2 size={20} />
-                      <span>ساختمان</span>
-                      <strong>{valueOrDash(record.building_name)}</strong>
-                    </div>
-                    <div>
-                      <Layers3 size={20} />
-                      <span>بخش</span>
-                      <strong>{valueOrDash(record.section_name)}</strong>
-                    </div>
-                    <div>
-                      <Camera size={20} />
-                      <span>دوربین</span>
-                      <strong>{cameraName}</strong>
-                    </div>
-                    <div>
-                      <DoorOpen size={20} />
-                      <span>اتاق</span>
-                      <strong>{valueOrDash(record.room_name)}</strong>
-                    </div>
-                  </div>
-                </section>
-              )}
             </>
           )}
         </main>
