@@ -4,7 +4,8 @@ import { useVideoStream } from "../hooks/useVideoStream";
 import { useTheme } from "../../providers/ThemeProvider";
 
 interface VideoPlayerProps {
-  cameraId: string;
+  sourceId: string;
+  sourceKey?: string;
   title: string;
   compact?: boolean;
   isSpotlight?: boolean;
@@ -19,17 +20,17 @@ interface ContextMenuState {
   y: number;
 }
 
-export default function VideoPlayer({ cameraId, title, compact = false, isSpotlight = false, onClick, onRemove, hideHeader = false }: VideoPlayerProps) {
+export default function VideoPlayer({ sourceId, sourceKey, title, compact = false, isSpotlight = false, onClick, onRemove, hideHeader = false }: VideoPlayerProps) {
   const imgRef = useRef<HTMLImageElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const previousUrlRef = useRef<string | null>(null);
   const [hasReceivedFrame, setHasReceivedFrame] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [contextMenu, setContextMenu] = useState<ContextMenuState>({ visible: false, x: 0, y: 0 });
-  const { isConnected, isLoading, error, fps, frame, reconnect } = useVideoStream(cameraId);
+  const { isConnected, isLoading, error, fps, frame, reconnect } = useVideoStream(sourceId);
   const { theme } = useTheme();
 
-  // Reset the displayed image when the selected camera changes.
+  // Reset the displayed image when the selected source changes.
   useEffect(() => {
     setHasReceivedFrame(false);
     if (imgRef.current) {
@@ -39,11 +40,11 @@ export default function VideoPlayer({ cameraId, title, compact = false, isSpotli
       URL.revokeObjectURL(previousUrlRef.current);
       previousUrlRef.current = null;
     }
-  }, [cameraId]);
+  }, [sourceId]);
 
   // Render only frames routed to this player by the shared WebSocket manager.
   useEffect(() => {
-    if (!frame || frame.sourceId !== cameraId || !imgRef.current) return;
+    if (!frame || frame.sourceId !== sourceId || !imgRef.current) return;
 
     const url = URL.createObjectURL(frame.blob);
     const previousUrl = previousUrlRef.current;
@@ -54,7 +55,7 @@ export default function VideoPlayer({ cameraId, title, compact = false, isSpotli
     if (previousUrl) {
       URL.revokeObjectURL(previousUrl);
     }
-  }, [cameraId, frame]);
+  }, [sourceId, frame]);
 
   useEffect(
     () => () => {
@@ -143,20 +144,24 @@ export default function VideoPlayer({ cameraId, title, compact = false, isSpotli
     toggleFullscreen();
   }, [toggleFullscreen]);
 
-  // Open in new tab
-  const openInNewTab = useCallback(() => {
-    const url = `${window.location.origin}/videos?camera=${cameraId}`;
-    window.open(url, "_blank");
-  }, [cameraId]);
+  const buildSourceLink = useCallback(() => {
+    const url = new URL("/videos", window.location.origin);
+    url.searchParams.set("source", sourceKey?.trim() || sourceId);
+    return url.toString();
+  }, [sourceId, sourceKey]);
 
-  // Copy camera link
-  const copyCameraLink = useCallback(() => {
-    const url = `${window.location.origin}/videos?camera=${cameraId}`;
+  // Open the selected source in the video wall.
+  const openInNewTab = useCallback(() => {
+    window.open(buildSourceLink(), "_blank");
+  }, [buildSourceLink]);
+
+  // Copy a link that works for cameras and static videos.
+  const copySourceLink = useCallback(() => {
+    const url = buildSourceLink();
     navigator.clipboard.writeText(url).then(() => {
-      // Show brief success feedback
       console.log("✅ Link copied:", url);
     });
-  }, [cameraId]);
+  }, [buildSourceLink]);
 
   // Download current frame
   const downloadFrame = useCallback(() => {
@@ -180,7 +185,7 @@ export default function VideoPlayer({ cameraId, title, compact = false, isSpotli
         downloadFrame();
         break;
       case "copy":
-        copyCameraLink();
+        copySourceLink();
         break;
       case "open":
         openInNewTab();
@@ -192,7 +197,7 @@ export default function VideoPlayer({ cameraId, title, compact = false, isSpotli
         onRemove?.();
         break;
     }
-  }, [copyCameraLink, downloadFrame, onRemove, openInNewTab, reconnect, toggleFullscreen]);
+  }, [copySourceLink, downloadFrame, onRemove, openInNewTab, reconnect, toggleFullscreen]);
 
   const compactStyles = compact
     ? {
@@ -227,7 +232,7 @@ export default function VideoPlayer({ cameraId, title, compact = false, isSpotli
     },
     {
       icon: "🔗",
-      label: "کپی لینک دوربین",
+      label: "کپی لینک منبع",
       shortcut: "",
       action: "copy" as const,
       danger: false,

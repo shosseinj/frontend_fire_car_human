@@ -132,7 +132,7 @@ interface UseVideoStreamReturn {
   reconnect: () => void;
 }
 
-export function useVideoStream(cameraId: string): UseVideoStreamReturn {
+export function useVideoStream(sourceId: string): UseVideoStreamReturn {
   const [isConnected, setIsConnected] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -145,7 +145,7 @@ export function useVideoStream(cameraId: string): UseVideoStreamReturn {
 
   useEffect(() => {
     let active = true;
-    const normalizedCameraId = cameraId.trim();
+    const normalizedSourceId = sourceId.trim();
     frameCountRef.current = 0;
     lastFpsUpdateRef.current = Date.now();
     hasFrameRef.current = false;
@@ -155,7 +155,7 @@ export function useVideoStream(cameraId: string): UseVideoStreamReturn {
     setFps(0);
     setFrame(null);
 
-    if (!normalizedCameraId) {
+    if (!normalizedSourceId) {
       setIsLoading(false);
       return () => {
         active = false;
@@ -163,7 +163,7 @@ export function useVideoStream(cameraId: string): UseVideoStreamReturn {
     }
 
     const unsubscribeFromFrames = websocketManager.subscribe(
-      normalizedCameraId,
+      normalizedSourceId,
       (nextFrame) => {
         if (!active) return;
 
@@ -213,7 +213,7 @@ export function useVideoStream(cameraId: string): UseVideoStreamReturn {
       unsubscribeFromStatus();
       unsubscribeFromFrames();
     };
-  }, [cameraId]);
+  }, [sourceId]);
 
   const reconnect = useCallback(() => {
     frameCountRef.current = 0;

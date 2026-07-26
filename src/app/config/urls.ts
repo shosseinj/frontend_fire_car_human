@@ -8,9 +8,7 @@ const readPublicEnv = (value: string | undefined, fallback: string) => trimTrail
 const defaultFastApiBase = readPublicEnv(process.env.NEXT_PUBLIC_FASTAPI_BASE_URL, "http://192.168.10.6:9999/");
 const defaultDjangoBase = readPublicEnv(process.env.NEXT_PUBLIC_DJANGO_BASE_URL, defaultFastApiBase);
 const normalizeWebSocketBase = (value: string) => value.replace(/^https:/i, "wss:").replace(/^http:/i, "ws:");
-const defaultWebSocketBase = normalizeWebSocketBase(
-  readPublicEnv(process.env.NEXT_PUBLIC_WS_BASE_URL, defaultFastApiBase),
-);
+const defaultWebSocketBase = normalizeWebSocketBase(readPublicEnv(process.env.NEXT_PUBLIC_WS_BASE_URL, defaultFastApiBase));
 
 const BASE_URLS = {
   DJANGO: defaultDjangoBase,
@@ -38,41 +36,27 @@ export const URLs = {
     personnelImage: (imageId: string | number) => `${BASE_URLS.FASTAPI}/api/v1/personnel-images/${imageId}`,
     personnelRequests: `${BASE_URLS.FASTAPI}/api/v1/personnel-requests`,
     buildings: `${BASE_URLS.FASTAPI}/buildings`,
-    buildingById: (buildingId: string | number) =>
-      `${BASE_URLS.FASTAPI}/buildings/${encodeURIComponent(String(buildingId))}`,
+    buildingById: (buildingId: string | number) => `${BASE_URLS.FASTAPI}/buildings/${encodeURIComponent(String(buildingId))}`,
     sections: `${BASE_URLS.FASTAPI}/sections`,
-    sectionById: (sectionId: string | number) =>
-      `${BASE_URLS.FASTAPI}/sections/${encodeURIComponent(String(sectionId))}`,
-    sectionCameras: (sectionId: string | number) =>
-      `${BASE_URLS.FASTAPI}/sections/${encodeURIComponent(String(sectionId))}/cameras`,
-    assignCameraToSection: (sectionId: string | number, cameraId: number) =>
-      `${BASE_URLS.FASTAPI}/sections/${encodeURIComponent(String(sectionId))}/assign-camera/${encodeURIComponent(cameraId)}`,
+    sectionById: (sectionId: string | number) => `${BASE_URLS.FASTAPI}/sections/${encodeURIComponent(String(sectionId))}`,
+    sectionCameras: (sectionId: string | number) => `${BASE_URLS.FASTAPI}/sections/${encodeURIComponent(String(sectionId))}/cameras`,
+    assignCameraToSection: (sectionId: string | number, cameraId: number) => `${BASE_URLS.FASTAPI}/sections/${encodeURIComponent(String(sectionId))}/assign-camera/${encodeURIComponent(cameraId)}`,
     rooms: `${BASE_URLS.FASTAPI}/rooms`,
-    roomById: (roomId: string | number) =>
-      `${BASE_URLS.FASTAPI}/rooms/${encodeURIComponent(String(roomId))}`,
-    grantRoomAccess: (roomId: string | number, personnelId: string | number) =>
-      `${BASE_URLS.FASTAPI}/rooms/${encodeURIComponent(String(roomId))}/grant/${encodeURIComponent(String(personnelId))}`,
-    revokeRoomAccess: (roomId: string | number, personnelId: string | number) =>
-      `${BASE_URLS.FASTAPI}/rooms/${encodeURIComponent(String(roomId))}/revoke/${encodeURIComponent(String(personnelId))}`,
-    roomPersonnel: (roomId: string | number) =>
-      `${BASE_URLS.FASTAPI}/rooms/${encodeURIComponent(String(roomId))}/personnel`,
-    personnelRooms: (personnelId: string | number) =>
-      `${BASE_URLS.FASTAPI}/rooms/personnel/${encodeURIComponent(String(personnelId))}/rooms`,
+    roomById: (roomId: string | number) => `${BASE_URLS.FASTAPI}/rooms/${encodeURIComponent(String(roomId))}`,
+    grantRoomAccess: (roomId: string | number, personnelId: string | number) => `${BASE_URLS.FASTAPI}/rooms/${encodeURIComponent(String(roomId))}/grant/${encodeURIComponent(String(personnelId))}`,
+    revokeRoomAccess: (roomId: string | number, personnelId: string | number) => `${BASE_URLS.FASTAPI}/rooms/${encodeURIComponent(String(roomId))}/revoke/${encodeURIComponent(String(personnelId))}`,
+    roomPersonnel: (roomId: string | number) => `${BASE_URLS.FASTAPI}/rooms/${encodeURIComponent(String(roomId))}/personnel`,
+    personnelRooms: (personnelId: string | number) => `${BASE_URLS.FASTAPI}/rooms/personnel/${encodeURIComponent(String(personnelId))}/rooms`,
     cameras: `${BASE_URLS.FASTAPI}/api/v1/cams`,
-    cameraById: (cameraId: string | number) =>
-      `${BASE_URLS.FASTAPI}/api/v1/cams/${encodeURIComponent(String(cameraId))}`,
-    cameraSettings: (sourceUri: string) =>
-      `${BASE_URLS.FASTAPI}/api/v1/sources/${encodeURIComponent(sourceUri)}`,
-    cameraEffectiveSettings: (sourceUri: string) =>
-      `${BASE_URLS.FASTAPI}/api/v1/sources/${encodeURIComponent(sourceUri)}`,
+    cameraById: (cameraId: string | number) => `${BASE_URLS.FASTAPI}/api/v1/cams/${encodeURIComponent(String(cameraId))}`,
+    cameraSettings: (sourceUri: string) => `${BASE_URLS.FASTAPI}/api/v1/sources/${encodeURIComponent(sourceUri)}`,
+    cameraEffectiveSettings: (sourceUri: string) => `${BASE_URLS.FASTAPI}/api/v1/sources/${encodeURIComponent(sourceUri)}`,
     sources: `${BASE_URLS.FASTAPI}/api/v1/sources`,
     sourcePreviewConfig: `${BASE_URLS.FASTAPI}/api/v1/sources/preview-config`,
-    sourceBySourceUri: (sourceUri: string) =>
-      `${BASE_URLS.FASTAPI}/api/v1/sources/${encodeURIComponent(sourceUri)}`,
+    sourceBySourceUri: (sourceUri: string) => `${BASE_URLS.FASTAPI}/api/v1/sources/${encodeURIComponent(sourceUri)}`,
     sourceTaskAssignment: `${BASE_URLS.FASTAPI}/api/v1/sources/bulk/task-assignment`,
     staticVideos: `${BASE_URLS.FASTAPI}/api/v1/static-videos`,
-    staticVideoBySourceUri: (sourceUri: string) =>
-      `${BASE_URLS.FASTAPI}/api/v1/static-videos/${encodeURIComponent(sourceUri)}`,
+    staticVideoBySourceUri: (sourceUri: string) => `${BASE_URLS.FASTAPI}/api/v1/static-videos/${encodeURIComponent(sourceUri)}`,
     cameraHealthCheck: `${BASE_URLS.FASTAPI}/api/v1/cams/health-check`,
     shifts: `${BASE_URLS.FASTAPI}/api/v1/shifts`,
     holidays: `${BASE_URLS.FASTAPI}/api/v1/holidays`,
