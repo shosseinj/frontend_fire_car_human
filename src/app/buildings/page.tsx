@@ -532,6 +532,7 @@ export default function BuildingsPage() {
         mode="create"
         buildings={buildings.map(({ id, name }) => ({ id, name }))}
         initialData={selectedBuilding ? { building_id: selectedBuilding.id } : null}
+        lockedBuildingId={selectedBuilding?.id ?? null}
       />
     </Layout>
   );

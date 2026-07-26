@@ -10,6 +10,7 @@ import { TableActionButton, TableActionGroup } from "../components/ui/TableActio
 import CreateAreaRoomModal, { type RoomFormData } from "../components/modals/CreateAreaRoomModal";
 import GrantMultipleAccessModal from "../components/modals/GrantMultipleAccessModal";
 import RoomAccessManagerModal from "../components/modals/RoomAccessManagerModal";
+import RoomPolygonModal, { type RoomPolygonSavePayload } from "../components/modals/RoomPolygonModal";
 import { URLs, buildUrl } from "../config/urls";
 import { authFetch, useAuth } from "../providers/AuthProvider";
 import { useTheme } from "../providers/ThemeProvider";
@@ -17,6 +18,8 @@ import { readApiResponseError } from "../utils/apiError";
 import { alertSuccess, confirmApp, toastError } from "../utils/alerts";
 import { formatLocalDateTime, formatNullableText } from "../utils/locationGrid";
 import { parsePaginatedResponse, parsePolygonJson, parsePolygonPoints } from "../utils/locationApi";
+import { fetchCameraRecords } from "../services/cameraApi";
+import type { CameraResponse } from "../types/camera";
 import {
   adminOnlyMessage,
   canDeleteRooms,
@@ -47,6 +50,7 @@ export default function RoomsPage() {
   const [rooms, setRooms] = useState<RoomRow[]>([]);
   const [totalRooms, setTotalRooms] = useState(0);
   const [sections, setSections] = useState<SectionResponse[]>([]);
+  const [cameras, setCameras] = useState<CameraResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [modalMode, setModalMode] = useState<"create" | "edit">("create");
@@ -54,13 +58,16 @@ export default function RoomsPage() {
   const [submitting, setSubmitting] = useState(false);
   const [grantModalOpen, setGrantModalOpen] = useState(false);
   const [roomAccessModalOpen, setRoomAccessModalOpen] = useState(false);
+  const [polygonRoom, setPolygonRoom] = useState<RoomResponse | null>(null);
+  const [polygonSaving, setPolygonSaving] = useState(false);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
-      const [roomResponse, sectionResponse] = await Promise.all([
+      const [roomResponse, sectionResponse, cameraRows] = await Promise.all([
         authFetch(buildUrl(`${URLs.fastapi.rooms}/`, { skip: 0, limit: 1000 })),
         authFetch(buildUrl(`${URLs.fastapi.sections}/`, { skip: 0, limit: 1000 })),
+        fetchCameraRecords().catch(() => [] as CameraResponse[]),
       ]);
       if (!roomResponse.ok) throw await readApiResponseError(roomResponse, "خطا در دریافت اماکن");
       if (!sectionResponse.ok) throw await readApiResponseError(sectionResponse, "خطا در دریافت بخش‌ها");
@@ -71,18 +78,26 @@ export default function RoomsPage() {
       const sectionRows = parsePaginatedResponse(sectionPayload, parseSectionResponse).items;
       const names = new Map(sectionRows.map((section) => [section.id, section.name]));
       setSections(sectionRows);
+      setCameras(cameraRows);
       const roomPage = parsePaginatedResponse(roomPayload, parseRoomResponse);
       setTotalRooms(roomPage.total);
       setRooms(
-        roomPage.items.map((room) => ({
-          ...room,
-          section_name: room.section_id ? names.get(room.section_id) ?? null : null,
-        })),
+        roomPage.items.map((room) => {
+          const savedPolygon = typeof window !== "undefined"
+            ? window.localStorage.getItem(`room-polygon-draft:${room.id}`)
+            : null;
+          return {
+            ...room,
+            polygon_json: savedPolygon ?? room.polygon_json,
+            section_name: room.section_id ? names.get(room.section_id) ?? null : null,
+          };
+        }),
       );
     } catch (error) {
       setRooms([]);
       setTotalRooms(0);
       setSections([]);
+      setCameras([]);
       toastError(error instanceof Error ? error.message : "خطا در دریافت اماکن", "خطا");
     } finally {
       setLoading(false);
@@ -131,6 +146,30 @@ export default function RoomsPage() {
       await fetchData();
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const saveRoomPolygon = async (payload: RoomPolygonSavePayload) => {
+    setPolygonSaving(true);
+    try {
+      const response = await fetch(`/api/mock/rooms/${payload.room_id}/polygon`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!response.ok) throw new Error("درخواست آزمایشی ذخیره چندضلعی ناموفق بود");
+      const polygonJson = JSON.stringify(payload.polygon_points);
+      setRooms((current) => current.map((room) =>
+        room.id === payload.room_id
+          ? { ...room, polygon_json: polygonJson, updated_at_utc: payload.updated_at }
+          : room,
+      ));
+      setPolygonRoom(null);
+      await alertSuccess("مختصات چندضلعی در سرویس آزمایشی ذخیره شد", "ذخیره موفق");
+    } catch (error) {
+      toastError(error instanceof Error ? error.message : "خطا در ذخیره چندضلعی", "خطا");
+    } finally {
+      setPolygonSaving(false);
     }
   };
 
@@ -192,7 +231,7 @@ export default function RoomsPage() {
       {
         field: "actions",
         headerName: "عملیات",
-        width: 150,
+        width: 190,
         pinned: "left",
         sortable: false,
         filter: false,
@@ -201,6 +240,29 @@ export default function RoomsPage() {
           if (!room) return null;
           return (
             <TableActionGroup>
+              <button
+                type="button"
+                title="نمایش و ویرایش چندضلعی روی دوربین"
+                aria-label="ویرایش چندضلعی"
+                onClick={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  setPolygonRoom(room);
+                }}
+                style={{
+                  width: 30,
+                  height: 30,
+                  display: "grid",
+                  placeItems: "center",
+                  borderRadius: 7,
+                  border: "1px solid rgba(74,108,247,.35)",
+                  background: "rgba(74,108,247,.12)",
+                  color: "var(--accent)",
+                  cursor: "pointer",
+                }}
+              >
+                ◇
+              </button>
               <TableActionButton
                 action="edit"
                 disabled={!canWrite}
@@ -458,6 +520,14 @@ export default function RoomsPage() {
           />
         </div>
       </div>
+
+      <RoomPolygonModal
+        room={polygonRoom}
+        cameras={cameras}
+        saving={polygonSaving}
+        onClose={() => setPolygonRoom(null)}
+        onSave={saveRoomPolygon}
+      />
 
       <CreateAreaRoomModal
         isOpen={modalOpen}

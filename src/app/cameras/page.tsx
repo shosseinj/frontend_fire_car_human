@@ -7,7 +7,8 @@ import Layout from "../components/layout/Layout";
 import AGGridTable from "../components/ui/ag-grid-table";
 import type { AGGridColumn } from "../components/ui/ag-grid-table/types";
 import { TableActionButton } from "../components/ui/TableActionButton";
-import CameraModal, { type CameraModalResource } from "../components/modals/CameraModal";
+import CameraModal from "../components/modals/CameraModal";
+import StaticVideoModal from "../components/modals/StaticVideoModal";
 import { URLs, buildUrl } from "../config/urls";
 import { authFetch, useAuth } from "../providers/AuthProvider";
 import { useTheme } from "../providers/ThemeProvider";
@@ -17,9 +18,12 @@ import { formatLocalDateTime, formatNullableText, maskCameraUrl } from "../utils
 import { parsePaginatedResponse } from "../utils/locationApi";
 import { adminOnlyMessage, canDeleteCameras, canManageCameras, readOnlyRoleMessage } from "../utils/permissions";
 import { parseSectionResponse, type SectionResponse } from "../types/location";
-import { getCameraSectionId, parseCameraHealthCheckResponse, type CameraCreateRequest, type CameraHealthCheckResponse, type CameraResponse, type CameraUpdateRequest } from "../types/camera";
+import { getCameraSectionId, parseCameraHealthCheckResponse, parseCameraResponse, type CameraCreateRequest, type CameraHealthCheckResponse, type CameraResponse, type CameraUpdateRequest } from "../types/camera";
 import { fetchCameraRecords } from "../services/cameraApi";
 import { parseStaticVideoResponseList, staticVideoFilename, staticVideoMediaUrl, type StaticVideoResponse } from "../types/staticVideo";
+import { fetchProcessingSources, updateProcessingSourceTaskConfig } from "../task-management/lib/taskManagementApi";
+import type { ProcessingSource } from "../task-management/types";
+import { DEFAULT_CAMERA_AUTOMATION_SCHEDULE, DEFAULT_CAMERA_SOURCE_OPTIONS, type CameraAutomationSchedule, type CameraSourceOptions } from "../types/cameraAdvanced";
 
 type TableTab = "cameras" | "static-videos";
 
@@ -29,6 +33,20 @@ const readNumber = (value: FormDataEntryValue | null, fallback: number): number 
 };
 
 const sourceTypeLabel = (value: unknown): string => (value === "rtsp" ? "RTSP" : value === "usb" ? "USB" : value === "other" ? "سایر" : formatNullableText(value));
+
+const parseFormJson = <T extends object,>(formData: FormData, key: string, fallback: T): T => {
+  const raw = formData.get(key);
+  if (typeof raw !== "string" || !raw.trim()) return fallback;
+  try { return { ...fallback, ...JSON.parse(raw) } as T; }
+  catch { return fallback; }
+};
+
+const sourceMatchesCamera = (source: ProcessingSource, camera: CameraResponse): boolean =>
+  source.cameraApiId === String(camera.id)
+  || source.sourceUri === camera.url
+  || source.sourceUri === camera.source_id
+  || source.runtimeSourceId === camera.source_id;
+
 
 export default function CamerasPage() {
   const router = useRouter();
@@ -42,8 +60,10 @@ export default function CamerasPage() {
   const [cameras, setCameras] = useState<CameraResponse[]>([]);
   const [staticVideos, setStaticVideos] = useState<StaticVideoResponse[]>([]);
   const [sections, setSections] = useState<SectionResponse[]>([]);
+  const [processingSources, setProcessingSources] = useState<ProcessingSource[]>([]);
   const [loading, setLoading] = useState(true);
-  const [modalOpen, setModalOpen] = useState(false);
+  const [cameraModalOpen, setCameraModalOpen] = useState(false);
+  const [staticVideoModalOpen, setStaticVideoModalOpen] = useState(false);
   const [modalMode, setModalMode] = useState<"create" | "edit">("create");
   const [editingCamera, setEditingCamera] = useState<CameraResponse | null>(null);
   const [editingStaticVideo, setEditingStaticVideo] = useState<StaticVideoResponse | null>(null);
@@ -54,8 +74,11 @@ export default function CamerasPage() {
     const errors: string[] = [];
 
     try {
-      const [cameraResult, staticVideoResponse, sectionResponse] = await Promise.all([
+      const [cameraResult, sourceResult, staticVideoResponse, sectionResponse] = await Promise.all([
         fetchCameraRecords()
+          .then((items) => ({ ok: true as const, items }))
+          .catch((error: unknown) => ({ ok: false as const, error })),
+        fetchProcessingSources()
           .then((items) => ({ ok: true as const, items }))
           .catch((error: unknown) => ({ ok: false as const, error })),
         authFetch(URLs.fastapi.staticVideos),
@@ -67,6 +90,13 @@ export default function CamerasPage() {
       } else {
         setCameras([]);
         errors.push(cameraResult.error instanceof Error ? cameraResult.error.message : "خطا در دریافت دوربین‌ها");
+      }
+
+      if (sourceResult.ok) {
+        setProcessingSources(sourceResult.items);
+      } else {
+        setProcessingSources([]);
+        errors.push(sourceResult.error instanceof Error ? sourceResult.error.message : "خطا در دریافت تنظیمات منابع پردازشی");
       }
 
       if (staticVideoResponse.ok) {
@@ -90,6 +120,7 @@ export default function CamerasPage() {
       setCameras([]);
       setStaticVideos([]);
       setSections([]);
+      setProcessingSources([]);
       toastError(error instanceof Error ? error.message : "خطا در دریافت منابع ویدیویی", "خطا");
     } finally {
       setLoading(false);
@@ -112,6 +143,53 @@ export default function CamerasPage() {
     const health = parseCameraHealthCheckResponse(payload);
     if (!health) throw new Error("پاسخ health-check دوربین معتبر نیست");
     return health;
+  };
+
+  const syncCameraAdvancedOptions = async (
+    cameraRecord: CameraResponse | null,
+    fallback: { name: string; url: string; width: number; height: number; id?: number },
+    sourceOptions: CameraSourceOptions,
+    schedule: CameraAutomationSchedule,
+  ) => {
+    const existing = cameraRecord
+      ? processingSources.find((source) => sourceMatchesCamera(source, cameraRecord))
+      : processingSources.find((source) => source.sourceUri === fallback.url);
+    const source: ProcessingSource = existing ?? {
+      id: fallback.id ? `camera:${fallback.id}` : `camera-uri:${fallback.url}`,
+      cameraApiId: fallback.id ? String(fallback.id) : undefined,
+      name: fallback.name,
+      type: "camera",
+      enabled: sourceOptions.enabled,
+      tasks: [],
+      sourceUri: fallback.url,
+      runtimeSourceId: fallback.url,
+      displaySourceUri: fallback.url,
+      frameWidth: fallback.width,
+      frameHeight: fallback.height,
+      metadata: {},
+      effectiveSettings: {},
+    };
+
+    await updateProcessingSourceTaskConfig(
+      source,
+      sourceOptions.processes,
+      sourceOptions.thresholds,
+      sourceOptions.drawOptions,
+      sourceOptions.enabled,
+    );
+
+    const scheduleResponse = await fetch(`/api/mock/cameras/${fallback.id ?? "new"}/schedule`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        camera_id: fallback.id ?? null,
+        camera_name: fallback.name,
+        source_uri: fallback.url,
+        ...schedule,
+        updated_at: new Date().toISOString(),
+      }),
+    });
+    if (!scheduleResponse.ok) throw new Error("ذخیره برنامه آزمایشی دوربین ناموفق بود");
   };
 
   const createCamera = async (formData: FormData) => {
@@ -138,8 +216,19 @@ export default function CamerasPage() {
       body: JSON.stringify(payload),
     });
     if (!response.ok) throw await readApiResponseError(response, "خطا در ایجاد دوربین");
+    const createdPayload: unknown = await response.json().catch(() => null);
+    const createdCamera = parseCameraResponse(createdPayload);
+    const sourceOptions = parseFormJson(formData, "source_options", DEFAULT_CAMERA_SOURCE_OPTIONS);
+    const schedule = parseFormJson(formData, "automation_schedule", DEFAULT_CAMERA_AUTOMATION_SCHEDULE);
+    await syncCameraAdvancedOptions(createdCamera, {
+      id: createdCamera?.id,
+      name: payload.camera_name,
+      url: payload.url,
+      width: payload.width,
+      height: payload.high,
+    }, sourceOptions, schedule);
 
-    setModalOpen(false);
+    setCameraModalOpen(false);
     setActiveTable("cameras");
     await fetchData();
     await alertSuccess("دوربین با موفقیت ایجاد شد", "ثبت موفق");
@@ -156,16 +245,12 @@ export default function CamerasPage() {
     const response = await authFetch(buildUrl(URLs.fastapi.staticVideos, { name: name || undefined }), { method: "POST", body: upload });
     if (!response.ok) throw await readApiResponseError(response, "خطا در آپلود ویدیوی ثابت");
 
-    setModalOpen(false);
+    setStaticVideoModalOpen(false);
     setActiveTable("static-videos");
     await fetchData();
     await alertSuccess("ویدیوی ثابت با موفقیت آپلود شد", "ثبت موفق");
   };
 
-  const handleCreateSubmit = async (formData: FormData, resource: CameraModalResource) => {
-    if (resource === "static-video") return createStaticVideo(formData);
-    return createCamera(formData);
-  };
 
   const updateCamera = async (formData: FormData) => {
     if (!canWrite) throw new Error(adminOnlyMessage);
@@ -191,8 +276,17 @@ export default function CamerasPage() {
       body: JSON.stringify(payload),
     });
     if (!response.ok) throw await readApiResponseError(response, "خطا در ویرایش دوربین");
+    const sourceOptions = parseFormJson(formData, "source_options", DEFAULT_CAMERA_SOURCE_OPTIONS);
+    const schedule = parseFormJson(formData, "automation_schedule", DEFAULT_CAMERA_AUTOMATION_SCHEDULE);
+    await syncCameraAdvancedOptions(editingCamera, {
+      id: editingCamera.id,
+      name: payload.camera_name ?? editingCamera.name,
+      url: replacementUrl || editingCamera.url,
+      width: payload.width ?? editingCamera.width,
+      height: payload.high ?? editingCamera.high,
+    }, sourceOptions, schedule);
 
-    setModalOpen(false);
+    setCameraModalOpen(false);
     setEditingCamera(null);
     await fetchData();
     await alertSuccess("دوربین با موفقیت ویرایش شد", "ویرایش موفق");
@@ -215,16 +309,12 @@ export default function CamerasPage() {
     const response = await authFetch(URLs.fastapi.staticVideoBySourceUri(editingStaticVideo.source_uri), { method: "PATCH", body: payload });
     if (!response.ok) throw await readApiResponseError(response, "خطا در ویرایش ویدیوی ثابت");
 
-    setModalOpen(false);
+    setStaticVideoModalOpen(false);
     setEditingStaticVideo(null);
     await fetchData();
     await alertSuccess("ویدیوی ثابت با موفقیت ویرایش شد", "ویرایش موفق");
   };
 
-  const handleEditSubmit = async (formData: FormData, resource: CameraModalResource) => {
-    if (resource === "static-video") return updateStaticVideo(formData);
-    return updateCamera(formData);
-  };
 
   const deleteCamera = async (camera: CameraResponse) => {
     if (!canDelete) {
@@ -354,7 +444,7 @@ export default function CamerasPage() {
                     setEditingCamera(camera);
                     setEditingStaticVideo(null);
                     setModalMode("edit");
-                    setModalOpen(true);
+                    setCameraModalOpen(true);
                   }}
                 />
               )}
@@ -431,7 +521,7 @@ export default function CamerasPage() {
                     setEditingCamera(null);
                     setEditingStaticVideo(video);
                     setModalMode("edit");
-                    setModalOpen(true);
+                    setStaticVideoModalOpen(true);
                   }}
                 />
               )}
@@ -442,6 +532,13 @@ export default function CamerasPage() {
       },
     ],
     [canDelete, canWrite, previewStaticVideo?.source_uri],
+  );
+
+  const editingCameraSource = useMemo(
+    () => editingCamera
+      ? processingSources.find((source) => sourceMatchesCamera(source, editingCamera)) ?? null
+      : null,
+    [editingCamera, processingSources],
   );
 
   const cameraDataVersion = useMemo(() => cameras.map((camera) => `${camera.id}:${camera.updated_at_utc}`).join("|"), [cameras]);
@@ -536,12 +633,16 @@ export default function CamerasPage() {
                   type="button"
                   className="camera-page-add"
                   disabled={!canWrite}
-                  title={canWrite ? "افزودن منبع جدید" : adminOnlyMessage}
+                  title={canWrite ? (isCameraTable ? "افزودن دوربین" : "افزودن ویدیوی ثابت") : adminOnlyMessage}
                   onClick={() => {
                     setEditingCamera(null);
                     setEditingStaticVideo(null);
                     setModalMode("create");
-                    setModalOpen(true);
+                    if (isCameraTable) {
+                      setCameraModalOpen(true);
+                    } else {
+                      setStaticVideoModalOpen(true);
+                    }
                   }}
                   style={{
                     padding: "12px 24px",
@@ -650,19 +751,28 @@ export default function CamerasPage() {
       </div>
 
       <CameraModal
-        isOpen={modalOpen}
+        isOpen={cameraModalOpen}
         onClose={() => {
-          setModalOpen(false);
+          setCameraModalOpen(false);
           setEditingCamera(null);
-          setEditingStaticVideo(null);
         }}
-        onSubmit={modalMode === "create" ? handleCreateSubmit : handleEditSubmit}
+        onSubmit={modalMode === "create" ? createCamera : updateCamera}
         onHealthCheck={checkCameraHealth}
         mode={modalMode}
         camera={editingCamera}
-        staticVideo={editingStaticVideo}
+        sourceConfig={editingCameraSource}
         sections={sections}
-        initialResource={activeTable === "static-videos" ? "static-video" : "camera"}
+      />
+
+      <StaticVideoModal
+        isOpen={staticVideoModalOpen}
+        onClose={() => {
+          setStaticVideoModalOpen(false);
+          setEditingStaticVideo(null);
+        }}
+        onSubmit={modalMode === "create" ? createStaticVideo : updateStaticVideo}
+        mode={modalMode}
+        staticVideo={editingStaticVideo}
       />
 
       {previewStaticVideo && (

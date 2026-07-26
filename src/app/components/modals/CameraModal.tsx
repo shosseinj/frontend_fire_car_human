@@ -7,7 +7,14 @@ import { toastError } from "../../utils/alerts";
 import type { CamSourceType, CameraHealthCheckResponse, CameraResponse } from "../../types/camera";
 import { getCameraSectionId } from "../../types/camera";
 import type { SectionResponse } from "../../types/location";
-import { staticVideoFilename, type StaticVideoResponse } from "../../types/staticVideo";
+import type { ProcessingSource, ProcessingType, TaskDrawOptionKey, TaskThresholdKey } from "../../task-management/types";
+import { BACKEND_TASK_TO_PROCESSING, DEFAULT_DRAW_OPTIONS, DEFAULT_THRESHOLDS, readDrawOptionsFromMetadata } from "../../task-management/types";
+import {
+  DEFAULT_CAMERA_AUTOMATION_SCHEDULE,
+  DEFAULT_CAMERA_SOURCE_OPTIONS,
+  type CameraAutomationSchedule,
+  type CameraSourceOptions,
+} from "../../types/cameraAdvanced";
 import {
   buildRtspUrl,
   emptyRtspConnectionFields,
@@ -16,7 +23,7 @@ import {
   type RtspConnectionFields,
 } from "../../utils/rtspUrl";
 
-export type CameraModalResource = "camera" | "static-video";
+type CameraFieldTab = "details" | "connection" | "ai" | "schedule";
 
 interface CameraFormState {
   name: string;
@@ -28,22 +35,61 @@ interface CameraFormState {
   section_id: number;
 }
 
-interface StaticVideoFormState {
-  name: string;
-  file: File | null;
-}
-
 export interface CameraModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (formData: FormData, resource: CameraModalResource) => Promise<unknown>;
+  onSubmit: (formData: FormData) => Promise<unknown>;
   onHealthCheck: (sourceUri: string) => Promise<CameraHealthCheckResponse>;
   mode: "create" | "edit";
   camera?: CameraResponse | null;
-  staticVideo?: StaticVideoResponse | null;
+  sourceConfig?: ProcessingSource | null;
   sections: SectionResponse[];
-  initialResource?: CameraModalResource;
 }
+
+const PROCESS_OPTIONS: Array<{ id: ProcessingType; label: string; icon: string }> = [
+  { id: "face", label: "تشخیص چهره", icon: "👤" },
+  { id: "plate", label: "تشخیص پلاک", icon: "🚘" },
+  { id: "fire", label: "حریق و دود", icon: "🔥" },
+];
+
+const THRESHOLDS: Record<ProcessingType, Array<{ key: TaskThresholdKey; label: string }>> = {
+  face: [
+    { key: "face_human_confidence", label: "اطمینان انسان" },
+    { key: "face_detection_confidence", label: "اطمینان چهره" },
+    { key: "face_recognition_threshold", label: "آستانه شناسایی" },
+  ],
+  plate: [
+    { key: "vehicle_confidence", label: "اطمینان خودرو" },
+    { key: "vehicle_iou", label: "هم‌پوشانی خودرو" },
+    { key: "plate_confidence", label: "اطمینان پلاک" },
+    { key: "plate_iou", label: "هم‌پوشانی پلاک" },
+  ],
+  fire: [
+    { key: "fire_confidence", label: "اطمینان آتش" },
+    { key: "smoke_confidence", label: "اطمینان دود" },
+  ],
+};
+
+const DRAW_OPTIONS: Record<ProcessingType, Array<{ key: TaskDrawOptionKey; label: string }>> = {
+  face: [
+    { key: "draw_human", label: "ترسیم انسان" },
+    { key: "draw_face", label: "ترسیم چهره" },
+    { key: "draw_skeleton", label: "ترسیم اسکلت" },
+  ],
+  plate: [
+    { key: "draw_vehicle", label: "ترسیم خودرو" },
+    { key: "draw_plate", label: "ترسیم پلاک" },
+  ],
+  fire: [
+    { key: "draw_fire", label: "ترسیم آتش" },
+    { key: "draw_smoke", label: "ترسیم دود" },
+  ],
+};
+
+const WEEKDAYS = [
+  { id: 0, label: "ش" }, { id: 1, label: "ی" }, { id: 2, label: "د" },
+  { id: 3, label: "س" }, { id: 4, label: "چ" }, { id: 5, label: "پ" }, { id: 6, label: "ج" },
+];
 
 const emptyCameraForm = (): CameraFormState => ({
   name: "",
@@ -55,13 +101,26 @@ const emptyCameraForm = (): CameraFormState => ({
   section_id: 0,
 });
 
-const emptyStaticVideoForm = (): StaticVideoFormState => ({
-  name: "",
-  file: null,
-});
+const sourceOptionsFromConfig = (source?: ProcessingSource | null): CameraSourceOptions => {
+  if (!source) return { ...DEFAULT_CAMERA_SOURCE_OPTIONS, thresholds: { ...DEFAULT_THRESHOLDS }, drawOptions: { ...DEFAULT_DRAW_OPTIONS } };
+  const thresholds = { ...DEFAULT_THRESHOLDS };
+  (Object.keys(thresholds) as TaskThresholdKey[]).forEach((key) => {
+    const value = source.effectiveSettings[key];
+    if (typeof value === "number" && Number.isFinite(value)) thresholds[key] = value;
+  });
+  return {
+    enabled: source.enabled,
+    processes: source.tasks.flatMap((task) => {
+      const process = BACKEND_TASK_TO_PROCESSING[task];
+      return process ? [process] : [];
+    }),
+    thresholds,
+    drawOptions: readDrawOptionsFromMetadata(source.metadata),
+  };
+};
 
-const isSupportedVideoFile = (file: File): boolean =>
-  /\.(mp4|avi|mov|mkv|m4v|webm)$/i.test(file.name);
+const scheduleStorageKey = (camera?: CameraResponse | null, builtUrl?: string) =>
+  `camera-automation:${camera?.url || builtUrl || "new"}`;
 
 export default function CameraModal({
   isOpen,
@@ -70,13 +129,14 @@ export default function CameraModal({
   onHealthCheck,
   mode,
   camera,
-  staticVideo,
+  sourceConfig,
   sections,
-  initialResource = "camera",
 }: CameraModalProps) {
-  const [activeTab, setActiveTab] = useState<CameraModalResource>("camera");
+  const [activeTab, setActiveTab] = useState<CameraFieldTab>("details");
   const [cameraForm, setCameraForm] = useState<CameraFormState>(emptyCameraForm);
-  const [staticVideoForm, setStaticVideoForm] = useState<StaticVideoFormState>(emptyStaticVideoForm);
+  const [sourceOptions, setSourceOptions] = useState<CameraSourceOptions>(DEFAULT_CAMERA_SOURCE_OPTIONS);
+  const [focusedProcess, setFocusedProcess] = useState<ProcessingType>("face");
+  const [schedule, setSchedule] = useState<CameraAutomationSchedule>(DEFAULT_CAMERA_AUTOMATION_SCHEDULE);
   const [loading, setLoading] = useState(false);
   const [healthChecking, setHealthChecking] = useState(false);
   const [healthResult, setHealthResult] = useState<CameraHealthCheckResponse | null>(null);
@@ -92,15 +152,11 @@ export default function CameraModal({
 
   useEffect(() => {
     if (!isOpen) return;
-    const resource = mode === "create" ? initialResource : staticVideo ? "static-video" : "camera";
-    setActiveTab(resource);
-    setStaticVideoForm(
-      resource === "static-video" && staticVideo
-        ? { name: staticVideo.name, file: null }
-        : emptyStaticVideoForm(),
-    );
+    setActiveTab("details");
     setHealthResult(null);
     setHealthChecking(false);
+    setSourceOptions(sourceOptionsFromConfig(sourceConfig));
+    setFocusedProcess(sourceOptionsFromConfig(sourceConfig).processes[0] ?? "face");
 
     if (mode === "edit" && camera) {
       setCameraForm({
@@ -112,115 +168,59 @@ export default function CameraModal({
         source_type: camera.source_type,
         section_id: currentSectionId ?? 0,
       });
-      return;
+    } else {
+      setCameraForm(emptyCameraForm());
     }
 
-    setCameraForm(emptyCameraForm());
-  }, [camera, currentSectionId, initialResource, isOpen, mode, staticVideo]);
+    const stored = typeof window !== "undefined" ? window.localStorage.getItem(scheduleStorageKey(camera)) : null;
+    if (stored) {
+      try { setSchedule({ ...DEFAULT_CAMERA_AUTOMATION_SCHEDULE, ...JSON.parse(stored) }); }
+      catch { setSchedule({ ...DEFAULT_CAMERA_AUTOMATION_SCHEDULE }); }
+    } else setSchedule({ ...DEFAULT_CAMERA_AUTOMATION_SCHEDULE });
+  }, [camera, currentSectionId, isOpen, mode, sourceConfig]);
 
   const builtRtspUrl = useMemo(() => buildRtspUrl(cameraForm.rtsp), [cameraForm.rtsp]);
 
-  const updateRtspField = <K extends keyof RtspConnectionFields,>(
-    field: K,
-    value: RtspConnectionFields[K],
-  ) => {
-    setCameraForm((current) => ({
-      ...current,
-      rtsp: { ...current.rtsp, [field]: value },
-    }));
+  const updateRtspField = <K extends keyof RtspConnectionFields>(field: K, value: RtspConnectionFields[K]) => {
+    setCameraForm((current) => ({ ...current, rtsp: { ...current.rtsp, [field]: value } }));
     setHealthResult(null);
   };
 
   const handleHealthCheck = async () => {
     const validationError = validateRtspConnectionFields(cameraForm.rtsp, { requireHost: true });
-    if (validationError) {
-      toastError(validationError, "خطای آدرس RTSP");
+    if (validationError || !builtRtspUrl) {
+      setActiveTab("connection");
+      toastError(validationError || "آدرس RTSP کامل نیست", "خطای آدرس RTSP");
       return;
     }
-    if (!builtRtspUrl) {
-      toastError("آدرس RTSP کامل نیست", "خطای آدرس RTSP");
-      return;
-    }
-
     setHealthChecking(true);
     setHealthResult(null);
-    try {
-      setHealthResult(await onHealthCheck(builtRtspUrl));
-    } catch (error) {
-      toastError(error instanceof Error ? error.message : "خطا در بررسی اتصال دوربین", "خطا");
-    } finally {
-      setHealthChecking(false);
-    }
+    try { setHealthResult(await onHealthCheck(builtRtspUrl)); }
+    catch (error) { toastError(error instanceof Error ? error.message : "خطا در بررسی اتصال دوربین", "خطا"); }
+    finally { setHealthChecking(false); }
+  };
+
+  const toggleProcess = (process: ProcessingType) => {
+    setFocusedProcess(process);
+    setSourceOptions((current) => ({
+      ...current,
+      processes: current.processes.includes(process)
+        ? current.processes.filter((item) => item !== process)
+        : [...current.processes, process],
+    }));
   };
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
-
-    if (activeTab === "static-video") {
-      const name = staticVideoForm.name.trim();
-      if (name.length > 300) {
-        toastError("نام ویدیوی ثابت حداکثر ۳۰۰ کاراکتر است", "خطای اعتبارسنجی");
-        return;
-      }
-      if (mode === "edit" && !name) {
-        toastError("نام ویدیوی ثابت الزامی است", "خطای اعتبارسنجی");
-        return;
-      }
-      if (mode === "create" && !staticVideoForm.file) {
-        toastError("انتخاب فایل ویدیو الزامی است", "خطای اعتبارسنجی");
-        return;
-      }
-      if (staticVideoForm.file && !isSupportedVideoFile(staticVideoForm.file)) {
-        toastError("فرمت فایل باید یکی از mp4، avi، mov، mkv، m4v یا webm باشد", "خطای اعتبارسنجی");
-        return;
-      }
-
-      setLoading(true);
-      try {
-        const payload = new FormData();
-        payload.set("name", name);
-        if (staticVideoForm.file) payload.set("file", staticVideoForm.file);
-        await onSubmit(payload, "static-video");
-      } catch (error) {
-        toastError(error instanceof Error ? error.message : "خطا در ذخیره ویدیوی ثابت", "خطا");
-      } finally {
-        setLoading(false);
-      }
-      return;
-    }
-
     const name = cameraForm.name.trim();
-    if (!name) {
-      toastError("نام دوربین الزامی است", "خطای اعتبارسنجی");
-      return;
+    if (!name) { setActiveTab("details"); toastError("نام دوربین الزامی است", "خطای اعتبارسنجی"); return; }
+    if (!Number.isInteger(cameraForm.camera_number) || cameraForm.camera_number < 1) { setActiveTab("details"); toastError("شماره دوربین معتبر نیست", "خطای اعتبارسنجی"); return; }
+    if (!Number.isInteger(cameraForm.section_id) || cameraForm.section_id < 1) { setActiveTab("details"); toastError("انتخاب بخش دوربین الزامی است", "خطای اعتبارسنجی"); return; }
+    if (!Number.isInteger(cameraForm.frame_width) || cameraForm.frame_width < 1 || !Number.isInteger(cameraForm.frame_height) || cameraForm.frame_height < 1) {
+      setActiveTab("details"); toastError("ابعاد فریم معتبر نیست", "خطای اعتبارسنجی"); return;
     }
-    const rtspValidationError = validateRtspConnectionFields(cameraForm.rtsp, {
-      requireHost: mode === "create",
-    });
-    if (rtspValidationError) {
-      toastError(rtspValidationError, "خطای آدرس RTSP");
-      return;
-    }
-
-    if (!Number.isInteger(cameraForm.camera_number) || cameraForm.camera_number < 1) {
-      toastError("شماره دوربین باید یک عدد صحیح بزرگ‌تر از صفر باشد", "خطای اعتبارسنجی");
-      return;
-    }
-    if (!Number.isInteger(cameraForm.section_id) || cameraForm.section_id < 1) {
-      toastError("انتخاب بخش دوربین الزامی است", "خطای اعتبارسنجی");
-      return;
-    }
-    if (
-      !Number.isInteger(cameraForm.frame_width) ||
-      cameraForm.frame_width < 1 ||
-      cameraForm.frame_width > 16384 ||
-      !Number.isInteger(cameraForm.frame_height) ||
-      cameraForm.frame_height < 1 ||
-      cameraForm.frame_height > 16384
-    ) {
-      toastError("عرض و ارتفاع باید عدد صحیح بین ۱ و ۱۶۳۸۴ باشند", "خطای اعتبارسنجی");
-      return;
-    }
+    const rtspError = validateRtspConnectionFields(cameraForm.rtsp, { requireHost: mode === "create" });
+    if (rtspError) { setActiveTab("connection"); toastError(rtspError, "خطای آدرس RTSP"); return; }
 
     setLoading(true);
     try {
@@ -232,408 +232,129 @@ export default function CameraModal({
       payload.set("source_type", cameraForm.source_type);
       payload.set("section_id", String(cameraForm.section_id));
       if (builtRtspUrl) payload.set("url", builtRtspUrl);
-
-      await onSubmit(payload, "camera");
+      payload.set("source_options", JSON.stringify(sourceOptions));
+      payload.set("automation_schedule", JSON.stringify(schedule));
+      await onSubmit(payload);
+      const scheduleKey = scheduleStorageKey(camera, builtRtspUrl);
+      window.localStorage.setItem(scheduleKey, JSON.stringify(schedule));
     } catch (error) {
       toastError(error instanceof Error ? error.message : "خطا در ذخیره دوربین", "خطا");
-    } finally {
-      setLoading(false);
-    }
+    } finally { setLoading(false); }
   };
 
   if (!isOpen) return null;
 
-  const isStaticVideoTab = activeTab === "static-video";
+  const tabButton = (id: CameraFieldTab, icon: string, label: string) => (
+    <button type="button" role="tab" aria-selected={activeTab === id} className={`${styles.cameraTab} ${activeTab === id ? styles.cameraTabActive : ""}`} onClick={() => setActiveTab(id)} disabled={loading}>
+      <span aria-hidden="true">{icon}</span>{label}
+    </button>
+  );
 
   return (
     <div className={styles.overlay} role="presentation" onMouseDown={onClose}>
-      <section
-        className={`${styles.modalCard} ${styles.cameraModal} app-modal-card`}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="camera-modal-title"
-        onMouseDown={(event) => event.stopPropagation()}
-        dir="rtl"
-      >
+      <section className={`${styles.modalCard} ${styles.cameraModal} app-modal-card`} role="dialog" aria-modal="true" aria-labelledby="camera-modal-title" onMouseDown={(event) => event.stopPropagation()} dir="rtl">
         <header className={styles.header}>
           <div className={styles.headerCopy}>
-            <span className={styles.eyebrow}>مدیریت منابع ویدیویی</span>
-            <h2 id="camera-modal-title" className={styles.title}>
-              {mode === "edit"
-                ? isStaticVideoTab
-                  ? "ویرایش ویدیوی ثابت"
-                  : "ویرایش دوربین"
-                : "افزودن منبع جدید"}
-            </h2>
-            <p className={styles.description}>
-              {isStaticVideoTab
-                ? mode === "edit"
-                  ? "نام ویدیو را ویرایش کنید یا با انتخاب فایل جدید، ویدیوی فعلی را جایگزین کنید."
-                  : "فایل در مسیر static-videos آپلود و برای پردازش ثبت می‌شود."
-                : "دوربین با قرارداد جدید camera و فیلدهای منبع RTSP ثبت می‌شود."}
-            </p>
+            <span className={styles.eyebrow}>مدیریت دوربین</span>
+            <h2 id="camera-modal-title" className={styles.title}>{mode === "create" ? "افزودن دوربین" : "ویرایش دوربین"}</h2>
+            <p className={styles.description}>اتصال، پردازش هوشمند و برنامه روشن/خاموش دوربین در تب‌های جدا تنظیم می‌شوند.</p>
           </div>
           <button type="button" className={styles.closeButton} onClick={onClose} aria-label="بستن">×</button>
         </header>
 
         <form className={`${styles.form} ${styles.cameraForm}`} onSubmit={handleSubmit}>
-          {mode === "create" && (
-            <div className={styles.cameraTabs} role="tablist" aria-label="نوع منبع ویدیویی">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === "camera"}
-                className={`${styles.cameraTab} ${activeTab === "camera" ? styles.cameraTabActive : ""}`}
-                onClick={() => setActiveTab("camera")}
-                disabled={loading}
-              >
-                <span aria-hidden="true">📷</span>
-                دوربین
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === "static-video"}
-                className={`${styles.cameraTab} ${activeTab === "static-video" ? styles.cameraTabActive : ""}`}
-                onClick={() => setActiveTab("static-video")}
-                disabled={loading}
-              >
-                <span aria-hidden="true">🎞️</span>
-                ویدیوی ثابت
-              </button>
-            </div>
-          )}
+          <div className={styles.cameraTabs} role="tablist" aria-label="بخش‌های فرم دوربین">
+            {tabButton("details", "📷", "مشخصات")}
+            {tabButton("connection", "📡", "اتصال")}
+            {tabButton("ai", "🧠", "هوش مصنوعی")}
+            {tabButton("schedule", "⏱", "زمان‌بندی")}
+          </div>
 
           <div className={styles.cameraTabViewport}>
-            {isStaticVideoTab ? (
-              <section className={styles.cameraTabPanel} role="tabpanel">
-                <div className={styles.sectionHeader}>
-                  <h3 className={styles.sectionTitle}>
-                    {mode === "edit" ? "ویرایش ویدیوی ثابت" : "آپلود ویدیوی ثابت"}
-                  </h3>
-                  <p className={styles.sectionDescription}>
-                    {mode === "edit"
-                      ? "نام نمایشی را تغییر دهید. انتخاب فایل جدید اختیاری است و فایل فعلی را جایگزین می‌کند."
-                      : "فرمت‌های مجاز: MP4، AVI، MOV، MKV، M4V و WEBM. نام اختیاری است و در صورت خالی بودن، نام فایل استفاده می‌شود."}
-                  </p>
-                </div>
-
+            {activeTab === "details" && (
+              <section className={`${styles.cameraTabPanel} ${styles.cameraDetailsPanel}`} role="tabpanel">
+                <div className={styles.sectionHeader}><h3 className={styles.sectionTitle}>مشخصات اصلی</h3><p className={styles.sectionDescription}>اطلاعات عمومی، ابعاد فریم و بخش سازمانی دوربین.</p></div>
                 <div className={styles.cameraFieldGrid}>
-                  <label className={`${styles.cameraFieldLabel} ${styles.cameraFieldFull}`}>
-                    <span>نام نمایشی</span>
-                    <input
-                      className={`${styles.input} ${styles.cameraFieldControl}`}
-                      value={staticVideoForm.name}
-                      onChange={(event) => setStaticVideoForm((current) => ({ ...current, name: event.target.value }))}
-                      disabled={loading}
-                      maxLength={300}
-                      placeholder={mode === "edit" ? "نام ویدیوی ثابت" : "اختیاری؛ در صورت خالی بودن نام فایل استفاده می‌شود"}
-                    />
-                  </label>
-
-                  {mode === "edit" && staticVideo && (
-                    <label className={`${styles.cameraFieldLabel} ${styles.cameraFieldFull}`}>
-                      <span>فایل فعلی</span>
-                      <input
-                        className={`${styles.input} ${styles.cameraFieldControl}`}
-                        value={staticVideoFilename(staticVideo.source_uri)}
-                        disabled
-                        dir="ltr"
-                      />
-                      <span className={styles.fieldHint} dir="ltr">{staticVideo.source_uri}</span>
-                    </label>
-                  )}
-
-                  <label className={`${styles.cameraFieldLabel} ${styles.cameraFieldFull}`}>
-                    <span>
-                      {mode === "edit" ? "فایل جایگزین" : "فایل ویدیو"}
-                      {mode === "create" && <span className={styles.required}> *</span>}
-                    </span>
-                    <input
-                      className={`${styles.input} ${styles.cameraFieldControl} ${styles.cameraFileInput}`}
-                      type="file"
-                      accept=".mp4,.avi,.mov,.mkv,.m4v,.webm,video/*"
-                      onChange={(event) =>
-                        setStaticVideoForm((current) => ({
-                          ...current,
-                          file: event.target.files?.[0] ?? null,
-                        }))
-                      }
-                      disabled={loading}
-                    />
-                    <span className={styles.fieldHint} dir="ltr">
-                      {staticVideoForm.file
-                        ? `${staticVideoForm.file.name} — ${(staticVideoForm.file.size / (1024 * 1024)).toFixed(2)} MB`
-                        : mode === "edit"
-                          ? "بدون تغییر فایل فعلی"
-                          : "No file selected"}
-                    </span>
-                  </label>
-
-                  <label className={styles.cameraFieldLabel}>
-                    <span>نوع منبع</span>
-                    <input className={`${styles.input} ${styles.cameraFieldControl}`} value="static_video" disabled dir="ltr" />
-                  </label>
+                  <label className={styles.cameraFieldLabel}><span>نام دوربین <span className={styles.required}>*</span></span><input className={`${styles.input} ${styles.cameraFieldControl}`} value={cameraForm.name} onChange={(e) => setCameraForm((c) => ({ ...c, name: e.target.value }))} disabled={loading} autoFocus /></label>
+                  <label className={styles.cameraFieldLabel}><span>شماره دوربین <span className={styles.required}>*</span></span><input className={`${styles.input} ${styles.cameraFieldControl}`} type="number" min={1} value={cameraForm.camera_number} onChange={(e) => setCameraForm((c) => ({ ...c, camera_number: Number(e.target.value) }))} disabled={loading} dir="ltr" /></label>
+                  <label className={styles.cameraFieldLabel}><span>عرض فریم</span><input className={`${styles.input} ${styles.cameraFieldControl}`} type="number" min={1} max={16384} value={cameraForm.frame_width} onChange={(e) => setCameraForm((c) => ({ ...c, frame_width: Number(e.target.value) }))} disabled={loading} dir="ltr" /></label>
+                  <label className={styles.cameraFieldLabel}><span>ارتفاع فریم</span><input className={`${styles.input} ${styles.cameraFieldControl}`} type="number" min={1} max={16384} value={cameraForm.frame_height} onChange={(e) => setCameraForm((c) => ({ ...c, frame_height: Number(e.target.value) }))} disabled={loading} dir="ltr" /></label>
+                  <label className={styles.cameraFieldLabel}><span>نوع منبع</span><input className={`${styles.input} ${styles.cameraFieldControl}`} value={cameraForm.source_type} disabled dir="ltr" /></label>
+                  <div className={styles.cameraFieldLabel}><span>بخش دوربین <span className={styles.required}>*</span></span><div className={styles.cameraComboBox}><ComboBox options={sectionOptions} value={cameraForm.section_id} onChange={(value) => setCameraForm((c) => ({ ...c, section_id: value }))} disabled={loading} width="100%" /></div></div>
                 </div>
               </section>
-            ) : (
-              <section className={styles.cameraTabPanel} role="tabpanel">
-                <div className={styles.sectionHeader}>
-                  <h3 className={styles.sectionTitle}>مشخصات دوربین</h3>
-                  <p className={styles.sectionDescription}>
-                    شناسه به‌صورت خودکار در بک‌اند ساخته می‌شود. اطلاعات این فرم مطابق قرارداد جدید cams ارسال می‌شوند.
-                  </p>
+            )}
+
+            {activeTab === "connection" && (
+              <section className={`${styles.cameraTabPanel} ${styles.cameraConnectionPanel}`} role="tabpanel">
+                <div className={styles.sectionHeader}><h3 className={styles.sectionTitle}>اتصال RTSP</h3><p className={styles.sectionDescription}>آدرس واقعی برای اتصال و ذخیره استفاده می‌شود و نسخه ماسک‌شده فقط نمایش داده می‌شود.</p></div>
+                <div className={styles.cameraRtspWorkspace}>
+                  <div className={styles.cameraRtspBuilder}>
+                    <div className={styles.cameraRtspFieldGrid}>
+                      <label className={styles.cameraFieldLabel}><span>پروتکل</span><select className={`${styles.input} ${styles.cameraFieldControl}`} value={cameraForm.rtsp.protocol} onChange={(e) => updateRtspField("protocol", e.target.value === "rtsps" ? "rtsps" : "rtsp")} disabled={loading} dir="ltr"><option value="rtsp">rtsp</option><option value="rtsps">rtsps</option></select></label>
+                      <label className={styles.cameraFieldLabel}><span>IP یا نام میزبان</span><input className={`${styles.input} ${styles.cameraFieldControl}`} value={cameraForm.rtsp.host} onChange={(e) => updateRtspField("host", e.target.value)} disabled={loading} placeholder="192.168.1.20" dir="ltr" /></label>
+                      <label className={styles.cameraFieldLabel}><span>پورت</span><input className={`${styles.input} ${styles.cameraFieldControl}`} value={cameraForm.rtsp.port} onChange={(e) => updateRtspField("port", e.target.value.replace(/\D/g, ""))} disabled={loading} placeholder="554" dir="ltr" /></label>
+                      <label className={styles.cameraFieldLabel}><span>نام کاربری</span><input className={`${styles.input} ${styles.cameraFieldControl}`} value={cameraForm.rtsp.username} onChange={(e) => updateRtspField("username", e.target.value)} disabled={loading} dir="ltr" /></label>
+                      <label className={styles.cameraFieldLabel}><span>رمز عبور</span><input className={`${styles.input} ${styles.cameraFieldControl}`} type="password" value={cameraForm.rtsp.password} onChange={(e) => updateRtspField("password", e.target.value)} disabled={loading} dir="ltr" /></label>
+                      <label className={styles.cameraFieldLabel}><span>مسیر Stream</span><input className={`${styles.input} ${styles.cameraFieldControl}`} value={cameraForm.rtsp.path} onChange={(e) => updateRtspField("path", e.target.value)} disabled={loading} placeholder="Streaming/Channels/101" dir="ltr" /></label>
+                      <label className={`${styles.cameraFieldLabel} ${styles.cameraFieldFull}`}><span>پارامتر Query</span><input className={`${styles.input} ${styles.cameraFieldControl}`} value={cameraForm.rtsp.query} onChange={(e) => updateRtspField("query", e.target.value)} disabled={loading} dir="ltr" /></label>
+                    </div>
+                    <div className={styles.cameraUrlRow}><div className={styles.cameraGeneratedUrl} dir="ltr">{maskRtspUrl(builtRtspUrl)}</div><button type="button" className={styles.cameraHealthButton} onClick={() => void handleHealthCheck()} disabled={loading || healthChecking || !builtRtspUrl}>{healthChecking ? "در حال بررسی..." : "بررسی تصویر"}</button></div>
+                    {mode === "edit" && <span className={styles.fieldHint}>برای حفظ URL فعلی، فیلدهای اتصال را خالی بگذارید.</span>}
+                  </div>
+                  <aside className={`${styles.cameraPreviewPanel} ${healthResult?.status === "healthy" ? styles.cameraHealthHealthy : healthResult ? styles.cameraHealthUnhealthy : ""}`}>
+                    <div className={styles.cameraPreviewHeader}><strong>پیش‌نمایش اتصال</strong><span>{healthResult?.status ?? "آماده"}</span></div>
+                    {healthResult?.snapshot ? <img className={styles.cameraHealthSnapshot} src={healthResult.snapshot} alt="تصویر آزمایشی دوربین" /> : <div className={styles.cameraPreviewEmpty}><span>📡</span><p>پس از بررسی، فریم آزمایشی اینجا نمایش داده می‌شود.</p></div>}
+                    {healthResult && <div className={styles.cameraHealthMessage}><strong>{healthResult.status === "healthy" ? "اتصال موفق" : "اتصال ناموفق"}</strong><span>{healthResult.message}</span></div>}
+                  </aside>
                 </div>
+              </section>
+            )}
 
-                <div className={styles.cameraFieldGrid}>
-                  <label className={styles.cameraFieldLabel}>
-                    <span>شماره دوربین <span className={styles.required}>*</span></span>
-                    <input
-                      className={`${styles.input} ${styles.cameraFieldControl}`}
-                      type="number"
-                      min={1}
-                      step={1}
-                      value={cameraForm.camera_number}
-                      onChange={(event) => setCameraForm((current) => ({ ...current, camera_number: Number(event.target.value) }))}
-                      disabled={loading}
-                      dir="ltr"
-                    />
-                    <span className={styles.fieldHint}>شماره دوربین باید در بخش انتخاب‌شده یکتا باشد.</span>
-                  </label>
-
-                  <label className={styles.cameraFieldLabel}>
-                    <span>نام دوربین <span className={styles.required}>*</span></span>
-                    <input
-                      className={`${styles.input} ${styles.cameraFieldControl}`}
-                      value={cameraForm.name}
-                      onChange={(event) => setCameraForm((current) => ({ ...current, name: event.target.value }))}
-                      disabled={loading}
-                      maxLength={300}
-                    />
-                  </label>
-
-                  <label className={styles.cameraFieldLabel}>
-                    <span>عرض فریم</span>
-                    <input
-                      className={`${styles.input} ${styles.cameraFieldControl}`}
-                      type="number"
-                      min={1}
-                      max={16384}
-                      step={1}
-                      value={cameraForm.frame_width}
-                      onChange={(event) => setCameraForm((current) => ({ ...current, frame_width: Number(event.target.value) }))}
-                      disabled={loading}
-                    />
-                  </label>
-
-                  <label className={styles.cameraFieldLabel}>
-                    <span>ارتفاع فریم</span>
-                    <input
-                      className={`${styles.input} ${styles.cameraFieldControl}`}
-                      type="number"
-                      min={1}
-                      max={16384}
-                      step={1}
-                      value={cameraForm.frame_height}
-                      onChange={(event) => setCameraForm((current) => ({ ...current, frame_height: Number(event.target.value) }))}
-                      disabled={loading}
-                    />
-                  </label>
-
-                  <label className={styles.cameraFieldLabel}>
-                    <span>نوع منبع</span>
-                    <input className={`${styles.input} ${styles.cameraFieldControl}`} value={cameraForm.source_type} disabled dir="ltr" />
-                    <span className={styles.fieldHint}>برای فایل آپلودی از تب «ویدیوی ثابت» استفاده کنید.</span>
-                  </label>
-
-                  <div className={styles.cameraFieldLabel}>
-                    <span>بخش دوربین</span>
-                    <div className={styles.cameraComboBox}>
-                      <ComboBox
-                        options={sectionOptions}
-                        value={cameraForm.section_id}
-                        onChange={(value) => setCameraForm((current) => ({ ...current, section_id: value }))}
-                        disabled={loading}
-                        width="100%"
-                      />
-                    </div>
+            {activeTab === "ai" && (
+              <section className={`${styles.cameraTabPanel} ${styles.cameraAiPanel}`} role="tabpanel">
+                <div className={styles.sectionHeader}><h3 className={styles.sectionTitle}>منبع پردازشی و مدل‌های AI</h3><p className={styles.sectionDescription}>هم‌زمان با ساخت دوربین، وظایف و تنظیمات منبع پردازشی نیز ثبت می‌شوند.</p></div>
+                <div className={styles.cameraAiToolbar}>
+                  <label className={styles.cameraInlineToggle}><input type="checkbox" checked={sourceOptions.enabled} onChange={(e) => setSourceOptions((c) => ({ ...c, enabled: e.target.checked }))} /><span>منبع فعال باشد</span></label>
+                  <span>{sourceOptions.processes.length.toLocaleString("fa-IR")} پردازش انتخاب شده</span>
+                </div>
+                <div className={styles.cameraProcessGrid}>
+                  {PROCESS_OPTIONS.map((process) => {
+                    const active = sourceOptions.processes.includes(process.id);
+                    return <button key={process.id} type="button" className={`${styles.cameraProcessButton} ${active ? styles.cameraProcessButtonActive : ""} ${focusedProcess === process.id ? styles.cameraProcessButtonFocused : ""}`} onClick={() => toggleProcess(process.id)}><span>{process.icon}</span><strong>{process.label}</strong><small>{active ? "فعال" : "غیرفعال"}</small></button>;
+                  })}
+                </div>
+                <div className={styles.cameraAiSettings}>
+                  <div className={styles.cameraAiSettingsHeader}><strong>تنظیمات {PROCESS_OPTIONS.find((item) => item.id === focusedProcess)?.label}</strong>{!sourceOptions.processes.includes(focusedProcess) && <span>برای ویرایش، پردازش را فعال کنید.</span>}</div>
+                  <div className={styles.cameraThresholdGrid}>
+                    {THRESHOLDS[focusedProcess].map(({ key, label }) => <label key={key} className={styles.cameraCompactRange}><span>{label}<b>{sourceOptions.thresholds[key].toFixed(2)}</b></span><input type="range" min={0} max={1} step={0.01} value={sourceOptions.thresholds[key]} disabled={!sourceOptions.processes.includes(focusedProcess)} onChange={(e) => setSourceOptions((c) => ({ ...c, thresholds: { ...c.thresholds, [key]: Number(e.target.value) } }))} /></label>)}
                   </div>
-
-                  <div className={`${styles.cameraFieldFull} ${styles.cameraRtspWorkspace}`}>
-                    <div className={styles.cameraRtspBuilder}>
-                      <div className={styles.cameraRtspHeader}>
-                        <div>
-                          <strong>ساخت آدرس RTSP</strong>
-                          <span>اجزای اتصال را جداگانه وارد کنید؛ هنگام ذخیره یک source_uri ساخته می‌شود.</span>
-                        </div>
-                      </div>
-
-                      <div className={styles.cameraRtspFieldGrid}>
-                        <label className={styles.cameraFieldLabel}>
-                          <span>پروتکل</span>
-                          <select
-                            className={`${styles.input} ${styles.cameraFieldControl}`}
-                            value={cameraForm.rtsp.protocol}
-                            onChange={(event) => updateRtspField("protocol", event.target.value === "rtsps" ? "rtsps" : "rtsp")}
-                            disabled={loading}
-                            dir="ltr"
-                          >
-                            <option value="rtsp">rtsp</option>
-                            <option value="rtsps">rtsps</option>
-                          </select>
-                        </label>
-
-                        <label className={styles.cameraFieldLabel}>
-                          <span>IP یا نام میزبان</span>
-                          <input
-                            className={`${styles.input} ${styles.cameraFieldControl}`}
-                            value={cameraForm.rtsp.host}
-                            onChange={(event) => updateRtspField("host", event.target.value)}
-                            disabled={loading}
-                            placeholder="192.168.1.20"
-                            dir="ltr"
-                            autoComplete="off"
-                          />
-                        </label>
-
-                        <label className={styles.cameraFieldLabel}>
-                          <span>پورت</span>
-                          <input
-                            className={`${styles.input} ${styles.cameraFieldControl}`}
-                            value={cameraForm.rtsp.port}
-                            onChange={(event) => updateRtspField("port", event.target.value.replace(/\D/g, ""))}
-                            disabled={loading}
-                            inputMode="numeric"
-                            placeholder="554"
-                            dir="ltr"
-                          />
-                        </label>
-
-                        <label className={styles.cameraFieldLabel}>
-                          <span>نام کاربری</span>
-                          <input
-                            className={`${styles.input} ${styles.cameraFieldControl}`}
-                            value={cameraForm.rtsp.username}
-                            onChange={(event) => updateRtspField("username", event.target.value)}
-                            disabled={loading}
-                            autoComplete="username"
-                            dir="ltr"
-                          />
-                        </label>
-
-                        <label className={styles.cameraFieldLabel}>
-                          <span>رمز عبور</span>
-                          <input
-                            className={`${styles.input} ${styles.cameraFieldControl}`}
-                            type="password"
-                            value={cameraForm.rtsp.password}
-                            onChange={(event) => updateRtspField("password", event.target.value)}
-                            disabled={loading}
-                            autoComplete="new-password"
-                            dir="ltr"
-                          />
-                        </label>
-
-                        <label className={styles.cameraFieldLabel}>
-                          <span>مسیر Stream</span>
-                          <input
-                            className={`${styles.input} ${styles.cameraFieldControl}`}
-                            value={cameraForm.rtsp.path}
-                            onChange={(event) => updateRtspField("path", event.target.value)}
-                            disabled={loading}
-                            placeholder="Streaming/Channels/101"
-                            dir="ltr"
-                          />
-                        </label>
-
-                        <label className={`${styles.cameraFieldLabel} ${styles.cameraFieldFull}`}>
-                          <span>پارامترهای Query</span>
-                          <input
-                            className={`${styles.input} ${styles.cameraFieldControl}`}
-                            value={cameraForm.rtsp.query}
-                            onChange={(event) => updateRtspField("query", event.target.value)}
-                            disabled={loading}
-                            placeholder="transport=tcp&channel=1"
-                            dir="ltr"
-                          />
-                        </label>
-                      </div>
-
-                      <div className={styles.cameraUrlRow}>
-                        <div className={styles.cameraGeneratedUrl} dir="ltr" title={maskRtspUrl(builtRtspUrl)}>
-                          {maskRtspUrl(builtRtspUrl)}
-                        </div>
-                        <button
-                          type="button"
-                          className={styles.cameraHealthButton}
-                          onClick={() => void handleHealthCheck()}
-                          disabled={loading || healthChecking || !builtRtspUrl}
-                        >
-                          {healthChecking ? "در حال بررسی..." : "بررسی و نمایش تصویر"}
-                        </button>
-                      </div>
-
-                      {mode === "edit" && (
-                        <span className={styles.fieldHint}>
-                          برای حفظ آدرس فعلی، همه فیلدهای اتصال را خالی بگذارید. فقط در صورت واردکردن آدرس جدید، مقدار url به‌روزرسانی می‌شود.
-                        </span>
-                      )}
-                    </div>
-
-                    <aside
-                      className={`${styles.cameraPreviewPanel} ${
-                        healthResult?.status === "healthy"
-                          ? styles.cameraHealthHealthy
-                          : healthResult
-                            ? styles.cameraHealthUnhealthy
-                            : ""
-                      }`}
-                      aria-live="polite"
-                    >
-                      <div className={styles.cameraPreviewHeader}>
-                        <strong>پیش‌نمایش اتصال</strong>
-                        <span>{healthResult?.status ?? "آماده بررسی"}</span>
-                      </div>
-                      {healthResult?.snapshot ? (
-                        <img
-                          className={styles.cameraHealthSnapshot}
-                          src={healthResult.snapshot}
-                          alt="تصویر آزمایشی دریافت‌شده از دوربین"
-                        />
-                      ) : (
-                        <div className={styles.cameraPreviewEmpty}>
-                          <span aria-hidden="true">📡</span>
-                          <p>پس از بررسی اتصال، آخرین فریم برگشتی health-check در این کادر نمایش داده می‌شود.</p>
-                        </div>
-                      )}
-                      {healthResult && (
-                        <div className={styles.cameraHealthMessage}>
-                          <strong>{healthResult.status === "healthy" ? "اتصال موفق" : "اتصال ناموفق"}</strong>
-                          <span>{healthResult.message}</span>
-                        </div>
-                      )}
-                    </aside>
+                  <div className={styles.cameraDrawGrid}>
+                    {DRAW_OPTIONS[focusedProcess].map(({ key, label }) => <label key={key} className={styles.cameraInlineToggle}><input type="checkbox" checked={sourceOptions.drawOptions[key]} disabled={!sourceOptions.processes.includes(focusedProcess)} onChange={(e) => setSourceOptions((c) => ({ ...c, drawOptions: { ...c.drawOptions, [key]: e.target.checked } }))} /><span>{label}</span></label>)}
                   </div>
+                </div>
+              </section>
+            )}
 
-               </div>
+            {activeTab === "schedule" && (
+              <section className={`${styles.cameraTabPanel} ${styles.cameraSchedulePanel}`} role="tabpanel">
+                <div className={styles.sectionHeader}><h3 className={styles.sectionTitle}>برنامه روشن و خاموش</h3><p className={styles.sectionDescription}>این داده‌ها فعلاً به سرویس آزمایشی فرانت‌اند ارسال می‌شوند.</p></div>
+                <div className={styles.cameraScheduleGrid}>
+                  <label className={`${styles.cameraInlineToggle} ${styles.cameraScheduleMaster}`}><input type="checkbox" checked={schedule.enabled} onChange={(e) => setSchedule((c) => ({ ...c, enabled: e.target.checked }))} /><span>زمان‌بندی خودکار فعال باشد</span></label>
+                  <label className={styles.cameraFieldLabel}><span>زمان روشن‌شدن</span><input className={`${styles.input} ${styles.cameraFieldControl}`} type="time" value={schedule.turn_on_time} onChange={(e) => setSchedule((c) => ({ ...c, turn_on_time: e.target.value }))} disabled={!schedule.enabled} /></label>
+                  <label className={styles.cameraFieldLabel}><span>زمان خاموش‌شدن</span><input className={`${styles.input} ${styles.cameraFieldControl}`} type="time" value={schedule.turn_off_time} onChange={(e) => setSchedule((c) => ({ ...c, turn_off_time: e.target.value }))} disabled={!schedule.enabled} /></label>
+                  <label className={styles.cameraFieldLabel}><span>خاموشی در بیکاری (دقیقه)</span><input className={`${styles.input} ${styles.cameraFieldControl}`} type="number" min={0} max={1440} value={schedule.idle_shutdown_minutes} onChange={(e) => setSchedule((c) => ({ ...c, idle_shutdown_minutes: Number(e.target.value) }))} /></label>
+                  <label className={styles.cameraFieldLabel}><span>زمان آماده‌سازی (ثانیه)</span><input className={`${styles.input} ${styles.cameraFieldControl}`} type="number" min={0} max={600} value={schedule.warmup_seconds} onChange={(e) => setSchedule((c) => ({ ...c, warmup_seconds: Number(e.target.value) }))} /></label>
+                  <label className={styles.cameraFieldLabel}><span>منطقه زمانی</span><select className={`${styles.input} ${styles.cameraFieldControl}`} value={schedule.timezone} onChange={(e) => setSchedule((c) => ({ ...c, timezone: e.target.value }))}><option value="Asia/Tehran">Asia/Tehran</option><option value="Asia/Baku">Asia/Baku</option><option value="UTC">UTC</option></select></label>
+                  <label className={styles.cameraInlineToggle}><input type="checkbox" checked={schedule.restart_on_failure} onChange={(e) => setSchedule((c) => ({ ...c, restart_on_failure: e.target.checked }))} /><span>راه‌اندازی مجدد پس از قطع اتصال</span></label>
+                </div>
+                <div className={styles.cameraWeekdays}>{WEEKDAYS.map((day) => <button key={day.id} type="button" className={schedule.active_days.includes(day.id) ? styles.cameraWeekdayActive : ""} onClick={() => setSchedule((c) => ({ ...c, active_days: c.active_days.includes(day.id) ? c.active_days.filter((id) => id !== day.id) : [...c.active_days, day.id].sort() }))}>{day.label}</button>)}</div>
+                <div className={styles.cameraMockPayload}><strong>نمونه payload آزمایشی</strong><code dir="ltr">{JSON.stringify(schedule)}</code></div>
               </section>
             )}
           </div>
 
-          <footer className={styles.footer}>
-            <button type="button" className={styles.secondaryAction} onClick={onClose} disabled={loading}>انصراف</button>
-            <button type="submit" className={styles.primaryAction} disabled={loading}>
-              {loading
-                ? "در حال ذخیره..."
-                : isStaticVideoTab
-                  ? mode === "edit"
-                    ? "ذخیره تغییرات ویدیو"
-                    : "آپلود ویدیوی ثابت"
-                  : mode === "create"
-                    ? "ایجاد دوربین"
-                    : "ذخیره تغییرات"}
-            </button>
-          </footer>
+          <footer className={styles.footer}><button type="button" className={styles.secondaryAction} onClick={onClose} disabled={loading}>انصراف</button><button type="submit" className={styles.primaryAction} disabled={loading}>{loading ? "در حال ذخیره..." : mode === "create" ? "ایجاد دوربین" : "ذخیره تغییرات"}</button></footer>
         </form>
       </section>
     </div>

@@ -22,6 +22,7 @@ interface SectionModalProps {
     building_id?: number | null;
     description?: string | null;
   } | null;
+  lockedBuildingId?: number | null;
 }
 
 export default function SectionModal({
@@ -31,6 +32,7 @@ export default function SectionModal({
   mode,
   buildings,
   initialData,
+  lockedBuildingId = null,
 }: SectionModalProps) {
   const [formData, setFormData] = useState({
     name: "",
@@ -38,6 +40,11 @@ export default function SectionModal({
     description: "",
   });
   const [loading, setLoading] = useState(false);
+
+  const isBuildingLocked =
+    mode === "create" &&
+    Number.isInteger(lockedBuildingId) &&
+    Number(lockedBuildingId) > 0;
 
   const buildingOptions = useMemo(
     () => [
@@ -47,14 +54,19 @@ export default function SectionModal({
     [buildings],
   );
 
+  const lockedBuildingName = useMemo(
+    () => buildings.find((building) => building.id === lockedBuildingId)?.name ?? "ساختمان انتخاب‌شده",
+    [buildings, lockedBuildingId],
+  );
+
   useEffect(() => {
     if (!isOpen) return;
     setFormData({
       name: mode === "edit" ? initialData?.name ?? "" : "",
-      building_id: initialData?.building_id ?? 0,
+      building_id: isBuildingLocked ? Number(lockedBuildingId) : initialData?.building_id ?? 0,
       description: mode === "edit" ? initialData?.description ?? "" : "",
     });
-  }, [initialData, isOpen, mode]);
+  }, [initialData, isBuildingLocked, isOpen, lockedBuildingId, mode]);
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -68,7 +80,8 @@ export default function SectionModal({
     try {
       const payload = new FormData();
       payload.set("name", name);
-      payload.set("building_id", formData.building_id ? String(formData.building_id) : "");
+      const buildingId = isBuildingLocked ? Number(lockedBuildingId) : formData.building_id;
+      payload.set("building_id", buildingId ? String(buildingId) : "");
       payload.set("description", formData.description.trim());
       await onSubmit(payload);
     } catch (error) {
@@ -119,14 +132,21 @@ export default function SectionModal({
                 />
               </div>
 
-              <ComboBox
-                options={buildingOptions}
-                value={formData.building_id}
-                onChange={(value) => setFormData((current) => ({ ...current, building_id: value }))}
-                label="ساختمان"
-                disabled={loading}
-                width="100%"
-              />
+              <div className={styles.field}>
+                <ComboBox
+                  options={buildingOptions}
+                  value={formData.building_id}
+                  onChange={(value) => setFormData((current) => ({ ...current, building_id: value }))}
+                  label={isBuildingLocked ? "ساختمان (قفل‌شده)" : "ساختمان"}
+                  disabled={loading || isBuildingLocked}
+                  width="100%"
+                />
+                {isBuildingLocked && (
+                  <p className={styles.fieldHint}>
+                    🔒 این بخش فقط برای ساختمان «{lockedBuildingName}» ایجاد می‌شود.
+                  </p>
+                )}
+              </div>
 
               <div className={styles.field}>
                 <label className={styles.label} htmlFor="section-description">توضیحات</label>

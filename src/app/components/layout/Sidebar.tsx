@@ -29,6 +29,15 @@ type NavGroup = {
   subItems?: SubMenuItem[];
 };
 
+const normalizeMenuSearch = (value: string) =>
+  value
+    .trim()
+    .toLocaleLowerCase("fa")
+    .replace(/ي/g, "ی")
+    .replace(/ك/g, "ک")
+    .replace(/\u200c/g, " ")
+    .replace(/\s+/g, " ");
+
 const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
   const pathname = usePathname();
   const router = useRouter();
@@ -39,6 +48,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
   const [expandedMenus, setExpandedMenus] = useState<Record<string, boolean>>(
     {},
   );
+  const [menuSearch, setMenuSearch] = useState("");
 
   const navGroups: NavGroup[] = useMemo(
     () => [
@@ -82,6 +92,21 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
     [navGroups, user?.role],
   );
 
+  const filteredNavGroups = useMemo(() => {
+    const query = normalizeMenuSearch(menuSearch);
+    if (!query) return visibleNavGroups;
+
+    return visibleNavGroups.flatMap((group) => {
+      const groupMatches = normalizeMenuSearch(group.label).includes(query);
+      if (groupMatches) return [group];
+      if (!group.subItems) return [];
+      const matchingSubItems = group.subItems.filter((item) =>
+        normalizeMenuSearch(item.label).includes(query),
+      );
+      return matchingSubItems.length ? [{ ...group, subItems: matchingSubItems }] : [];
+    });
+  }, [menuSearch, visibleNavGroups]);
+
   const menuKey = (label: string) => label.trim().toLowerCase();
 
   const isPathActive = (path?: string) => {
@@ -97,7 +122,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
   };
 
   const isGroupExpanded = (group: NavGroup): boolean => {
-    return Boolean(expandedMenus[menuKey(group.label)] || isGroupActive(group));
+    return Boolean(menuSearch.trim() || expandedMenus[menuKey(group.label)] || isGroupActive(group));
   };
 
   const toggleMenu = (menuLabel: string) => {
@@ -303,8 +328,21 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
 
         <div className="ai-menu-title">منوی اصلی</div>
 
+        <div className="ai-menu-search">
+          <span className="ai-menu-search__icon" aria-hidden="true">⌕</span>
+          <input
+            value={menuSearch}
+            onChange={(event) => setMenuSearch(event.target.value)}
+            placeholder="جستجو در منو..."
+            aria-label="جستجو در منوی کناری"
+          />
+          {menuSearch && (
+            <button type="button" onClick={() => setMenuSearch("")} aria-label="پاک‌کردن جستجو">×</button>
+          )}
+        </div>
+
         <nav className="ai-nav" aria-label="ناوبری اصلی">
-          {visibleNavGroups.map((group) => {
+          {filteredNavGroups.map((group) => {
             const groupActive = isGroupActive(group);
 
             if (group.path) {
@@ -375,6 +413,9 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
 
             return null;
           })}
+          {filteredNavGroups.length === 0 && (
+            <div className="ai-menu-search__empty">هیچ صفحه‌ای با این عبارت پیدا نشد.</div>
+          )}
         </nav>
 
         <footer className="ai-sidebar__footer">
@@ -688,6 +729,61 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
           color: var(--text-secondary);
           font-size: 0.86rem;
           font-weight: 850;
+        }
+
+        .ai-menu-search {
+          position: relative;
+          z-index: 3;
+          display: grid;
+          grid-template-columns: auto minmax(0, 1fr) auto;
+          align-items: center;
+          gap: 8px;
+          margin: 0 18px 12px;
+          padding: 0 12px;
+          min-height: 44px;
+          border: 1px solid ${isDark ? "rgba(255,255,255,.13)" : "rgba(15,23,42,.12)"};
+          border-radius: 14px;
+          background: ${isDark ? "rgba(255,255,255,.055)" : "rgba(255,255,255,.58)"};
+          box-shadow: inset 0 1px 0 rgba(255,255,255,.05);
+        }
+
+        .ai-menu-search:focus-within {
+          border-color: rgba(var(--accent-rgb, 99, 102, 241), .62);
+          box-shadow: 0 0 0 3px rgba(var(--accent-rgb, 99, 102, 241), .12);
+        }
+
+        .ai-menu-search input {
+          min-width: 0;
+          width: 100%;
+          border: 0;
+          outline: 0;
+          background: transparent;
+          color: var(--text-primary);
+          font: inherit;
+          font-size: .86rem;
+        }
+
+        .ai-menu-search input::placeholder { color: var(--text-secondary); }
+        .ai-menu-search__icon { color: var(--accent); font-size: 1.25rem; }
+        .ai-menu-search button {
+          width: 26px;
+          height: 26px;
+          border: 0;
+          border-radius: 8px;
+          background: rgba(var(--accent-rgb, 99, 102, 241), .1);
+          color: var(--text-secondary);
+          cursor: pointer;
+          font-size: 1.05rem;
+        }
+        .ai-menu-search__empty {
+          margin: 18px 8px;
+          padding: 18px 12px;
+          border: 1px dashed rgba(var(--accent-rgb, 99, 102, 241), .28);
+          border-radius: 14px;
+          color: var(--text-secondary);
+          text-align: center;
+          font-size: .82rem;
+          line-height: 1.8;
         }
 
         .ai-nav {
