@@ -316,13 +316,16 @@
 }
 
 .heroTitle {
-  max-width: 660px;
   margin: 0;
-  color: var(--auth-text);
-  font-size: clamp(2.5rem, 5vw, 5.3rem);
-  font-weight: 950;
-  line-height: 1.1;
-  letter-spacing: -0.07em;
+  max-width: 680px;
+
+  font-size: clamp(1.25rem, 2vw, 1.8rem);
+  font-weight: 800;
+  line-height: 1.35;
+  letter-spacing: -0.02em;
+
+  color: var(--foreground);
+  text-wrap: balance;
 }
 
 .heroDescription {
@@ -1099,5 +1102,27 @@
     animation-iteration-count: 1 !important;
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
+  }
+}
+.login .heroTitle,
+.recovery .heroTitle {
+  margin: 0;
+  max-width: 680px;
+
+  font-size: clamp(1.25rem, 2vw, 1.8rem);
+  font-weight: 800;
+  line-height: 1.35;
+  letter-spacing: -0.02em;
+
+  color: var(--foreground);
+  text-wrap: balance;
+}
+
+@media (max-width: 768px) {
+  .login .heroTitle,
+  .recovery .heroTitle {
+    max-width: 100%;
+    font-size: clamp(1.05rem, 5vw, 1.35rem);
+    line-height: 1.45;
   }
 }

@@ -3,7 +3,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Layout from "../components/layout/Layout";
 import VideoPlayer from "../components/video/VideoPlayer";
 import { useTheme } from "../providers/ThemeProvider";
-import { alertInfo } from "../utils/alerts";
 import { websocketManager, type CameraChangedEvent } from "../services/websocketManager";
 import type { SourceVideoRecord } from "../types/videoSource";
 import { fetchSourceVideoRecords } from "../services/sourceVideoApi";
@@ -55,7 +54,9 @@ export default function VideosPage() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [isLoadingCameras, setIsLoadingCameras] = useState(true);
   const [cameraLoadError, setCameraLoadError] = useState<string | null>(null);
+  const [gridViewportSize, setGridViewportSize] = useState({ width: 0, height: 0 });
   const hasInitializedGridRef = useRef(false);
+  const gridContainerRef = useRef<HTMLDivElement | null>(null);
   const cameraRefreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
@@ -103,6 +104,27 @@ export default function VideosPage() {
   }, [fetchCameras]);
 
   useEffect(() => {
+    const gridContainer = gridContainerRef.current;
+    if (!gridContainer) return;
+
+    const updateGridViewportSize = () => {
+      const { width, height } = gridContainer.getBoundingClientRect();
+      setGridViewportSize({ width, height });
+    };
+
+    updateGridViewportSize();
+
+    const resizeObserver = new ResizeObserver(updateGridViewportSize);
+    resizeObserver.observe(gridContainer);
+    window.addEventListener("resize", updateGridViewportSize);
+
+    return () => {
+      resizeObserver.disconnect();
+      window.removeEventListener("resize", updateGridViewportSize);
+    };
+  }, [isSidebarOpen]);
+
+  useEffect(() => {
     const handleCameraChange = (_event: CameraChangedEvent) => {
       if (cameraRefreshTimerRef.current) {
         clearTimeout(cameraRefreshTimerRef.current);
@@ -131,9 +153,21 @@ export default function VideosPage() {
     camera.name.toLocaleLowerCase().includes(normalizedSearchQuery),
   );
 
-  const assignedCameraIds = gridSlots.filter(
+  const assignedCameraIds = gridSlots.slice(0, gridLayout).filter(
     (cameraId): cameraId is number => cameraId !== null,
   );
+
+  const gridSideCount = Math.sqrt(gridLayout);
+  const gridGap = gridLayout >= 16 ? 6 : gridLayout >= 9 ? 8 : 12;
+  const availableGridWidth = Math.max(0, gridViewportSize.width - gridGap * (gridSideCount - 1));
+  const availableGridHeight = Math.max(0, gridViewportSize.height - gridGap * (gridSideCount - 1));
+  const calculatedSlotSize = Math.floor(
+    Math.min(
+      availableGridWidth / gridSideCount,
+      availableGridHeight / gridSideCount,
+    ),
+  );
+  const slotSize = Math.max(0, calculatedSlotSize);
 
   // ─── Drag and Drop Handlers ──────────────────────────────
 
@@ -173,54 +207,85 @@ export default function VideosPage() {
     const cameraId = Number(dragData);
     if (!Number.isInteger(cameraId) || cameraId <= 0) return;
     if (!availableCameras.some((camera) => camera.id === cameraId)) return;
+    if (slotIndex < 0 || slotIndex >= gridLayout) return;
 
-    const newSlots = [...gridSlots];
+    setGridSlots((previousSlots) => {
+      const nextSlots = [...previousSlots];
+      const visibleSlots = nextSlots.slice(0, gridLayout);
+      const existingIndex = visibleSlots.indexOf(cameraId);
+      const targetCameraId = nextSlots[slotIndex];
 
-    // If the camera is already in a slot, remove it
-    const existingIndex = newSlots.indexOf(cameraId);
-    if (existingIndex !== -1 && existingIndex !== slotIndex) {
-      newSlots[existingIndex] = null;
-    }
-
-    // If the target slot has a camera, swap
-    const targetCamera = newSlots[slotIndex];
-    if (targetCamera !== null && targetCamera !== cameraId) {
-      if (existingIndex !== -1) {
-        newSlots[existingIndex] = targetCamera;
-      } else {
-        const emptyIndex = newSlots.findIndex((s, i) => s === null && i !== slotIndex);
-        if (emptyIndex !== -1) {
-          newSlots[emptyIndex] = targetCamera;
-        }
+      // Dragging an already active camera onto another slot swaps the two slots.
+      if (existingIndex !== -1 && existingIndex !== slotIndex) {
+        nextSlots[existingIndex] = targetCameraId;
       }
-    }
 
-    newSlots[slotIndex] = cameraId;
-    setGridSlots(newSlots);
+      // Dragging a new camera onto an occupied slot replaces that camera.
+      nextSlots[slotIndex] = cameraId;
+
+      // No camera may remain active outside the selected layout capacity.
+      for (let index = gridLayout; index < nextSlots.length; index += 1) {
+        nextSlots[index] = null;
+      }
+
+      return nextSlots;
+    });
   };
 
   const clearSlot = (index: number) => {
-    const newSlots = [...gridSlots];
-    newSlots[index] = null;
-    setGridSlots(newSlots);
+    if (index < 0 || index >= gridLayout) return;
+
+    setGridSlots((previousSlots) => {
+      const nextSlots = [...previousSlots];
+      nextSlots[index] = null;
+      return nextSlots;
+    });
   };
 
   const removeCameraFromGrid = (cameraId: number) => {
-    const newSlots = gridSlots.map((s) => (s === cameraId ? null : s));
-    setGridSlots(newSlots);
+    setGridSlots((previousSlots) =>
+      previousSlots.map((slotCameraId, index) =>
+        index < gridLayout && slotCameraId === cameraId ? null : slotCameraId,
+      ),
+    );
   };
 
   const addCameraToGrid = (cameraId: number) => {
-    const newSlots = [...gridSlots];
-    const emptyIndex = newSlots.findIndex((s) => s === null);
-    if (emptyIndex !== -1) {
-      const existingIndex = newSlots.indexOf(cameraId);
-      if (existingIndex !== -1) newSlots[existingIndex] = null;
-      newSlots[emptyIndex] = cameraId;
-      setGridSlots(newSlots);
-    } else {
-      void alertInfo("تمام اسلات‌ها پر هستند. لطفا یک اسلات را خالی کنید.");
-    }
+    setGridSlots((previousSlots) => {
+      const nextSlots = [...previousSlots];
+      const visibleSlots = nextSlots.slice(0, gridLayout);
+      const existingIndex = visibleSlots.indexOf(cameraId);
+
+      if (existingIndex !== -1) {
+        return nextSlots;
+      }
+
+      const emptyIndex = visibleSlots.findIndex((slotCameraId) => slotCameraId === null);
+
+      if (emptyIndex !== -1) {
+        nextSlots[emptyIndex] = cameraId;
+      } else {
+        // When the layout is full, the newly selected camera replaces
+        // the last visible slot. In the 1-camera layout this replaces slot #1.
+        nextSlots[gridLayout - 1] = cameraId;
+      }
+
+      // Keep the number of active cameras strictly limited to gridLayout.
+      for (let index = gridLayout; index < nextSlots.length; index += 1) {
+        nextSlots[index] = null;
+      }
+
+      return nextSlots;
+    });
+  };
+
+  const handleGridLayoutChange = (nextLayout: 1 | 4 | 9 | 16) => {
+    setGridLayout(nextLayout);
+    setGridSlots((previousSlots) =>
+      previousSlots.map((cameraId, index) =>
+        index < nextLayout ? cameraId : null,
+      ),
+    );
   };
 
   const glassStyle = {
@@ -237,7 +302,7 @@ export default function VideosPage() {
 
   return (
     <Layout title="🎥 دیوار ویدیویی" subtitle="مدیریت و مشاهده زنده دوربین‌ها" showHeader={true} showFooter={true}>
-      <div style={{ display: "flex", height: "100%", gap: "16px", position: "relative" }}>
+      <div style={{ display: "flex", height: "100%", minHeight: 0, gap: "16px", position: "relative", overflow: "hidden" }}>
         {/* Left Sidebar - Camera List */}
         {isSidebarOpen && (
           <div
@@ -546,7 +611,7 @@ export default function VideosPage() {
         )}
 
         {/* Main Content - Video Grid (on the right) */}
-        <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: "16px", minWidth: 0 }}>
+        <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: "16px", minWidth: 0, minHeight: 0, overflow: "hidden" }}>
           {/* Top Controls */}
           <div style={{ ...glassStyle, borderRadius: "16px", padding: "12px 16px", display: "flex", gap: "12px", alignItems: "center", flexWrap: "wrap", flexShrink: 0 }}>
             {/* Layout Toggles */}
@@ -567,7 +632,7 @@ export default function VideosPage() {
                 return (
                   <button
                     key={size}
-                    onClick={() => setGridLayout(size)}
+                    onClick={() => handleGridLayoutChange(size)}
                     title={`${Math.sqrt(size)}×${Math.sqrt(size)} Grid`}
                     style={{
                       width: "38px",
@@ -629,13 +694,18 @@ export default function VideosPage() {
 
           {/* Video Grid */}
           <div
+            ref={gridContainerRef}
             style={{
               flex: 1,
               display: "grid",
-              gridTemplateColumns: `repeat(${Math.sqrt(gridLayout)}, 1fr)`,
-              gridTemplateRows: `repeat(${Math.sqrt(gridLayout)}, 1fr)`,
-              gap: "12px",
+              gridTemplateColumns: `repeat(${gridSideCount}, ${slotSize}px)`,
+              gridTemplateRows: `repeat(${gridSideCount}, ${slotSize}px)`,
+              justifyContent: "center",
+              alignContent: "center",
+              gap: `${gridGap}px`,
               minHeight: 0,
+              minWidth: 0,
+              overflow: "hidden",
             }}
           >
             {Array.from({ length: gridLayout }).map((_, index) => {
@@ -652,6 +722,12 @@ export default function VideosPage() {
                   onDragLeave={handleDragLeave}
                   style={{
                     position: "relative",
+                    boxSizing: "border-box",
+                    width: `${slotSize}px`,
+                    height: `${slotSize}px`,
+                    aspectRatio: "1 / 1",
+                    minWidth: 0,
+                    minHeight: 0,
                     borderRadius: "12px",
                     overflow: "hidden",
                     border: cameraId === null ? `2px dashed ${theme === "dark" ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.1)"}` : "2px solid transparent",
@@ -663,7 +739,23 @@ export default function VideosPage() {
                   }}
                 >
                   {cameraId !== null && camera ? (
-                    <VideoPlayer cameraId={camera.source_id} title={camera.name} isSpotlight={gridLayout === 1} onRemove={() => clearSlot(index)} />
+                    <div
+                      className={`square-video-content layout-${gridLayout}`}
+                      style={{
+                        position: "absolute",
+                        inset: 0,
+                        width: "100%",
+                        height: "100%",
+                        overflow: "hidden",
+                      }}
+                    >
+                      <VideoPlayer
+                        cameraId={camera.source_id}
+                        title={camera.name}
+                        isSpotlight={gridLayout === 1}
+                        onRemove={() => clearSlot(index)}
+                      />
+                    </div>
                   ) : (
                     <div style={{ color: theme === "dark" ? "#475569" : "#94a3b8", textAlign: "center", fontSize: "0.85rem", pointerEvents: "none" }}>
                       <div style={{ fontSize: "2rem", marginBottom: "8px", opacity: 0.5 }}>📥</div>
@@ -677,6 +769,25 @@ export default function VideosPage() {
           </div>
         </div>
       </div>
+
+      <style jsx global>{`
+        .square-video-content,
+        .square-video-content > * {
+          width: 100% !important;
+          height: 100% !important;
+          min-width: 0 !important;
+          min-height: 0 !important;
+        }
+
+        .square-video-content video,
+        .square-video-content canvas,
+        .square-video-content img {
+          width: 100% !important;
+          height: 100% !important;
+          object-fit: contain !important;
+        }
+
+      `}</style>
     </Layout>
   );
 }
