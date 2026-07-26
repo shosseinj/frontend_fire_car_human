@@ -150,7 +150,7 @@ export default function FireLogsPage() {
     if (!url) return <span>—</span>;
     return (
       <a className={styles.mediaLink} href={url} target="_blank" rel="noreferrer" title={label} aria-label={label}>
-        <ExternalLink size={15} />
+        <ExternalLink size={17} />
       </a>
     );
   }, []);

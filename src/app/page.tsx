@@ -277,8 +277,8 @@ export default function Home() {
   };
 
   const dashboardVariables = {
-    "--known-width": isKnownPanelVisible ? "clamp(252px, 20vw, 326px)" : COLLAPSED_WIDTH,
-    "--unknown-width": isUnknownPanelVisible ? "clamp(252px, 20vw, 326px)" : COLLAPSED_WIDTH,
+    "--known-width": isKnownPanelVisible ? "clamp(15.75rem, 20vw, 20.375rem)" : COLLAPSED_WIDTH,
+    "--unknown-width": isUnknownPanelVisible ? "clamp(15.75rem, 20vw, 20.375rem)" : COLLAPSED_WIDTH,
   } as CSSProperties;
 
   return (

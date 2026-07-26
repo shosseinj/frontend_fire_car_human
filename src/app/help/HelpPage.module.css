@@ -64,7 +64,7 @@
   border-radius: 999px;
   color: var(--accent);
   background: rgba(var(--accent-rgb), 0.075);
-  font-size: 0.72rem;
+  font-size: var(--app-font-size-xs);
   font-weight: 800;
 }
 
@@ -131,7 +131,7 @@
 
 .heroStats span {
   color: var(--text-secondary);
-  font-size: 0.64rem;
+  font-size: var(--app-font-size-xs);
   font-weight: 700;
   white-space: nowrap;
 }
@@ -209,7 +209,7 @@
   color: var(--text-tertiary);
   background: rgba(var(--accent-rgb), 0.035);
   font-family: inherit;
-  font-size: 0.62rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 750;
   direction: ltr;
 }
@@ -227,7 +227,7 @@
   gap: 5px;
   margin-left: 2px;
   color: var(--text-secondary);
-  font-size: 0.7rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 800;
 }
 
@@ -242,7 +242,7 @@
   border-radius: 999px;
   color: var(--text-secondary);
   background: color-mix(in srgb, var(--card-bg) 92%, transparent);
-  font-size: 0.68rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 750;
   transition: color 150ms ease, border-color 150ms ease, background 150ms ease, transform 150ms ease;
 }
@@ -290,13 +290,13 @@
   border-bottom: 1px solid var(--card-border);
   color: var(--text-primary);
   background: rgba(var(--accent-rgb), 0.04);
-  font-size: 0.78rem;
+  font-size: var(--app-font-size-xs);
   font-weight: 900;
 }
 
 .navigationHeader small {
   color: var(--text-tertiary);
-  font-size: 0.64rem;
+  font-size: var(--app-font-size-xs);
   font-weight: 700;
 }
 
@@ -366,7 +366,7 @@
 .navigationText strong {
   max-width: 100%;
   overflow: hidden;
-  font-size: 0.72rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 850;
   line-height: 1.45;
   text-overflow: ellipsis;
@@ -375,7 +375,7 @@
 
 .navigationText small {
   color: var(--text-tertiary);
-  font-size: 0.58rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 650;
 }
 
@@ -408,14 +408,14 @@
 
 .supportCard strong {
   display: block;
-  font-size: 0.72rem;
+  font-size: var(--app-font-size-xs);
   font-weight: 900;
 }
 
 .supportCard p {
   margin: 3px 0 0;
   color: var(--text-secondary);
-  font-size: 0.63rem;
+  font-size: var(--app-font-size-xs);
   line-height: 1.7;
 }
 
@@ -456,7 +456,7 @@
   display: block;
   margin-bottom: 1px;
   color: var(--accent);
-  font-size: 0.62rem;
+  font-size: var(--app-font-size-2xs);
   font-weight: 850;
 }
 
@@ -471,7 +471,7 @@
 .contentHeader p {
   margin: 2px 0 0;
   color: var(--text-secondary);
-  font-size: 0.7rem;
+  font-size: var(--app-font-size-xs);
   font-weight: 550;
   line-height: 1.65;
 }
@@ -482,7 +482,7 @@
   border-radius: 999px;
   color: var(--accent);
   background: rgba(var(--accent-rgb), 0.07);
-  font-size: 0.65rem;
+  font-size: var(--app-font-size-xs);
   font-weight: 800;
   white-space: nowrap;
 }
@@ -509,7 +509,7 @@
   border-radius: 999px;
   color: var(--accent);
   background: rgba(var(--accent-rgb), 0.07);
-  font-size: 0.62rem;
+  font-size: var(--app-font-size-xs);
   font-weight: 800;
 }
 
@@ -569,7 +569,7 @@
 .articleSummary {
   max-width: 100%;
   color: var(--text-secondary);
-  font-size: 0.67rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 550;
   line-height: 1.65;
 }
@@ -619,7 +619,7 @@
   border-radius: 9px;
   color: var(--text-secondary);
   background: rgba(var(--accent-rgb), 0.035);
-  font-size: 0.62rem;
+  font-size: var(--app-font-size-xs);
   font-weight: 750;
   text-decoration: none;
 }
@@ -642,7 +642,7 @@
 .articleParagraph {
   margin: 0;
   color: var(--text-secondary);
-  font-size: 0.74rem;
+  font-size: var(--app-font-size-xs);
   line-height: 1.95;
 }
 
@@ -654,7 +654,7 @@
 .articleBlock h4 {
   margin: 0;
   color: var(--text-primary);
-  font-size: 0.73rem;
+  font-size: var(--app-font-size-xs);
   font-weight: 900;
 }
 
@@ -673,7 +673,7 @@
   align-items: flex-start;
   gap: 9px;
   color: var(--text-secondary);
-  font-size: 0.7rem;
+  font-size: var(--app-font-size-xs);
   font-weight: 550;
   line-height: 1.85;
 }
@@ -700,7 +700,7 @@
   border-radius: 8px;
   color: var(--accent);
   background: rgba(var(--accent-rgb), 0.075);
-  font-size: 0.62rem;
+  font-size: var(--app-font-size-xs);
   font-weight: 900;
 }
 
@@ -726,14 +726,14 @@
 .callout strong {
   display: block;
   margin-bottom: 2px;
-  font-size: 0.7rem;
+  font-size: var(--app-font-size-xs);
   font-weight: 900;
 }
 
 .callout p {
   margin: 0;
   color: var(--text-secondary);
-  font-size: 0.67rem;
+  font-size: var(--app-font-size-xs);
   line-height: 1.8;
 }
 
@@ -785,7 +785,7 @@
 
 .definitionItem dt {
   color: var(--text-primary);
-  font-size: 0.68rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 900;
   line-height: 1.7;
 }
@@ -793,7 +793,7 @@
 .definitionItem dd {
   margin: 0;
   color: var(--text-secondary);
-  font-size: 0.67rem;
+  font-size: var(--app-font-size-sm);
   line-height: 1.8;
 }
 
@@ -832,7 +832,7 @@
 
 .emptyState p {
   margin: 0;
-  font-size: 0.7rem;
+  font-size: var(--app-font-size-sm);
   line-height: 1.8;
 }
 
@@ -843,7 +843,7 @@
   border-radius: 10px;
   color: #fff;
   background: var(--accent-gradient);
-  font-size: 0.68rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 850;
 }
 
@@ -856,7 +856,7 @@
   display: block;
   margin-bottom: 5px;
   color: var(--text-secondary);
-  font-size: 0.66rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 800;
 }
 
@@ -867,7 +867,7 @@
   border-radius: 12px;
   color: var(--text-primary);
   background: var(--card-bg);
-  font-size: 0.72rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 700;
 }
 
@@ -994,7 +994,7 @@
   }
 
   .heroStats span {
-    font-size: 0.55rem;
+    font-size: var(--app-font-size-xs);
   }
 
   .heroStats strong {
@@ -1002,7 +1002,7 @@
   }
 
   .searchBox input {
-    font-size: 0.72rem;
+    font-size: var(--app-font-size-sm);
   }
 
   .content {

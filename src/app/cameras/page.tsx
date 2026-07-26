@@ -427,7 +427,7 @@ export default function CamerasPage() {
                   color: "#0ea5e9",
                   cursor: "pointer",
                   fontFamily: "var(--app-font-family)",
-                  fontSize: "0.75rem",
+                  fontSize: "var(--app-font-size-sm)",
                   fontWeight: 600,
                 }}
               >
@@ -503,7 +503,7 @@ export default function CamerasPage() {
                   color: "#0ea5e9",
                   cursor: "pointer",
                   fontFamily: "var(--app-font-family)",
-                  fontSize: 12,
+                  fontSize: "var(--app-font-size-sm)",
                   fontWeight: 700,
                   whiteSpace: "nowrap",
                 }}
@@ -627,7 +627,7 @@ export default function CamerasPage() {
                   مجموعاً {activeCount.toLocaleString("fa-IR")} {isCameraTable ? "دوربین" : "ویدیوی ثابت"} ثبت شده است
                 </p>
                 {!isCameraTable && (
-                  <p style={{ fontSize: "0.75rem", color: "var(--text-muted)", margin: "3px 0 0" }}>
+                  <p style={{ fontSize: "var(--app-font-size-sm)", color: "var(--text-muted)", margin: "3px 0 0" }}>
                     از ستون عملیات برای پخش، ویرایش نام یا جایگزینی فایل و حذف ویدیوی ثابت استفاده کنید.
                   </p>
                 )}
@@ -803,7 +803,7 @@ export default function CamerasPage() {
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 12 }}>
               <div>
                 <h3 style={{ margin: 0, color: "var(--text)", fontSize: "1.05rem" }}>{previewStaticVideo.name}</h3>
-                <p dir="ltr" style={{ margin: "4px 0 0", color: "var(--text-muted)", fontSize: 12, wordBreak: "break-all" }}>
+                <p dir="ltr" style={{ margin: "4px 0 0", color: "var(--text-muted)", fontSize: "var(--app-font-size-sm)", wordBreak: "break-all" }}>
                   {staticVideoFilename(previewStaticVideo.source_uri)}
                 </p>
               </div>

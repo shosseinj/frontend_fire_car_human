@@ -697,7 +697,7 @@ function PersonDetailsContent() {
                   }}
                 />
               ) : (
-                <span style={{ fontSize: "0.6875rem" }}>بدون تصویر</span>
+                <span style={{ fontSize: "var(--app-font-size-2xs)" }}>بدون تصویر</span>
               )}
             </button>
           );
@@ -727,7 +727,7 @@ function PersonDetailsContent() {
                 color: "var(--accent)",
                 cursor: "pointer",
                 fontFamily: "inherit",
-                fontSize: "0.6875rem",
+                fontSize: "var(--app-font-size-sm)",
                 fontWeight: 800,
               }}
             >

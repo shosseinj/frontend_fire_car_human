@@ -139,7 +139,7 @@
 .brandCompactCopy strong {
   overflow: hidden;
   color: var(--auth-text);
-  font-size: 0.78rem;
+  font-size: var(--app-font-size-xs);
   font-weight: 900;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -147,7 +147,7 @@
 
 .brandCompactCopy span {
   color: var(--auth-text-muted);
-  font-size: 0.62rem;
+  font-size: var(--app-font-size-xs);
   font-weight: 650;
 }
 
@@ -168,7 +168,7 @@
   background: var(--auth-card);
   box-shadow: 0 12px 34px rgba(0, 0, 0, 0.12);
   cursor: pointer;
-  font-size: 0.75rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 850;
   transition: border-color 150ms ease, transform 150ms ease, box-shadow 150ms ease;
 }
@@ -230,7 +230,7 @@
   display: block;
   margin-top: 3px;
   color: var(--auth-text-muted);
-  font-size: 0.65rem;
+  font-size: var(--app-font-size-xs);
   line-height: 1.6;
 }
 
@@ -255,7 +255,7 @@
   display: block;
   margin-bottom: 8px;
   color: var(--auth-text-secondary);
-  font-size: 0.67rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 850;
 }
 
@@ -279,7 +279,7 @@
   color: var(--auth-text-secondary);
   background: var(--auth-card-raised);
   cursor: pointer;
-  font-size: 0.68rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 800;
   transition: border-color 150ms ease, background 150ms ease, color 150ms ease;
 }
@@ -360,7 +360,7 @@
   border-radius: 999px;
   color: var(--accent);
   background: rgba(var(--accent-rgb), 0.09);
-  font-size: 0.7rem;
+  font-size: var(--app-font-size-xs);
   font-weight: 900;
 }
 
@@ -415,14 +415,14 @@
 
 .featureItem strong {
   color: var(--auth-text);
-  font-size: 0.75rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 880;
   line-height: 1.5;
 }
 
 .featureItem span {
   color: var(--auth-text-muted);
-  font-size: 0.64rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 600;
   line-height: 1.7;
 }
@@ -466,7 +466,7 @@
   display: block;
   margin-bottom: 5px;
   color: var(--accent);
-  font-size: 0.66rem;
+  font-size: var(--app-font-size-2xs);
   font-weight: 950;
   letter-spacing: 0.04em;
 }
@@ -508,7 +508,7 @@
 .securityItem strong {
   overflow: hidden;
   color: var(--auth-text);
-  font-size: 0.68rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 850;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -517,7 +517,7 @@
 .securityItem span {
   overflow: hidden;
   color: var(--auth-text-muted);
-  font-size: 0.58rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -534,7 +534,7 @@
   border-radius: 14px;
   color: var(--auth-text-secondary);
   background: var(--auth-card-raised);
-  font-size: 0.76rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 620;
   line-height: 1.8;
 }
@@ -559,13 +559,13 @@
   justify-content: space-between;
   gap: 10px;
   color: var(--auth-text);
-  font-size: 0.78rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 850;
 }
 
 .fieldLabel small {
   color: var(--auth-text-muted);
-  font-size: 0.59rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 800;
   direction: ltr;
   letter-spacing: 0.08em;
@@ -651,7 +651,7 @@
 .fieldError {
   margin: 0 3px;
   color: var(--auth-danger);
-  font-size: 0.7rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 750;
   line-height: 1.6;
 }
@@ -662,7 +662,7 @@
   border-radius: 12px;
   color: color-mix(in srgb, var(--auth-danger) 80%, var(--auth-text));
   background: rgba(251, 113, 133, 0.09);
-  font-size: 0.75rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 800;
   line-height: 1.7;
   text-align: center;
@@ -681,7 +681,7 @@
   align-items: center;
   gap: 8px;
   color: var(--auth-text-secondary);
-  font-size: 0.72rem;
+  font-size: var(--app-font-size-xs);
   font-weight: 700;
   cursor: pointer;
   user-select: none;
@@ -696,7 +696,7 @@
 .inlineLink {
   color: var(--accent);
   text-decoration: none;
-  font-size: 0.72rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 820;
 }
 
@@ -769,7 +769,7 @@
   padding-top: 18px;
   border-top: 1px solid var(--auth-border);
   color: var(--auth-text-muted);
-  font-size: 0.65rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 700;
 }
 
@@ -780,7 +780,7 @@
   gap: 8px;
   margin-top: 15px;
   color: var(--auth-text-muted);
-  font-size: 0.64rem;
+  font-size: var(--app-font-size-xs);
   font-weight: 650;
   text-align: center;
 }

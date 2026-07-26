@@ -114,7 +114,7 @@ const TableSearch: React.FC<TableSearchProps> = ({ onSearch, placeholder = "جس
             position: "absolute",
             bottom: "-22px",
             left: "0",
-            fontSize: "0.7rem",
+            fontSize: "var(--app-font-size-sm)",
             color: theme === "dark" ? "#94a3b8" : "#64748b",
           }}
         >

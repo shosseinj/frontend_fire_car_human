@@ -544,7 +544,7 @@ export default function PersonnelRequestsPage() {
                       color: "#10b981",
                       cursor: "pointer",
                       fontFamily: "var(--app-font-family)",
-                      fontSize: "0.75rem",
+                      fontSize: "var(--app-font-size-sm)",
                     }}
                   >
                     ✅
@@ -560,7 +560,7 @@ export default function PersonnelRequestsPage() {
                       color: "#f59e0b",
                       cursor: "pointer",
                       fontFamily: "var(--app-font-family)",
-                      fontSize: "0.75rem",
+                      fontSize: "var(--app-font-size-sm)",
                     }}
                   >
                     ❌
@@ -579,7 +579,7 @@ export default function PersonnelRequestsPage() {
                     color: "var(--accent)",
                     cursor: "pointer",
                     fontFamily: "var(--app-font-family)",
-                    fontSize: "0.75rem",
+                    fontSize: "var(--app-font-size-sm)",
                   }}
                 >
                   👁️ مشاهده
@@ -780,7 +780,7 @@ export default function PersonnelRequestsPage() {
               display: "flex",
               alignItems: "center",
               gap: "10px",
-              fontSize: "0.75rem",
+              fontSize: "var(--app-font-size-sm)",
               color: isDark ? "var(--accent)" : "var(--accent)",
               flexShrink: 0,
             }}

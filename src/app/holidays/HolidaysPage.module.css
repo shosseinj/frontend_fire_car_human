@@ -58,7 +58,7 @@
   background: var(--card-bg);
   color: var(--accent);
   padding: 7px 12px;
-  font-size: 0.75rem;
+  font-size: var(--app-font-size-2xs);
   font-weight: 800;
   line-height: 1.6;
 }
@@ -139,7 +139,7 @@
 
 .statLabel {
   color: var(--text-secondary);
-  font-size: 0.75rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 850;
   line-height: 1.8;
 }
@@ -153,7 +153,7 @@
 
 .statHint {
   color: var(--text-secondary);
-  font-size: 0.75rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 750;
   line-height: 1.8;
 }
@@ -183,7 +183,7 @@
 .helpText {
   margin: 4px 0 0;
   color: var(--text-secondary);
-  font-size: 0.75rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 600;
   line-height: 2;
 }
@@ -214,7 +214,7 @@
   background: var(--card-bg);
   color: var(--text-secondary);
   padding: 5px 12px;
-  font-size: 0.6875rem;
+  font-size: var(--app-font-size-xs);
   font-weight: 850;
   line-height: 1.5;
   white-space: nowrap;
@@ -302,7 +302,7 @@
 
 .monthIndex {
   color: var(--text-secondary);
-  font-size: 0.75rem;
+  font-size: var(--app-font-size-xs);
   font-weight: 800;
   line-height: 1.7;
 }
@@ -318,7 +318,7 @@
 .monthCaption {
   margin: 0;
   color: var(--text-secondary);
-  font-size: 0.75rem;
+  font-size: var(--app-font-size-2xs);
   font-weight: 650;
   line-height: 1.8;
 }
@@ -340,7 +340,7 @@
   background: var(--card-bg);
   color: var(--accent);
   padding: 5px 12px;
-  font-size: 0.75rem;
+  font-size: var(--app-font-size-2xs);
   font-weight: 950;
   line-height: 1.5;
   white-space: nowrap;
@@ -348,7 +348,7 @@
 
 .metaPillMuted {
   color: var(--text-secondary);
-  font-size: 0.6875rem;
+  font-size: var(--app-font-size-2xs);
 }
 
 .calendarSurface {
@@ -376,7 +376,7 @@
   place-items: center;
   border-radius: 10px;
   color: var(--text-secondary);
-  font-size: 0.6875rem;
+  font-size: var(--app-font-size-xs);
   font-weight: 950;
   line-height: 1;
 }
@@ -400,7 +400,7 @@
   background: var(--card-bg);
   color: var(--text-secondary);
   font: inherit;
-  font-size: 0.75rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 950;
   line-height: 1;
   cursor: pointer;
@@ -459,7 +459,7 @@
   background: var(--accent);
   color: white;
   padding: 0 4px;
-  font-size: 0.5625rem;
+  font-size: var(--app-font-size-xs);
   font-weight: 900;
   line-height: 16px;
 }
@@ -516,7 +516,7 @@
 .sideText {
   margin: 4px 0 0;
   color: var(--text-secondary);
-  font-size: 0.75rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 600;
   line-height: 1.9;
 }
@@ -608,7 +608,7 @@
 .detailMeta {
   margin: 0;
   color: var(--text-secondary);
-  font-size: 0.75rem;
+  font-size: var(--app-font-size-2xs);
   font-weight: 600;
   line-height: 1.8;
 }
@@ -621,7 +621,7 @@
   min-height: 24px;
   border-radius: 999px;
   padding: 4px 10px;
-  font-size: 0.625rem;
+  font-size: var(--app-font-size-xs);
   font-weight: 950;
   line-height: 1.4;
 }
@@ -640,7 +640,7 @@
 .detailDescription {
   margin: 12px 0 0;
   color: var(--text-secondary);
-  font-size: 0.75rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 600;
   line-height: 1.9;
 }
@@ -683,7 +683,7 @@
 .emptyText {
   margin: 4px 0 0;
   color: var(--text-secondary);
-  font-size: 0.75rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 600;
   line-height: 1.8;
 }
@@ -734,7 +734,7 @@
 
 .switchDescription {
   color: var(--text-secondary);
-  font-size: 0.6875rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 650;
   line-height: 1.8;
 }
@@ -829,7 +829,7 @@
   background: var(--accent);
   color: white;
   padding: 5px 12px;
-  font-size: 0.75rem;
+  font-size: var(--app-font-size-xs);
   font-weight: 950;
   line-height: 1.4;
 }
@@ -885,7 +885,7 @@
 
 .fieldHint {
   color: var(--text-secondary);
-  font-size: 0.75rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 600;
   line-height: 1.8;
 }
@@ -924,7 +924,7 @@
   min-height: 32px !important;
   height: 32px !important;
   padding: 0 12px !important;
-  font-size: 0.75rem !important;
+  font-size: var(--app-font-size-sm) !important;
 }
 
 .dangerAction {

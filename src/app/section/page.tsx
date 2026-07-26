@@ -217,7 +217,7 @@ function SectionsPageContent() {
           const section = params.data;
           if (!section) return null;
           if (!canWrite && !canDelete) {
-            return <span style={{ color: "var(--text-muted)", fontSize: "0.75rem" }}>فقط مشاهده</span>;
+            return <span style={{ color: "var(--text-muted)", fontSize: "var(--app-font-size-sm)" }}>فقط مشاهده</span>;
           }
           return (
             <div style={{ display: "flex", gap: "8px", alignItems: "center", justifyContent: "center", height: "100%" }}>

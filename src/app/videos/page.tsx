@@ -274,7 +274,7 @@ export default function VideosPage() {
                 </h3>
                 <span
                   style={{
-                    fontSize: "0.75rem",
+                    fontSize: "var(--app-font-size-xs)",
                     color: theme === "dark" ? "#94a3b8" : "#64748b",
                     background: theme === "dark" ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.05)",
                     padding: "2px 10px",
@@ -330,7 +330,7 @@ export default function VideosPage() {
                   display: "flex",
                   justifyContent: "space-between",
                   marginTop: "8px",
-                  fontSize: "0.7rem",
+                  fontSize: "var(--app-font-size-sm)",
                   color: theme === "dark" ? "#94a3b8" : "#64748b",
                 }}
               >
@@ -485,7 +485,7 @@ export default function VideosPage() {
                         </div>
                         <div
                           style={{
-                            fontSize: "0.7rem",
+                            fontSize: "var(--app-font-size-sm)",
                             color: theme === "dark" ? "#94a3b8" : "#64748b",
                           }}
                         >
@@ -510,7 +510,7 @@ export default function VideosPage() {
                           background: isAssigned ? "rgba(239, 68, 68, 0.15)" : "rgba(var(--accent-rgb), 0.15)",
                           color: isAssigned ? "#ef4444" : "var(--accent)",
                           cursor: "pointer",
-                          fontSize: "0.7rem",
+                          fontSize: "var(--app-font-size-xs)",
                           fontWeight: "600",
                           transition: "all 0.2s ease",
                         }}
@@ -535,7 +535,7 @@ export default function VideosPage() {
                 padding: "12px 16px",
                 borderTop: theme === "dark" ? "1px solid rgba(255, 255, 255, 0.1)" : "1px solid rgba(0, 0, 0, 0.1)",
                 flexShrink: 0,
-                fontSize: "0.7rem",
+                fontSize: "var(--app-font-size-sm)",
                 color: theme === "dark" ? "#94a3b8" : "#64748b",
                 textAlign: "center",
               }}
@@ -554,7 +554,7 @@ export default function VideosPage() {
               <span
                 style={{
                   color: theme === "dark" ? "#94a3b8" : "#64748b",
-                  fontSize: "0.75rem",
+                  fontSize: "var(--app-font-size-sm)",
                   fontWeight: "600",
                   whiteSpace: "nowrap",
                   marginRight: "4px",
@@ -668,7 +668,7 @@ export default function VideosPage() {
                     <div style={{ color: theme === "dark" ? "#475569" : "#94a3b8", textAlign: "center", fontSize: "0.85rem", pointerEvents: "none" }}>
                       <div style={{ fontSize: "2rem", marginBottom: "8px", opacity: 0.5 }}>📥</div>
                       <p>دوربین را اینجا رها کنید</p>
-                      <p style={{ fontSize: "0.7rem", marginTop: "4px", opacity: 0.7 }}>اسلات #{index + 1}</p>
+                      <p style={{ fontSize: "var(--app-font-size-xs)", marginTop: "4px", opacity: 0.7 }}>اسلات #{index + 1}</p>
                     </div>
                   )}
                 </div>

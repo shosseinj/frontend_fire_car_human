@@ -16,7 +16,7 @@ import Layout from "../components/layout/Layout";
 import { confirmApp, toastApiError, toastSuccess, toastWarning } from "../utils/alerts";
 import TaskCard from "./components/TaskCard";
 import TaskConfigModal from "./components/TaskConfigModal";
-import { assignProcessingTasks, fetchProcessingSources, updateCameraThresholds, updateSourceDrawOptions } from "./lib/taskManagementApi";
+import { assignProcessingTasks, fetchProcessingSources, updateProcessingSourceSettings } from "./lib/taskManagementApi";
 import { readTaskWorkspace, writeTaskWorkspace } from "./lib/taskStorage";
 import styles from "./TaskManagementPage.module.css";
 import {
@@ -32,6 +32,13 @@ const createTaskId = () => {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") return crypto.randomUUID();
   return `task-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 };
+
+
+const matchesSourceIdentifier = (source: ProcessingSource, sourceId: string | null): boolean =>
+  Boolean(
+    sourceId
+    && (source.id === sourceId || source.sourceUri === sourceId || source.runtimeSourceId === sourceId),
+  );
 
 const createBlankTask = (): TaskItem => {
   const timestamp = new Date().toISOString();
@@ -74,7 +81,7 @@ export default function TaskManagementPage() {
       setSources(data);
       setTasks((current) => current.map((task) => {
         if (!task.sourceId) return task;
-        const source = data.find((item) => item.id === task.sourceId || item.sourceUri === task.sourceId);
+        const source = data.find((item) => matchesSourceIdentifier(item, task.sourceId));
         return source
           ? { ...task, sourceId: source.id, sourceName: source.name, sourceType: source.type }
           : task;
@@ -92,8 +99,12 @@ export default function TaskManagementPage() {
 
   const editingTask = tasks.find((task) => task.id === editingTaskId) ?? null;
   const usedSourceIds = useMemo(
-    () => new Set(tasks.filter((task) => task.sourceId && task.id !== editingTaskId).map((task) => task.sourceId as string)),
-    [tasks, editingTaskId],
+    () => new Set(
+      tasks
+        .filter((task) => task.sourceId && task.id !== editingTaskId)
+        .map((task) => sources.find((source) => matchesSourceIdentifier(source, task.sourceId))?.id ?? (task.sourceId as string)),
+    ),
+    [tasks, editingTaskId, sources],
   );
   const cameraCount = sources.filter((source) => source.type === "camera").length;
   const staticVideoCount = sources.filter((source) => source.type === "static-video").length;
@@ -117,7 +128,7 @@ export default function TaskManagementPage() {
     setIsSaving(true);
     try {
       const taskSource = task.sourceId
-        ? sources.find((source) => source.id === task.sourceId || source.sourceUri === task.sourceId)
+        ? sources.find((source) => matchesSourceIdentifier(source, task.sourceId))
         : undefined;
       if (taskSource?.sourceUri) await assignProcessingTasks(taskSource.sourceUri, []);
       setTasks((current) => current.filter((item) => item.id !== task.id));
@@ -165,11 +176,19 @@ export default function TaskManagementPage() {
     setIsSaving(true);
     try {
       const configuredTasks = selectedTasks.filter((task) => task.sourceId);
+      const configuredSources = configuredTasks.map((task) => ({
+        task,
+        source: sources.find((source) => matchesSourceIdentifier(source, task.sourceId)),
+      }));
       const results = await Promise.allSettled(
-        configuredTasks.map((task) => assignProcessingTasks(task.sourceId as string, [])),
+        configuredSources.map(({ source }) => {
+          const assignmentId = source?.sourceUri ?? source?.runtimeSourceId;
+          if (!assignmentId) return Promise.reject(new Error("شناسه اجرایی منبع پیدا نشد"));
+          return assignProcessingTasks(assignmentId, []);
+        }),
       );
       const failedSourceIds = new Set(
-        results.flatMap((result, index) => result.status === "rejected" ? [configuredTasks[index].sourceId as string] : []),
+        results.flatMap((result, index) => result.status === "rejected" ? [configuredSources[index].task.sourceId as string] : []),
       );
       const removableIds = new Set(
         selectedTasks.filter((task) => !task.sourceId || !failedSourceIds.has(task.sourceId)).map((task) => task.id),
@@ -202,34 +221,29 @@ export default function TaskManagementPage() {
     if (!draft.sourceId || !draft.sourceType) return;
     setIsSaving(true);
     try {
-      const selectedSource = sources.find((source) => source.id === draft.sourceId);
+      const selectedSource = sources.find((source) => matchesSourceIdentifier(source, draft.sourceId));
       if (!selectedSource?.sourceUri) throw new Error("منبع پردازشی انتخاب‌شده معتبر نیست");
       await assignProcessingTasks(selectedSource.sourceUri, draft.enabledProcesses);
 
-      let thresholdWarning = false;
-      let drawOptionsWarning = false;
+      let sourceSettingsWarning = false;
 
       if (draft.sourceType === "camera") {
         try {
-          await updateCameraThresholds(selectedSource.sourceUri, draft.enabledProcesses, draft.thresholds);
+          await updateProcessingSourceSettings(
+            selectedSource,
+            draft.enabledProcesses,
+            draft.thresholds,
+            draft.drawOptions,
+          );
         } catch (error) {
-          thresholdWarning = true;
-          toastApiError(error, "ذخیره ناقص آستانه‌ها");
-        }
-      }
-
-      if (selectedSource && draft.sourceType === "camera") {
-        try {
-          await updateSourceDrawOptions(selectedSource, draft.drawOptions);
-        } catch (error) {
-          drawOptionsWarning = true;
-          toastApiError(error, "ذخیره ناقص گزینه‌های ترسیم");
+          sourceSettingsWarning = true;
+          toastApiError(error, "ذخیره ناقص تنظیمات منبع");
         }
       }
 
       if (task.sourceId && task.sourceId !== draft.sourceId) {
         const previousSource = sources.find(
-          (source) => source.id === task.sourceId || source.sourceUri === task.sourceId,
+          (source) => matchesSourceIdentifier(source, task.sourceId),
         );
         try {
           if (previousSource?.sourceUri) await assignProcessingTasks(previousSource.sourceUri, []);
@@ -251,16 +265,17 @@ export default function TaskManagementPage() {
             ...source,
             tasks: draft.enabledProcesses.map((process) => PROCESSING_TO_BACKEND_TASK[process]),
             metadata: { ...source.metadata, ...draft.drawOptions },
+            effectiveSettings: { ...source.effectiveSettings, ...draft.thresholds },
           };
         }
-        if (task.sourceId && task.sourceId !== draft.sourceId && source.id === task.sourceId) return { ...source, tasks: [] };
+        if (task.sourceId && task.sourceId !== draft.sourceId && matchesSourceIdentifier(source, task.sourceId)) return { ...source, tasks: [] };
         return source;
       }));
       setEditingTaskId(null);
 
       if (draft.sourceType === "static-video" && draft.enabledProcesses.length > 0) {
         toastWarning("وظایف روی ویدئو اعمال شدند؛ آستانه‌ها و گزینه‌های ترسیم اختصاصی به‌دلیل محدودیت API در فضای کاری ذخیره شدند.", "ذخیره با توضیح");
-      } else if (!thresholdWarning && !drawOptionsWarning) {
+      } else if (!sourceSettingsWarning) {
         toastSuccess("وظیفه و تنظیمات پردازشی با موفقیت ذخیره شدند.", "ذخیره موفق");
       }
     } catch (error) {
@@ -337,11 +352,12 @@ export default function TaskManagementPage() {
           )}
 
           <section className={styles.taskGrid} aria-label="کارت‌های مدیریت وظایف">
-            {tasks.map((task) => (
+            {tasks.map((task, index) => (
               <TaskCard
                 key={task.id}
                 task={task}
-                source={task.sourceId ? sources.find((source) => source.id === task.sourceId) : undefined}
+                taskNumber={index + 1}
+                source={task.sourceId ? sources.find((source) => matchesSourceIdentifier(source, task.sourceId)) : undefined}
                 onOpen={() => setEditingTaskId(task.id)}
                 onDelete={() => void removeTask(task)}
                 selected={selectedTaskIds.has(task.id)}

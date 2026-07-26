@@ -816,7 +816,7 @@ export default function GeneralSettingsPage() {
             </div>
             <div className={styles.heroCopy}>
               <span className={styles.eyebrow}>
-                <Sparkles size={14} />
+                <Sparkles size={16} />
                 مرکز کنترل تنظیمات سامانه
               </span>
               <h1 className={styles.heroTitle}>تنظیمات عمومی</h1>

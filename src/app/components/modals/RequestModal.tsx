@@ -790,7 +790,7 @@ export default function RequestModal({ isOpen, onClose, onSubmit, mode = "create
                         borderRadius: "999px",
                         background: activeModeBackground,
                         color: activeModeColor,
-                        fontSize: "0.78rem",
+                        fontSize: "var(--app-font-size-xs)",
                         fontWeight: 900,
                       }}
                     >

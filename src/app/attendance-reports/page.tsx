@@ -221,7 +221,7 @@ export default function AttendanceReportsPage() {
             background: transparent;
             cursor: pointer;
             font-family: inherit;
-            font-size: 0.7rem;
+            font-size: var(--app-font-size-sm);
             font-weight: 800;
             line-height: 1;
             white-space: nowrap;
@@ -241,7 +241,7 @@ export default function AttendanceReportsPage() {
           }
 
           .attendance-pro-tab__icon {
-            font-size: 0.78rem;
+            font-size: var(--app-font-size-sm);
             line-height: 1;
           }
 
@@ -265,7 +265,7 @@ export default function AttendanceReportsPage() {
             justify-content: center;
             gap: 10px;
             color: var(--text-secondary);
-            font-size: 0.78rem;
+            font-size: var(--app-font-size-sm);
             font-weight: 800;
           }
 

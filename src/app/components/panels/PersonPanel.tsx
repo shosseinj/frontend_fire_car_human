@@ -74,9 +74,9 @@ const PersonPanel: React.FC<PersonPanelProps> = ({
   const contentRef = useRef<HTMLDivElement>(null);
 
   // Scale-dependent dimensions
-  const HEADER_HEIGHT = 80 * scale;
-  const FOOTER_HEIGHT = 45 * scale;
-  const CARD_HEIGHT = 95 * scale;
+  const HEADER_MIN_HEIGHT = 80 * scale;
+  const FOOTER_MIN_HEIGHT = 45 * scale;
+  const CARD_MIN_HEIGHT = 95 * scale;
   const GAP = 8 * scale;
 
   useEffect(() => {
@@ -252,7 +252,8 @@ const PersonPanel: React.FC<PersonPanelProps> = ({
               padding: `${18 * scale}px ${20 * scale}px`,
               borderBottom: "1px solid rgba(var(--accent-rgb), 0.15)",
               textAlign: "center" as const,
-              height: `${HEADER_HEIGHT}px`,
+              minHeight: `${HEADER_MIN_HEIGHT}px`,
+              height: "auto",
               flexShrink: 0,
               display: "flex",
               flexDirection: "column",
@@ -465,7 +466,8 @@ const PersonPanel: React.FC<PersonPanelProps> = ({
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
-                  height: `${CARD_HEIGHT}px`,
+                  minHeight: `clamp(${CARD_MIN_HEIGHT}px, ${9 * scale}rem, ${210 * scale}px)`,
+                  height: "auto",
                   border: "1px solid rgba(var(--accent-rgb), 0.1)",
                 }}
               >
@@ -522,7 +524,7 @@ const PersonPanel: React.FC<PersonPanelProps> = ({
                   transform: isSilentLoading
                     ? "translateX(2px)"
                     : hoveredCard === person.id
-                      ? `scale(1.02) translateY(-${2 * scale}px)`
+                      ? `translateY(-${2 * scale}px)`
                       : "translateX(0)",
                   opacity: draggedPersonId === person.id ? 0.45 : isSilentLoading ? 0.98 : 1,
                   flex: orientation === "horizontal" ? `0 0 clamp(${260 * scale}px, 31vw, ${340 * scale}px)` : undefined,
@@ -627,7 +629,8 @@ const PersonPanel: React.FC<PersonPanelProps> = ({
               display: "flex",
               justifyContent: "space-between",
               alignItems: "center",
-              height: `${FOOTER_HEIGHT}px`,
+              minHeight: `${FOOTER_MIN_HEIGHT}px`,
+              height: "auto",
               flexShrink: 0,
               position: "relative",
               zIndex: 5,

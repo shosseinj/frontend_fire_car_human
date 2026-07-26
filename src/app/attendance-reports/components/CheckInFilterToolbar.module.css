@@ -24,7 +24,7 @@
   height: 36px;
   border-radius: 10px;
   font: inherit;
-  font-size: 0.78125rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 650;
   white-space: nowrap;
   cursor: pointer;
@@ -55,7 +55,7 @@
   border-radius: 999px;
   background: var(--accent);
   color: #fff;
-  font-size: 0.625rem;
+  font-size: var(--app-font-size-xs);
   line-height: 1;
 }
 
@@ -160,7 +160,7 @@
   background: color-mix(in srgb, var(--accent) 9%, transparent);
   color: var(--foreground);
   font: inherit;
-  font-size: 0.65625rem;
+  font-size: var(--app-font-size-xs);
   cursor: pointer;
 }
 
@@ -215,7 +215,7 @@
 
 .panelHeader span {
   color: var(--text-secondary, var(--app-muted));
-  font-size: 0.65625rem;
+  font-size: var(--app-font-size-sm);
 }
 
 .panelBody {
@@ -235,7 +235,7 @@
 
 .field > span {
   color: var(--text-secondary, var(--app-muted));
-  font-size: 0.65625rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 650;
 }
 
@@ -250,7 +250,7 @@
   background: var(--card-bg, var(--app-surface));
   color: var(--foreground);
   font: inherit;
-  font-size: 0.75rem;
+  font-size: var(--app-font-size-sm);
   direction: ltr;
   text-align: right;
   transition: border-color 140ms ease, box-shadow 140ms ease;
@@ -272,7 +272,7 @@
   border-radius: 10px;
   background: color-mix(in srgb, var(--danger, #ef4444) 8%, transparent);
   color: var(--danger, #ef4444);
-  font-size: 0.6875rem;
+  font-size: var(--app-font-size-sm);
 }
 
 .panelMessage button {

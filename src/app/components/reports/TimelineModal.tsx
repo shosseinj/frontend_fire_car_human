@@ -338,7 +338,7 @@ const TimelineModal: React.FC<TimelineModalProps> = ({ data, onClose }) => {
                 }}
               >
                 <div style={{ width: "2px", height: "8px", background: textColors.secondary, margin: "0 auto 4px" }} />
-                <span style={{ fontSize: "0.7rem", color: textColors.secondary }}>{marker.label}</span>
+                <span style={{ fontSize: "var(--app-font-size-sm)", color: textColors.secondary }}>{marker.label}</span>
               </div>
             ))}
 
@@ -352,7 +352,7 @@ const TimelineModal: React.FC<TimelineModalProps> = ({ data, onClose }) => {
               }}
             >
               <div style={{ width: "2px", height: "12px", background: "var(--accent)", margin: "0 auto 4px" }} />
-              <span style={{ fontSize: "0.7rem", color: "var(--accent)", fontWeight: "600" }}>{WORK_START}</span>
+              <span style={{ fontSize: "var(--app-font-size-xs)", color: "var(--accent)", fontWeight: "600" }}>{WORK_START}</span>
             </div>
             <div
               style={{
@@ -364,7 +364,7 @@ const TimelineModal: React.FC<TimelineModalProps> = ({ data, onClose }) => {
               }}
             >
               <div style={{ width: "2px", height: "12px", background: "var(--accent)", margin: "0 auto 4px" }} />
-              <span style={{ fontSize: "0.7rem", color: "var(--accent)", fontWeight: "600" }}>{WORK_END}</span>
+              <span style={{ fontSize: "var(--app-font-size-2xs)", color: "var(--accent)", fontWeight: "600" }}>{WORK_END}</span>
             </div>
 
             {firstLog && firstLogTime && (
@@ -379,7 +379,7 @@ const TimelineModal: React.FC<TimelineModalProps> = ({ data, onClose }) => {
               >
                 <span
                   style={{
-                    fontSize: "0.7rem",
+                    fontSize: "var(--app-font-size-sm)",
                     color: hasEarlyArrival ? "#f59e0b" : "#22c55e",
                     fontWeight: "600",
                     whiteSpace: "nowrap",
@@ -405,7 +405,7 @@ const TimelineModal: React.FC<TimelineModalProps> = ({ data, onClose }) => {
               >
                 <span
                   style={{
-                    fontSize: "0.7rem",
+                    fontSize: "var(--app-font-size-sm)",
                     color: "#ef4444",
                     fontWeight: "600",
                     whiteSpace: "nowrap",

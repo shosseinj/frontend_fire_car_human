@@ -273,7 +273,7 @@ export default function LeaveCardexPage() {
               </span>
               <span
                 dir="ltr"
-                style={{ color: mutedText, fontFamily: "monospace", fontSize: "0.7rem" }}
+                style={{ color: mutedText, fontFamily: "monospace", fontSize: "var(--app-font-size-2xs)" }}
               >
                 {data.national_code || "---"}
               </span>
@@ -374,7 +374,7 @@ export default function LeaveCardexPage() {
                   justifyContent: "center",
                   gap: "1px",
                   padding: "3px 0",
-                  fontSize: "0.68rem",
+                  fontSize: "var(--app-font-size-xs)",
                   lineHeight: 1.25,
                   whiteSpace: "nowrap",
                 }}
@@ -427,7 +427,7 @@ export default function LeaveCardexPage() {
                 background: "rgba(var(--accent-rgb), 0.12)",
                 color: "var(--accent)",
                 cursor: "pointer",
-                fontSize: "0.72rem",
+                fontSize: "var(--app-font-size-sm)",
                 fontWeight: 800,
               }}
             >
@@ -475,7 +475,7 @@ export default function LeaveCardexPage() {
       },
       filterLabel: {
         color: isDark ? "#94a3b8" : "#64748b",
-        fontSize: "0.74rem",
+        fontSize: "var(--app-font-size-sm)",
         fontWeight: 700,
         whiteSpace: "nowrap" as const,
       },
@@ -503,7 +503,7 @@ export default function LeaveCardexPage() {
         maxWidth: "420px",
         overflow: "hidden",
         color: "#dc2626",
-        fontSize: "0.74rem",
+        fontSize: "var(--app-font-size-sm)",
         fontWeight: 700,
         textOverflow: "ellipsis",
         whiteSpace: "nowrap" as const,
@@ -553,7 +553,7 @@ export default function LeaveCardexPage() {
               background: "rgba(var(--accent-rgb), 0.11)",
               color: "var(--accent)",
               cursor: "pointer",
-              fontSize: "0.74rem",
+              fontSize: "var(--app-font-size-sm)",
               fontWeight: 800,
             }}
           >
@@ -707,7 +707,7 @@ export default function LeaveCardexPage() {
                 ],
               ].map(([label, value, color]) => (
                 <div key={String(label)}>
-                  <div style={{ color: isDark ? "#94a3b8" : "#64748b", fontSize: "0.72rem" }}>
+                  <div style={{ color: isDark ? "#94a3b8" : "#64748b", fontSize: "var(--app-font-size-2xs)" }}>
                     {label}
                   </div>
                   <div style={{ color: String(color), fontSize: "0.84rem", fontWeight: 800 }}>
@@ -768,13 +768,13 @@ export default function LeaveCardexPage() {
                     >
                       {persianMonths[month.month - 1]}
                     </div>
-                    <div style={{ color: "#0284c7", fontSize: "0.74rem", fontWeight: 700 }}>
+                    <div style={{ color: "#0284c7", fontSize: "var(--app-font-size-xs)", fontWeight: 700 }}>
                       کسب‌شده: {formatNumber(month.earned_leave_days)} روز
                     </div>
-                    <div style={{ color: "#d97706", fontSize: "0.74rem", fontWeight: 700 }}>
+                    <div style={{ color: "#d97706", fontSize: "var(--app-font-size-xs)", fontWeight: 700 }}>
                       استفاده‌شده: {formatNumber(month.used_leave_days)} روز
                     </div>
-                    <div style={{ color: remainingColor, fontSize: "0.74rem", fontWeight: 900 }}>
+                    <div style={{ color: remainingColor, fontSize: "var(--app-font-size-xs)", fontWeight: 900 }}>
                       مانده تجمعی: {formatNumber(month.remaining_leave_days)} روز
                     </div>
                   </div>

@@ -134,7 +134,7 @@ const UserMenu: React.FC<UserMenuProps> = ({ onLogout }) => {
         >
           {user?.username || "کاربر"}
         </span>
-        <span style={{ fontSize: "0.7rem", color: theme === "dark" ? "#94a3b8" : "#64748b" }}>▼</span>
+        <span style={{ fontSize: "var(--app-font-size-sm)", color: theme === "dark" ? "#94a3b8" : "#64748b" }}>▼</span>
       </button>
 
       {/* Dropdown Menu */}
@@ -210,7 +210,7 @@ const UserMenu: React.FC<UserMenuProps> = ({ onLogout }) => {
               </div>
               <div
                 style={{
-                  fontSize: "0.7rem",
+                  fontSize: "var(--app-font-size-sm)",
                   color: theme === "dark" ? "#94a3b8" : "#64748b",
                 }}
               >

@@ -448,7 +448,7 @@ function ProfileContent() {
               <p
                 style={{
                   color: "#ef4444",
-                  fontSize: "0.7rem",
+                  fontSize: "var(--app-font-size-sm)",
                   marginTop: "8px",
                   textAlign: "center",
                   maxWidth: "200px",
@@ -484,7 +484,7 @@ function ProfileContent() {
                   display: "flex",
                   alignItems: "center",
                   gap: "12px",
-                  fontSize: "0.75rem",
+                  fontSize: "var(--app-font-size-sm)",
                   color: theme === "dark" ? "#64748b" : "#94a3b8",
                   flexWrap: "wrap",
                 }}
@@ -680,7 +680,7 @@ function ProfileContent() {
                         <p
                           style={{
                             color: "#ef4444",
-                            fontSize: "0.7rem",
+                            fontSize: "var(--app-font-size-sm)",
                             marginTop: "6px",
                           }}
                         >
@@ -791,7 +791,7 @@ function ProfileContent() {
                         <p
                           style={{
                             color: "#ef4444",
-                            fontSize: "0.7rem",
+                            fontSize: "var(--app-font-size-sm)",
                             marginTop: "6px",
                           }}
                         >
@@ -902,7 +902,7 @@ function ProfileContent() {
                         <p
                           style={{
                             color: "#ef4444",
-                            fontSize: "0.7rem",
+                            fontSize: "var(--app-font-size-sm)",
                             marginTop: "6px",
                           }}
                         >
@@ -1122,7 +1122,7 @@ function ProfileContent() {
                   </h3>
                   <p
                     style={{
-                      fontSize: "0.75rem",
+                      fontSize: "var(--app-font-size-xs)",
                       color: theme === "dark" ? "#94a3b8" : "#64748b",
                     }}
                   >
@@ -1191,7 +1191,7 @@ function ProfileContent() {
                         <p
                           style={{
                             color: "#ef4444",
-                            fontSize: "0.7rem",
+                            fontSize: "var(--app-font-size-sm)",
                             marginTop: "6px",
                           }}
                         >
@@ -1242,7 +1242,7 @@ function ProfileContent() {
                         <p
                           style={{
                             color: "#ef4444",
-                            fontSize: "0.7rem",
+                            fontSize: "var(--app-font-size-sm)",
                             marginTop: "6px",
                           }}
                         >
@@ -1293,7 +1293,7 @@ function ProfileContent() {
                         <p
                           style={{
                             color: "#ef4444",
-                            fontSize: "0.7rem",
+                            fontSize: "var(--app-font-size-sm)",
                             marginTop: "6px",
                           }}
                         >

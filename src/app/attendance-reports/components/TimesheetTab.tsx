@@ -703,7 +703,7 @@ const renderStatusBadge = (status: DailyStatus) => {
         borderRadius: "999px",
         color: presentation.color,
         background: presentation.background,
-        fontSize: "0.72rem",
+        fontSize: "var(--app-font-size-sm)",
         fontWeight: 800,
         whiteSpace: "nowrap",
       }}
@@ -1408,7 +1408,7 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
                     color: isDark ? "#93c5fd" : "#2563eb",
                     cursor: "pointer",
                     fontFamily: "inherit",
-                    fontSize: "0.69rem",
+                    fontSize: "var(--app-font-size-sm)",
                     fontWeight: 800,
                     whiteSpace: "nowrap",
                   }}
@@ -1461,7 +1461,7 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
       borderRadius: "8px",
       background: isDark ? "rgba(15,23,42,0.58)" : "rgba(255,255,255,0.78)",
       color: isDark ? "#cbd5e1" : "#475569",
-      fontSize: "0.72rem",
+      fontSize: "var(--app-font-size-sm)",
       fontWeight: 700,
       whiteSpace: "nowrap" as const,
       cursor: "pointer",
@@ -1490,7 +1490,7 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
         ? "0 1px 2px rgba(0, 0, 0, 0.2)"
         : "0 1px 2px rgba(15, 23, 42, 0.08)",
       fontFamily: "inherit",
-      fontSize: "0.72rem",
+      fontSize: "var(--app-font-size-xs)",
       fontWeight: 800,
       whiteSpace: "nowrap" as const,
       transition: "opacity 140ms ease, transform 140ms ease",
@@ -1573,9 +1573,9 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
             }}
           >
             {reportExporting === "excel" ? (
-              <LoaderCircle size={15} className="animate-spin" aria-hidden />
+              <LoaderCircle size={17} className="animate-spin" aria-hidden />
             ) : (
-              <FileSpreadsheet size={15} aria-hidden />
+              <FileSpreadsheet size={17} aria-hidden />
             )}
             {reportExporting === "excel" ? "در حال ساخت اکسل..." : "خروجی اکسل"}
           </button>
@@ -1597,9 +1597,9 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
             }}
           >
             {reportExporting === "pdf" ? (
-              <LoaderCircle size={15} className="animate-spin" aria-hidden />
+              <LoaderCircle size={17} className="animate-spin" aria-hidden />
             ) : (
-              <FileText size={15} aria-hidden />
+              <FileText size={17} aria-hidden />
             )}
             {reportExporting === "pdf" ? "در حال ساخت PDF..." : "خروجی PDF"}
           </button>
@@ -1612,7 +1612,7 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
                 maxWidth: "320px",
                 overflow: "hidden",
                 color: "#dc2626",
-                fontSize: "0.72rem",
+                fontSize: "var(--app-font-size-sm)",
                 fontWeight: 700,
                 textOverflow: "ellipsis",
                 whiteSpace: "nowrap",
@@ -1756,7 +1756,7 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
                   style={{
                     margin: "5px 0 0",
                     color: isDark ? "#94a3b8" : "#64748b",
-                    fontSize: "0.76rem",
+                    fontSize: "var(--app-font-size-sm)",
                   }}
                 >
                   {middleDetailsRow.full_name} ـ {middleDetailsRow.date_jalali}
@@ -1841,7 +1841,7 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
                       style={{
                         marginBottom: "5px",
                         color: isDark ? "#94a3b8" : "#64748b",
-                        fontSize: "0.7rem",
+                        fontSize: "var(--app-font-size-sm)",
                         fontWeight: 700,
                       }}
                     >
@@ -1918,7 +1918,7 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
                     borderRadius: "10px",
                     background: "rgba(245, 158, 11, 0.1)",
                     color: isDark ? "#fcd34d" : "#b45309",
-                    fontSize: "0.78rem",
+                    fontSize: "var(--app-font-size-xs)",
                     fontWeight: 800,
                     lineHeight: 1.8,
                   }}

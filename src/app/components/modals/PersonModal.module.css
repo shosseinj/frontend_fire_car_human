@@ -21,7 +21,7 @@
   border-radius: 999px;
   background: rgba(var(--accent-rgb), 0.1);
   color: var(--accent);
-  font-size: 0.6875rem;
+  font-size: var(--app-font-size-xs);
   font-weight: 850;
 }
 
@@ -90,7 +90,7 @@
 .sectionDescription {
   margin: 0;
   color: var(--text-secondary);
-  font-size: 0.71875rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 600;
   line-height: 1.7;
 }
@@ -106,7 +106,7 @@
   border-radius: 999px;
   background: rgba(var(--accent-rgb), 0.1);
   color: var(--accent);
-  font-size: 0.6875rem;
+  font-size: var(--app-font-size-xs);
   font-weight: 900;
 }
 
@@ -129,7 +129,7 @@
 
 .label {
   color: var(--text-secondary);
-  font-size: 0.71875rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 800;
   line-height: 1.5;
 }
@@ -137,7 +137,7 @@
 .hint {
   margin: 0;
   color: var(--text-secondary);
-  font-size: 0.65625rem;
+  font-size: var(--app-font-size-sm);
   line-height: 1.6;
 }
 
@@ -160,7 +160,7 @@
   color: var(--text-secondary);
   cursor: pointer;
   font-family: inherit;
-  font-size: 0.71875rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 750;
   transition:
     transform 150ms ease,
@@ -265,13 +265,13 @@
 
 .tabCopy strong {
   color: var(--text-primary);
-  font-size: 0.75rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 900;
 }
 
 .tabCopy small {
   color: var(--text-secondary);
-  font-size: 0.65625rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 650;
 }
 
@@ -281,7 +281,7 @@
   border-radius: 12px;
   background: rgba(239, 68, 68, 0.09);
   color: #ef4444;
-  font-size: 0.71875rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 750;
   line-height: 1.7;
 }
@@ -297,7 +297,7 @@
   background: color-mix(in srgb, var(--modal-panel) 72%, transparent);
   color: var(--text-secondary);
   text-align: center;
-  font-size: 0.75rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 700;
 }
 
@@ -323,7 +323,7 @@
   color: var(--text-secondary);
   cursor: pointer;
   font-family: inherit;
-  font-size: 0.6875rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 800;
 }
 
@@ -352,13 +352,13 @@
 
 .uploadTitle {
   color: var(--text-primary);
-  font-size: 0.75rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 850;
 }
 
 .uploadDescription {
   color: var(--text-secondary);
-  font-size: 0.65625rem;
+  font-size: var(--app-font-size-sm);
   line-height: 1.5;
 }
 
@@ -377,7 +377,7 @@
   border-radius: 12px;
   background: var(--modal-field-bg);
   color: var(--text-secondary);
-  font-size: 0.6875rem;
+  font-size: var(--app-font-size-xs);
   font-weight: 750;
 }
 
@@ -518,7 +518,7 @@
   border-radius: 12px;
   background: color-mix(in srgb, var(--modal-panel) 85%, transparent);
   color: var(--text-secondary);
-  font-size: 0.65625rem;
+  font-size: var(--app-font-size-xs);
   font-weight: 800;
 }
 
@@ -542,7 +542,7 @@
   border-radius: 50%;
   background: var(--modal-field-bg);
   color: inherit;
-  font-size: 0.625rem;
+  font-size: var(--app-font-size-xs);
   font-weight: 900;
 }
 
@@ -591,7 +591,7 @@
 
 .actionDescription {
   margin: 0;
-  font-size: 0.6875rem;
+  font-size: var(--app-font-size-sm);
   line-height: 1.75;
 }
 
@@ -618,7 +618,7 @@
   display: grid;
   place-items: center;
   color: var(--text-secondary);
-  font-size: 0.6875rem;
+  font-size: var(--app-font-size-xs);
   font-weight: 900;
 }
 
@@ -764,7 +764,7 @@
   border-radius: 11px;
   background: color-mix(in srgb, var(--success) 8%, transparent);
   color: var(--text-secondary);
-  font-size: 0.65625rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 700;
   line-height: 1.7;
 }
@@ -776,7 +776,7 @@
 
 .footerSummary {
   color: var(--text-secondary);
-  font-size: 0.65625rem;
+  font-size: var(--app-font-size-sm);
   font-weight: 750;
 }
 

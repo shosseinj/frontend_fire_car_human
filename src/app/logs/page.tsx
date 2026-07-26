@@ -489,7 +489,7 @@ export default function LogsPage() {
                   <span style={{ fontSize: "1.5rem" }}>{col.icon}</span>
                   <div>
                     <h3 style={{ fontSize: "1.1rem", fontWeight: "700", color: col.color, margin: 0 }}>{col.title}</h3>
-                    <span style={{ fontSize: "0.7rem", color: theme === "dark" ? "#94a3b8" : "#64748b" }}>{col.description}</span>
+                    <span style={{ fontSize: "var(--app-font-size-sm)", color: theme === "dark" ? "#94a3b8" : "#64748b" }}>{col.description}</span>
                   </div>
                 </div>
                 <span
@@ -553,7 +553,7 @@ export default function LogsPage() {
                   style={{
                     padding: "8px",
                     textAlign: "center",
-                    fontSize: "0.7rem",
+                    fontSize: "var(--app-font-size-sm)",
                     color: theme === "dark" ? "#64748b" : "#94a3b8",
                     borderTop: `1px solid ${col.color}15`,
                     opacity: 0.6,

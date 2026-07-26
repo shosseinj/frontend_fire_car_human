@@ -66,7 +66,7 @@ ActionBtn.displayName = "ActionBtn";
 
 // ─── FilterLabel ──────────────────────────────────────────────
 export const FilterLabel = ({ children }: { children: ReactNode }) => (
-  <span style={{ color: token.muted, fontSize: "0.75rem", fontWeight: 600, whiteSpace: "nowrap" as const }}>{children}</span>
+  <span style={{ color: token.muted, fontSize: "var(--app-font-size-sm)", fontWeight: 600, whiteSpace: "nowrap" as const }}>{children}</span>
 );
 
 // ─── FilterGroup ──────────────────────────────────────────────
@@ -187,7 +187,7 @@ export const PersonnelCell = memo(({ row, isDark }: { row: { full_name?: string;
     <span style={{ fontWeight: 700, color: isDark ? "#f1f5f9" : "#0f172a", fontSize: "0.93rem" }}>
       {row.full_name || "—"}
     </span>
-    <span style={{ fontFamily: "'Space Mono',monospace", fontSize: "0.72rem", color: token.muted }}>
+    <span style={{ fontFamily: "'Space Mono',monospace", fontSize: "var(--app-font-size-2xs)", color: token.muted }}>
       {row.person || "—"}
     </span>
   </div>

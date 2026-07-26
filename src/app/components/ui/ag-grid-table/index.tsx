@@ -2142,7 +2142,7 @@ export default function AGGridTable<
         background: var(--accent-soft, rgba(var(--accent-rgb, 79, 70, 229), 0.08)) !important;
         color: var(--foreground, var(--ag-grid-table-theme-text, #111)) !important;
         font-weight: 700 !important;
-        font-size: 0.75rem !important;
+        font-size: var(--app-font-size-sm) !important;
         text-transform: uppercase !important;
         letter-spacing: 0.05em !important;
         padding: 6px 10px !important;
@@ -2154,7 +2154,7 @@ export default function AGGridTable<
         color: var(--foreground, var(--ag-grid-table-theme-text, #111)) !important;
         border: 1px solid var(--card-border, var(--ag-grid-table-theme-border, #e5e7eb)) !important;
         border-radius: 6px !important;
-        font-size: 0.75rem !important;
+        font-size: var(--app-font-size-sm) !important;
         font-weight: 800 !important;
         padding: 4px 10px !important;
         margin: 2px !important;

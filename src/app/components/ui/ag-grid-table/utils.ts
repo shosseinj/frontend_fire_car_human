@@ -149,13 +149,13 @@ export function createJalaliDateFilter() {
       const months = ['فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور', 'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند'];
       this.gui.innerHTML = `
 <style>
-.jf-label{font-size:0.6875rem;color:#64748b;margin-bottom:4px;display:block}
+.jf-label{font-size: var(--app-font-size-2xs);color:#64748b;margin-bottom:4px;display:block}
 .jf-select,.jf-input{width:100%;padding:6px 8px;border:1px solid #e2e8f0;border-radius:6px;font-size:0.8125rem;outline:none;background:#fff;color:#1e293b}
 .jf-select:focus,.jf-input:focus{border-color:#6366f1}
 .jf-row{margin-bottom:12px}
 .jf-mini{display:flex;gap:4px}
 .jf-mini input{width:60px;text-align:center;padding:4px;border:1px solid #e2e8f0;border-radius:6px;font-size:0.8125rem}
-.jf-btn{padding:6px 12px;border-radius:6px;font-size:0.75rem;cursor:pointer;border:none}
+.jf-btn{padding:6px 12px;border-radius:6px;font-size: var(--app-font-size-xs);cursor:pointer;border:none}
 .jf-apply{background:#6366f1;color:#fff}
 .jf-reset{background:#f1f5f9;color:#475569}
 .jf-btns{display:flex;gap:8px;margin-top:16px}
@@ -173,7 +173,7 @@ export function createJalaliDateFilter() {
   <label class="jf-label">تاریخ (شمسی)</label>
   <div class="jf-mini">
     <input id="jf-year" type="number" placeholder="سال" value="${j.jy}" min="1300" max="1499"/>
-    <select id="jf-month" style="flex:1;padding:4px;border:1px solid #e2e8f0;border-radius:6px;font-size:0.75rem">
+    <select id="jf-month" style="flex:1;padding:4px;border:1px solid #e2e8f0;border-radius:6px;font-size: var(--app-font-size-2xs)">
       ${months.map((m, i) => `<option value="${i + 1}"${i + 1 === j.jm ? ' selected' : ''}>${m}</option>`).join('')}
     </select>
     <input id="jf-day" type="number" placeholder="روز" value="${j.jd}" min="1" max="31"/>
@@ -183,7 +183,7 @@ export function createJalaliDateFilter() {
   <label class="jf-label">تاریخ پایان (شمسی)</label>
   <div class="jf-mini">
     <input id="jf-year2" type="number" placeholder="سال" value="${j.jy}" min="1300" max="1499"/>
-    <select id="jf-month2" style="flex:1;padding:4px;border:1px solid #e2e8f0;border-radius:6px;font-size:0.75rem">
+    <select id="jf-month2" style="flex:1;padding:4px;border:1px solid #e2e8f0;border-radius:6px;font-size: var(--app-font-size-2xs)">
       ${months.map((m, i) => `<option value="${i + 1}"${i + 1 === j.jm ? ' selected' : ''}>${m}</option>`).join('')}
     </select>
     <input id="jf-day2" type="number" placeholder="روز" value="${j.jd}" min="1" max="31"/>

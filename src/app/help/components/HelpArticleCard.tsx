@@ -150,14 +150,14 @@ export default function HelpArticleCard({
             <div className={styles.articleMeta}>
               {article.route ? (
                 <Link href={article.route} className={styles.routeLink}>
-                  <MapPin size={15} aria-hidden="true" />
+                  <MapPin size={17} aria-hidden="true" />
                   <span>{article.routeLabel ?? "بازکردن بخش"}</span>
-                  <ExternalLink size={13} aria-hidden="true" />
+                  <ExternalLink size={15} aria-hidden="true" />
                 </Link>
               ) : null}
               {article.access ? (
                 <span className={styles.accessBadge}>
-                  <ShieldCheck size={15} aria-hidden="true" />
+                  <ShieldCheck size={17} aria-hidden="true" />
                   {article.access}
                 </span>
               ) : null}

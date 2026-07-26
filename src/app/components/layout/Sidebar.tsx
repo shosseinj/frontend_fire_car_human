@@ -653,7 +653,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
         .ai-brand__subtitle {
           margin-top: 8px;
           color: var(--text-secondary);
-          font-size: 0.78rem;
+          font-size: var(--app-font-size-sm);
           font-weight: 700;
         }
 
@@ -801,7 +801,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
           border-radius: 999px;
           color: var(--accent);
           background: rgba(var(--accent-rgb, 99, 102, 241), 0.12);
-          font-size: 0.68rem;
+          font-size: var(--app-font-size-xs);
           font-weight: 950;
         }
 

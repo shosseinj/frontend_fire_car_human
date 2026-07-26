@@ -76,7 +76,7 @@ const VideoStats: React.FC<VideoStatsProps> = ({ isPlaying, fps, frameCount, con
             </span>
             <span
               style={{
-                fontSize: "0.7rem",
+                fontSize: "var(--app-font-size-2xs)",
                 color: "#94a3b8",
                 textTransform: "uppercase" as const,
                 letterSpacing: "0.5px",
