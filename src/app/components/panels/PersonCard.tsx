@@ -130,9 +130,21 @@ type PersonCardProps = {
   onShowDetails?: (person: PersonCardProps["person"]) => void;
   imageWidth?: number;
   scale?: number;
+  layout?: "vertical" | "horizontal";
 };
 
-const PersonCard: React.FC<PersonCardProps> = ({ person, isLatest = false, isHovered = false, onClick, onShowImage, onShowVideo, onShowDetails, imageWidth = 60, scale = 1 }) => {
+const PersonCard: React.FC<PersonCardProps> = ({
+  person,
+  isLatest = false,
+  isHovered = false,
+  onClick,
+  onShowImage,
+  onShowVideo,
+  onShowDetails,
+  imageWidth = 60,
+  scale = 1,
+  layout = "vertical",
+}) => {
   const router = useRouter();
   const { theme } = useTheme();
   const [imageStatus, setImageStatus] = useState({
@@ -143,7 +155,10 @@ const PersonCard: React.FC<PersonCardProps> = ({ person, isLatest = false, isHov
   const [localHovered, setLocalHovered] = useState(false);
 
   const hovered = isHovered || localHovered;
-  const cardHeight = `clamp(${116 * scale}px, ${9 * scale}rem, ${210 * scale}px)`;
+  const isHorizontalLayout = layout === "horizontal";
+  const cardHeight = isHorizontalLayout
+    ? "clamp(9.75rem, 10.5vw, 12rem)"
+    : `clamp(${116 * scale}px, ${9 * scale}rem, ${210 * scale}px)`;
   const rawDisplayImageUrl = person.face_image_url || logFaceUrl(person as LogMediaLike) || "";
   const displayImageUrl = withMediaVersion(
     rawDisplayImageUrl,
@@ -273,7 +288,7 @@ const PersonCard: React.FC<PersonCardProps> = ({ person, isLatest = false, isHov
         cursor: "pointer",
         position: "relative",
         overflow: "hidden",
-        height: cardHeight,
+        height: isHorizontalLayout ? "100%" : cardHeight,
         minHeight: cardHeight,
         display: "flex",
         alignItems: "center",
@@ -494,14 +509,16 @@ const PersonCard: React.FC<PersonCardProps> = ({ person, isLatest = false, isHov
         {/* Bottom Info Row */}
         <div
           style={{
-            display: "flex",
+            display: isHorizontalLayout ? "grid" : "flex",
+            gridTemplateColumns: isHorizontalLayout ? "minmax(0, 1fr) auto" : undefined,
             alignItems: "center",
             justifyContent: "space-between",
             gap: `${6 * scale}px`,
-            flexWrap: "wrap",
+            flexWrap: isHorizontalLayout ? undefined : "wrap",
             alignContent: "center",
             marginTop: "auto",
             minWidth: 0,
+            width: "100%",
           }}
         >
           {/* Area Badge */}
@@ -515,6 +532,7 @@ const PersonCard: React.FC<PersonCardProps> = ({ person, isLatest = false, isHov
               borderRadius: `${20 * scale}px`,
               border: "1px solid rgba(var(--accent-rgb), 0.2)",
               maxWidth: "100%",
+              minWidth: 0,
               overflow: "hidden",
               textOverflow: "ellipsis",
               whiteSpace: "nowrap",
@@ -559,11 +577,22 @@ const PersonCard: React.FC<PersonCardProps> = ({ person, isLatest = false, isHov
 
           {/* Confidence Ring */}
           {person.confidence > 0 && (
-            <div style={{ display: "flex", alignItems: "center", gap: `${4 * scale}px` }}>
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: `${6 * scale}px`,
+                gridColumn: isHorizontalLayout ? "1 / -1" : undefined,
+                width: isHorizontalLayout ? "100%" : undefined,
+                minWidth: 0,
+              }}
+            >
               <div
                 style={{
-                  width: `${48 * scale}px`,
-                  height: `${6 * scale}px`,
+                  width: isHorizontalLayout ? "auto" : `${48 * scale}px`,
+                  flex: isHorizontalLayout ? 1 : undefined,
+                  minWidth: isHorizontalLayout ? `${90 * scale}px` : undefined,
+                  height: `${7 * scale}px`,
                   background: theme === "dark" ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.08)",
                   borderRadius: `${3 * scale}px`,
                   overflow: "hidden",

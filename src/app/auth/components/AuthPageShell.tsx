@@ -9,7 +9,6 @@ import {
   Palette,
   Settings2,
   ShieldCheck,
-  Sparkles,
   Sun,
   Type,
   X,
@@ -154,16 +153,6 @@ export default function AuthPageShell({
       <div className={`${styles.ambientOrb} ${styles.ambientOrbSecondary}`} aria-hidden="true" />
 
       <header className={styles.topbar}>
-        <div className={styles.brandCompact} aria-label="سامانه نیکان">
-          <span className={styles.brandCompactMark}>
-            <BrandIcon size={19} strokeWidth={1.9} aria-hidden="true" />
-          </span>
-          <span className={styles.brandCompactCopy}>
-            <strong>سامانه هوشمند نیکان</strong>
-            <span>درگاه امن سازمانی</span>
-          </span>
-        </div>
-
         <div className={styles.appearanceWrap}>
           <button
             type="button"
@@ -227,7 +216,7 @@ export default function AuthPageShell({
 
                 <div className={styles.appearanceSection}>
                   <span className={styles.appearanceLabel}>
-                    <Palette size={16} /> رنگ پوسته
+                    <Palette size={14} /> رنگ پوسته
                   </span>
                   <div className={styles.paletteGrid} role="radiogroup" aria-label="رنگ پوسته">
                     {palettes.map((item) => {
@@ -245,7 +234,7 @@ export default function AuthPageShell({
                           style={{ "--palette-color": item.color } as CSSProperties}
                           onClick={() => applyPalette(item.value)}
                         >
-                          {selected && <Check size={17} strokeWidth={3} />}
+                          {selected && <Check size={15} strokeWidth={3} />}
                         </button>
                       );
                     })}
@@ -255,7 +244,7 @@ export default function AuthPageShell({
                 {themeContext.setFontScale && (
                   <div className={styles.appearanceSection}>
                     <span className={styles.appearanceLabel}>
-                      <Type size={16} /> اندازه متن
+                      <Type size={14} /> اندازه متن
                     </span>
                     <div className={styles.optionGrid}>
                       {fontScaleLabels.map((item) => (
@@ -276,7 +265,7 @@ export default function AuthPageShell({
                 {themeContext.setTextTone && (
                   <div className={styles.appearanceSection}>
                     <span className={styles.appearanceLabel}>
-                      <Contrast size={16} /> کنتراست نوشته‌ها
+                      <Contrast size={14} /> کنتراست نوشته‌ها
                     </span>
                     <div className={styles.optionGrid}>
                       {textToneLabels.map((item) => (
@@ -301,14 +290,36 @@ export default function AuthPageShell({
 
       <section className={styles.shell}>
         <aside className={styles.heroPanel}>
-          <span className={styles.heroBadge}>
-            <Sparkles size={16} />
-            {heroBadge}
-          </span>
+          <span className={styles.heroBadge}>{heroBadge}</span>
           <h1 className={styles.heroTitle}>{heroTitle}</h1>
           <p className={styles.heroDescription}>{heroDescription}</p>
 
           <div className={styles.featureList}>
+            <div className={styles.processVisual} data-variant={variant} aria-hidden="true">
+              <span className={`${styles.processOrbit} ${styles.processOrbitOuter}`} />
+              <span className={`${styles.processOrbit} ${styles.processOrbitInner}`} />
+              <span className={styles.processBeam} />
+              <span className={styles.processCore}>
+                <BrandIcon size={30} strokeWidth={1.7} />
+              </span>
+            </div>
+
+            <div className={styles.processStatus}>
+              <span className={styles.processStatusDot} />
+              <span className={styles.processStatusCopy}>
+                <strong>
+                  {variant === "login"
+                    ? "آماده دریافت اطلاعات ورود"
+                    : "آماده ثبت درخواست بازیابی"}
+                </strong>
+                <span>
+                  {variant === "login"
+                    ? "پس از تکمیل فرم، دسترسی حساب بررسی می‌شود."
+                    : "نام کاربری برای ارسال راهنمای بازیابی بررسی می‌شود."}
+                </span>
+              </span>
+            </div>
+
             {features.map((feature) => (
               <article key={feature.title} className={styles.featureItem}>
                 <span className={styles.featureIcon}>{feature.icon}</span>
@@ -322,7 +333,7 @@ export default function AuthPageShell({
         <div className={styles.cardColumn}>
           <section className={styles.authCard}>{children}</section>
           <div className={styles.pageSecurityNote}>
-            <ShieldCheck size={17} />
+            <ShieldCheck size={15} />
             ارتباط با سامانه در بستر امن انجام می‌شود.
           </div>
         </div>
