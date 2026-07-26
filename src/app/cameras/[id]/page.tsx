@@ -99,7 +99,7 @@ export default function CameraDetailsPage() {
                 minHeight: 360,
               }}
             >
-              <VideoPlayer cameraId={camera.source_id} title={camera.name} />
+              <VideoPlayer sourceId={camera.source_id} title={camera.name} />
             </section>
 
             <section

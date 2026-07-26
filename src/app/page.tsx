@@ -16,16 +16,14 @@ import { toastError, toastInfo, toastSuccess } from "./utils/alerts";
 import { formatConfidenceThreshold, type LogCategory } from "./utils/logConfidence";
 import { buildDetectionPatchFromLogResponse, updateLogPerson } from "./utils/logReclassification";
 import { matchLogPersonToPersonnel } from "./utils/logPersonSelection";
-import { fetchCameraRecords } from "./services/cameraApi";
+import { fetchPlayableSources } from "./services/playableSourceApi";
+import {
+  findPlayableSourceByReference,
+  playableSourceTypeLabel,
+  type PlayableSource,
+} from "./types/playableSource";
 import styles from "./Dashboard.module.css";
 import modalStyles from "./components/modals/AppModal.module.css";
-
-interface SelectorCamera {
-  id: string;
-  wsId: string;
-  name: string;
-  location: string;
-}
 
 interface PersonnelOptionSource {
   id: number;
@@ -37,93 +35,106 @@ interface PersonnelOptionSource {
 type ManualTarget = Exclude<LogCategory, "middle">;
 type DragState = { person: DetectionPerson; category: LogCategory } | null;
 
-const MAX_CAMERAS_LIMIT = 16;
+const MAX_SOURCES_LIMIT = 16;
+// Keep the legacy key so existing camera-only selections migrate automatically.
 const STORAGE_KEY = "user_selected_cameras";
 const COLLAPSED_WIDTH = "46px";
 
+const describePlayableSource = (source: PlayableSource): string =>
+  source.tasks.length > 0
+    ? source.tasks.join("، ")
+    : `${playableSourceTypeLabel(source.type)} · ${source.frameWidth}×${source.frameHeight}`;
+
 export default function Home() {
   const router = useRouter();
-  const [spotlightCameraId, setSpotlightCameraId] = useState<string | null>(null);
+  const [spotlightSourceKey, setSpotlightSourceKey] = useState<string | null>(null);
   const [isKnownPanelVisible, setIsKnownPanelVisible] = useState(true);
   const [isUnknownPanelVisible, setIsUnknownPanelVisible] = useState(true);
-  const [selectedCameraIds, setSelectedCameraIds] = useState<string[]>([]);
+  const [selectedSourceKeys, setSelectedSourceKeys] = useState<string[]>([]);
   const [isSelectorOpen, setIsSelectorOpen] = useState(false);
   const [isLoadingStorage, setIsLoadingStorage] = useState(true);
-  const [cameras, setCameras] = useState<SelectorCamera[]>([]);
-  const [isLoadingCameras, setIsLoadingCameras] = useState(true);
-  const [cameraError, setCameraError] = useState<string | null>(null);
+  const [sources, setSources] = useState<PlayableSource[]>([]);
+  const [isLoadingSources, setIsLoadingSources] = useState(true);
+  const [sourceError, setSourceError] = useState<string | null>(null);
   const [personnelList, setPersonnelList] = useState<PersonnelOptionSource[]>([]);
   const [selectedPersonnelId, setSelectedPersonnelId] = useState<number>(0);
   const [pendingKnownLog, setPendingKnownLog] = useState<DetectionPerson | null>(null);
   const [dragState, setDragState] = useState<DragState>(null);
   const [moveBusyId, setMoveBusyId] = useState<number | null>(null);
 
-  const loadSavedSelections = useCallback((availableCameras: SelectorCamera[]) => {
+  const loadSavedSelections = useCallback((availableSources: PlayableSource[]) => {
     try {
-      const savedCameras = localStorage.getItem(STORAGE_KEY);
-      if (savedCameras && availableCameras.length > 0) {
-        const parsed: unknown = JSON.parse(savedCameras);
+      const savedSources = localStorage.getItem(STORAGE_KEY);
+      if (savedSources && availableSources.length > 0) {
+        const parsed: unknown = JSON.parse(savedSources);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          const validCameras = parsed
-            .filter((id): id is string => typeof id === "string")
-            .flatMap((savedId) => {
-              const camera = availableCameras.find(
-                (item) => item.id === savedId || item.wsId === savedId,
+          const validSourceKeys = parsed
+            .filter(
+              (value): value is string | number =>
+                typeof value === "string" || typeof value === "number",
+            )
+            .flatMap((savedReference) => {
+              const source = findPlayableSourceByReference(
+                availableSources,
+                String(savedReference),
               );
-              return camera ? [camera.id] : [];
+              return source ? [source.key] : [];
             });
-          setSelectedCameraIds(validCameras.length > 0 ? [...new Set(validCameras)] : [availableCameras[0].id]);
+          setSelectedSourceKeys(
+            validSourceKeys.length > 0
+              ? [...new Set(validSourceKeys)]
+              : [availableSources[0].key],
+          );
         } else {
-          setSelectedCameraIds([availableCameras[0].id]);
+          setSelectedSourceKeys([availableSources[0].key]);
         }
-      } else if (availableCameras.length > 0) {
-        setSelectedCameraIds([availableCameras[0].id]);
+      } else if (availableSources.length > 0) {
+        setSelectedSourceKeys([availableSources[0].key]);
       }
     } catch (error) {
-      console.error("Error loading saved cameras:", error);
-      if (availableCameras.length > 0) setSelectedCameraIds([availableCameras[0].id]);
+      console.error("Error loading saved video sources:", error);
+      if (availableSources.length > 0) {
+        setSelectedSourceKeys([availableSources[0].key]);
+      }
     } finally {
       setIsLoadingStorage(false);
     }
   }, []);
 
-  const fetchCameras = useCallback(async () => {
+  const fetchSources = useCallback(async () => {
     try {
-      setIsLoadingCameras(true);
-      setCameraError(null);
-      const data = (await fetchCameraRecords({ cache: "no-store" })).filter(
-        (camera) => camera.enabled,
-      );
-      if (data.length > 0) {
-        const selectorCameras = data.map((camera) => ({
-          id: String(camera.id),
-          wsId: camera.source_id,
-          name: camera.name || `دوربین ${camera.id}`,
-          location:
-            camera.tasks.length > 0
-              ? camera.tasks.join("، ")
-              : `${camera.frame_width}×${camera.frame_height}`,
-        }));
-        setCameras(selectorCameras);
-        loadSavedSelections(selectorCameras);
+      setIsLoadingSources(true);
+      setSourceError(null);
+      const result = await fetchPlayableSources({ cache: "no-store" });
+      const enabledSources = result.sources.filter((source) => source.enabled);
+
+      setSources(enabledSources);
+      setSourceError(result.issues.length > 0 ? result.issues.join(" · ") : null);
+      if (enabledSources.length > 0) {
+        loadSavedSelections(enabledSources);
       } else {
-        setCameraError("هیچ دوربین فعالی یافت نشد");
-        setCameras([]);
+        if (result.issues.length === 0) {
+          setSourceError("هیچ دوربین یا ویدئوی ثابت فعالی یافت نشد");
+        }
         setIsLoadingStorage(false);
       }
     } catch (error) {
-      console.error("Error fetching cameras:", error);
-      setCameraError(error instanceof Error ? error.message : "خطا در دریافت لیست دوربین‌ها");
-      setCameras([]);
+      console.error("Error fetching video sources:", error);
+      setSourceError(
+        error instanceof Error
+          ? error.message
+          : "خطا در دریافت فهرست منابع ویدیویی",
+      );
+      setSources([]);
       setIsLoadingStorage(false);
     } finally {
-      setIsLoadingCameras(false);
+      setIsLoadingSources(false);
     }
   }, [loadSavedSelections]);
 
   useEffect(() => {
     const initializationTimer = window.setTimeout(() => {
-      void fetchCameras();
+      void fetchSources();
       void (async () => {
         try {
           const response = await authFetch(`${URLs.fastapi.personnel}/?skip=0&limit=1000`, {
@@ -139,29 +150,45 @@ export default function Home() {
     }, 0);
 
     return () => window.clearTimeout(initializationTimer);
-  }, [fetchCameras]);
+  }, [fetchSources]);
 
   useEffect(() => {
-    if (!isLoadingStorage && selectedCameraIds.length > 0 && cameras.length > 0) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(selectedCameraIds));
+    if (!isLoadingStorage && selectedSourceKeys.length > 0 && sources.length > 0) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(selectedSourceKeys));
     }
-  }, [selectedCameraIds, isLoadingStorage, cameras.length]);
+  }, [selectedSourceKeys, isLoadingStorage, sources.length]);
 
-  const allCameras = useMemo(() => cameras.filter((camera) => selectedCameraIds.includes(camera.id)), [cameras, selectedCameraIds]);
+  const allSources = useMemo(
+    () => sources.filter((source) => selectedSourceKeys.includes(source.key)),
+    [sources, selectedSourceKeys],
+  );
 
-  const resolvedSpotlightCameraId = spotlightCameraId && allCameras.some((camera) => camera.id === spotlightCameraId) ? spotlightCameraId : (allCameras[0]?.id ?? null);
-  const spotlightCamera = resolvedSpotlightCameraId ? (allCameras.find((camera) => camera.id === resolvedSpotlightCameraId) ?? null) : null;
-  const otherCameras = resolvedSpotlightCameraId ? allCameras.filter((camera) => camera.id !== resolvedSpotlightCameraId) : [];
-  const leftPreviewCameras = otherCameras.filter((_, index) => index % 2 === 0);
-  const rightPreviewCameras = otherCameras.filter((_, index) => index % 2 === 1);
-  const selectedCameraCount = allCameras.length;
-  const previewCameraCount = otherCameras.length;
-  const hasMultipleSelectedCameras = selectedCameraCount > 1;
-  const hasLeftPreviewCameras = leftPreviewCameras.length > 0;
-  const hasRightPreviewCameras = rightPreviewCameras.length > 0;
-  const videoGridLayoutClass = hasLeftPreviewCameras && hasRightPreviewCameras ? styles.videoGridBoth : hasLeftPreviewCameras ? styles.videoGridLeftOnly : styles.videoGridRightOnly;
+  const resolvedSpotlightSourceKey =
+    spotlightSourceKey &&
+    allSources.some((source) => source.key === spotlightSourceKey)
+      ? spotlightSourceKey
+      : (allSources[0]?.key ?? null);
+  const spotlightSource = resolvedSpotlightSourceKey
+    ? allSources.find((source) => source.key === resolvedSpotlightSourceKey) ?? null
+    : null;
+  const otherSources = resolvedSpotlightSourceKey
+    ? allSources.filter((source) => source.key !== resolvedSpotlightSourceKey)
+    : [];
+  const leftPreviewSources = otherSources.filter((_, index) => index % 2 === 0);
+  const rightPreviewSources = otherSources.filter((_, index) => index % 2 === 1);
+  const selectedSourceCount = allSources.length;
+  const previewSourceCount = otherSources.length;
+  const hasMultipleSelectedSources = selectedSourceCount > 1;
+  const hasLeftPreviewSources = leftPreviewSources.length > 0;
+  const hasRightPreviewSources = rightPreviewSources.length > 0;
+  const videoGridLayoutClass =
+    hasLeftPreviewSources && hasRightPreviewSources
+      ? styles.videoGridBoth
+      : hasLeftPreviewSources
+        ? styles.videoGridLeftOnly
+        : styles.videoGridRightOnly;
 
-  const { thresholds } = useEffectiveConfidenceThresholds(spotlightCamera?.wsId ?? null);
+  const { thresholds } = useEffectiveConfidenceThresholds(spotlightSource?.runtimeSourceId ?? null);
 
   const {
     leftLogs,
@@ -172,7 +199,7 @@ export default function Home() {
     refresh: refreshPersons,
   } = useDetections({
     fallbackThresholds: thresholds,
-    preferEffectiveThresholds: selectedCameraCount === 1,
+    preferEffectiveThresholds: selectedSourceCount === 1,
   });
 
   const personnelOptions = useMemo(
@@ -190,10 +217,10 @@ export default function Home() {
     router.push(`/person/${encodeURIComponent(personName)}${params.toString() ? `?${params.toString()}` : ""}`);
   };
 
-  const handleCameraSelectionChange = (selectedIds: string[]) => {
-    setSelectedCameraIds(selectedIds);
-    if (spotlightCameraId && !selectedIds.includes(spotlightCameraId)) {
-      setSpotlightCameraId(selectedIds[0] || null);
+  const handleSourceSelectionChange = (selectedIds: string[]) => {
+    setSelectedSourceKeys(selectedIds);
+    if (spotlightSourceKey && !selectedIds.includes(spotlightSourceKey)) {
+      setSpotlightSourceKey(selectedIds[0] || null);
     }
   };
 
@@ -324,77 +351,95 @@ export default function Home() {
         <section className={styles.centerColumn}>
           <div className={styles.selectorBar}>
             <CameraSelector
-              availableCameras={cameras.map((camera) => ({
-                id: camera.id,
-                name: camera.name,
-                location: camera.location,
+              availableSources={sources.map((source) => ({
+                id: source.key,
+                name: source.name,
+                type: source.type,
+                location: describePlayableSource(source),
               }))}
-              selectedCameraIds={selectedCameraIds}
-              onSelectionChange={handleCameraSelectionChange}
+              selectedSourceIds={selectedSourceKeys}
+              onSelectionChange={handleSourceSelectionChange}
               isOpen={isSelectorOpen}
               onOpenChange={setIsSelectorOpen}
-              maxSelection={MAX_CAMERAS_LIMIT}
+              maxSelection={MAX_SOURCES_LIMIT}
             />
+            {sourceError && sources.length > 0 && (
+              <div
+                role="status"
+                style={{
+                  marginTop: "6px",
+                  padding: "6px 10px",
+                  border: "1px solid rgba(245, 158, 11, 0.35)",
+                  borderRadius: "9px",
+                  background: "rgba(245, 158, 11, 0.12)",
+                  color: "#d97706",
+                  fontSize: "var(--app-font-size-sm)",
+                  lineHeight: 1.6,
+                }}
+              >
+                بخشی از منابع همگام نشد: {sourceError}
+              </div>
+            )}
           </div>
 
           <div className={styles.videoStage}>
-            {isLoadingCameras || (isLoadingStorage && cameras.length === 0) ? (
+            {isLoadingSources || (isLoadingStorage && sources.length === 0) ? (
               <div className={styles.emptyVideo} role="status">
                 <div className={styles.spinner} />
-                <span>در حال بارگذاری دوربین‌ها...</span>
+                <span>در حال بارگذاری منابع ویدیویی...</span>
               </div>
-            ) : selectedCameraCount === 0 ? (
+            ) : selectedSourceCount === 0 ? (
               <div className={styles.emptyVideo}>
-                <span className={styles.emptyVideoIcon}>{cameraError ? "⚠️" : "🎥"}</span>
+                <span className={styles.emptyVideoIcon}>{sourceError ? "⚠️" : "🎥"}</span>
                 <span>
-                  {cameraError
-                    ? cameraError
-                    : cameras.length > 0
-                      ? "لطفاً حداقل یک دوربین را انتخاب کنید"
-                      : "دوربینی برای نمایش ثبت نشده است"}
+                  {sourceError
+                    ? sourceError
+                    : sources.length > 0
+                      ? "لطفاً حداقل یک منبع ویدیویی را انتخاب کنید"
+                      : "دوربین یا ویدئوی ثابتی برای نمایش ثبت نشده است"}
                 </span>
-                {cameraError ? (
-                  <button className={styles.primaryButton} onClick={() => void fetchCameras()}>
-                    تلاش مجدد برای دوربین‌ها
+                {sourceError ? (
+                  <button className={styles.primaryButton} onClick={() => void fetchSources()}>
+                    تلاش مجدد برای منابع
                   </button>
-                ) : cameras.length > 0 ? (
-                  <button className={styles.primaryButton} onClick={() => setSelectedCameraIds([cameras[0].id])}>
-                    انتخاب دوربین پیش‌فرض
+                ) : sources.length > 0 ? (
+                  <button className={styles.primaryButton} onClick={() => setSelectedSourceKeys([sources[0].key])}>
+                    انتخاب منبع پیش‌فرض
                   </button>
                 ) : null}
               </div>
-            ) : hasMultipleSelectedCameras && spotlightCamera ? (
-              <div className={`${styles.videoGrid} ${videoGridLayoutClass}`} aria-label={`${previewCameraCount} پیش‌نمایش پیرامون دوربین منتخب`}>
-                {hasLeftPreviewCameras && (
-                  <div className={`${styles.cameraRail} ${styles.leftCameraRail}`} aria-label="پیش‌نمایش دوربین‌های سمت چپ">
-                    {leftPreviewCameras.map((camera) => (
-                      <div className={styles.cameraTile} key={camera.id}>
-                        <VideoPlayer cameraId={camera.wsId} title={camera.name} compact onClick={() => setSpotlightCameraId(camera.id)} />
+            ) : hasMultipleSelectedSources && spotlightSource ? (
+              <div className={`${styles.videoGrid} ${videoGridLayoutClass}`} aria-label={`${previewSourceCount} پیش‌نمایش پیرامون منبع منتخب`}>
+                {hasLeftPreviewSources && (
+                  <div className={`${styles.cameraRail} ${styles.leftCameraRail}`} aria-label="پیش‌نمایش منابع سمت چپ">
+                    {leftPreviewSources.map((source) => (
+                      <div className={styles.cameraTile} key={source.key}>
+                        <VideoPlayer sourceId={source.runtimeSourceId} sourceKey={source.key} title={source.name} compact onClick={() => setSpotlightSourceKey(source.key)} />
                       </div>
                     ))}
                   </div>
                 )}
                 <div className={styles.spotlight}>
-                  <VideoPlayer cameraId={spotlightCamera.wsId} title={`${spotlightCamera.name} - ${spotlightCamera.location}`} isSpotlight />
+                  <VideoPlayer sourceId={spotlightSource.runtimeSourceId} sourceKey={spotlightSource.key} title={`${spotlightSource.name} - ${describePlayableSource(spotlightSource)}`} isSpotlight />
                 </div>
-                {hasRightPreviewCameras && (
-                  <div className={`${styles.cameraRail} ${styles.rightCameraRail}`} aria-label="پیش‌نمایش دوربین‌های سمت راست">
-                    {rightPreviewCameras.map((camera) => (
-                      <div className={styles.cameraTile} key={camera.id}>
-                        <VideoPlayer cameraId={camera.wsId} title={camera.name} compact onClick={() => setSpotlightCameraId(camera.id)} />
+                {hasRightPreviewSources && (
+                  <div className={`${styles.cameraRail} ${styles.rightCameraRail}`} aria-label="پیش‌نمایش منابع سمت راست">
+                    {rightPreviewSources.map((source) => (
+                      <div className={styles.cameraTile} key={source.key}>
+                        <VideoPlayer sourceId={source.runtimeSourceId} sourceKey={source.key} title={source.name} compact onClick={() => setSpotlightSourceKey(source.key)} />
                       </div>
                     ))}
                   </div>
                 )}
               </div>
-            ) : spotlightCamera ? (
+            ) : spotlightSource ? (
               <div className={styles.singleCameraStage}>
-                <VideoPlayer cameraId={spotlightCamera.wsId} title={`${spotlightCamera.name} - ${spotlightCamera.location}`} isSpotlight />
+                <VideoPlayer sourceId={spotlightSource.runtimeSourceId} sourceKey={spotlightSource.key} title={`${spotlightSource.name} - ${describePlayableSource(spotlightSource)}`} isSpotlight />
               </div>
             ) : null}
 
             <div className={styles.statusBar}>
-              <span className={styles.statusItem}>📹 {selectedCameraCount} دوربین</span>
+              <span className={styles.statusItem}>🎥 {selectedSourceCount} منبع</span>
               <span className={styles.statusItem}>✓ {leftLogs.length} شناخته‌شده</span>
               <span className={styles.statusItem}>؟ {middleLogs.length} نامطمئن</span>
               <span className={styles.statusItem}>× {rightLogs.length} ناشناس</span>
