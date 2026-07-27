@@ -13,7 +13,7 @@ import { URLs, buildUrl } from "../config/urls";
 import { authFetch, useAuth } from "../providers/AuthProvider";
 import { useTheme } from "../providers/ThemeProvider";
 import { readApiResponseError } from "../utils/apiError";
-import { alertSuccess, confirmApp, toastError } from "../utils/alerts";
+import { alertSuccess, confirmApp, toastError, toastWarning } from "../utils/alerts";
 import { formatLocalDateTime, formatNullableText, maskCameraUrl } from "../utils/locationGrid";
 import { parsePaginatedResponse } from "../utils/locationApi";
 import { adminOnlyMessage, canDeleteCameras, canManageCameras, readOnlyRoleMessage } from "../utils/permissions";
@@ -21,8 +21,12 @@ import { parseSectionResponse, type SectionResponse } from "../types/location";
 import { getCameraSectionId, parseCameraHealthCheckResponse, parseCameraResponse, type CameraCreateRequest, type CameraHealthCheckResponse, type CameraResponse, type CameraUpdateRequest } from "../types/camera";
 import { fetchCameraRecords } from "../services/cameraApi";
 import { parseStaticVideoResponseList, staticVideoFilename, staticVideoMediaUrl, type StaticVideoResponse } from "../types/staticVideo";
-import { fetchProcessingSources, updateProcessingSourceTaskConfig } from "../task-management/lib/taskManagementApi";
-import type { ProcessingSource } from "../task-management/types";
+import {
+  createProcessingSourceTaskConfig,
+  fetchProcessingSources,
+  updateProcessingSourceTaskConfig,
+} from "../task-management/lib/taskManagementApi";
+import type { ProcessingSource, TaskSourceCandidate } from "../task-management/types";
 import { DEFAULT_CAMERA_AUTOMATION_SCHEDULE, DEFAULT_CAMERA_SOURCE_OPTIONS, type CameraAutomationSchedule, type CameraSourceOptions } from "../types/cameraAdvanced";
 
 type TableTab = "cameras" | "static-videos";
@@ -41,11 +45,20 @@ const parseFormJson = <T extends object,>(formData: FormData, key: string, fallb
   catch { return fallback; }
 };
 
-const sourceMatchesCamera = (source: ProcessingSource, camera: CameraResponse): boolean =>
-  source.cameraApiId === String(camera.id)
-  || source.sourceUri === camera.url
-  || source.sourceUri === camera.source_id
-  || source.runtimeSourceId === camera.source_id;
+const sourceMatchesCamera = (source: ProcessingSource, camera: CameraResponse): boolean => {
+  if (source.type !== "camera") return false;
+  if (source.cameraApiId) return source.cameraApiId === String(camera.id);
+
+  // Legacy source rows may not contain camera_api_id. Require both the camera
+  // name and URI so cameras that share an RTSP address are never cross-linked.
+  const sourceUris = new Set(
+    [source.sourceUri, source.runtimeSourceId, source.displaySourceUri]
+      .filter((value): value is string => Boolean(value?.trim()))
+      .map((value) => value.trim()),
+  );
+  return source.name === camera.camera_name
+    && [camera.url, camera.source_id].some((value) => sourceUris.has(value.trim()));
+};
 
 
 export default function CamerasPage() {
@@ -145,51 +158,82 @@ export default function CamerasPage() {
     return health;
   };
 
-  const syncCameraAdvancedOptions = async (
-    cameraRecord: CameraResponse | null,
-    fallback: { name: string; url: string; width: number; height: number; id?: number },
-    sourceOptions: CameraSourceOptions,
+  const saveCameraSchedule = async (
+    cameraId: number,
+    cameraName: string,
+    sourceUri: string,
     schedule: CameraAutomationSchedule,
   ) => {
-    const existing = cameraRecord
-      ? processingSources.find((source) => sourceMatchesCamera(source, cameraRecord))
-      : processingSources.find((source) => source.sourceUri === fallback.url);
-    const source: ProcessingSource = existing ?? {
-      id: fallback.id ? `camera:${fallback.id}` : `camera-uri:${fallback.url}`,
-      cameraApiId: fallback.id ? String(fallback.id) : undefined,
-      name: fallback.name,
-      type: "camera",
-      enabled: sourceOptions.enabled,
-      tasks: [],
-      sourceUri: fallback.url,
-      runtimeSourceId: fallback.url,
-      displaySourceUri: fallback.url,
-      frameWidth: fallback.width,
-      frameHeight: fallback.height,
-      metadata: {},
-      effectiveSettings: {},
-    };
-
-    await updateProcessingSourceTaskConfig(
-      source,
-      sourceOptions.processes,
-      sourceOptions.thresholds,
-      sourceOptions.drawOptions,
-      sourceOptions.enabled,
-    );
-
-    const scheduleResponse = await fetch(`/api/mock/cameras/${fallback.id ?? "new"}/schedule`, {
+    const scheduleResponse = await fetch(`/api/mock/cameras/${cameraId}/schedule`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        camera_id: fallback.id ?? null,
-        camera_name: fallback.name,
-        source_uri: fallback.url,
+        camera_id: cameraId,
+        camera_name: cameraName,
+        source_uri: sourceUri,
         ...schedule,
         updated_at: new Date().toISOString(),
       }),
     });
     if (!scheduleResponse.ok) throw new Error("ذخیره برنامه آزمایشی دوربین ناموفق بود");
+  };
+
+  const syncCameraAdvancedOptions = async (
+    cameraRecord: CameraResponse,
+    sourceOptions: CameraSourceOptions,
+    existingOverride?: ProcessingSource,
+  ): Promise<ProcessingSource | null> => {
+    const existing = existingOverride ?? processingSources.find((source) => sourceMatchesCamera(source, cameraRecord));
+    const mediaPatch = {
+      sourceUri: cameraRecord.url,
+      name: cameraRecord.camera_name,
+      frameWidth: cameraRecord.width,
+      frameHeight: cameraRecord.high,
+      sourceType: "rtsp" as const,
+      cameraApiId: String(cameraRecord.id),
+      metadata: {
+        section_id: cameraRecord.section_id,
+        camera_api_id: cameraRecord.id,
+      },
+    };
+
+    if (existing) {
+      return updateProcessingSourceTaskConfig(
+        existing,
+        sourceOptions.processes,
+        sourceOptions.thresholds,
+        sourceOptions.drawOptions,
+        sourceOptions.enabled,
+        cameraRecord.camera_name,
+        mediaPatch,
+      );
+    }
+
+    // On create, an untouched AI tab means the user wants only a camera row.
+    if (sourceOptions.processes.length === 0) return null;
+
+    const candidate: TaskSourceCandidate = {
+      id: `camera:${cameraRecord.id}`,
+      mediaId: String(cameraRecord.id),
+      type: "camera",
+      name: cameraRecord.camera_name,
+      sourceUri: cameraRecord.url,
+      displaySourceUri: cameraRecord.url,
+      frameWidth: cameraRecord.width,
+      frameHeight: cameraRecord.high,
+      sourceType: "rtsp",
+      cameraApiId: String(cameraRecord.id),
+      metadata: mediaPatch.metadata,
+      locked: false,
+    };
+    return createProcessingSourceTaskConfig(
+      candidate,
+      sourceOptions.processes,
+      sourceOptions.thresholds,
+      sourceOptions.drawOptions,
+      sourceOptions.enabled,
+      cameraRecord.camera_name,
+    );
   };
 
   const createCamera = async (formData: FormData) => {
@@ -218,20 +262,38 @@ export default function CamerasPage() {
     if (!response.ok) throw await readApiResponseError(response, "خطا در ایجاد دوربین");
     const createdPayload: unknown = await response.json().catch(() => null);
     const createdCamera = parseCameraResponse(createdPayload);
+    if (!createdCamera) throw new Error("دوربین ساخته شد، اما پاسخ ایجاد دوربین معتبر نبود");
+
     const sourceOptions = parseFormJson(formData, "source_options", DEFAULT_CAMERA_SOURCE_OPTIONS);
     const schedule = parseFormJson(formData, "automation_schedule", DEFAULT_CAMERA_AUTOMATION_SCHEDULE);
-    await syncCameraAdvancedOptions(createdCamera, {
-      id: createdCamera?.id,
-      name: payload.camera_name,
-      url: payload.url,
-      width: payload.width,
-      height: payload.high,
-    }, sourceOptions, schedule);
+    const warnings: string[] = [];
+
+    if (sourceOptions.processes.length > 0) {
+      try {
+        await syncCameraAdvancedOptions(createdCamera, sourceOptions);
+      } catch (error) {
+        warnings.push(error instanceof Error ? error.message : "ایجاد source پردازشی ناموفق بود");
+      }
+    }
+    try {
+      await saveCameraSchedule(createdCamera.id, createdCamera.camera_name, createdCamera.url, schedule);
+    } catch (error) {
+      warnings.push(error instanceof Error ? error.message : "ذخیره زمان‌بندی ناموفق بود");
+    }
 
     setCameraModalOpen(false);
     setActiveTable("cameras");
     await fetchData();
-    await alertSuccess("دوربین با موفقیت ایجاد شد", "ثبت موفق");
+    if (warnings.length > 0) {
+      toastWarning(`دوربین ساخته شد، اما ${warnings.join("؛ ")}. می‌توانید source را بعداً از مدیریت وظایف اختصاص دهید.`, "ثبت ناقص");
+      return;
+    }
+    await alertSuccess(
+      sourceOptions.processes.length > 0
+        ? "دوربین و source پردازشی آن با موفقیت ایجاد شدند"
+        : "دوربین با موفقیت ایجاد شد؛ source پردازشی برای آن ساخته نشد",
+      "ثبت موفق",
+    );
   };
 
   const createStaticVideo = async (formData: FormData) => {
@@ -259,6 +321,7 @@ export default function CamerasPage() {
     const sectionId = Number(formData.get("section_id") ?? 0);
     if (!Number.isInteger(sectionId) || sectionId <= 0) throw new Error("انتخاب بخش دوربین الزامی است");
 
+    const existingSource = processingSources.find((source) => sourceMatchesCamera(source, editingCamera));
     const payload: CameraUpdateRequest = {
       camera_name: String(formData.get("camera_name") ?? "").trim(),
       camera_number: readNumber(formData.get("camera_number"), editingCamera.camera_number),
@@ -276,20 +339,35 @@ export default function CamerasPage() {
       body: JSON.stringify(payload),
     });
     if (!response.ok) throw await readApiResponseError(response, "خطا در ویرایش دوربین");
+    const updatedPayload: unknown = await response.json().catch(() => null);
+    const updatedCamera = parseCameraResponse(updatedPayload);
+    if (!updatedCamera) throw new Error("دوربین ویرایش شد، اما پاسخ ویرایش معتبر نبود");
+
     const sourceOptions = parseFormJson(formData, "source_options", DEFAULT_CAMERA_SOURCE_OPTIONS);
     const schedule = parseFormJson(formData, "automation_schedule", DEFAULT_CAMERA_AUTOMATION_SCHEDULE);
-    await syncCameraAdvancedOptions(editingCamera, {
-      id: editingCamera.id,
-      name: payload.camera_name ?? editingCamera.name,
-      url: replacementUrl || editingCamera.url,
-      width: payload.width ?? editingCamera.width,
-      height: payload.high ?? editingCamera.high,
-    }, sourceOptions, schedule);
+    const warnings: string[] = [];
+
+    try {
+      // Existing source rows are updated with PATCH. A source is created only
+      // when the user has selected at least one AI process.
+      await syncCameraAdvancedOptions(updatedCamera, sourceOptions, existingSource);
+    } catch (error) {
+      warnings.push(error instanceof Error ? error.message : "همگام‌سازی source پردازشی ناموفق بود");
+    }
+    try {
+      await saveCameraSchedule(updatedCamera.id, updatedCamera.camera_name, updatedCamera.url, schedule);
+    } catch (error) {
+      warnings.push(error instanceof Error ? error.message : "ذخیره زمان‌بندی ناموفق بود");
+    }
 
     setCameraModalOpen(false);
     setEditingCamera(null);
     await fetchData();
-    await alertSuccess("دوربین با موفقیت ویرایش شد", "ویرایش موفق");
+    if (warnings.length > 0) {
+      toastWarning(`دوربین ویرایش شد، اما ${warnings.join("؛ ")}.`, "ویرایش ناقص");
+      return;
+    }
+    await alertSuccess("دوربین و source پردازشی آن با موفقیت همگام شدند", "ویرایش موفق");
   };
 
   const updateStaticVideo = async (formData: FormData) => {

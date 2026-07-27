@@ -101,6 +101,13 @@ const findCameraForSource = (
   cameras: CameraResponse[],
 ): CameraResponse | null => {
   if (!source || source.source_type === "static_video") return null;
+  const metadata = isRecord(source.metadata) ? source.metadata : {};
+  const cameraApiId = asPositiveInteger(metadata.camera_api_id)
+    ?? asPositiveInteger(metadata.camera_id);
+  if (cameraApiId) {
+    const byCameraApiId = cameras.find((camera) => camera.id === cameraApiId);
+    if (byCameraApiId) return byCameraApiId;
+  }
   const sourceKeys = new Set([
     normalizeSourceKey(source.source_id),
     normalizeSourceKey(source.source_uri),
@@ -237,15 +244,22 @@ export default function AreaManagementPage() {
     [sections, selectedSectionId],
   );
   const selectedCameraId = selectedCamera?.id ?? null;
-  const roomCameraOptions = useMemo<RoomCameraOption[]>(
-    () => cameras.map((camera) => ({
-      id: camera.id,
-      name: camera.name,
-      section_id: camera.section_id,
-      source_type: camera.source_type,
-    })),
-    [cameras],
-  );
+  const roomCameraOptions = useMemo<RoomCameraOption[]>(() => {
+    const assignedCameraIds = new Set(
+      sources.flatMap((source) => {
+        const camera = findCameraForSource(source, cameras);
+        return camera ? [camera.id] : [];
+      }),
+    );
+    return cameras
+      .filter((camera) => assignedCameraIds.has(camera.id))
+      .map((camera) => ({
+        id: camera.id,
+        name: camera.name,
+        section_id: camera.section_id,
+        source_type: camera.source_type,
+      }));
+  }, [cameras, sources]);
 
   useEffect(() => {
     const nextDimensions = selectedSource

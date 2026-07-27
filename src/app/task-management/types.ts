@@ -49,13 +49,13 @@ export type TaskDraft = Pick<
 >;
 
 export type ProcessingSource = {
-  /** Stable UI identity; camera API `id` when available. */
+  /** Stable source-card identity. */
   id: string;
-  /** Numeric camera record identifier when the camera list supplied one. */
+  /** Numeric camera record identifier when this source belongs to a camera. */
   cameraApiId?: string;
-  /** Identifier used by source mutation endpoints. */
+  /** Numeric source table identifier used by PATCH /api/v1/sources/{id}. */
   sourceApiId?: string;
-  /** Runtime source key returned by the sources API. */
+  /** Runtime source key returned by the source registry. */
   runtimeSourceId?: string;
   name: string;
   type: TaskSourceType;
@@ -71,6 +71,26 @@ export type ProcessingSource = {
   effectiveSettings: Record<string, unknown>;
   createdAt?: string;
   updatedAt?: string;
+};
+
+/** Camera/video record that can receive a source configuration. */
+export type TaskSourceCandidate = {
+  id: string;
+  mediaId: string;
+  type: TaskSourceType;
+  name: string;
+  sourceUri: string;
+  displaySourceUri: string;
+  frameWidth: number;
+  frameHeight: number;
+  sourceType: "rtsp" | "static_video";
+  cameraApiId?: string;
+  metadata: Record<string, unknown>;
+  /** Existing source row, if the media has already been registered. */
+  source?: ProcessingSource;
+  /** Sources with active tasks cannot be selected for a second source card. */
+  locked: boolean;
+  lockedReason?: string;
 };
 
 export const matchesProcessingSourceIdentifier = (
@@ -146,12 +166,11 @@ export const readDrawOptionsFromMetadata = (
 export const getProcessingSourceIdentifier = (source: ProcessingSource): string =>
   source.id || (source.sourceApiId ? `source:${source.sourceApiId}` : source.runtimeSourceId ?? source.sourceUri ?? "");
 
-export const processingSourceToTaskItem = (source: ProcessingSource): TaskItem | null => {
+/** Every source row is represented by exactly one card on the task page. */
+export const processingSourceToTaskItem = (source: ProcessingSource): TaskItem => {
   const enabledProcesses = source.tasks
     .map((task) => BACKEND_TASK_TO_PROCESSING[task])
     .filter((process): process is ProcessingType => Boolean(process));
-  const explicitlyManaged = source.metadata.task_managed === true;
-  if (enabledProcesses.length === 0 && !explicitlyManaged) return null;
 
   const thresholds: TaskThresholds = { ...DEFAULT_THRESHOLDS };
   (Object.keys(thresholds) as TaskThresholdKey[]).forEach((key) => {

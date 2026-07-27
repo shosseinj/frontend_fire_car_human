@@ -7556,3 +7556,56 @@
     width: 44%;
   }
 }
+
+/* Camera AI cards keep activation separate from opening each model's settings. */
+.cameraProcessIcon {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--modal-panel) 84%, transparent);
+  font-size: 1.05rem;
+}
+
+.cameraProcessFocusButton {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: right;
+  cursor: pointer;
+}
+
+.cameraProcessFocusButton strong,
+.cameraProcessFocusButton small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cameraProcessSwitch {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  color: var(--text-secondary);
+  font-size: .68rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.cameraProcessSwitch input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.cameraInlineToggle input:disabled + span {
+  opacity: .55;
+}

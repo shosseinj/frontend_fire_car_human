@@ -48,13 +48,13 @@ export default function TaskCard({
   const SourceIcon = task.sourceType === "static-video" ? Video : Camera;
   const runtimeSourceId = source?.runtimeSourceId ?? source?.sourceUri ?? source?.id ?? "";
   const hasPreview = Boolean(isConfigured && source && runtimeSourceId);
-  const taskNumberLabel = `وظیفه ${taskNumber.toLocaleString("fa-IR")}`;
+  const taskNumberLabel = `منبع ${taskNumber.toLocaleString("fa-IR")}`;
   const statusLabel = !isConfigured
     ? "تعریف نشده"
     : sourceMissing
       ? "منبع یافت نشد"
       : source?.enabled
-        ? "آماده اجرا"
+        ? task.enabledProcesses.length > 0 ? "آماده پردازش" : "بدون وظیفه پردازشی"
         : "منبع غیرفعال";
 
   return (
@@ -63,7 +63,7 @@ export default function TaskCard({
       data-configured={isConfigured ? "true" : "false"}
       data-selected={selected ? "true" : "false"}
     >
-      <label className={styles.selectCardControl} title={selected ? "لغو انتخاب" : "انتخاب وظیفه"}>
+      <label className={styles.selectCardControl} title={selected ? "لغو انتخاب" : "انتخاب source"}>
         <input
           type="checkbox"
           checked={selected}
@@ -89,7 +89,7 @@ export default function TaskCard({
               <span className={styles.sourceIcon}>
                 {isConfigured ? <SourceIcon size={34} strokeWidth={1.8} /> : <Settings2 size={34} strokeWidth={1.8} />}
               </span>
-              <span>{isConfigured ? "پیش‌نمایش منبع در دسترس نیست" : "ابتدا منبع وظیفه را انتخاب کنید"}</span>
+              <span>{isConfigured ? "پیش‌نمایش منبع در دسترس نیست" : "ابتدا دوربین یا ویدئو را انتخاب کنید"}</span>
             </div>
           )}
 
@@ -114,8 +114,8 @@ export default function TaskCard({
         >
           <div className={styles.taskTitleRow}>
             <div>
-              <h2>{isConfigured ? task.title?.trim() || task.sourceName || "وظیفه پردازشی" : "وظیفه تنظیم نشده"}</h2>
-              <p>{isConfigured ? (task.sourceType === "camera" ? "منبع دوربین" : "ویدئوی استاتیک") : "برای انتخاب منبع و پردازش کلیک کنید"}</p>
+              <h2>{isConfigured ? task.title?.trim() || task.sourceName || "منبع پردازشی" : "منبع تنظیم نشده"}</h2>
+              <p>{isConfigured ? (task.sourceType === "camera" ? "source متصل به دوربین" : "source متصل به ویدئوی استاتیک") : "برای اختصاص source و پردازش کلیک کنید"}</p>
             </div>
             <span className={styles.editHint}><Pencil size={16} /></span>
           </div>
@@ -124,7 +124,7 @@ export default function TaskCard({
             {!isConfigured ? (
               <span className={styles.neutralBadge}><Settings2 size={16} /> نیازمند پیکربندی</span>
             ) : task.enabledProcesses.length === 0 ? (
-              <span className={styles.neutralBadge}><CircleCheck size={16} /> نمایش عادی</span>
+              <span className={styles.neutralBadge}><CircleCheck size={16} /> بدون وظیفه پردازشی</span>
             ) : (
               task.enabledProcesses.map((process) => {
                 const meta = processMeta[process];
@@ -149,8 +149,8 @@ export default function TaskCard({
         type="button"
         className={styles.deleteCardButton}
         onClick={onDelete}
-        aria-label={`حذف ${taskNumberLabel}`}
-        title="حذف وظیفه"
+        aria-label={`پاک‌کردن پردازش‌های ${taskNumberLabel}`}
+        title="پاک‌کردن تنظیمات پردازشی"
       >
         <Trash2 size={17} />
       </button>

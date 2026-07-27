@@ -3,13 +3,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Camera,
+  CheckSquare,
   Database,
   ListTodo,
   Plus,
   RefreshCcw,
-  Video,
   Trash2,
-  CheckSquare,
+  Video,
   X,
 } from "lucide-react";
 import Layout from "../components/layout/Layout";
@@ -17,27 +17,27 @@ import { confirmApp, toastApiError, toastSuccess, toastWarning } from "../utils/
 import TaskCard from "./components/TaskCard";
 import TaskConfigModal from "./components/TaskConfigModal";
 import {
+  createProcessingSourceTaskConfig,
   deleteProcessingTaskConfig,
-  fetchProcessingSources,
+  fetchTaskManagementWorkspace,
   updateProcessingSourceTaskConfig,
 } from "./lib/taskManagementApi";
 import styles from "./TaskManagementPage.module.css";
 import {
   DEFAULT_DRAW_OPTIONS,
   DEFAULT_THRESHOLDS,
-  getProcessingSourceIdentifier,
   matchesProcessingSourceIdentifier,
   processingSourceToTaskItem,
   type ProcessingSource,
   type TaskDraft,
   type TaskItem,
+  type TaskSourceCandidate,
 } from "./types";
 
 const createTaskId = () => {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") return crypto.randomUUID();
   return `task-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 };
-
 
 const createBlankTask = (): TaskItem => {
   const timestamp = new Date().toISOString();
@@ -53,28 +53,45 @@ const createBlankTask = (): TaskItem => {
   };
 };
 
+const replaceSource = (
+  current: ProcessingSource[],
+  updated: ProcessingSource,
+): ProcessingSource[] => {
+  const index = current.findIndex((source) =>
+    source.id === updated.id
+    || (source.sourceApiId && source.sourceApiId === updated.sourceApiId),
+  );
+  if (index < 0) return [...current, updated].sort((left, right) => left.name.localeCompare(right.name, "fa"));
+  const next = [...current];
+  next[index] = updated;
+  return next;
+};
+
 export default function TaskManagementPage() {
-  const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [sources, setSources] = useState<ProcessingSource[]>([]);
+  const [candidates, setCandidates] = useState<TaskSourceCandidate[]>([]);
   const [isLoadingSources, setIsLoadingSources] = useState(true);
   const [sourceError, setSourceError] = useState("");
-  const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
+  const [editingTask, setEditingTask] = useState<TaskItem | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [selectedTaskIds, setSelectedTaskIds] = useState<Set<string>>(() => new Set());
+
+  const tasks = useMemo(
+    () => sources.map(processingSourceToTaskItem),
+    [sources],
+  );
 
   const loadSources = useCallback(async () => {
     setIsLoadingSources(true);
     setSourceError("");
     try {
-      const data = await fetchProcessingSources();
-      setSources(data);
-      const registeredTasks = data
-        .map(processingSourceToTaskItem)
-        .filter((task): task is TaskItem => task !== null);
-      setTasks((current) => [
-        ...registeredTasks,
-        ...current.filter((task) => task.sourceId === null),
-      ]);
+      const workspace = await fetchTaskManagementWorkspace();
+      setSources(workspace.sources);
+      setCandidates(workspace.candidates);
+      setSelectedTaskIds((current) => {
+        const validIds = new Set(workspace.sources.map((source) => processingSourceToTaskItem(source).id));
+        return new Set([...current].filter((id) => validIds.has(id)));
+      });
     } catch (error) {
       setSourceError(error instanceof Error ? error.message : "دریافت منابع با خطا روبه‌رو شد.");
     } finally {
@@ -86,62 +103,48 @@ export default function TaskManagementPage() {
     void loadSources();
   }, [loadSources]);
 
-  const editingTask = tasks.find((task) => task.id === editingTaskId) ?? null;
-  const usedSourceIds = useMemo(
-    () => new Set(
-      tasks
-        .filter((task) => task.sourceId && task.id !== editingTaskId)
-        .map((task) => {
-          const source = sources.find((item) => matchesProcessingSourceIdentifier(item, task.sourceId));
-          return source ? getProcessingSourceIdentifier(source) : (task.sourceId as string);
-        }),
-    ),
-    [tasks, editingTaskId, sources],
-  );
-  const cameraCount = sources.filter((source) => source.type === "camera").length;
-  const staticVideoCount = sources.filter((source) => source.type === "static-video").length;
-  const configuredTaskCount = tasks.filter((task) => task.sourceId).length;
+  const configuredTaskCount = sources.filter((source) => source.tasks.length > 0).length;
+  const cameraCount = candidates.filter((candidate) => candidate.type === "camera").length;
+  const staticVideoCount = candidates.filter((candidate) => candidate.type === "static-video").length;
+  const assignableCount = candidates.filter((candidate) => !candidate.locked).length;
   const selectedTasks = tasks.filter((task) => selectedTaskIds.has(task.id));
   const allTasksSelected = tasks.length > 0 && selectedTaskIds.size === tasks.length;
 
   const addTask = () => {
-    setTasks((current) => [...current, createBlankTask()]);
+    setEditingTask(createBlankTask());
   };
 
   const removeTask = async (task: TaskItem) => {
+    if (!task.sourceId) {
+      setEditingTask(null);
+      return;
+    }
     const confirmed = await confirmApp(
-      task.sourceId
-        ? "این کارت حذف و وظایف پردازشی منبع آن غیرفعال می‌شوند. ادامه می‌دهید؟"
-        : "این کارت تنظیم‌نشده حذف شود؟",
-      "حذف وظیفه",
+      "وظایف پردازشی این منبع پاک می‌شوند، اما خود منبع و دوربین/ویدئو باقی می‌مانند. ادامه می‌دهید؟",
+      "پاک‌کردن تنظیمات پردازشی",
     );
     if (!confirmed) return;
 
+    const taskSource = sources.find((source) => matchesProcessingSourceIdentifier(source, task.sourceId));
+    if (!taskSource) {
+      toastWarning("منبع مربوط به این کارت پیدا نشد.", "نیاز به تازه‌سازی");
+      return;
+    }
+
     setIsSaving(true);
     try {
-      const taskSource = task.sourceId
-        ? sources.find((source) => matchesProcessingSourceIdentifier(source, task.sourceId))
-        : undefined;
-      const updatedSource = taskSource
-        ? await deleteProcessingTaskConfig(taskSource)
-        : undefined;
-      setTasks((current) => current.filter((item) => item.id !== task.id));
+      const updatedSource = await deleteProcessingTaskConfig(taskSource);
+      setSources((current) => replaceSource(current, updatedSource));
       setSelectedTaskIds((current) => {
         const next = new Set(current);
         next.delete(task.id);
         return next;
       });
-      setEditingTaskId(null);
-      if (updatedSource) {
-        setSources((current) => current.map((source) =>
-          matchesProcessingSourceIdentifier(source, task.sourceId)
-            ? updatedSource
-            : source,
-        ));
-      }
-      toastSuccess("وظیفه از فضای کاری حذف شد.", "حذف موفق");
+      setEditingTask(null);
+      await loadSources();
+      toastSuccess("تنظیمات پردازشی منبع پاک شد.", "به‌روزرسانی موفق");
     } catch (error) {
-      toastApiError(error, "خطا در حذف وظیفه");
+      toastApiError(error, "خطا در پاک‌کردن تنظیمات پردازشی");
     } finally {
       setIsSaving(false);
     }
@@ -162,56 +165,40 @@ export default function TaskManagementPage() {
 
   const removeSelectedTasks = async () => {
     if (selectedTasks.length === 0) return;
-    const configuredCount = selectedTasks.filter((task) => task.sourceId).length;
     const confirmed = await confirmApp(
-      configuredCount > 0
-        ? `${selectedTasks.length.toLocaleString("fa-IR")} وظیفه حذف می‌شوند و پردازش ${configuredCount.toLocaleString("fa-IR")} منبع نیز غیرفعال خواهد شد. ادامه می‌دهید؟`
-        : `${selectedTasks.length.toLocaleString("fa-IR")} وظیفه انتخاب‌شده حذف شوند؟`,
-      "حذف وظایف انتخاب‌شده",
+      `تنظیمات پردازشی ${selectedTasks.length.toLocaleString("fa-IR")} منبع پاک شود؟ خود منابع حذف نخواهند شد.`,
+      "پاک‌کردن گروهی پردازش‌ها",
     );
     if (!confirmed) return;
 
+    const selectedSources = selectedTasks.flatMap((task) => {
+      const source = sources.find((item) => matchesProcessingSourceIdentifier(item, task.sourceId));
+      return source ? [source] : [];
+    });
+
     setIsSaving(true);
     try {
-      const configuredTasks = selectedTasks.filter((task) => task.sourceId);
-      const configuredSources = configuredTasks.map((task) => ({
-        task,
-        source: sources.find((source) => matchesProcessingSourceIdentifier(source, task.sourceId)),
-      }));
       const results = await Promise.allSettled(
-        configuredSources.map(({ source }) => {
-          if (!source) return Promise.reject(new Error("منبع پردازشی پیدا نشد"));
-          return deleteProcessingTaskConfig(source);
-        }),
+        selectedSources.map((source) => deleteProcessingTaskConfig(source)),
       );
-      const failedSourceIds = new Set<string>(
-        results.flatMap((result, index) => result.status === "rejected" ? [configuredSources[index].task.sourceId as string] : []),
-      );
-      const removableIds = new Set<string>(
-        selectedTasks.filter((task) => !task.sourceId || !failedSourceIds.has(task.sourceId)).map((task) => task.id),
-      );
-      setTasks((current) => current.filter((task) => !removableIds.has(task.id)));
       const updatedSources = results.flatMap((result) =>
         result.status === "fulfilled" ? [result.value] : [],
       );
-      setSources((current) => current.map((source) =>
-        updatedSources.find((updated) =>
-          matchesProcessingSourceIdentifier(source, getProcessingSourceIdentifier(updated)),
-        ) ?? source,
-      ));
+      setSources((current) => updatedSources.reduce(replaceSource, current));
       setSelectedTaskIds(new Set());
-      if (editingTaskId && removableIds.has(editingTaskId)) setEditingTaskId(null);
+      await loadSources();
 
-      if (failedSourceIds.size > 0) {
+      const failedCount = results.length - updatedSources.length;
+      if (failedCount > 0) {
         toastWarning(
-          `${removableIds.size.toLocaleString("fa-IR")} وظیفه حذف شد؛ حذف ${failedSourceIds.size.toLocaleString("fa-IR")} مورد به‌دلیل خطای غیرفعال‌سازی منبع انجام نشد.`,
-          "حذف ناقص",
+          `${updatedSources.length.toLocaleString("fa-IR")} منبع به‌روزرسانی شد و ${failedCount.toLocaleString("fa-IR")} مورد ناموفق بود.`,
+          "عملیات ناقص",
         );
       } else {
-        toastSuccess(`${removableIds.size.toLocaleString("fa-IR")} وظیفه حذف شد.`, "حذف گروهی موفق");
+        toastSuccess("تنظیمات پردازشی منابع انتخاب‌شده پاک شد.", "به‌روزرسانی موفق");
       }
     } catch (error) {
-      toastApiError(error, "خطا در حذف وظایف انتخاب‌شده");
+      toastApiError(error, "خطا در پاک‌کردن گروهی پردازش‌ها");
     } finally {
       setIsSaving(false);
     }
@@ -221,67 +208,45 @@ export default function TaskManagementPage() {
     if (!draft.sourceId || !draft.sourceType) return;
     setIsSaving(true);
     try {
-      const selectedSource = sources.find((source) => matchesProcessingSourceIdentifier(source, draft.sourceId));
-      if (!selectedSource?.sourceApiId) throw new Error("منبع پردازشی انتخاب‌شده معتبر نیست");
-
-      const sourceChanged = Boolean(
-        task.sourceId && !matchesProcessingSourceIdentifier(selectedSource, task.sourceId),
-      );
-      const processingSource = await updateProcessingSourceTaskConfig(
-        selectedSource,
-        draft.enabledProcesses,
-        draft.thresholds,
-        draft.drawOptions,
-        true,
-        draft.title,
-      );
-
-      if (sourceChanged && task.sourceId) {
-        const previousSource = sources.find(
-          (source) => matchesProcessingSourceIdentifier(source, task.sourceId),
+      let processingSource: ProcessingSource;
+      if (task.sourceId) {
+        const existingSource = sources.find((source) =>
+          matchesProcessingSourceIdentifier(source, task.sourceId),
         );
-        try {
-          if (previousSource) await deleteProcessingTaskConfig(previousSource);
-        } catch {
-          toastWarning("منبع جدید ذخیره شد، اما پاک‌کردن وظایف منبع قبلی موفق نبود.", "نیاز به بررسی");
-        }
+        if (!existingSource?.sourceApiId) throw new Error("منبع پردازشی انتخاب‌شده معتبر نیست");
+        processingSource = await updateProcessingSourceTaskConfig(
+          existingSource,
+          draft.enabledProcesses,
+          draft.thresholds,
+          draft.drawOptions,
+          true,
+          draft.title,
+        );
+      } else {
+        const candidate = candidates.find((item) => item.id === draft.sourceId);
+        if (!candidate) throw new Error("دوربین یا ویدئوی انتخاب‌شده پیدا نشد");
+        if (candidate.locked) throw new Error(candidate.lockedReason || "این منبع قبلاً وظیفه پردازشی دارد");
+        processingSource = await createProcessingSourceTaskConfig(
+          candidate,
+          draft.enabledProcesses,
+          draft.thresholds,
+          draft.drawOptions,
+          true,
+          draft.title,
+        );
       }
 
-      const savedTask = processingSourceToTaskItem(processingSource);
-      if (!savedTask) throw new Error("پاسخ ذخیره وظیفه معتبر نیست");
-      setTasks((current) => {
-        let replaced = false;
-        const next = current.flatMap((item) => {
-          if (item.id === task.id) {
-            replaced = true;
-            return [savedTask];
-          }
-          if (item.sourceId && matchesProcessingSourceIdentifier(processingSource, item.sourceId)) {
-            return [];
-          }
-          return [item];
-        });
-        if (!replaced) next.push(savedTask);
-        return next;
-      });
-      setSources((current) => {
-        const withoutSelected = current.filter((source) => !matchesProcessingSourceIdentifier(source, selectedSource.id));
-        return withoutSelected.map((source) => {
-          if (sourceChanged && task.sourceId && matchesProcessingSourceIdentifier(source, task.sourceId)) {
-            return {
-              ...source,
-              enabled: source.enabled,
-              tasks: [],
-              metadata: { ...source.metadata, task_managed: false },
-            };
-          }
-          return source;
-        }).concat(processingSource).sort((left, right) => left.name.localeCompare(right.name, "fa"));
-      });
-      setEditingTaskId(null);
-      toastSuccess("وظیفه و تنظیمات پردازشی با موفقیت ذخیره شدند.", "ذخیره موفق");
+      setSources((current) => replaceSource(current, processingSource));
+      setEditingTask(null);
+      await loadSources();
+      toastSuccess(
+        task.sourceId
+          ? "وظایف و تنظیمات منبع با موفقیت به‌روزرسانی شد."
+          : "منبع پردازشی با موفقیت به دوربین یا ویدئو اختصاص داده شد.",
+        "ذخیره موفق",
+      );
     } catch (error) {
-      toastApiError(error, "خطا در ذخیره وظیفه");
+      toastApiError(error, "خطا در ذخیره منبع پردازشی");
     } finally {
       setIsSaving(false);
     }
@@ -297,7 +262,7 @@ export default function TaskManagementPage() {
               <div>
                 <span className={styles.eyebrow}>مرکز تخصیص پردازش</span>
                 <h1>مدیریت وظایف</h1>
-                <p>دوربین‌ها و ویدئوهای استاتیک را به قابلیت‌های تشخیص چهره، پلاک و حریق متصل کنید.</p>
+                <p>هر کارت نماینده یک رکورد source است؛ دوربین‌ها و ویدئوهای بدون وظیفه را از اینجا به پردازش‌ها متصل کنید.</p>
               </div>
             </div>
 
@@ -309,10 +274,10 @@ export default function TaskManagementPage() {
             </div>
 
             <div className={styles.statsGrid}>
-              <div className={styles.stat}><span><ListTodo size={18} /></span><div><strong>{configuredTaskCount.toLocaleString("fa-IR")}</strong><small>وظیفه تنظیم‌شده</small></div></div>
-              <div className={styles.stat}><span><Camera size={18} /></span><div><strong>{cameraCount.toLocaleString("fa-IR")}</strong><small>دوربین موجود</small></div></div>
+              <div className={styles.stat}><span><ListTodo size={18} /></span><div><strong>{configuredTaskCount.toLocaleString("fa-IR")}</strong><small>منبع دارای وظیفه</small></div></div>
+              <div className={styles.stat}><span><Camera size={18} /></span><div><strong>{cameraCount.toLocaleString("fa-IR")}</strong><small>دوربین ثبت‌شده</small></div></div>
               <div className={styles.stat}><span><Video size={18} /></span><div><strong>{staticVideoCount.toLocaleString("fa-IR")}</strong><small>ویدئوی استاتیک</small></div></div>
-              <div className={styles.stat}><span><Database size={18} /></span><div><strong>{sources.length.toLocaleString("fa-IR")}</strong><small>کل منابع</small></div></div>
+              <div className={styles.stat}><span><Database size={18} /></span><div><strong>{sources.length.toLocaleString("fa-IR")}</strong><small>رکورد source</small></div></div>
             </div>
           </header>
 
@@ -324,7 +289,10 @@ export default function TaskManagementPage() {
           )}
 
           <section className={styles.workspaceHeader}>
-            <div><h2>فضای کاری</h2><p>برای ساخت کارت جدید روی «افزودن وظیفه» بزنید؛ سپس خود کارت را برای پیکربندی باز کنید.</p></div>
+            <div>
+              <h2>منابع پردازشی</h2>
+              <p>کارت‌های موجود مستقیماً از جدول source می‌آیند. برای اتصال یک دوربین یا ویدئوی آزاد، «افزودن منبع» را بزنید.</p>
+            </div>
             <div className={styles.workspaceHeaderActions}>
               {tasks.length > 0 && (
                 <button type="button" className={styles.selectAllButton} onClick={toggleSelectAll}>
@@ -332,45 +300,45 @@ export default function TaskManagementPage() {
                   {allTasksSelected ? "لغو انتخاب همه" : "انتخاب همه"}
                 </button>
               )}
-              <span>{tasks.length.toLocaleString("fa-IR")} کارت</span>
+              <span>{tasks.length.toLocaleString("fa-IR")} کارت source</span>
             </div>
           </section>
 
           {selectedTaskIds.size > 0 && (
-            <section className={styles.bulkActionBar} aria-label="عملیات گروهی وظایف">
+            <section className={styles.bulkActionBar} aria-label="عملیات گروهی منابع">
               <div>
                 <CheckSquare size={19} />
-                <strong>{selectedTaskIds.size.toLocaleString("fa-IR")} وظیفه انتخاب شده</strong>
+                <strong>{selectedTaskIds.size.toLocaleString("fa-IR")} منبع انتخاب شده</strong>
               </div>
               <div className={styles.bulkActionButtons}>
                 <button type="button" className={styles.clearSelectionButton} onClick={() => setSelectedTaskIds(new Set())} disabled={isSaving}>
                   <X size={17} /> لغو انتخاب
                 </button>
                 <button type="button" className={styles.bulkDeleteButton} onClick={() => void removeSelectedTasks()} disabled={isSaving}>
-                  <Trash2 size={17} /> {isSaving ? "در حال حذف..." : "حذف انتخاب‌شده‌ها"}
+                  <Trash2 size={17} /> {isSaving ? "در حال به‌روزرسانی..." : "پاک‌کردن پردازش‌ها"}
                 </button>
               </div>
             </section>
           )}
 
-          <section className={styles.taskGrid} aria-label="کارت‌های مدیریت وظایف">
+          <section className={styles.taskGrid} aria-label="کارت‌های منابع پردازشی">
             {tasks.map((task, index) => (
               <TaskCard
                 key={task.id}
                 task={task}
                 taskNumber={index + 1}
                 source={task.sourceId ? sources.find((source) => matchesProcessingSourceIdentifier(source, task.sourceId)) : undefined}
-                onOpen={() => setEditingTaskId(task.id)}
+                onOpen={() => setEditingTask(task)}
                 onDelete={() => void removeTask(task)}
                 selected={selectedTaskIds.has(task.id)}
                 onSelect={(selected) => toggleTaskSelection(task.id, selected)}
               />
             ))}
 
-            <button type="button" className={styles.addCard} onClick={addTask} aria-label="افزودن وظیفه جدید">
+            <button type="button" className={styles.addCard} onClick={addTask} aria-label="افزودن منبع پردازشی جدید">
               <span className={styles.addIcon}><Plus size={38} /></span>
-              <strong>افزودن وظیفه</strong>
-              <small>یک دوربین یا ویدئوی استاتیک برای پردازش انتخاب کنید</small>
+              <strong>افزودن منبع</strong>
+              <small>{assignableCount > 0 ? `${assignableCount.toLocaleString("fa-IR")} دوربین یا ویدئو قابل تخصیص است` : "منبع آزاد جدیدی وجود ندارد"}</small>
             </button>
           </section>
         </div>
@@ -379,11 +347,11 @@ export default function TaskManagementPage() {
           <TaskConfigModal
             task={editingTask}
             sources={sources}
-            usedSourceIds={usedSourceIds}
+            candidates={candidates}
             isSaving={isSaving}
-            onClose={() => setEditingTaskId(null)}
+            onClose={() => setEditingTask(null)}
             onSave={(draft) => saveTask(editingTask, draft)}
-            onDelete={() => removeTask(editingTask)}
+            onDelete={editingTask.sourceId ? () => removeTask(editingTask) : undefined}
           />
         )}
       </main>

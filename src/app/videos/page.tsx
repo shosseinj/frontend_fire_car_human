@@ -65,16 +65,15 @@ export default function VideosPage() {
     if (showLoading) setIsLoadingCameras(true);
 
     try {
-      const nextCameras = await fetchSourceVideoRecords({ cache: "no-store" });
-      const aiCameras = nextCameras.filter((camera) => camera.tasks.length > 0);
-      const enabledCameras = aiCameras.filter((camera) => camera.enabled);
+      const sourceCameras = await fetchSourceVideoRecords({ cache: "no-store" });
+      const enabledCameras = sourceCameras.filter((camera) => camera.enabled);
       const enabledCameraIds = new Set(
         enabledCameras.map((camera) => camera.id),
       );
       const shouldInitializeGrid = !hasInitializedGridRef.current;
       hasInitializedGridRef.current = true;
 
-      setCameras(aiCameras);
+      setCameras(sourceCameras);
       setCameraLoadError(null);
       setGridSlots((previousSlots) => {
         const nextSlots = previousSlots.map((cameraId) =>

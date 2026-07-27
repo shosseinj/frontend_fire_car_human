@@ -8,6 +8,7 @@ import {
   Check,
   Flame,
   Loader2,
+  LockKeyhole,
   Save,
   ScanFace,
   Search,
@@ -28,6 +29,7 @@ import {
   type TaskDraft,
   type TaskDrawOptionKey,
   type TaskItem,
+  type TaskSourceCandidate,
   type TaskSourceType,
   type TaskThresholdKey,
 } from "../types";
@@ -91,11 +93,11 @@ const drawOptions: Record<ProcessingType, DrawOption[]> = {
 type TaskConfigModalProps = {
   task: TaskItem;
   sources: ProcessingSource[];
-  usedSourceIds: Set<string>;
+  candidates: TaskSourceCandidate[];
   isSaving: boolean;
   onClose: () => void;
   onSave: (draft: TaskDraft) => Promise<void>;
-  onDelete: () => Promise<void>;
+  onDelete?: () => Promise<void>;
 };
 
 const normalizeSearch = (value: string) => value.trim().toLocaleLowerCase("fa");
@@ -103,13 +105,17 @@ const normalizeSearch = (value: string) => value.trim().toLocaleLowerCase("fa");
 export default function TaskConfigModal({
   task,
   sources,
-  usedSourceIds,
+  candidates,
   isSaving,
   onClose,
   onSave,
   onDelete,
 }: TaskConfigModalProps) {
   const dialogRef = useRef<HTMLElement | null>(null);
+  const isCreateMode = task.sourceId === null;
+  const currentSource = task.sourceId
+    ? sources.find((source) => matchesProcessingSourceIdentifier(source, task.sourceId))
+    : undefined;
   const [draft, setDraft] = useState<TaskDraft>({
     title: task.title ?? "",
     sourceType: task.sourceType,
@@ -122,23 +128,22 @@ export default function TaskConfigModal({
   const [sourceSearch, setSourceSearch] = useState("");
   const [validationError, setValidationError] = useState("");
 
-  const typedSources = useMemo(
-    () => sources.filter((source) => source.type === draft.sourceType),
-    [sources, draft.sourceType],
+  const typedCandidates = useMemo(
+    () => candidates.filter((candidate) => candidate.type === draft.sourceType),
+    [candidates, draft.sourceType],
   );
 
-  const filteredSources = useMemo(() => {
+  const filteredCandidates = useMemo(() => {
     const query = normalizeSearch(sourceSearch);
-    if (!query) return typedSources;
-    return typedSources.filter((source) =>
-      [source.name, source.id, source.sourceUri ?? ""]
+    if (!query) return typedCandidates;
+    return typedCandidates.filter((candidate) =>
+      [candidate.name, candidate.id, candidate.displaySourceUri]
         .some((value) => value.toLocaleLowerCase("fa").includes(query)),
     );
-  }, [sourceSearch, typedSources]);
+  }, [sourceSearch, typedCandidates]);
 
-  const selectedSource = sources.find((source) =>
-    matchesProcessingSourceIdentifier(source, draft.sourceId),
-  );
+  const selectedCandidate = candidates.find((candidate) => candidate.id === draft.sourceId);
+  const selectedName = selectedCandidate?.name ?? currentSource?.name ?? draft.sourceName;
 
   useEffect(() => {
     const previousActive = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -177,34 +182,47 @@ export default function TaskConfigModal({
   }, [isSaving, onClose]);
 
   const setSourceType = (sourceType: TaskSourceType) => {
+    if (!isCreateMode) return;
     setValidationError("");
     setSourceSearch("");
-    setDraft((current) => ({ ...current, sourceType, sourceId: null, sourceName: undefined }));
+    setDraft((current) => ({
+      ...current,
+      sourceType,
+      sourceId: null,
+      sourceName: undefined,
+      enabledProcesses: [],
+      thresholds: { ...DEFAULT_THRESHOLDS },
+      drawOptions: { ...DEFAULT_DRAW_OPTIONS },
+    }));
   };
 
-  const selectSource = (source: ProcessingSource) => {
-    const belongsToCurrentTask = matchesProcessingSourceIdentifier(source, task.sourceId);
-    if (usedSourceIds.has(source.id) && !belongsToCurrentTask) return;
-    const effective = source.effectiveSettings;
-    setValidationError("");
-    const sourceProcesses = source.tasks
-      .map((backendTask) => BACKEND_TASK_TO_PROCESSING[backendTask])
-      .filter((process): process is ProcessingType => Boolean(process));
+  const selectCandidate = (candidate: TaskSourceCandidate) => {
+    if (!isCreateMode || candidate.locked) return;
+    const source = candidate.source;
+    const effective = source?.effectiveSettings ?? {};
+    const sourceProcesses = source
+      ? source.tasks
+          .map((backendTask) => BACKEND_TASK_TO_PROCESSING[backendTask])
+          .filter((process): process is ProcessingType => Boolean(process))
+      : [];
 
+    setValidationError("");
     setDraft((current) => {
-      const nextThresholds = { ...current.thresholds };
+      const nextThresholds = { ...DEFAULT_THRESHOLDS };
       (Object.keys(nextThresholds) as TaskThresholdKey[]).forEach((key) => {
         if (typeof effective[key] === "number") nextThresholds[key] = clampThreshold(effective[key] as number);
       });
-
       return {
         ...current,
-        sourceId: source.id,
-        sourceName: source.name,
-        title: current.title || source.name,
+        sourceType: candidate.type,
+        sourceId: candidate.id,
+        sourceName: candidate.name,
+        title: current.title || candidate.name,
         enabledProcesses: sourceProcesses,
         thresholds: nextThresholds,
-        drawOptions: readDrawOptionsFromMetadata(source.metadata, current.drawOptions),
+        drawOptions: source
+          ? readDrawOptionsFromMetadata(source.metadata, DEFAULT_DRAW_OPTIONS)
+          : { ...DEFAULT_DRAW_OPTIONS },
       };
     });
   };
@@ -237,8 +255,16 @@ export default function TaskConfigModal({
       setValidationError("نوع منبع را انتخاب کنید.");
       return;
     }
-    if (!draft.sourceId || !selectedSource) {
-      setValidationError("یک منبع معتبر انتخاب کنید.");
+    if (!draft.sourceId || (!currentSource && !selectedCandidate)) {
+      setValidationError("یک دوربین یا ویدئوی معتبر انتخاب کنید.");
+      return;
+    }
+    if (selectedCandidate?.locked) {
+      setValidationError(selectedCandidate.lockedReason || "این منبع قبلاً وظیفه دارد.");
+      return;
+    }
+    if (draft.enabledProcesses.length === 0) {
+      setValidationError("حداقل یکی از سه پردازش چهره، پلاک یا حریق را فعال کنید.");
       return;
     }
     if (
@@ -248,8 +274,11 @@ export default function TaskConfigModal({
       setValidationError("آستانه بالا باید بزرگ‌تر یا مساوی آستانه پایین باشد.");
       return;
     }
-    await onSave({ ...draft, sourceName: selectedSource.name });
+    await onSave({ ...draft, sourceName: selectedName });
   };
+
+  const cameraCandidateCount = candidates.filter((candidate) => candidate.type === "camera").length;
+  const videoCandidateCount = candidates.filter((candidate) => candidate.type === "static-video").length;
 
   return (
     <div className={styles.modalOverlay} role="presentation" onMouseDown={() => !isSaving && onClose()}>
@@ -264,9 +293,9 @@ export default function TaskConfigModal({
       >
         <header className={styles.modalHeader}>
           <div>
-            <span className={styles.modalEyebrow}>پیکربندی منبع پردازشی</span>
-            <h2 id="task-config-title">تنظیم وظیفه</h2>
-            <p>منبع، تشخیص‌ها، آستانه‌ها و نحوه ترسیم خروجی را در یک نمای یکپارچه تنظیم کنید.</p>
+            <span className={styles.modalEyebrow}>پیکربندی source</span>
+            <h2 id="task-config-title">{isCreateMode ? "افزودن منبع پردازشی" : "ویرایش منبع پردازشی"}</h2>
+            <p>{isCreateMode ? "ابتدا یک دوربین یا ویدئوی آزاد انتخاب کنید و سپس پردازش‌های آن را تعیین کنید." : "رکورد source انتخاب‌شده قفل است؛ فقط وظایف و تنظیمات پردازشی آن تغییر می‌کنند."}</p>
           </div>
           <button type="button" className={styles.iconButton} onClick={onClose} disabled={isSaving} aria-label="بستن پنجره"><X size={20} /></button>
         </header>
@@ -275,18 +304,18 @@ export default function TaskConfigModal({
           <section className={`${styles.modalSection} ${styles.sourceSetupSection}`}>
             <div className={styles.sectionHeading}>
               <span>۱</span>
-              <div><h3>منبع وظیفه</h3></div>
+              <div><h3>{isCreateMode ? "انتخاب دوربین یا ویدئو" : "منبع متصل"}</h3></div>
             </div>
 
             <div className={styles.sourceSetupGrid}>
               <div className={styles.sourceTypePanel}>
                 <div className={styles.panelLabel}>نوع منبع</div>
                 <div className={styles.sourceTypeGrid} role="radiogroup" aria-label="نوع منبع">
-                  <button type="button" className={styles.sourceTypeCard} data-active={draft.sourceType === "camera"} role="radio" aria-checked={draft.sourceType === "camera"} onClick={() => setSourceType("camera")}>
-                    <Camera size={23} /><span><strong>دوربین</strong><small>{sources.filter((source) => source.type === "camera").length.toLocaleString("fa-IR")} منبع زنده</small></span>{draft.sourceType === "camera" && <Check size={18} />}
+                  <button type="button" disabled={!isCreateMode} className={styles.sourceTypeCard} data-active={draft.sourceType === "camera"} role="radio" aria-checked={draft.sourceType === "camera"} onClick={() => setSourceType("camera")}>
+                    <Camera size={23} /><span><strong>دوربین</strong><small>{cameraCandidateCount.toLocaleString("fa-IR")} رکورد camera</small></span>{draft.sourceType === "camera" && <Check size={18} />}
                   </button>
-                  <button type="button" className={styles.sourceTypeCard} data-active={draft.sourceType === "static-video"} role="radio" aria-checked={draft.sourceType === "static-video"} onClick={() => setSourceType("static-video")}>
-                    <Video size={23} /><span><strong>ویدئوی استاتیک</strong><small>{sources.filter((source) => source.type === "static-video").length.toLocaleString("fa-IR")} فایل ثبت‌شده</small></span>{draft.sourceType === "static-video" && <Check size={18} />}
+                  <button type="button" disabled={!isCreateMode} className={styles.sourceTypeCard} data-active={draft.sourceType === "static-video"} role="radio" aria-checked={draft.sourceType === "static-video"} onClick={() => setSourceType("static-video")}>
+                    <Video size={23} /><span><strong>ویدئوی استاتیک</strong><small>{videoCandidateCount.toLocaleString("fa-IR")} رکورد video</small></span>{draft.sourceType === "static-video" && <Check size={18} />}
                   </button>
                 </div>
               </div>
@@ -294,12 +323,28 @@ export default function TaskConfigModal({
               <div className={styles.sourcePickerPanel}>
                 <div className={styles.sourcePickerHeader}>
                   <strong>{draft.sourceType === "camera" ? "انتخاب دوربین" : draft.sourceType === "static-video" ? "انتخاب ویدئو" : "انتخاب منبع"}</strong>
-                  {draft.sourceType && <span>{typedSources.length.toLocaleString("fa-IR")} مورد</span>}
+                  {draft.sourceType && <span>{isCreateMode ? typedCandidates.length : currentSource ? 1 : 0} مورد</span>}
                 </div>
 
-                {!draft.sourceType ? (
+                {!isCreateMode ? (
+                  currentSource ? (
+                    <div className={styles.sourceList} role="listbox" aria-label="منبع فعلی">
+                      <button type="button" className={styles.sourceOption} data-selected="true" disabled role="option" aria-selected="true">
+                        <span className={styles.sourceOptionIcon}>{currentSource.type === "camera" ? <Camera size={21} /> : <Video size={21} />}</span>
+                        <span className={styles.sourceOptionCopy}>
+                          <strong>{currentSource.name}</strong>
+                          <small dir="ltr" title={currentSource.displaySourceUri ?? currentSource.id}>{currentSource.displaySourceUri ?? currentSource.id}</small>
+                        </span>
+                        <span className={styles.sourceOptionState}><LockKeyhole size={14} /> source #{currentSource.sourceApiId}</span>
+                        <Check size={18} />
+                      </button>
+                    </div>
+                  ) : (
+                    <div className={styles.modalEmpty}>رکورد source این کارت پیدا نشد؛ صفحه را تازه‌سازی کنید.</div>
+                  )
+                ) : !draft.sourceType ? (
                   <div className={styles.modalEmpty}>نوع منبع را از ستون کناری انتخاب کنید.</div>
-                ) : typedSources.length === 0 ? (
+                ) : typedCandidates.length === 0 ? (
                   <div className={styles.modalEmpty}>{draft.sourceType === "camera" ? "هیچ دوربینی ثبت نشده است." : "هیچ ویدئوی استاتیکی ثبت نشده است."}</div>
                 ) : (
                   <>
@@ -315,23 +360,36 @@ export default function TaskConfigModal({
                       {sourceSearch && <button type="button" onClick={() => setSourceSearch("")} aria-label="پاک کردن جست‌وجو"><X size={16} /></button>}
                     </div>
 
-                    {filteredSources.length === 0 ? (
+                    {filteredCandidates.length === 0 ? (
                       <div className={styles.modalEmpty}>منبعی مطابق عبارت «{sourceSearch}» پیدا نشد.</div>
                     ) : (
-                      <div className={styles.sourceList} role="listbox" aria-label="منابع موجود">
-                        {filteredSources.map((source) => {
-                          const belongsToCurrentTask = matchesProcessingSourceIdentifier(source, task.sourceId);
-                          const isUsed = usedSourceIds.has(source.id) && !belongsToCurrentTask;
-                          const isSelected = matchesProcessingSourceIdentifier(source, draft.sourceId);
-                          const SourceIcon = source.type === "camera" ? Camera : Video;
+                      <div className={styles.sourceList} role="listbox" aria-label="دوربین‌ها و ویدئوهای موجود">
+                        {filteredCandidates.map((candidate) => {
+                          const isSelected = candidate.id === draft.sourceId;
+                          const SourceIcon = candidate.type === "camera" ? Camera : Video;
+                          const stateLabel = candidate.locked
+                            ? "دارای وظیفه"
+                            : candidate.source
+                              ? "source آماده؛ قابل تنظیم"
+                              : "بدون source؛ قابل تخصیص";
                           return (
-                            <button key={source.id} type="button" className={styles.sourceOption} data-selected={isSelected} disabled={isUsed} onClick={() => selectSource(source)} role="option" aria-selected={isSelected}>
+                            <button
+                              key={candidate.id}
+                              type="button"
+                              className={styles.sourceOption}
+                              data-selected={isSelected}
+                              disabled={candidate.locked}
+                              onClick={() => selectCandidate(candidate)}
+                              role="option"
+                              aria-selected={isSelected}
+                              title={candidate.lockedReason}
+                            >
                               <span className={styles.sourceOptionIcon}><SourceIcon size={21} /></span>
                               <span className={styles.sourceOptionCopy}>
-                                <strong>{source.name}</strong>
-                                <small dir="ltr" title={source.displaySourceUri ?? source.id}>{source.displaySourceUri ?? source.id}</small>
+                                <strong>{candidate.name}</strong>
+                                <small dir="ltr" title={candidate.displaySourceUri}>{candidate.displaySourceUri}</small>
                               </span>
-                              <span className={styles.sourceOptionState}>{isUsed ? "در وظیفه دیگر" : source.enabled ? "فعال" : "غیرفعال"}</span>
+                              <span className={styles.sourceOptionState}>{candidate.locked && <LockKeyhole size={14} />}{stateLabel}</span>
                               {isSelected && <Check size={18} />}
                             </button>
                           );
@@ -441,7 +499,7 @@ export default function TaskConfigModal({
             {draft.sourceType === "static-video" && draft.enabledProcesses.length > 0 && (
               <div className={styles.backendNotice} role="note">
                 <AlertTriangle size={18} />
-                <p>آستانه‌های ویدئوی استاتیک در همین فضای کاری ذخیره می‌شوند.</p>
+                <p>اگر رکورد source ویدئو از قبل وجود داشته باشد، تنظیمات با PATCH روی همان شناسه ذخیره می‌شود.</p>
               </div>
             )}
           </section>
@@ -449,11 +507,11 @@ export default function TaskConfigModal({
           <section className={styles.modalSection}>
             <div className={styles.sectionHeading}>
               <span>۳</span>
-              <div><h3>نام وظیفه</h3></div>
+              <div><h3>عنوان نمایشی</h3></div>
             </div>
             <label className={styles.fieldLabel}>
               عنوان وظیفه
-              <input type="text" value={draft.title ?? ""} onChange={(event: ChangeEvent<HTMLInputElement>) => setDraft((current) => ({ ...current, title: event.target.value }))} placeholder={selectedSource?.name ?? "مثلاً ورودی اصلی پارکینگ"} maxLength={80} />
+              <input type="text" value={draft.title ?? ""} onChange={(event: ChangeEvent<HTMLInputElement>) => setDraft((current) => ({ ...current, title: event.target.value }))} placeholder={selectedName ?? "مثلاً ورودی اصلی پارکینگ"} maxLength={80} />
             </label>
           </section>
 
@@ -461,12 +519,12 @@ export default function TaskConfigModal({
         </div>
 
         <footer className={styles.modalFooter}>
-          <button type="button" className={styles.dangerButton} onClick={() => void onDelete()} disabled={isSaving}><Trash2 size={17} /> حذف وظیفه</button>
+          {onDelete && <button type="button" className={styles.dangerButton} onClick={() => void onDelete()} disabled={isSaving}><Trash2 size={17} /> پاک‌کردن پردازش‌ها</button>}
           <span className={styles.footerSpacer} />
           <button type="button" className={styles.secondaryButton} onClick={onClose} disabled={isSaving}>انصراف</button>
           <button type="button" className={styles.primaryButton} onClick={() => void submit()} disabled={isSaving || !draft.sourceType || !draft.sourceId}>
             {isSaving ? <Loader2 size={18} className={styles.spin} /> : <Save size={18} />}
-            {isSaving ? "در حال ذخیره..." : "ذخیره وظیفه"}
+            {isSaving ? "در حال ذخیره..." : isCreateMode ? "اختصاص source" : "ذخیره تغییرات"}
           </button>
         </footer>
       </section>

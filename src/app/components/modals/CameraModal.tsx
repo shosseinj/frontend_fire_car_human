@@ -201,13 +201,13 @@ export default function CameraModal({
     finally { setHealthChecking(false); }
   };
 
-  const toggleProcess = (process: ProcessingType) => {
+  const setProcessEnabled = (process: ProcessingType, enabled: boolean) => {
     setFocusedProcess(process);
     setSourceOptions((current) => ({
       ...current,
-      processes: current.processes.includes(process)
-        ? current.processes.filter((item) => item !== process)
-        : [...current.processes, process],
+      processes: enabled
+        ? current.processes.includes(process) ? current.processes : [...current.processes, process]
+        : current.processes.filter((item) => item !== process),
     }));
   };
 
@@ -323,19 +323,32 @@ export default function CameraModal({
 
             {activeTab === "ai" && (
               <section className={`${styles.cameraTabPanel} ${styles.cameraAiPanel}`} role="tabpanel">
-                <div className={styles.sectionHeader}><h3 className={styles.sectionTitle}>منبع پردازشی و مدل‌های AI</h3><p className={styles.sectionDescription}>هم‌زمان با ساخت دوربین، وظایف و تنظیمات منبع پردازشی نیز ثبت می‌شوند.</p></div>
+                <div className={styles.sectionHeader}><h3 className={styles.sectionTitle}>منبع پردازشی و مدل‌های AI</h3><p className={styles.sectionDescription}>هر سه پردازش را می‌توانید مستقل از هم فعال کنید. اگر هیچ پردازشی انتخاب نشود، هنگام ساخت دوربین رکورد source ایجاد نمی‌شود.</p></div>
                 <div className={styles.cameraAiToolbar}>
-                  <label className={styles.cameraInlineToggle}><input type="checkbox" checked={sourceOptions.enabled} onChange={(e) => setSourceOptions((c) => ({ ...c, enabled: e.target.checked }))} /><span>منبع فعال باشد</span></label>
-                  <span>{sourceOptions.processes.length.toLocaleString("fa-IR")} پردازش انتخاب شده</span>
+                  <label className={styles.cameraInlineToggle}><input type="checkbox" checked={sourceOptions.enabled} onChange={(e) => setSourceOptions((c) => ({ ...c, enabled: e.target.checked }))} disabled={sourceOptions.processes.length === 0} /><span>source پس از ایجاد فعال باشد</span></label>
+                  <span>{sourceOptions.processes.length.toLocaleString("fa-IR")} از ۳ پردازش فعال</span>
                 </div>
                 <div className={styles.cameraProcessGrid}>
                   {PROCESS_OPTIONS.map((process) => {
                     const active = sourceOptions.processes.includes(process.id);
-                    return <button key={process.id} type="button" className={`${styles.cameraProcessButton} ${active ? styles.cameraProcessButtonActive : ""} ${focusedProcess === process.id ? styles.cameraProcessButtonFocused : ""}`} onClick={() => toggleProcess(process.id)}><span>{process.icon}</span><strong>{process.label}</strong><small>{active ? "فعال" : "غیرفعال"}</small></button>;
+                    const focused = focusedProcess === process.id;
+                    return (
+                      <article key={process.id} className={`${styles.cameraProcessButton} ${active ? styles.cameraProcessButtonActive : ""} ${focused ? styles.cameraProcessButtonFocused : ""}`}>
+                        <span className={styles.cameraProcessIcon} aria-hidden="true">{process.icon}</span>
+                        <button type="button" className={styles.cameraProcessFocusButton} onClick={() => setFocusedProcess(process.id)} aria-pressed={focused}>
+                          <strong>{process.label}</strong>
+                          <small>{focused ? "تنظیمات در حال نمایش" : "نمایش تنظیمات"}</small>
+                        </button>
+                        <label className={styles.cameraProcessSwitch} title={active ? "غیرفعال‌کردن پردازش" : "فعال‌کردن پردازش"}>
+                          <input type="checkbox" checked={active} onChange={(event) => setProcessEnabled(process.id, event.target.checked)} />
+                          <span>{active ? "فعال" : "خاموش"}</span>
+                        </label>
+                      </article>
+                    );
                   })}
                 </div>
                 <div className={styles.cameraAiSettings}>
-                  <div className={styles.cameraAiSettingsHeader}><strong>تنظیمات {PROCESS_OPTIONS.find((item) => item.id === focusedProcess)?.label}</strong>{!sourceOptions.processes.includes(focusedProcess) && <span>برای ویرایش، پردازش را فعال کنید.</span>}</div>
+                  <div className={styles.cameraAiSettingsHeader}><strong>تنظیمات {PROCESS_OPTIONS.find((item) => item.id === focusedProcess)?.label}</strong>{!sourceOptions.processes.includes(focusedProcess) && <span>ابتدا کلید همین پردازش را فعال کنید.</span>}</div>
                   <div className={styles.cameraThresholdGrid}>
                     {THRESHOLDS[focusedProcess].map(({ key, label }) => <label key={key} className={styles.cameraCompactRange}><span>{label}<b>{sourceOptions.thresholds[key].toFixed(2)}</b></span><input type="range" min={0} max={1} step={0.01} value={sourceOptions.thresholds[key]} disabled={!sourceOptions.processes.includes(focusedProcess)} onChange={(e) => setSourceOptions((c) => ({ ...c, thresholds: { ...c.thresholds, [key]: Number(e.target.value) } }))} /></label>)}
                   </div>
