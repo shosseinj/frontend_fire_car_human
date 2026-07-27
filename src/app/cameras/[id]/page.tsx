@@ -6,6 +6,7 @@ import Layout from "../../components/layout/Layout";
 import VideoPlayer from "../../components/video/VideoPlayer";
 import { URLs, buildUrl } from "../../config/urls";
 import { authFetch } from "../../providers/AuthProvider";
+import { useTheme } from "../../providers/ThemeProvider";
 import { readApiResponseError } from "../../utils/apiError";
 import { toastError } from "../../utils/alerts";
 import {
@@ -117,6 +118,8 @@ function TrashIcon({ size = 18, className }: IconProps) {
 export default function CameraDetailsPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
+  const { theme } = useTheme();
+  const activeTheme = theme === "dark" ? "dark" : "light";
   const cameraId = Number(decodeURIComponent(params.id));
 
   const [camera, setCamera] = useState<CameraResponse | null>(null);
@@ -165,17 +168,6 @@ export default function CameraDetailsPage() {
     void fetchCamera();
   }, [fetchCamera]);
 
-  useEffect(() => {
-    const previousBodyOverflow = document.body.style.overflow;
-    const previousHtmlOverflow = document.documentElement.style.overflow;
-    document.body.style.overflow = "hidden";
-    document.documentElement.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = previousBodyOverflow;
-      document.documentElement.style.overflow = previousHtmlOverflow;
-    };
-  }, []);
-
   const sectionName = useMemo(() => {
     const sectionId = getCameraSectionId(camera);
     if (!sectionId) return "—";
@@ -186,30 +178,17 @@ export default function CameraDetailsPage() {
 
   return (
     <Layout title="جزئیات دوربین" subtitle={camera?.name ?? String(cameraId)}>
-      <section className="camera-page" dir="rtl">
+      <section className="camera-page" data-theme={activeTheme} dir="rtl">
         <header className="page-header">
           <div className="page-header__main">
             <button aria-label="بازگشت" className="back-button" onClick={() => router.back()} type="button">
               <ArrowRightIcon size={20} />
             </button>
             <div className="page-header__copy">
-              <span>مرکز مانیتورینگ</span>
+              <span>مرکز مانیتورینگ / جزئیات دوربین</span>
               <h1>{camera?.name ?? "جزئیات دوربین"}</h1>
             </div>
           </div>
-
-          {camera && (
-            <div className="badges">
-              <div className={`badge ${isOnline ? "badge--online" : "badge--offline"}`}>
-                <span className="dot dot--pulse" />
-                {isOnline ? "آنلاین" : "آفلاین"}
-              </div>
-              <div className="badge badge--id">
-                <span>شناسه:</span>
-                <strong>#{camera.id}</strong>
-              </div>
-            </div>
-          )}
         </header>
 
         {loading ? (
@@ -230,108 +209,109 @@ export default function CameraDetailsPage() {
             </button>
           </div>
         ) : (
-          <main className="workspace">
-            <article className="viewer-card">
-              <header className="viewer-card__header">
-                <div className="viewer-title">
-                  <div className="viewer-title__icon">
-                    <CameraIcon size={20} />
-                  </div>
+          <main className="product-layout">
+            <section className="preview-panel" aria-label="نمای زنده دوربین">
+              <div className="preview-panel__topbar">
+                <div className="preview-heading">
+                  <span className="preview-heading__icon"><CameraIcon size={20} /></span>
                   <div>
-                    <span>پخش زنده</span>
+                    <span>نمایش زنده</span>
                     <strong>{camera.name}</strong>
                   </div>
                 </div>
-                <div className="viewer-meta">
+
+                <div className="preview-tags" aria-label="مشخصات پخش">
                   <span>{sourceTypeLabel(camera.source_type)}</span>
                   <span>{camera.frame_width} × {camera.frame_height}</span>
                 </div>
-              </header>
+              </div>
 
-              <div className="video-stage">
-                <VideoPlayer cameraId={camera.source_id} title={camera.name} />
-                <div className="live-badge">
-                  <span className="dot" />
-                  پخش زنده
+              <div className="video-shell">
+                <div className="video-stage">
+                  <VideoPlayer cameraId={camera.source_id} title={camera.name} />
+                </div>
+              </div>
+            </section>
+
+            <aside className="details-panel">
+              <div className="details-panel__intro">
+                <div className="eyebrow-row">
+                  <span className="eyebrow">دوربین نظارتی</span>
+                  <span className={`service-state ${isOnline ? "is-online" : "is-offline"}`}>
+                    <i aria-hidden="true" />
+                    {isOnline ? "آنلاین" : "آفلاین"}
+                  </span>
+                </div>
+
+                <h2>{camera.name}</h2>
+                <p>
+                  اطلاعات اتصال، محل استقرار و وضعیت سرویس این دوربین را در یک نمای یکپارچه بررسی کنید.
+                </p>
+
+                <div className="camera-code">
+                  <span>شناسه دوربین</span>
+                  <strong>#{camera.id}</strong>
                 </div>
               </div>
 
-              <footer className="viewer-card__footer">
-                <div className="viewer-stat">
-                  <span>شماره دوربین</span>
-                  <strong>{formatNullableText(camera.camera_number)}</strong>
-                </div>
-                <div className="viewer-stat">
-                  <span>بخش سازمانی</span>
-                  <strong>{formatNullableText(sectionName)}</strong>
-                </div>
-                <div className="viewer-stat viewer-stat--success">
-                  <span>وضعیت سرویس</span>
-                  <strong>{isOnline ? "فعال و در دسترس" : "غیرفعال"}</strong>
-                </div>
-              </footer>
-            </article>
-
-            <aside className="details-column">
-              <section className="detail-section">
-                <div className="section-title">
-                  <div className="section-title__icon">
-                    <CameraIcon size={18} />
-                  </div>
+              <section className="detail-group" aria-labelledby="camera-overview-title">
+                <div className="group-heading">
                   <div>
-                    <span>مشخصات</span>
-                    <strong>اطلاعات اصلی</strong>
+                    <span>اطلاعات اصلی</span>
+                    <h3 id="camera-overview-title">مشخصات دوربین</h3>
                   </div>
                 </div>
 
-                <div className="camera-identity">
-                  <div className="camera-identity__avatar">
-                    <CameraIcon size={24} />
-                    <span className={`status-dot ${isOnline ? "is-online" : "is-offline"}`} />
+                <div className="choice-grid">
+                  <div className="choice-card">
+                    <span>شماره دوربین</span>
+                    <strong>{formatNullableText(camera.camera_number)}</strong>
                   </div>
-                  <div className="camera-identity__copy">
-                    <h2>{camera.name}</h2>
-                    <p>دوربین شماره {formatNullableText(camera.camera_number)}</p>
+                  <div className="choice-card">
+                    <span>بخش سازمانی</span>
+                    <strong>{formatNullableText(sectionName)}</strong>
+                  </div>
+                  <div className={`choice-card ${isOnline ? "choice-card--success" : "choice-card--danger"}`}>
+                    <span>وضعیت سرویس</span>
+                    <strong>{isOnline ? "فعال و در دسترس" : "غیرفعال"}</strong>
+                  </div>
+                  <div className="choice-card">
+                    <span>نوع اتصال</span>
+                    <strong>{sourceTypeLabel(camera.source_type)}</strong>
                   </div>
                 </div>
               </section>
 
-              <section className="detail-section">
-                <div className="section-title">
-                  <div className="section-title__icon">
-                    <MonitorIcon size={18} />
-                  </div>
+              <section className="detail-group" aria-labelledby="connection-title">
+                <div className="group-heading">
                   <div>
-                    <span>فنی</span>
-                    <strong>اتصال و تصویر</strong>
+                    <span>اتصال و تصویر</span>
+                    <h3 id="connection-title">مشخصات فنی</h3>
                   </div>
                 </div>
 
-                <div className="info-grid">
-                  <div className="info-item">
-                    <div className="info-item__icon"><LinkIcon size={18} /></div>
-                    <div className="info-item__copy">
+                <div className="technical-list">
+                  <div className="technical-row">
+                    <span className="technical-row__icon"><LinkIcon size={18} /></span>
+                    <div>
                       <span>آدرس منبع</span>
-                      <strong title={maskCameraUrl(camera.source_uri)}>{formatNullableText(maskCameraUrl(camera.source_uri))}</strong>
+                      <strong title={maskCameraUrl(camera.source_uri)}>
+                        {formatNullableText(maskCameraUrl(camera.source_uri))}
+                      </strong>
                     </div>
                   </div>
-                  <div className="info-item">
-                    <div className="info-item__icon"><MonitorIcon size={18} /></div>
-                    <div className="info-item__copy">
+
+                  <div className="technical-row">
+                    <span className="technical-row__icon"><MonitorIcon size={18} /></span>
+                    <div>
                       <span>وضوح تصویر</span>
                       <strong>{camera.frame_width} × {camera.frame_height}</strong>
                     </div>
                   </div>
-                  <div className="info-item">
-                    <div className="info-item__icon"><CameraIcon size={18} /></div>
-                    <div className="info-item__copy">
-                      <span>پروتکل</span>
-                      <strong>{sourceTypeLabel(camera.source_type)}</strong>
-                    </div>
-                  </div>
-                  <div className="info-item">
-                    <div className="info-item__icon"><GridIcon size={18} /></div>
-                    <div className="info-item__copy">
+
+                  <div className="technical-row">
+                    <span className="technical-row__icon"><GridIcon size={18} /></span>
+                    <div>
                       <span>شناسه منبع</span>
                       <strong>{formatNullableText(camera.source_id)}</strong>
                     </div>
@@ -339,26 +319,23 @@ export default function CameraDetailsPage() {
                 </div>
               </section>
 
-              <section className="detail-section">
-                <div className="section-title">
-                  <div className="section-title__icon">
-                    <ClockIcon size={18} />
-                  </div>
+              <section className="detail-group" aria-labelledby="history-title">
+                <div className="group-heading">
                   <div>
                     <span>سوابق</span>
-                    <strong>زمان ایجاد و تغییر</strong>
+                    <h3 id="history-title">زمان‌بندی</h3>
                   </div>
                 </div>
 
-                <div className="timeline-grid">
-                  <div className="timeline-item">
+                <div className="history-grid">
+                  <div className="history-item">
                     <CalendarIcon size={18} />
                     <div>
                       <span>تاریخ ایجاد</span>
                       <strong>{formatLocalDateTime(camera.created_at_utc)}</strong>
                     </div>
                   </div>
-                  <div className="timeline-item">
+                  <div className="history-item">
                     <ClockIcon size={18} />
                     <div>
                       <span>آخرین ویرایش</span>
@@ -368,12 +345,12 @@ export default function CameraDetailsPage() {
                 </div>
               </section>
 
-              <div className="action-card">
+              <div className="action-bar">
                 <button className="btn btn--primary" type="button">
                   <PencilIcon size={18} />
                   <span>ویرایش اطلاعات</span>
                 </button>
-                <button className="btn btn--danger" type="button">
+                <button aria-label="حذف دوربین" className="btn btn--danger" type="button">
                   <TrashIcon size={18} />
                   <span>حذف</span>
                 </button>
@@ -384,606 +361,601 @@ export default function CameraDetailsPage() {
 
         <style jsx>{`
           .camera-page {
-            --color-bg: #f8fafc;
-            --color-surface: #ffffff;
-            --color-surface-hover: #f1f5f9;
-            --color-border: #e2e8f0;
-            --color-text: #0f172a;
-            --color-text-muted: #64748b;
-            --color-primary: #3b82f6;
-            --color-primary-hover: #2563eb;
-            --color-success: #10b981;
-            --color-success-bg: #d1fae5;
-            --color-danger: #f43f5e;
-            --color-danger-bg: #ffe4e6;
-            --radius-sm: 8px;
-            --radius-md: 12px;
-            --radius-lg: 16px;
-            --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
-            --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+            --page-bg: var(--background-solid, #f4f6f8);
+            --surface: var(--card-bg, #ffffff);
+            --surface-subtle: color-mix(in srgb, var(--card-bg, #ffffff) 91%, var(--card-border, #e4e7ec) 9%);
+            --surface-raised: color-mix(in srgb, var(--card-bg, #ffffff) 96%, var(--text-primary, #101828) 4%);
+            --border: var(--card-border, #e4e7ec);
+            --border-strong: color-mix(in srgb, var(--card-border, #e4e7ec) 72%, var(--text-primary, #101828) 28%);
+            --text: var(--text-primary, #101828);
+            --text-secondary-local: var(--text-secondary, #475467);
+            --text-muted-local: var(--text-tertiary, var(--text-secondary, #667085));
+            --primary: var(--accent, #2563eb);
+            --primary-hover: var(--primary-dark, var(--accent, #1d4ed8));
+            --primary-soft: rgba(var(--accent-rgb, 37, 99, 235), 0.1);
+            --success: #039855;
+            --success-soft: #ecfdf3;
+            --danger: #d92d20;
+            --danger-soft: #fef3f2;
+            --video-bg: #090e17;
+            --shadow-card: var(--card-shadow, 0 18px 50px rgba(16, 24, 40, 0.08));
+            --shadow-button: 0 8px 18px rgba(var(--accent-rgb, 37, 99, 235), 0.2);
 
             width: 100%;
             min-height: calc(100dvh - var(--layout-header-height, 80px));
-            background-color: var(--color-bg);
-            color: var(--color-text);
+            padding: 24px;
             display: flex;
             flex-direction: column;
-            padding: 24px;
-            gap: 24px;
+            gap: 20px;
             box-sizing: border-box;
+            background:
+              radial-gradient(circle at 8% 0%, rgba(var(--accent-rgb, 37, 99, 235), 0.07), transparent 26rem),
+              var(--page-bg);
+            color: var(--text);
+            color-scheme: light;
+          }
+
+          .camera-page[data-theme="light"] {
+            --page-bg: var(--background-solid, #f4f6f8);
+            --surface: var(--card-bg, #ffffff);
+            --text: var(--text-primary, #101828);
+            --text-secondary-local: var(--text-secondary, #475467);
+            --text-muted-local: var(--text-tertiary, var(--text-secondary, #667085));
+            color-scheme: light;
+          }
+
+          .camera-page[data-theme="dark"] {
+            --page-bg: var(--background-solid, #14161b);
+            --surface: var(--card-bg, #1d2027);
+            --surface-subtle: color-mix(in srgb, var(--card-bg, #1d2027) 91%, var(--card-border, #343a46) 9%);
+            --surface-raised: color-mix(in srgb, var(--card-bg, #1d2027) 94%, var(--text-primary, #f4f6fa) 6%);
+            --border: var(--card-border, #343a46);
+            --border-strong: color-mix(in srgb, var(--card-border, #343a46) 70%, var(--text-primary, #f4f6fa) 30%);
+            --text: var(--text-primary, #f4f6fa);
+            --text-secondary-local: var(--text-secondary, #c3c9d4);
+            --text-muted-local: var(--text-tertiary, var(--text-secondary, #8f98a8));
+            --primary: var(--accent, #6ea8fe);
+            --primary-hover: var(--primary-light, var(--accent, #8bb9ff));
+            --primary-soft: rgba(var(--accent-rgb, 110, 168, 254), 0.14);
+            --success: #4ade80;
+            --success-soft: rgba(34, 197, 94, 0.12);
+            --danger: #fb7185;
+            --danger-soft: rgba(244, 63, 94, 0.12);
+            --video-bg: #05080d;
+            --shadow-card: var(--card-shadow, 0 22px 60px rgba(0, 0, 0, 0.32));
+            --shadow-button: 0 8px 22px rgba(var(--accent-rgb, 110, 168, 254), 0.2);
+            color-scheme: dark;
           }
 
           .page-header {
             display: flex;
             align-items: center;
-            justify-content: space-between;
-            flex-wrap: wrap;
-            gap: 16px;
+            min-height: 48px;
           }
 
           .page-header__main {
             display: flex;
             align-items: center;
-            gap: 16px;
+            gap: 14px;
           }
 
           .back-button {
-            display: flex;
+            width: 42px;
+            height: 42px;
+            display: inline-flex;
             align-items: center;
             justify-content: center;
-            width: 40px;
-            height: 40px;
-            border-radius: var(--radius-md);
-            border: 1px solid var(--color-border);
-            background: var(--color-surface);
-            color: var(--color-text-muted);
+            flex: 0 0 auto;
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            background: var(--surface);
+            color: var(--text-secondary-local);
             cursor: pointer;
-            transition: all 0.2s ease;
+            transition: transform 0.18s ease, border-color 0.18s ease, background 0.18s ease;
           }
 
           .back-button:hover {
-            background: var(--color-surface-hover);
-            color: var(--color-text);
-            border-color: var(--color-text-muted);
-            transform: translateX(4px);
+            transform: translateX(3px);
+            border-color: var(--border-strong);
+            background: var(--surface-subtle);
           }
 
           .page-header__copy span {
-            font-size: 0.875rem;
-            color: var(--color-text-muted);
+            color: var(--text-muted-local);
+            font-size: 0.78rem;
             font-weight: 500;
           }
 
           .page-header__copy h1 {
             margin: 4px 0 0;
-            font-size: 1.5rem;
-            font-weight: 700;
-            color: var(--color-text);
-            line-height: 1.2;
+            color: var(--text);
+            font-size: clamp(1.2rem, 2vw, 1.55rem);
+            line-height: 1.25;
           }
 
-          .badges {
-            display: flex;
-            gap: 12px;
-          }
-
-          .badge {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            padding: 6px 12px;
-            border-radius: 999px;
-            font-size: 0.875rem;
-            font-weight: 600;
-          }
-
-          .badge--online {
-            background: var(--color-success-bg);
-            color: var(--color-success);
-          }
-
-          .badge--offline {
-            background: var(--color-danger-bg);
-            color: var(--color-danger);
-          }
-
-          .badge--id {
-            background: var(--color-surface);
-            border: 1px solid var(--color-border);
-            color: var(--color-text-muted);
-          }
-
-          .badge--id strong {
-            color: var(--color-text);
-            margin-right: 4px;
-          }
-
-          .dot {
-            width: 8px;
-            height: 8px;
-            border-radius: 50%;
-            background: currentColor;
-          }
-
-          .dot--pulse {
-            animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
-          }
-
-          .workspace {
-            display: grid;
-            grid-template-columns: 1.5fr 1fr;
-            gap: 24px;
-            flex: 1;
+          .product-layout {
             min-height: 0;
+            display: grid;
+            grid-template-columns: minmax(0, 1.42fr) minmax(360px, 0.88fr);
+            overflow: hidden;
+            border: 1px solid var(--border);
+            border-radius: 22px;
+            background: var(--surface);
+            box-shadow: var(--shadow-card);
           }
 
-          .viewer-card {
-            background: var(--color-surface);
-            border-radius: var(--radius-lg);
-            border: 1px solid var(--color-border);
-            box-shadow: var(--shadow-sm);
+          .preview-panel {
+            min-width: 0;
             display: flex;
             flex-direction: column;
-            overflow: hidden;
+            padding: 22px;
+            background: var(--surface-subtle);
+            border-left: 1px solid var(--border);
           }
 
-          .viewer-card__header {
-            padding: 16px 20px;
-            border-bottom: 1px solid var(--color-border);
+          .preview-panel__topbar {
+            min-height: 44px;
+            margin-bottom: 18px;
             display: flex;
             align-items: center;
             justify-content: space-between;
-            background: var(--color-surface);
+            gap: 16px;
           }
 
-          .viewer-title {
+          .preview-heading {
+            min-width: 0;
             display: flex;
             align-items: center;
             gap: 12px;
           }
 
-          .viewer-title__icon {
-            width: 36px;
-            height: 36px;
-            border-radius: var(--radius-md);
-            background: #eff6ff;
-            color: var(--color-primary);
-            display: flex;
+          .preview-heading__icon {
+            width: 40px;
+            height: 40px;
+            display: inline-flex;
             align-items: center;
             justify-content: center;
+            flex: 0 0 auto;
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            background: var(--surface);
+            color: var(--primary);
           }
 
-          .viewer-title span {
-            font-size: 0.75rem;
-            color: var(--color-text-muted);
-            font-weight: 500;
+          .preview-heading > div {
+            min-width: 0;
           }
 
-          .viewer-title strong {
+          .preview-heading span:not(.preview-heading__icon) {
             display: block;
-            font-size: 1rem;
+            color: var(--text-muted-local);
+            font-size: 0.74rem;
             font-weight: 600;
-            color: var(--color-text);
           }
 
-          .viewer-meta {
+          .preview-heading strong {
+            display: block;
+            max-width: 32rem;
+            margin-top: 2px;
+            overflow: hidden;
+            color: var(--text);
+            font-size: 0.95rem;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+          }
+
+          .preview-tags {
             display: flex;
+            align-items: center;
             gap: 8px;
+            flex-wrap: wrap;
+            justify-content: flex-end;
           }
 
-          .viewer-meta span {
-            font-size: 0.75rem;
-            padding: 4px 10px;
-            background: var(--color-surface-hover);
-            border-radius: var(--radius-sm);
-            color: var(--color-text-muted);
-            font-weight: 600;
-            border: 1px solid var(--color-border);
+          .preview-tags span {
+            padding: 6px 10px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            background: var(--surface);
+            color: var(--text-secondary-local);
+            font-size: 0.72rem;
+            font-weight: 650;
+          }
+
+          .video-shell {
+            flex: 1;
+            min-height: 420px;
+            padding: 10px;
+            display: flex;
+            border: 1px solid var(--border);
+            border-radius: 18px;
+            background: var(--surface);
           }
 
           .video-stage {
-            flex: 1;
-            background: #0f172a;
             position: relative;
+            width: 100%;
+            min-height: 400px;
+            overflow: hidden;
             display: flex;
             align-items: center;
             justify-content: center;
-            min-height: 300px;
+            border-radius: 12px;
+            background: var(--video-bg);
           }
 
           .video-stage :global(> *) {
             width: 100%;
             height: 100%;
+          }
+
+          .video-stage :global(video),
+          .video-stage :global(canvas),
+          .video-stage :global(img) {
+            width: 100%;
+            height: 100%;
             object-fit: contain;
           }
 
-          .live-badge {
-            position: absolute;
-            top: 16px;
-            right: 16px;
-            z-index: 10;
+          .details-panel {
+            min-width: 0;
+            padding: 28px;
+            display: flex;
+            flex-direction: column;
+            gap: 24px;
+            background: var(--surface);
+          }
+
+          .details-panel__intro {
+            padding-bottom: 22px;
+            border-bottom: 1px solid var(--border);
+          }
+
+          .eyebrow-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+          }
+
+          .eyebrow {
+            color: var(--primary);
+            font-size: 0.76rem;
+            font-weight: 750;
+          }
+
+          .service-state {
             display: inline-flex;
             align-items: center;
-            gap: 6px;
-            padding: 6px 12px;
-            border-radius: 999px;
-            background: rgba(15, 23, 42, 0.75);
-            backdrop-filter: blur(8px);
-            border: 1px solid rgba(255, 255, 255, 0.1);
-            color: #ffffff;
-            font-size: 0.75rem;
+            gap: 7px;
+            color: var(--text-secondary-local);
+            font-size: 0.76rem;
             font-weight: 700;
-            letter-spacing: 0.025em;
           }
 
-          .live-badge .dot {
-            background: #ef4444;
-            box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.3);
-            animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+          .service-state i {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: currentColor;
+            box-shadow: 0 0 0 4px color-mix(in srgb, currentColor 14%, transparent);
           }
 
-          .viewer-card__footer {
-            padding: 16px 20px;
-            border-top: 1px solid var(--color-border);
+          .service-state.is-online {
+            color: var(--success);
+          }
+
+          .service-state.is-offline {
+            color: var(--danger);
+          }
+
+          .details-panel__intro h2 {
+            margin: 14px 0 8px;
+            color: var(--text);
+            font-size: clamp(1.45rem, 2.4vw, 2rem);
+            line-height: 1.3;
+          }
+
+          .details-panel__intro p {
+            margin: 0;
+            color: var(--text-muted-local);
+            font-size: 0.86rem;
+            line-height: 1.9;
+          }
+
+          .camera-code {
+            margin-top: 18px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+          }
+
+          .camera-code span {
+            color: var(--text-muted-local);
+            font-size: 0.78rem;
+          }
+
+          .camera-code strong {
+            color: var(--text);
+            font-size: 1rem;
+            direction: ltr;
+          }
+
+          .detail-group {
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+          }
+
+          .group-heading span {
+            color: var(--text-muted-local);
+            font-size: 0.72rem;
+            font-weight: 550;
+          }
+
+          .group-heading h3 {
+            margin: 3px 0 0;
+            color: var(--text);
+            font-size: 0.98rem;
+          }
+
+          .choice-grid {
             display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 16px;
-            background: #fafafa;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 10px;
           }
 
-          .viewer-stat {
+          .choice-card {
+            min-width: 0;
+            min-height: 70px;
+            padding: 12px 14px;
             display: flex;
             flex-direction: column;
-            gap: 4px;
+            justify-content: center;
+            gap: 5px;
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            background: var(--surface-subtle);
+            transition: border-color 0.18s ease, transform 0.18s ease, background 0.18s ease;
           }
 
-          .viewer-stat span {
-            font-size: 0.75rem;
-            color: var(--color-text-muted);
-            font-weight: 500;
+          .choice-card:hover {
+            transform: translateY(-1px);
+            border-color: var(--border-strong);
+            background: var(--surface-raised);
           }
 
-          .viewer-stat strong {
-            font-size: 0.875rem;
-            font-weight: 600;
-            color: var(--color-text);
-            white-space: nowrap;
+          .choice-card span {
+            color: var(--text-muted-local);
+            font-size: 0.72rem;
+          }
+
+          .choice-card strong {
             overflow: hidden;
+            color: var(--text);
+            font-size: 0.84rem;
             text-overflow: ellipsis;
+            white-space: nowrap;
           }
 
-          .viewer-stat--success strong {
-            color: var(--color-success);
+          .choice-card--success {
+            border-color: color-mix(in srgb, var(--success) 30%, var(--border));
+            background: var(--success-soft);
           }
 
-          .details-column {
+          .choice-card--success strong {
+            color: var(--success);
+          }
+
+          .choice-card--danger {
+            border-color: color-mix(in srgb, var(--danger) 30%, var(--border));
+            background: var(--danger-soft);
+          }
+
+          .choice-card--danger strong {
+            color: var(--danger);
+          }
+
+          .technical-list {
+            overflow: hidden;
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            background: var(--surface-subtle);
+          }
+
+          .technical-row {
+            min-width: 0;
+            padding: 12px 14px;
             display: flex;
-            flex-direction: column;
-            gap: 16px;
-            overflow-y: auto;
-            padding-left: 4px;
+            align-items: center;
+            gap: 12px;
           }
 
-          .details-column::-webkit-scrollbar {
-            width: 6px;
+          .technical-row + .technical-row {
+            border-top: 1px solid var(--border);
           }
 
-          .details-column::-webkit-scrollbar-track {
-            background: transparent;
+          .technical-row__icon {
+            width: 34px;
+            height: 34px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex: 0 0 auto;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            background: var(--surface);
+            color: var(--text-secondary-local);
           }
 
-          .details-column::-webkit-scrollbar-thumb {
-            background: #cbd5e1;
-            border-radius: 999px;
+          .technical-row > div {
+            min-width: 0;
+            display: flex;
+            flex: 1;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
           }
 
-          .details-column::-webkit-scrollbar-thumb:hover {
-            background: #94a3b8;
+          .technical-row span:not(.technical-row__icon) {
+            flex: 0 0 auto;
+            color: var(--text-muted-local);
+            font-size: 0.75rem;
           }
 
-          .detail-section {
-            background: var(--color-surface);
-            border: 1px solid var(--color-border);
-            border-radius: var(--radius-lg);
-            padding: 20px;
-            box-shadow: var(--shadow-sm);
+          .technical-row strong {
+            min-width: 0;
+            overflow: hidden;
+            color: var(--text);
+            font-size: 0.8rem;
+            direction: ltr;
+            text-align: left;
+            text-overflow: ellipsis;
+            white-space: nowrap;
           }
 
-          .section-title {
+          .history-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 10px;
+          }
+
+          .history-item {
+            min-width: 0;
+            padding: 12px;
             display: flex;
             align-items: center;
             gap: 10px;
-            margin-bottom: 16px;
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            background: var(--surface-subtle);
+            color: var(--primary);
           }
 
-          .section-title__icon {
-            width: 32px;
-            height: 32px;
-            border-radius: var(--radius-md);
-            background: var(--color-surface-hover);
-            color: var(--color-text-muted);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-          }
-
-          .section-title > div {
-            display: flex;
-            flex-direction: column;
-          }
-
-          .section-title span {
-            font-size: 0.75rem;
-            color: var(--color-text-muted);
-            font-weight: 500;
-          }
-
-          .section-title strong {
-            font-size: 0.95rem;
-            font-weight: 600;
-            color: var(--color-text);
-          }
-
-          .camera-identity {
-            display: flex;
-            align-items: center;
-            gap: 16px;
-            padding: 16px;
-            background: linear-gradient(135deg, #eff6ff 0%, #ffffff 100%);
-            border: 1px solid #dbeafe;
-            border-radius: var(--radius-md);
-          }
-
-          .camera-identity__avatar {
-            width: 48px;
-            height: 48px;
-            border-radius: var(--radius-md);
-            background: white;
-            border: 1px solid #dbeafe;
-            color: var(--color-primary);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            position: relative;
-            flex-shrink: 0;
-          }
-
-          .camera-identity__avatar .status-dot {
-            position: absolute;
-            bottom: -2px;
-            right: -2px;
-            width: 12px;
-            height: 12px;
-            border-radius: 50%;
-            border: 2px solid white;
-          }
-
-          .camera-identity__avatar .status-dot.is-online {
-            background: var(--color-success);
-          }
-
-          .camera-identity__avatar .status-dot.is-offline {
-            background: var(--color-danger);
-          }
-
-          .camera-identity__copy h2 {
-            margin: 0;
-            font-size: 1.1rem;
-            font-weight: 700;
-            color: var(--color-text);
-          }
-
-          .camera-identity__copy p {
-            margin: 4px 0 0;
-            font-size: 0.875rem;
-            color: var(--color-text-muted);
-          }
-
-          .info-grid {
-            display: grid;
-            grid-template-columns: repeat(2, 1fr);
-            gap: 12px;
-          }
-
-          .info-item {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            padding: 12px;
-            background: var(--color-surface-hover);
-            border-radius: var(--radius-md);
-            border: 1px solid transparent;
-            transition: all 0.2s ease;
-          }
-
-          .info-item:hover {
-            border-color: var(--color-border);
-            background: var(--color-surface);
-            transform: translateY(-1px);
-          }
-
-          .info-item__icon {
-            width: 32px;
-            height: 32px;
-            border-radius: var(--radius-sm);
-            background: var(--color-surface);
-            border: 1px solid var(--color-border);
-            color: var(--color-text-muted);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            flex-shrink: 0;
-          }
-
-          .info-item__copy {
-            display: flex;
-            flex-direction: column;
+          .history-item > div {
             min-width: 0;
-          }
-
-          .info-item__copy span {
-            font-size: 0.75rem;
-            color: var(--color-text-muted);
-            margin-bottom: 2px;
-            font-weight: 500;
-          }
-
-          .info-item__copy strong {
-            font-size: 0.875rem;
-            font-weight: 600;
-            color: var(--color-text);
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-          }
-
-          .timeline-grid {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 12px;
-          }
-
-          .timeline-item {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            padding: 12px;
-            background: var(--color-surface-hover);
-            border-radius: var(--radius-md);
-            transition: all 0.2s ease;
-          }
-
-          .timeline-item:hover {
-            background: var(--color-surface);
-            border: 1px solid var(--color-border);
-          }
-
-          .timeline-item svg {
-            color: var(--color-primary);
-            flex-shrink: 0;
-          }
-
-          .timeline-item > div {
             display: flex;
             flex-direction: column;
-            min-width: 0;
+            gap: 3px;
           }
 
-          .timeline-item span {
-            font-size: 0.75rem;
-            color: var(--color-text-muted);
-            font-weight: 500;
+          .history-item span {
+            color: var(--text-muted-local);
+            font-size: 0.7rem;
           }
 
-          .timeline-item strong {
-            font-size: 0.875rem;
-            font-weight: 600;
-            color: var(--color-text);
-            white-space: nowrap;
+          .history-item strong {
             overflow: hidden;
+            color: var(--text);
+            font-size: 0.76rem;
             text-overflow: ellipsis;
+            white-space: nowrap;
           }
 
-          .action-card {
-            display: flex;
-            gap: 12px;
+          .action-bar {
             margin-top: auto;
+            padding-top: 4px;
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+            gap: 10px;
           }
 
           .btn {
-            height: 44px;
+            height: 46px;
+            padding: 0 18px;
             display: inline-flex;
             align-items: center;
             justify-content: center;
             gap: 8px;
-            border-radius: var(--radius-md);
-            font-size: 0.875rem;
-            font-weight: 600;
-            cursor: pointer;
-            transition: all 0.2s ease;
             border: 1px solid transparent;
-            font-family: inherit;
+            border-radius: 11px;
+            font: inherit;
+            font-size: 0.84rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: transform 0.18s ease, background 0.18s ease, border-color 0.18s ease;
+          }
+
+          .btn:hover {
+            transform: translateY(-1px);
           }
 
           .btn--primary {
-            flex: 1;
-            background: var(--color-primary);
-            color: white;
-            box-shadow: 0 4px 6px -1px rgba(59, 130, 246, 0.2);
+            background: var(--primary);
+            color: #ffffff;
+            box-shadow: var(--shadow-button);
           }
 
           .btn--primary:hover {
-            background: var(--color-primary-hover);
-            transform: translateY(-1px);
-            box-shadow: 0 6px 8px -1px rgba(59, 130, 246, 0.3);
+            background: var(--primary-hover);
           }
 
           .btn--danger {
-            flex: 0 0 100px;
-            background: var(--color-surface);
-            color: var(--color-danger);
-            border-color: #fecaca;
+            min-width: 96px;
+            border-color: color-mix(in srgb, var(--danger) 30%, var(--border));
+            background: var(--surface);
+            color: var(--danger);
           }
 
           .btn--danger:hover {
-            background: var(--color-danger-bg);
-            transform: translateY(-1px);
+            background: var(--danger-soft);
           }
 
           .btn--outline {
-            margin-top: 8px;
-            padding: 0 20px;
-            background: var(--color-surface);
-            color: var(--color-text);
-            border: 1px solid var(--color-border);
+            margin-top: 6px;
+            border-color: var(--border);
+            background: var(--surface);
+            color: var(--text);
           }
 
           .btn--outline:hover {
-            background: var(--color-surface-hover);
-            border-color: var(--color-text-muted);
+            background: var(--surface-subtle);
           }
 
           .state-card {
-            flex: 1;
+            min-height: 420px;
             display: flex;
+            flex: 1;
             flex-direction: column;
             align-items: center;
             justify-content: center;
-            gap: 16px;
-            background: var(--color-surface);
-            border: 1px solid var(--color-border);
-            border-radius: var(--radius-lg);
+            gap: 14px;
             padding: 40px;
+            border: 1px solid var(--border);
+            border-radius: 22px;
+            background: var(--surface);
+            box-shadow: var(--shadow-card);
             text-align: center;
-            box-shadow: var(--shadow-sm);
           }
 
           .state-card strong {
-            font-size: 1.1rem;
-            color: var(--color-text);
+            color: var(--text);
+            font-size: 1.05rem;
           }
 
           .state-card span {
-            font-size: 0.875rem;
-            color: var(--color-text-muted);
+            color: var(--text-muted-local);
+            font-size: 0.85rem;
           }
 
           .state-card__icon {
-            width: 64px;
-            height: 64px;
-            border-radius: var(--radius-lg);
-            background: var(--color-surface-hover);
-            color: var(--color-text-muted);
+            width: 62px;
+            height: 62px;
             display: flex;
             align-items: center;
             justify-content: center;
+            border: 1px solid var(--border);
+            border-radius: 18px;
+            background: var(--surface-subtle);
+            color: var(--text-secondary-local);
           }
 
           .loader-ring {
             width: 40px;
             height: 40px;
-            border: 3px solid var(--color-border);
-            border-top-color: var(--color-primary);
+            border: 3px solid var(--border);
+            border-top-color: var(--primary);
             border-radius: 50%;
             animation: spin 0.8s linear infinite;
           }
@@ -992,54 +964,96 @@ export default function CameraDetailsPage() {
             to { transform: rotate(360deg); }
           }
 
-          @keyframes pulse {
-            0%, 100% { opacity: 1; }
-            50% { opacity: 0.5; }
+          @media (max-width: 1180px) {
+            .product-layout {
+              grid-template-columns: minmax(0, 1.2fr) minmax(330px, 0.8fr);
+            }
+
+            .details-panel {
+              padding: 22px;
+            }
+
+            .preview-panel {
+              padding: 18px;
+            }
           }
 
-          @media (max-width: 1024px) {
-            .workspace {
+          @media (max-width: 980px) {
+            .product-layout {
               grid-template-columns: 1fr;
+              overflow: visible;
             }
+
+            .preview-panel {
+              border-left: 0;
+              border-bottom: 1px solid var(--border);
+            }
+
+            .video-shell {
+              min-height: 380px;
+            }
+
             .video-stage {
-              min-height: 400px;
-            }
-            .details-column {
-              display: grid;
-              grid-template-columns: repeat(2, 1fr);
-              gap: 16px;
-              overflow-y: visible;
-            }
-            .action-card {
-              grid-column: 1 / -1;
+              min-height: 360px;
             }
           }
 
           @media (max-width: 640px) {
             .camera-page {
-              padding: 16px;
-              gap: 16px;
+              padding: 14px;
+              gap: 14px;
             }
-            .page-header {
-              flex-direction: column;
+
+            .page-header__copy span {
+              display: none;
+            }
+
+            .preview-panel,
+            .details-panel {
+              padding: 15px;
+            }
+
+            .preview-panel__topbar {
               align-items: flex-start;
+              flex-direction: column;
             }
-            .badges {
+
+            .preview-tags {
               width: 100%;
               justify-content: flex-start;
             }
-            .details-column {
+
+            .video-shell {
+              min-height: 260px;
+              padding: 6px;
+            }
+
+            .video-stage {
+              min-height: 250px;
+            }
+
+            .choice-grid,
+            .history-grid {
               grid-template-columns: 1fr;
             }
-            .viewer-card__footer {
-              grid-template-columns: 1fr;
-              gap: 12px;
+
+            .technical-row > div {
+              align-items: flex-start;
+              flex-direction: column;
+              gap: 4px;
             }
-            .info-grid, .timeline-grid {
+
+            .technical-row strong {
+              width: 100%;
+              text-align: right;
+            }
+
+            .action-bar {
               grid-template-columns: 1fr;
             }
+
             .btn--danger {
-              flex: 1;
+              width: 100%;
             }
           }
         `}</style>
