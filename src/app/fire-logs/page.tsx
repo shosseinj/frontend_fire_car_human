@@ -1,7 +1,7 @@
 "use client";
 
-import { ExternalLink, Flame, Plus, RefreshCw, RotateCcw } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { ExternalLink, Flame, LoaderCircle, Plus, RefreshCw, RotateCcw } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import dynamic from "next/dynamic";
 import Layout from "../components/layout/Layout";
 import AGGridTable from "../components/ui/ag-grid-table";
@@ -16,7 +16,6 @@ import { useAuth } from "../providers/AuthProvider";
 import { useTheme } from "../providers/ThemeProvider";
 import { alertSuccess, showAppAlert, toastApiError, toastError, toastSuccess } from "../utils/alerts";
 import { adminOnlyMessage, canCreateFireLogs, canManageFireLogs, superuserOnlyMessage } from "../utils/permissions";
-import { safeMediaUrl } from "../utils/safeMediaUrl";
 import { buildCameraLogLookup, resolveCameraRecordId } from "../utils/cameraLogSelection";
 import { FIRE_HAZARD_LABELS, FIRE_SEVERITY_LABELS, formatFireLogDate, formatFireLogDateTime, formatFireLogTime, jalaliLocalToTimezoneIso, normalizeFireLogMediaUrl, parseFireLogConfidence, toJalaliDateValue, toTehranTimeValue } from "./fireLogUtils";
 
@@ -48,6 +47,8 @@ export default function FireLogsPage() {
   const [severity, setSeverity] = useState<FireLogSeverity>("medium");
   const [detectionDate, setDetectionDate] = useState(() => toJalaliDateValue());
   const [detectionTime, setDetectionTime] = useState(() => toTehranTimeValue());
+  const mediaRequestsRef = useRef(new Set<string>());
+  const [loadingMediaKeys, setLoadingMediaKeys] = useState<Set<string>>(() => new Set());
 
   const cameraById = useMemo(() => buildCameraLogLookup(cameras), [cameras]);
 
@@ -150,15 +151,82 @@ export default function FireLogsPage() {
     [cameraById, canManage],
   );
 
-  const mediaRenderer = useCallback((value?: string | null, label = "مشاهده رسانه") => {
-    const url = safeMediaUrl(value);
-    if (!url) return <span>—</span>;
-    return (
-      <a className={styles.mediaLink} href={url} target="_blank" rel="noreferrer" title={label} aria-label={label}>
-        <ExternalLink size={17} />
-      </a>
-    );
+  const openMedia = useCallback(async (logId: number, kind: "snapshot" | "video", label: string) => {
+    const requestKey = `${kind}:${logId}`;
+    if (mediaRequestsRef.current.has(requestKey)) return;
+
+    mediaRequestsRef.current.add(requestKey);
+    setLoadingMediaKeys((current) => new Set(current).add(requestKey));
+
+    const previewWindow = window.open("about:blank", "_blank");
+    if (previewWindow) {
+      previewWindow.opener = null;
+      previewWindow.document.title = label;
+      previewWindow.document.body.dir = "rtl";
+      previewWindow.document.body.style.cssText =
+        "margin:0;min-height:100vh;display:grid;place-items:center;background:#0f172a;color:#fff;font-family:sans-serif";
+      previewWindow.document.body.textContent = `در حال دریافت ${label}…`;
+    }
+
+    let objectUrl: string | null = null;
+    try {
+      const blob = kind === "snapshot" ? await fireLogsApi.snapshot(logId) : await fireLogsApi.video(logId);
+      objectUrl = URL.createObjectURL(blob);
+
+      if (previewWindow && !previewWindow.closed) {
+        previewWindow.location.replace(objectUrl);
+      } else {
+        const link = document.createElement("a");
+        link.href = objectUrl;
+        link.target = "_blank";
+        link.rel = "noreferrer";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+      }
+
+      const urlToRevoke = objectUrl;
+      window.setTimeout(() => URL.revokeObjectURL(urlToRevoke), 5 * 60 * 1000);
+      objectUrl = null;
+    } catch (error) {
+      if (previewWindow && !previewWindow.closed) previewWindow.close();
+      toastApiError(error, `خطا در دریافت ${label}`);
+    } finally {
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      mediaRequestsRef.current.delete(requestKey);
+      setLoadingMediaKeys((current) => {
+        const next = new Set(current);
+        next.delete(requestKey);
+        return next;
+      });
+    }
   }, []);
+
+  const mediaRenderer = useCallback(
+    (row: FireLog | undefined, kind: "snapshot" | "video", value?: string | null, label = "مشاهده رسانه") => {
+      if (!row || !String(value ?? "").trim()) return <span>—</span>;
+      const requestKey = `${kind}:${row.id}`;
+      const isLoadingMedia = loadingMediaKeys.has(requestKey);
+      return (
+        <button
+          type="button"
+          className={styles.mediaLink}
+          onClick={(event) => {
+            event.stopPropagation();
+            void openMedia(row.id, kind, label);
+          }}
+          disabled={isLoadingMedia}
+          title={label}
+          aria-label={label}
+          aria-busy={isLoadingMedia}
+          style={{ padding: 0, opacity: isLoadingMedia ? 0.55 : undefined, cursor: isLoadingMedia ? "wait" : undefined }}
+        >
+          {isLoadingMedia ? <LoaderCircle className={styles.spinner} size={17} /> : <ExternalLink size={17} />}
+        </button>
+      );
+    },
+    [loadingMediaKeys, openMedia],
+  );
 
   const columns = useMemo<AGGridColumn<FireLog>[]>(() => {
     const baseColumns: AGGridColumn<FireLog>[] = [
@@ -210,9 +278,9 @@ export default function FireLogsPage() {
         fieldType: "number",
         valueFormatter: ({ value }) => (typeof value === "number" ? `${(value * 100).toLocaleString("fa-IR", { maximumFractionDigits: 1 })}٪` : "—"),
       },
-      { field: "snapshot_url", headerName: "تصویر لحظه‌ای", width: 120, sortable: false, filter: false, cellRenderer: ({ value }) => mediaRenderer(String(value || ""), "مشاهده تصویر لحظه‌ای") },
-      { field: "thumbnail_url", headerName: "تصویر بندانگشتی", width: 125, sortable: false, filter: false, cellRenderer: ({ value }) => mediaRenderer(String(value || ""), "مشاهده تصویر بندانگشتی") },
-      { field: "video_url", headerName: "ویدیو", width: 95, sortable: false, filter: false, cellRenderer: ({ value }) => mediaRenderer(String(value || ""), "مشاهده ویدیو") },
+      { field: "snapshot_url", headerName: "تصویر لحظه‌ای", width: 120, sortable: false, filter: false, cellRenderer: ({ data, value }) => mediaRenderer(data, "snapshot", String(value || ""), "مشاهده تصویر لحظه‌ای") },
+      { field: "thumbnail_url", headerName: "تصویر بندانگشتی", width: 125, sortable: false, filter: false, cellRenderer: ({ data, value }) => mediaRenderer(data, "snapshot", String(value || ""), "مشاهده تصویر بندانگشتی") },
+      { field: "video_url", headerName: "ویدیو", width: 95, sortable: false, filter: false, cellRenderer: ({ data, value }) => mediaRenderer(data, "video", String(value || ""), "مشاهده ویدیو") },
       { field: "created_at", headerName: "زمان ثبت", minWidth: 175, fieldType: "jalaliDate", valueFormatter: ({ value }) => formatFireLogDateTime(String(value ?? "")) },
       { field: "updated_at", headerName: "آخرین ویرایش", minWidth: 175, fieldType: "jalaliDate", valueFormatter: ({ value }) => formatFireLogDateTime(String(value ?? "")) },
     ];

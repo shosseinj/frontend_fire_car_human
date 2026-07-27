@@ -22,6 +22,22 @@ async function request<T>(url: string, init?: RequestInit, fallback = "خطا د
   return (await response.json()) as T;
 }
 
+async function requestMediaBlob(
+  url: string,
+  init?: RequestInit,
+  fallback = "خطا در دریافت رسانه از سرور",
+): Promise<Blob> {
+  const response = await authFetch(url, {
+    cache: "no-store",
+    ...init,
+  });
+  if (!response.ok) throw await readApiResponseError(response, fallback);
+
+  const blob = await response.blob();
+  if (!blob.size) throw new Error("فایل رسانه‌ای دریافت‌شده خالی است.");
+  return blob;
+}
+
 const asRecord = (value: unknown): Record<string, unknown> =>
   value && typeof value === "object" ? (value as Record<string, unknown>) : {};
 
@@ -184,6 +200,18 @@ export const fireLogsApi = {
       { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) },
       "خطا در ویرایش لاگ حریق و دود",
     )),
+  snapshot: (id: number, signal?: AbortSignal) =>
+    requestMediaBlob(
+      URLs.fastapi.fireLogSnapshot(id),
+      { signal, headers: { Accept: "image/*" } },
+      "خطا در دریافت تصویر لاگ حریق و دود",
+    ),
+  video: (id: number, signal?: AbortSignal) =>
+    requestMediaBlob(
+      URLs.fastapi.fireLogVideo(id),
+      { signal, headers: { Accept: "video/*" } },
+      "خطا در دریافت ویدیوی لاگ حریق و دود",
+    ),
   remove: (id: number) =>
     request<{ message: string }>(URLs.fastapi.fireLogById(id), { method: "DELETE" }, "خطا در حذف لاگ حریق و دود"),
 };

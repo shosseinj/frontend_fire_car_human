@@ -74,6 +74,8 @@ export const URLs = {
     plateLogById: (logId: string | number) => `${BASE_URLS.FASTAPI}/api/v1/plate-logs/${encodeURIComponent(String(logId))}`,
     fireLogs: `${BASE_URLS.FASTAPI}/api/v1/fire-logs`,
     fireLogById: (logId: string | number) => `${BASE_URLS.FASTAPI}/api/v1/fire-logs/${encodeURIComponent(String(logId))}`,
+    fireLogSnapshot: (logId: string | number) => `${BASE_URLS.FASTAPI}/api/v1/fire-logs/${encodeURIComponent(String(logId))}/snapshot`,
+    fireLogVideo: (logId: string | number) => `${BASE_URLS.FASTAPI}/api/v1/fire-logs/${encodeURIComponent(String(logId))}/video`,
     developer: {
       base: `${BASE_URLS.FASTAPI}/api/v1/developer`,
       apps: `${BASE_URLS.FASTAPI}/api/v1/developer/apps`,
