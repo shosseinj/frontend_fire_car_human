@@ -129,16 +129,9 @@ function createLogImportSummary(
     fileName: file.name,
     fileSize: file.size,
     createdAt: new Date().toISOString(),
-    status:
-      importedCount > 0
-        ? failedCount > 0 || skippedCount > 0
-          ? "partial"
-          : "success"
-        : "failed",
     totalCount: importedCount + failedCount + skippedCount,
     successCount: importedCount,
     failedCount,
-    warningCount: 0,
     skippedCount,
     createdCount: importedCount,
     updatedCount: 0,
@@ -147,24 +140,8 @@ function createLogImportSummary(
       readText(envelope, ["message"]) ||
       "پردازش فایل ورود لاگ‌ها تکمیل شد.",
     issues: [
-      ...failedRows.map((row, index) => ({ ...issueFromFailedRow(row, index), status: "error" as const })),
-      ...skippedRows.map((row, index) => ({ ...issueFromSkippedRow(row, index), status: "skipped" as const })),
-    ],
-    items: [
-      ...importedRows.map((row, index) => ({
-        status: "success" as const,
-        row: typeof asRecord(row).row === "number" || typeof asRecord(row).row === "string"
-          ? (asRecord(row).row as number | string)
-          : index + 2,
-      })),
-      ...failedRows.map((row, index) => ({
-        status: "error" as const,
-        ...issueFromFailedRow(row, index),
-      })),
-      ...skippedRows.map((row, index) => ({
-        status: "skipped" as const,
-        ...issueFromSkippedRow(row, index),
-      })),
+      ...failedRows.map(issueFromFailedRow),
+      ...skippedRows.map(issueFromSkippedRow),
     ],
     rawResult: result,
   };

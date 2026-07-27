@@ -954,7 +954,7 @@ export default function LogDetailModal({
   const heroGraphic =
     kind === "face" ? (
       avatar ? (
-        <img src={avatar} alt={`تصویر ${fullName}`} className={styles.logDetailAvatar} />
+        <img src={avatar} decoding="async" alt={`تصویر ${fullName}`} className={styles.logDetailAvatar} />
       ) : (
         <UserRound size={34} aria-hidden="true" />
       )
@@ -1439,6 +1439,7 @@ export default function LogDetailModal({
                           {activeImage?.src ? (
                             <img
                               src={activeImage.src}
+                              decoding="async"
                               alt={activeImage.label}
                               className={styles.logDetailMainImage}
                             />
@@ -1474,7 +1475,7 @@ export default function LogDetailModal({
                             >
                               <span className={styles.logDetailThumb}>
                                 {item.thumbnail ? (
-                                  <img src={item.thumbnail} alt="" aria-hidden="true" />
+                                  <img src={item.thumbnail} loading="lazy" decoding="async" alt="" aria-hidden="true" />
                                 ) : (
                                   item.icon
                                 )}

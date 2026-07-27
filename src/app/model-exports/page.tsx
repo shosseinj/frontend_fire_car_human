@@ -2,12 +2,12 @@
 
 import { Boxes, Plus, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import dynamic from "next/dynamic";
 import Layout from "../components/layout/Layout";
 import AGGridTable from "../components/ui/ag-grid-table";
 import ComboBox from "../components/ui/ComboBox";
 import type { AGGridColumn } from "../components/ui/ag-grid-table/types";
 import { AccessDenied, PageLoading } from "../components/management/ManagementStates";
-import ManagementModal from "../components/management/ManagementModal";
 import styles from "../components/management/management.module.css";
 import { modelExportsApi } from "../services/vehicleManagementApi";
 import type { ModelExportJob } from "../types/vehicleManagement";
@@ -15,6 +15,8 @@ import { useAuth } from "../providers/AuthProvider";
 import { useTheme } from "../providers/ThemeProvider";
 import { isSuperuserRole } from "../utils/permissions";
 import { toastApiError, toastError, toastSuccess } from "../utils/alerts";
+
+const ManagementModal = dynamic(() => import("../components/management/ManagementModal"), { ssr: false });
 
 const sourceLabels: Record<string, string> = {
   fire_smoke: "آتش و دود",
@@ -31,15 +33,17 @@ const stateLabels: Record<string, string> = {
 };
 
 
+const modelExportDateTimeFormatter = new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
+  dateStyle: "medium",
+  timeStyle: "short",
+  timeZone: "Asia/Tehran",
+});
+
 const formatDateTime = (value?: string | null) => {
   if (!value) return "—";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "—";
-  return new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
-    dateStyle: "medium",
-    timeStyle: "short",
-    timeZone: "Asia/Tehran",
-  }).format(date);
+  return modelExportDateTimeFormatter.format(date);
 };
 
 const badgeClass = (state: string) => {
@@ -85,11 +89,8 @@ export default function ModelExportsPage() {
   useEffect(() => {
     if (!canAccess) return;
     const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => void fetchRows(controller.signal), 0);
-    return () => {
-      window.clearTimeout(timeoutId);
-      controller.abort();
-    };
+    void fetchRows(controller.signal);
+    return () => controller.abort();
   }, [canAccess, fetchRows]);
 
   useEffect(() => {
@@ -278,65 +279,67 @@ export default function ModelExportsPage() {
         </section>
       </div>
 
+      {modalOpen && (
       <ManagementModal
-        open={modalOpen}
-        title="ایجاد خروجی مدل"
-        description="فایل YOLO/PyTorch را بارگذاری و تنظیمات خروجی را مشخص کنید."
-        submitLabel="ثبت و شروع پردازش"
-        submitting={submitting}
-        onClose={() => !submitting && setModalOpen(false)}
-        onSubmit={handleCreate}
-        wide
-      >
-        <div className={`${styles.formGrid} ${styles.formGridThree}`}>
-          <div className={`${styles.field} ${styles.fieldFull}`}>
-            <label className={styles.required}>فایل مدل (.pt)</label>
-            <input name="file" type="file" accept=".pt" required />
-            <small>فقط فایل‌های دارای پسوند .pt توسط بک‌اند پذیرفته می‌شوند.</small>
+          open={modalOpen}
+          title="ایجاد خروجی مدل"
+          description="فایل YOLO/PyTorch را بارگذاری و تنظیمات خروجی را مشخص کنید."
+          submitLabel="ثبت و شروع پردازش"
+          submitting={submitting}
+          onClose={() => !submitting && setModalOpen(false)}
+          onSubmit={handleCreate}
+          wide
+        >
+          <div className={`${styles.formGrid} ${styles.formGridThree}`}>
+            <div className={`${styles.field} ${styles.fieldFull}`}>
+              <label className={styles.required}>فایل مدل (.pt)</label>
+              <input name="file" type="file" accept=".pt" required />
+              <small>فقط فایل‌های دارای پسوند .pt توسط بک‌اند پذیرفته می‌شوند.</small>
+            </div>
+            <div className={styles.field}>
+              <label className={styles.required}>نام خروجی</label>
+              <input name="name" required placeholder="مثال: vehicle_detector_v2" pattern="[A-Za-z0-9][A-Za-z0-9._-]*" />
+            </div>
+            <div className={styles.field}>
+              <label className={styles.required}>کاربرد مدل</label>
+              <ComboBox<string> name="source_type" options={Object.entries(sourceLabels).map(([value, label]) => ({ value, label }))} value={sourceType} onChange={setSourceType} required searchable={false} ariaLabel="کاربرد مدل" />
+            </div>
+            <div className={styles.field}>
+              <label>نوع خروجی</label>
+              <ComboBox<string> name="format" options={[{ value: "engine_with_onnx", label: "TensorRT با ONNX جایگزین" }, { value: "engine_only", label: "فقط TensorRT Engine" }]} value={exportFormat} onChange={setExportFormat} searchable={false} ariaLabel="نوع خروجی" />
+            </div>
+            <div className={styles.field}>
+              <label>دقت محاسبات</label>
+              <ComboBox<string> name="precision" options={[{ value: "fp_16", label: "FP16" }, { value: "fp_32", label: "FP32" }]} value={precision} onChange={setPrecision} searchable={false} ariaLabel="دقت محاسبات" />
+            </div>
+            <div className={styles.field}>
+              <label>اندازه تصویر</label>
+              <input name="imgsz" type="number" min={32} defaultValue={640} required />
+            </div>
+            <div className={styles.field}>
+              <label>Batch</label>
+              <input name="batch" type="number" min={1} max={128} defaultValue={1} required />
+            </div>
+            <div className={styles.field}>
+              <label>دستگاه</label>
+              <input name="device" defaultValue="0" placeholder="0 یا cpu" required />
+            </div>
+            <div className={styles.field}>
+              <label>Workspace (GB)</label>
+              <input name="workspace_gb" type="number" min="0.25" max="128" step="0.25" defaultValue="4" />
+            </div>
+            <div className={styles.field}>
+              <label>مهلت پردازش (ثانیه)</label>
+              <input name="timeout_seconds" type="number" min={30} max={7200} placeholder="پیش‌فرض بک‌اند" />
+            </div>
+            <div className={styles.checkboxGrid}>
+              <label className={styles.checkboxCard}><input name="dynamic" type="checkbox" /> ابعاد پویا</label>
+              <label className={styles.checkboxCard}><input name="select_when_ready" type="checkbox" defaultChecked /> انتخاب خودکار پس از آماده‌شدن</label>
+              <label className={styles.checkboxCard}><input name="overwrite" type="checkbox" /> بازنویسی فایل موجود</label>
+            </div>
           </div>
-          <div className={styles.field}>
-            <label className={styles.required}>نام خروجی</label>
-            <input name="name" required placeholder="مثال: vehicle_detector_v2" pattern="[A-Za-z0-9][A-Za-z0-9._-]*" />
-          </div>
-          <div className={styles.field}>
-            <label className={styles.required}>کاربرد مدل</label>
-            <ComboBox<string> name="source_type" options={Object.entries(sourceLabels).map(([value, label]) => ({ value, label }))} value={sourceType} onChange={setSourceType} required searchable={false} ariaLabel="کاربرد مدل" />
-          </div>
-          <div className={styles.field}>
-            <label>نوع خروجی</label>
-            <ComboBox<string> name="format" options={[{ value: "engine_with_onnx", label: "TensorRT با ONNX جایگزین" }, { value: "engine_only", label: "فقط TensorRT Engine" }]} value={exportFormat} onChange={setExportFormat} searchable={false} ariaLabel="نوع خروجی" />
-          </div>
-          <div className={styles.field}>
-            <label>دقت محاسبات</label>
-            <ComboBox<string> name="precision" options={[{ value: "fp_16", label: "FP16" }, { value: "fp_32", label: "FP32" }]} value={precision} onChange={setPrecision} searchable={false} ariaLabel="دقت محاسبات" />
-          </div>
-          <div className={styles.field}>
-            <label>اندازه تصویر</label>
-            <input name="imgsz" type="number" min={32} defaultValue={640} required />
-          </div>
-          <div className={styles.field}>
-            <label>Batch</label>
-            <input name="batch" type="number" min={1} max={128} defaultValue={1} required />
-          </div>
-          <div className={styles.field}>
-            <label>دستگاه</label>
-            <input name="device" defaultValue="0" placeholder="0 یا cpu" required />
-          </div>
-          <div className={styles.field}>
-            <label>Workspace (GB)</label>
-            <input name="workspace_gb" type="number" min="0.25" max="128" step="0.25" defaultValue="4" />
-          </div>
-          <div className={styles.field}>
-            <label>مهلت پردازش (ثانیه)</label>
-            <input name="timeout_seconds" type="number" min={30} max={7200} placeholder="پیش‌فرض بک‌اند" />
-          </div>
-          <div className={styles.checkboxGrid}>
-            <label className={styles.checkboxCard}><input name="dynamic" type="checkbox" /> ابعاد پویا</label>
-            <label className={styles.checkboxCard}><input name="select_when_ready" type="checkbox" defaultChecked /> انتخاب خودکار پس از آماده‌شدن</label>
-            <label className={styles.checkboxCard}><input name="overwrite" type="checkbox" /> بازنویسی فایل موجود</label>
-          </div>
-        </div>
-      </ManagementModal>
+        </ManagementModal>
+      )}
     </Layout>
   );
 }

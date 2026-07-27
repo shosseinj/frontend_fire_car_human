@@ -2,16 +2,18 @@
 "use client";
 
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import AGGridTable from "../../components/ui/ag-grid-table";
 import { TableActionButton } from "../../components/ui/TableActionButton";
 import type { AGGridColumn } from "../../components/ui/ag-grid-table/types";
-import RequestModal from "../../components/modals/RequestModal";
 import { URLs } from "../../config/urls";
 import { authFetch } from "../../providers/AuthProvider";
 import { toastError } from "../../utils/alerts";
 import { Card, ActionBtn, DeleteModal } from "./UI";
 import { ThemeCtx, token, topBarStyle } from "../utils/shared";
 import { useAlerts } from "../hooks";
+
+const RequestModal = dynamic(() => import("../../components/modals/RequestModal"), { ssr: false });
 
 type RequestType =
   | "earned_leave"
@@ -106,11 +108,13 @@ const STATUS_COLORS: Record<RequestStatus, string> = {
   rejected: "#ef4444",
 };
 
+const persianNumberFormatter = new Intl.NumberFormat("fa-IR", {
+  maximumFractionDigits: 4,
+  minimumFractionDigits: 0,
+});
+
 const formatPersianNumber = (value: number): string =>
-  new Intl.NumberFormat("fa-IR", {
-    maximumFractionDigits: 4,
-    minimumFractionDigits: 0,
-  }).format(value);
+  persianNumberFormatter.format(value);
 
 const formatClock = (value: string | null | undefined): string => {
   if (!value) return "—";
@@ -324,6 +328,7 @@ export default function PersonnelRequestsTab({
   const { showSuccess, showError, AlertsUI } = useAlerts();
 
   const [requests, setRequests] = useState<PersonnelRequestRow[]>([]);
+  const requestsById = useMemo(() => new Map(requests.map((request) => [request.id, request] as const)), [requests]);
   const [durationFilter, setDurationFilter] =
     useState<RequestDurationType>("daily");
   const [loading, setLoading] = useState(true);
@@ -1061,7 +1066,7 @@ export default function PersonnelRequestsTab({
       const requestId = Number(button.dataset.id);
       if (!Number.isFinite(requestId)) return;
 
-      const request = requests.find((item) => item.id === requestId);
+      const request = requestsById.get(requestId);
       if (!request) return;
 
       if (button.classList.contains("delete-btn")) {
@@ -1092,7 +1097,7 @@ export default function PersonnelRequestsTab({
       const requestId = Number(button.dataset.id);
       if (!Number.isFinite(requestId)) return;
 
-      const request = requests.find((item) => item.id === requestId);
+      const request = requestsById.get(requestId);
       if (!request) return;
 
       void loadPersonnelImages(request.personnel_id).catch(() => undefined);
@@ -1111,7 +1116,7 @@ export default function PersonnelRequestsTab({
     loadPersonnelImages,
     openDeleteConfirm,
     openReviewModal,
-    requests,
+    requestsById,
   ]);
 
   const content = (
@@ -1247,6 +1252,7 @@ export default function PersonnelRequestsTab({
         <AGGridTable<PersonnelRequestRow>
           data={filteredRequests}
           columns={columns}
+          getRowId={(row) => row.id}
           title=""
           loading={loading}
           lang="fa"
@@ -1275,13 +1281,15 @@ export default function PersonnelRequestsTab({
         />
       </Card>
 
-      <RequestModal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        onSubmit={handleCreateRequest}
-        mode="create"
-        initialData={null}
-      />
+      {isModalOpen && (
+        <RequestModal
+          isOpen
+          onClose={() => setIsModalOpen(false)}
+          onSubmit={handleCreateRequest}
+          mode="create"
+          initialData={null}
+        />
+      )}
 
       {reviewRequest && (
         <div

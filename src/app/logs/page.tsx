@@ -1,8 +1,8 @@
 "use client";
-import { useState, useEffect } from "react";
+
+import dynamic from "next/dynamic";import { useState, useEffect } from "react";
 import Layout from "../components/layout/Layout";
 import PersonCard from "../components/panels/PersonCard";
-import LogDetailModal from "../components/modals/LogDetailModal";
 import { useDetections, type DetectionPerson } from "../components/hooks/useDetections";
 import { useEffectiveConfidenceThresholds } from "../components/hooks/useEffectiveConfidenceThresholds";
 import {
@@ -22,6 +22,10 @@ import {
 } from "../utils/logReclassification";
 import { categoryToConfidenceGroup, formatConfidenceThreshold } from "../utils/logConfidence";
 import { resolvePersonSelection } from "../utils/logPersonSelection";
+
+const LogDetailModal = dynamic(() => import("../components/modals/LogDetailModal"), {
+  ssr: false,
+});
 
 type LogCategory = "left" | "middle" | "right";
 
@@ -547,12 +551,14 @@ export default function LogsPage() {
         })}
       </div>
 
-      <LogDetailModal
-        isOpen={Boolean(selectedLogDetail)}
-        log={selectedLogDetail}
-        onClose={handleCloseDetails}
-        title="جزئیات کامل لاگ"
-      />
+      {selectedLogDetail && (
+        <LogDetailModal
+          isOpen
+          log={selectedLogDetail}
+          onClose={handleCloseDetails}
+          title="جزئیات کامل لاگ"
+        />
+      )}
 
       {/* National Code Modal */}
       {showNationalCodeModal && pendingDrop && (

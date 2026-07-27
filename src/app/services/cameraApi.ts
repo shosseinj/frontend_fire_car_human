@@ -11,6 +11,8 @@ export interface FetchCameraRecordsOptions {
   cache?: RequestCache;
 }
 
+let cameraRecordsInflight: Promise<CameraResponse[]> | null = null;
+
 /**
  * Loads camera records and resolves their runtime source key.
  *
@@ -21,28 +23,44 @@ export interface FetchCameraRecordsOptions {
 export async function fetchCameraRecords(
   options: FetchCameraRecordsOptions = {},
 ): Promise<CameraResponse[]> {
-  const requestInit: RequestInit = {
-    cache: options.cache ?? "no-store",
-    signal: options.signal,
+  const executeRequest = async (): Promise<CameraResponse[]> => {
+    const requestInit: RequestInit = {
+      cache: options.cache ?? "no-store",
+      signal: options.signal,
+    };
+
+    const [cameraResponse, previewResponse] = await Promise.all([
+      authFetch(
+        buildUrl(URLs.fastapi.cameras, { skip: 0, limit: 1000 }),
+        requestInit,
+      ),
+      authFetch(URLs.fastapi.sourcePreviewConfig, requestInit).catch(() => null),
+    ]);
+
+    if (!cameraResponse.ok) {
+      throw new Error(`Camera request failed with status ${cameraResponse.status}`);
+    }
+
+    const cameraPayload = (await cameraResponse.json()) as unknown;
+    let previewPayload: unknown = null;
+    if (previewResponse?.ok) {
+      previewPayload = (await previewResponse.json()) as unknown;
+    }
+
+    return mergeCameraSourceState(
+      parseCameraResponseList(cameraPayload),
+      previewPayload,
+    );
   };
 
-  const [cameraResponse, previewResponse] = await Promise.all([
-    authFetch(buildUrl(URLs.fastapi.cameras, { skip: 0, limit: 1000 }), requestInit),
-    authFetch(URLs.fastapi.sourcePreviewConfig, requestInit).catch(() => null),
-  ]);
+  // Abortable callers own their request. Non-abortable callers share only the
+  // currently running request, so navigation does not trigger duplicate camera
+  // and preview-config downloads while freshness semantics remain unchanged.
+  if (options.signal) return executeRequest();
+  if (cameraRecordsInflight) return cameraRecordsInflight;
 
-  if (!cameraResponse.ok) {
-    throw new Error(`Camera request failed with status ${cameraResponse.status}`);
-  }
-
-  const cameraPayload = (await cameraResponse.json()) as unknown;
-  let previewPayload: unknown = null;
-  if (previewResponse?.ok) {
-    previewPayload = (await previewResponse.json()) as unknown;
-  }
-
-  return mergeCameraSourceState(
-    parseCameraResponseList(cameraPayload),
-    previewPayload,
-  );
+  cameraRecordsInflight = executeRequest().finally(() => {
+    cameraRecordsInflight = null;
+  });
+  return cameraRecordsInflight;
 }

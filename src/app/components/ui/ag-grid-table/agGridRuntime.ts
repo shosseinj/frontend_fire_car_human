@@ -15,10 +15,10 @@ import {
   FiltersToolPanelModule,
   MenuModule,
   ExcelExportModule,
-  IntegratedChartsModule,
   StatusBarModule,
   ServerSideRowModelModule,
   MasterDetailModule,
+  IntegratedChartsModule,
 } from 'ag-grid-enterprise';
 import { AgChartsEnterpriseModule } from 'ag-charts-enterprise';
 
@@ -128,10 +128,10 @@ export function registerAGGridTableModules<TModule>(
       FiltersToolPanelModule,
       MenuModule,
       ExcelExportModule,
-      IntegratedChartsModule.with(AgChartsEnterpriseModule),
       StatusBarModule,
       ServerSideRowModelModule,
       MasterDetailModule,
+      IntegratedChartsModule.with(AgChartsEnterpriseModule),
     ]);
 
     modulesRegistered = true;
@@ -144,7 +144,11 @@ export function registerAGGridTableModules<TModule>(
   }
 }
 
-// نسخه قدیمی برای سازگاری با کدهای موجود
+// برای سازگاری با فراخوانی‌های فعلی؛ ماژول نمودار باید پیش از ساخت Grid ثبت شده باشد.
+export async function ensureAGGridChartsModule(): Promise<void> {
+  registerAGGridTableModules();
+}
+
 export function registerAGGridTableModulesLegacy<TModule>(
   registry: ModuleRegistryLike<TModule>,
   createModules: ModuleFactory<TModule>,

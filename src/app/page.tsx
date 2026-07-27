@@ -126,23 +126,22 @@ export default function Home() {
   }, [loadSavedSelections]);
 
   useEffect(() => {
-    const initializationTimer = window.setTimeout(() => {
-      void fetchCameras();
-      void (async () => {
-        try {
-          const response = await authFetch(`${URLs.fastapi.personnel}/?skip=0&limit=1000`, {
-            cache: "no-store",
-          });
-          if (!response.ok) return;
-          const data = (await response.json()) as PersonnelOptionSource[];
-          setPersonnelList(Array.isArray(data) ? data : []);
-        } catch (error) {
-          console.error("Failed to preload personnel for dashboard moves:", error);
-        }
-      })();
-    }, 0);
+    let active = true;
+    void fetchCameras();
+    void (async () => {
+      try {
+        const response = await authFetch(`${URLs.fastapi.personnel}/?skip=0&limit=1000`, {
+          cache: "no-store",
+        });
+        if (!response.ok) return;
+        const data = (await response.json()) as PersonnelOptionSource[];
+        if (active) setPersonnelList(Array.isArray(data) ? data : []);
+      } catch (error) {
+        console.error("Failed to preload personnel for dashboard moves:", error);
+      }
+    })();
 
-    return () => window.clearTimeout(initializationTimer);
+    return () => { active = false; };
   }, [fetchCameras]);
 
   useEffect(() => {

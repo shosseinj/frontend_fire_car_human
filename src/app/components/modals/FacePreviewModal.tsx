@@ -92,6 +92,7 @@ export default function FacePreviewModal({ imageUrl, personName, onClose }: Face
               <div className={styles.mediaFrame}>
                 <img
                   src={safeImageUrl}
+                  decoding="async"
                   alt={personName || "پیش‌نمایش چهره"}
                   className={`${styles.image} ${imageLoaded ? "" : styles.hidden}`}
                   onLoad={() => setImageLoaded(true)}

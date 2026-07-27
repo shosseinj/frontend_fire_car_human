@@ -17,7 +17,6 @@ import { useTheme } from "../providers/ThemeProvider";
 import { alertSuccess, showAppAlert, toastApiError, toastError, toastSuccess } from "../utils/alerts";
 import { adminOnlyMessage, canCreateFireLogs, canManageFireLogs, superuserOnlyMessage } from "../utils/permissions";
 import { safeMediaUrl } from "../utils/safeMediaUrl";
-import { buildCameraLogLookup, resolveCameraRecordId } from "../utils/cameraLogSelection";
 import { FIRE_HAZARD_LABELS, FIRE_SEVERITY_LABELS, formatFireLogDate, formatFireLogDateTime, formatFireLogTime, jalaliLocalToTimezoneIso, normalizeFireLogMediaUrl, parseFireLogConfidence, toJalaliDateValue, toTehranTimeValue } from "./fireLogUtils";
 
 const LogDetailModal = dynamic(() => import("../components/modals/LogDetailModal"), { ssr: false });
@@ -43,13 +42,13 @@ export default function FireLogsPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<FireLog | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [selectedCameraId, setSelectedCameraId] = useState<number | null>(null);
+  const [selectedCameraId, setSelectedCameraId] = useState<string | null>(null);
   const [hazardType, setHazardType] = useState<FireLogHazardType>("fire");
   const [severity, setSeverity] = useState<FireLogSeverity>("medium");
   const [detectionDate, setDetectionDate] = useState(() => toJalaliDateValue());
   const [detectionTime, setDetectionTime] = useState(() => toTehranTimeValue());
 
-  const cameraById = useMemo(() => buildCameraLogLookup(cameras), [cameras]);
+  const cameraById = useMemo(() => new Map(cameras.map((camera) => [camera.source_id, camera])), [cameras]);
 
   const fetchRows = useCallback(async (filters: FireLogListFilters, signal?: AbortSignal) => {
     setLoading(true);
@@ -81,12 +80,9 @@ export default function FireLogsPage() {
 
   useEffect(() => {
     const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => void fetchRows({ skip: 0, limit: 500 }, controller.signal), 0);
-    return () => {
-      window.clearTimeout(timeoutId);
-      controller.abort();
-    };
-  }, []);
+    void fetchRows({ skip: 0, limit: 500 }, controller.signal);
+    return () => controller.abort();
+  }, [fetchRows]);
 
   const applyFilters = () => {
     setAppliedFilters({ skip: 0, limit: 500 });
@@ -98,7 +94,7 @@ export default function FireLogsPage() {
       return;
     }
     setEditing(null);
-    setSelectedCameraId(cameras[0]?.id ?? null);
+    setSelectedCameraId(cameras[0]?.source_id ?? null);
     setHazardType("fire");
     setSeverity("medium");
     setDetectionDate(toJalaliDateValue());
@@ -113,14 +109,14 @@ export default function FireLogsPage() {
         return;
       }
       setEditing(row);
-      setSelectedCameraId(resolveCameraRecordId(cameras, row.camera_id));
+      setSelectedCameraId(row.camera_id);
       setHazardType(row.hazard_type);
       setSeverity(row.severity);
       setDetectionDate(toJalaliDateValue(row.detection_time));
       setDetectionTime(toTehranTimeValue(row.detection_time));
       setModalOpen(true);
     },
-    [cameras, canManage],
+    [canManage],
   );
 
   const handleDelete = useCallback(
@@ -243,7 +239,7 @@ export default function FireLogsPage() {
       toastError(editing ? superuserOnlyMessage : adminOnlyMessage, "دسترسی محدود");
       return;
     }
-    if (!selectedCameraId) {
+    if (!selectedCameraId?.trim()) {
       toastError("انتخاب دوربین الزامی است.", "اطلاعات ناقص");
       return;
     }
@@ -267,7 +263,7 @@ export default function FireLogsPage() {
 
     const payload: FireLogPayload = {
       detection_time: detectionIso,
-      camera_id: String(selectedCameraId),
+      camera_id: selectedCameraId,
       hazard_type: hazardType,
       severity,
       confidence,
@@ -393,7 +389,7 @@ export default function FireLogsPage() {
           </div>
           <div className={styles.field}>
             <label className={styles.required}>دوربین</label>
-            <ComboBox<number> options={cameras.map((camera) => ({ value: camera.id, label: getCameraLabel(camera) }))} value={selectedCameraId} onChange={setSelectedCameraId} placeholder="انتخاب دوربین" required ariaLabel="دوربین" />
+            <ComboBox<string> options={cameras.map((camera) => ({ value: camera.source_id, label: getCameraLabel(camera) }))} value={selectedCameraId} onChange={setSelectedCameraId} placeholder="انتخاب دوربین" required ariaLabel="دوربین" />
           </div>
           <div className={styles.field}>
             <label className={styles.required}>نوع خطر</label>

@@ -2,12 +2,12 @@
 
 import { CarFront, Plus, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import dynamic from "next/dynamic";
 import Layout from "../components/layout/Layout";
 import AGGridTable from "../components/ui/ag-grid-table";
 import ComboBox from "../components/ui/ComboBox";
 import { TableActionButton, TableActionGroup } from "../components/ui/TableActionButton";
 import type { AGGridColumn } from "../components/ui/ag-grid-table/types";
-import ManagementModal from "../components/management/ManagementModal";
 import styles from "../components/management/management.module.css";
 import { carPlatesApi } from "../services/vehicleManagementApi";
 import type { CarPlate, CarPlatePayload, PlateFormat, PlateUsageType, VehicleType } from "../types/vehicleManagement";
@@ -20,6 +20,8 @@ import {
   superuserOnlyMessage,
 } from "../utils/permissions";
 import { alertSuccess, showAppAlert, toastApiError, toastError, toastSuccess } from "../utils/alerts";
+
+const ManagementModal = dynamic(() => import("../components/management/ManagementModal"), { ssr: false });
 
 const usageLabels: Record<PlateUsageType, string> = {
   personal: "شخصی",
@@ -72,15 +74,17 @@ const alphabetsByUsage: Partial<Record<PlateUsageType, string[]>> = {
 
 const toPersianDigits = (value: string | number) => String(value).replace(/\d/g, (digit) => "۰۱۲۳۴۵۶۷۸۹"[Number(digit)]);
 
+const carPlateDateTimeFormatter = new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
+  dateStyle: "medium",
+  timeStyle: "short",
+  timeZone: "Asia/Tehran",
+});
+
 const formatDateTime = (value?: string | null) => {
   if (!value) return "—";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "—";
-  return new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
-    dateStyle: "medium",
-    timeStyle: "short",
-    timeZone: "Asia/Tehran",
-  }).format(date);
+  return carPlateDateTimeFormatter.format(date);
 };
 
 function PlateRenderer({ plate }: { plate: Pick<CarPlate, "left_digits" | "plate_alphabet" | "right_digits" | "iran_code"> }) {
@@ -150,11 +154,8 @@ export default function CarPlatesPage() {
 
   useEffect(() => {
     const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => void fetchRows(controller.signal), 0);
-    return () => {
-      window.clearTimeout(timeoutId);
-      controller.abort();
-    };
+    void fetchRows(controller.signal);
+    return () => controller.abort();
   }, [fetchRows]);
 
   const openCreate = () => {
@@ -400,78 +401,80 @@ export default function CarPlatesPage() {
         </section>
       </div>
 
+      {modalOpen && (
       <ManagementModal
-        key={editing?.id ?? "create"}
-        open={modalOpen}
-        title={editing ? "ویرایش پلاک خودرو" : "ثبت پلاک خودرو"}
-        description="اجزای پلاک، نوع کاربری، نوع خودرو و اطلاعات مالک را وارد کنید."
-        submitLabel={editing ? "ذخیره تغییرات" : "ثبت پلاک"}
-        submitting={submitting}
-        onClose={() => !submitting && setModalOpen(false)}
-        onSubmit={handleSubmit}
-        wide
-      >
-        <div className={`${styles.formGrid} ${styles.formGridThree}`}>
-          <div className={styles.field}>
-            <label className={styles.required}>دو رقم سمت چپ</label>
-            <input name="left_digits" inputMode="numeric" pattern="\d{2}" maxLength={2} defaultValue={initial.left_digits} required placeholder="12" />
+          key={editing?.id ?? "create"}
+          open={modalOpen}
+          title={editing ? "ویرایش پلاک خودرو" : "ثبت پلاک خودرو"}
+          description="اجزای پلاک، نوع کاربری، نوع خودرو و اطلاعات مالک را وارد کنید."
+          submitLabel={editing ? "ذخیره تغییرات" : "ثبت پلاک"}
+          submitting={submitting}
+          onClose={() => !submitting && setModalOpen(false)}
+          onSubmit={handleSubmit}
+          wide
+        >
+          <div className={`${styles.formGrid} ${styles.formGridThree}`}>
+            <div className={styles.field}>
+              <label className={styles.required}>دو رقم سمت چپ</label>
+              <input name="left_digits" inputMode="numeric" pattern="\d{2}" maxLength={2} defaultValue={initial.left_digits} required placeholder="12" />
+            </div>
+            <div className={styles.field}>
+              <label className={styles.required}>نوع کاربری</label>
+              <ComboBox<PlateUsageType> name="usage_type" options={Object.entries(usageLabels).map(([value, label]) => ({ value: value as PlateUsageType, label }))} value={usageType} onChange={handleUsageTypeChange} required searchable={false} ariaLabel="نوع کاربری پلاک" />
+            </div>
+            <div className={styles.field}>
+              <label className={styles.required}>حرف پلاک</label>
+              <ComboBox<string> name="plate_alphabet" options={availableAlphabets.map((value) => ({ value, label: value }))} value={plateAlphabet} onChange={setPlateAlphabet} required searchable={false} ariaLabel="حرف پلاک" />
+            </div>
+            <div className={styles.field}>
+              <label className={styles.required}>سه رقم میانی</label>
+              <input name="right_digits" inputMode="numeric" pattern="\d{3}" maxLength={3} defaultValue={initial.right_digits} required placeholder="345" />
+            </div>
+            <div className={styles.field}>
+              <label className={styles.required}>کد ایران</label>
+              <input name="iran_code" inputMode="numeric" pattern="\d{2}" maxLength={2} defaultValue={initial.iran_code} required placeholder="67" />
+            </div>
+            <div className={styles.field}>
+              <label>قالب پلاک</label>
+              <ComboBox<PlateFormat> name="plate_format" options={Object.entries(formatLabels).map(([value, label]) => ({ value: value as PlateFormat, label }))} value={plateFormat} onChange={setPlateFormat} searchable={false} ariaLabel="قالب پلاک" />
+            </div>
+            <div className={styles.field}>
+              <label className={styles.required}>نوع خودرو</label>
+              <ComboBox<VehicleType> name="vehicle_type" options={Object.entries(vehicleLabels).map(([value, label]) => ({ value: value as VehicleType, label }))} value={vehicleType} onChange={setVehicleType} required searchable={false} ariaLabel="نوع خودرو" />
+            </div>
+            <div className={styles.field}>
+              <label className={styles.required}>نام مالک</label>
+              <input name="owner_name" minLength={2} maxLength={200} defaultValue={initial.owner_name} required />
+            </div>
+            <div className={styles.field}>
+              <label className={styles.required}>شماره تماس مالک</label>
+              <input name="owner_phone" dir="ltr" defaultValue={initial.owner_phone} required placeholder="09121234567" />
+              <small>شماره ایرانی با قالب 09... یا +98...</small>
+            </div>
+            <div className={styles.field}>
+              <label>برند</label>
+              <input name="brand" maxLength={80} defaultValue={initial.brand ?? ""} />
+            </div>
+            <div className={styles.field}>
+              <label>مدل</label>
+              <input name="model" maxLength={80} defaultValue={initial.model ?? ""} />
+            </div>
+            <div className={styles.field}>
+              <label>رنگ</label>
+              <input name="color" maxLength={50} defaultValue={initial.color ?? ""} />
+            </div>
+            <div className={styles.field}>
+              <label>سال ساخت</label>
+              <input name="manufacture_year" type="number" min={1300} max={1600} defaultValue={initial.manufacture_year ?? ""} />
+            </div>
+            <div className={`${styles.field} ${styles.fieldFull}`}>
+              <label>توضیحات</label>
+              <textarea name="description" defaultValue={initial.description ?? ""} />
+            </div>
+            <label className={styles.checkboxCard}><input name="is_active" type="checkbox" defaultChecked={initial.is_active} /> پلاک فعال است</label>
           </div>
-          <div className={styles.field}>
-            <label className={styles.required}>نوع کاربری</label>
-            <ComboBox<PlateUsageType> name="usage_type" options={Object.entries(usageLabels).map(([value, label]) => ({ value: value as PlateUsageType, label }))} value={usageType} onChange={handleUsageTypeChange} required searchable={false} ariaLabel="نوع کاربری پلاک" />
-          </div>
-          <div className={styles.field}>
-            <label className={styles.required}>حرف پلاک</label>
-            <ComboBox<string> name="plate_alphabet" options={availableAlphabets.map((value) => ({ value, label: value }))} value={plateAlphabet} onChange={setPlateAlphabet} required searchable={false} ariaLabel="حرف پلاک" />
-          </div>
-          <div className={styles.field}>
-            <label className={styles.required}>سه رقم میانی</label>
-            <input name="right_digits" inputMode="numeric" pattern="\d{3}" maxLength={3} defaultValue={initial.right_digits} required placeholder="345" />
-          </div>
-          <div className={styles.field}>
-            <label className={styles.required}>کد ایران</label>
-            <input name="iran_code" inputMode="numeric" pattern="\d{2}" maxLength={2} defaultValue={initial.iran_code} required placeholder="67" />
-          </div>
-          <div className={styles.field}>
-            <label>قالب پلاک</label>
-            <ComboBox<PlateFormat> name="plate_format" options={Object.entries(formatLabels).map(([value, label]) => ({ value: value as PlateFormat, label }))} value={plateFormat} onChange={setPlateFormat} searchable={false} ariaLabel="قالب پلاک" />
-          </div>
-          <div className={styles.field}>
-            <label className={styles.required}>نوع خودرو</label>
-            <ComboBox<VehicleType> name="vehicle_type" options={Object.entries(vehicleLabels).map(([value, label]) => ({ value: value as VehicleType, label }))} value={vehicleType} onChange={setVehicleType} required searchable={false} ariaLabel="نوع خودرو" />
-          </div>
-          <div className={styles.field}>
-            <label className={styles.required}>نام مالک</label>
-            <input name="owner_name" minLength={2} maxLength={200} defaultValue={initial.owner_name} required />
-          </div>
-          <div className={styles.field}>
-            <label className={styles.required}>شماره تماس مالک</label>
-            <input name="owner_phone" dir="ltr" defaultValue={initial.owner_phone} required placeholder="09121234567" />
-            <small>شماره ایرانی با قالب 09... یا +98...</small>
-          </div>
-          <div className={styles.field}>
-            <label>برند</label>
-            <input name="brand" maxLength={80} defaultValue={initial.brand ?? ""} />
-          </div>
-          <div className={styles.field}>
-            <label>مدل</label>
-            <input name="model" maxLength={80} defaultValue={initial.model ?? ""} />
-          </div>
-          <div className={styles.field}>
-            <label>رنگ</label>
-            <input name="color" maxLength={50} defaultValue={initial.color ?? ""} />
-          </div>
-          <div className={styles.field}>
-            <label>سال ساخت</label>
-            <input name="manufacture_year" type="number" min={1300} max={1600} defaultValue={initial.manufacture_year ?? ""} />
-          </div>
-          <div className={`${styles.field} ${styles.fieldFull}`}>
-            <label>توضیحات</label>
-            <textarea name="description" defaultValue={initial.description ?? ""} />
-          </div>
-          <label className={styles.checkboxCard}><input name="is_active" type="checkbox" defaultChecked={initial.is_active} /> پلاک فعال است</label>
-        </div>
-      </ManagementModal>
+        </ManagementModal>
+      )}
     </Layout>
   );
 }

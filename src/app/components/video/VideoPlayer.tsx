@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState, useCallback } from "react";
+import { memo, useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { useVideoStream, type VideoStreamMode } from "../hooks/useVideoStream";
 import { useTheme } from "../../providers/ThemeProvider";
 
@@ -21,7 +21,7 @@ interface ContextMenuState {
   y: number;
 }
 
-export default function VideoPlayer({ cameraId, title, compact = false, isSpotlight = false, onClick, onRemove, hideHeader = false, streamMode = "ai", routeBase = "/videos" }: VideoPlayerProps) {
+function VideoPlayer({ cameraId, title, compact = false, isSpotlight = false, onClick, onRemove, hideHeader = false, streamMode = "ai", routeBase = "/videos" }: VideoPlayerProps) {
   const imgRef = useRef<HTMLImageElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const previousUrlRef = useRef<string | null>(null);
@@ -172,6 +172,16 @@ export default function VideoPlayer({ cameraId, title, compact = false, isSpotli
   }, [title]);
 
   type MenuAction = "fullscreen" | "download" | "copy" | "open" | "reconnect" | "remove";
+  type MenuItem =
+    | { divider: true }
+    | {
+        icon: string;
+        label: string;
+        shortcut?: string;
+        action: MenuAction;
+        danger?: boolean;
+        disabled?: boolean;
+      };
 
   const handleMenuAction = useCallback((action: MenuAction) => {
     switch (action) {
@@ -196,22 +206,25 @@ export default function VideoPlayer({ cameraId, title, compact = false, isSpotli
     }
   }, [copyCameraLink, downloadFrame, onRemove, openInNewTab, reconnect, toggleFullscreen]);
 
-  const compactStyles = compact
-    ? {
-        headerPadding: "4px 8px",
-        headerFontSize: "10px",
-        titleFontSize: "10px",
-        aspectRatio: "16/9" as const,
-      }
-    : {
-        headerPadding: "8px 12px",
-        headerFontSize: "13px",
-        titleFontSize: "13px",
-        aspectRatio: "16/9" as const,
-      };
+  const compactStyles = useMemo(
+    () => compact
+      ? {
+          headerPadding: "4px 8px",
+          headerFontSize: "10px",
+          titleFontSize: "10px",
+          aspectRatio: "16/9" as const,
+        }
+      : {
+          headerPadding: "8px 12px",
+          headerFontSize: "13px",
+          titleFontSize: "13px",
+          aspectRatio: "16/9" as const,
+        },
+    [compact],
+  );
 
   // Context menu items
-  const menuItems = [
+  const menuItems = useMemo<MenuItem[]>(() => [
     {
       icon: "⛶",
       label: isFullscreen ? "خروج از تمام صفحه" : "تمام صفحه",
@@ -262,7 +275,7 @@ export default function VideoPlayer({ cameraId, title, compact = false, isSpotli
           },
         ]
       : []),
-  ];
+  ], [hasReceivedFrame, isConnected, isFullscreen, onRemove]);
 
   return (
     <>
@@ -524,7 +537,7 @@ export default function VideoPlayer({ cameraId, title, compact = false, isSpotli
 
           {/* Menu Items */}
           <div style={{ padding: "6px" }}>
-            {menuItems.map((item, idx) => {
+            {menuItems.map((item: MenuItem, idx: number) => {
               if ("divider" in item && item.divider) {
                 return (
                   <div
@@ -624,3 +637,7 @@ export default function VideoPlayer({ cameraId, title, compact = false, isSpotli
     </>
   );
 }
+
+VideoPlayer.displayName = "VideoPlayer";
+
+export default memo(VideoPlayer);

@@ -30,6 +30,7 @@ type AGGridTableProps = {
   showSearch?: boolean;
   searchPlaceholder?: string;
   error?: string;
+  getRowId?: (row: any) => string | number;
 };
 
 const AGGridTable: React.FC<AGGridTableProps> = ({
@@ -55,6 +56,7 @@ const AGGridTable: React.FC<AGGridTableProps> = ({
   showSearch = true,
   searchPlaceholder,
   error = "",
+  getRowId = undefined as ((row: any) => string | number) | undefined,
 }) => {
   const { theme } = useTheme();
   const gridRef = useRef<HTMLDivElement>(null);
@@ -127,6 +129,9 @@ const AGGridTable: React.FC<AGGridTableProps> = ({
           pivotMode: currentPivotMode,
           suppressAggFuncInHeader: false,
           context: context,
+          getRowId: getRowId
+            ? (params: { data: any }) => String(getRowId(params.data))
+            : undefined,
           sideBar: {
             toolPanels: [
               {

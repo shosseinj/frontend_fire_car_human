@@ -304,7 +304,7 @@ export default function ImageModal({ isOpen, onClose, personnel, onDeleteImage, 
                 <div className={styles.previewGrid}>
                   {previewUrls.map((url, index) => (
                     <div key={`${url}-${index}`} className={styles.imageCard}>
-                      <img src={url} alt={`پیش‌نمایش تصویر ${index + 1}`} className={styles.imagePreview} />
+                      <img src={url} alt={`پیش‌نمایش تصویر ${index + 1}`} loading="lazy" decoding="async" className={styles.imagePreview} />
                       <div className={styles.imageOverlay}>
                         <button type="button" onClick={() => removeImage(index)} className={styles.iconAction} aria-label={`حذف پیش‌نمایش تصویر ${index + 1}`}>
                           ×
@@ -351,7 +351,7 @@ export default function ImageModal({ isOpen, onClose, personnel, onDeleteImage, 
                   const isDeletingThis = isDeleting === image.id;
                   return (
                     <div key={image.id} className={styles.imageCard}>
-                      <img src={imageUrls.get(image.id) || FALLBACK_IMAGE} alt={`تصویر ${fullName}`} className={styles.imagePreview} />
+                      <img src={imageUrls.get(image.id) || FALLBACK_IMAGE} alt={`تصویر ${fullName}`} loading="lazy" decoding="async" className={styles.imagePreview} />
                       <div className={styles.imageOverlay}>
                         <button type="button" onClick={() => handleDeleteImage(image.id)} className={styles.iconAction} title="حذف تصویر" aria-label={`حذف تصویر ${fullName}`} disabled={isDeletingThis}>
                           {isDeletingThis ? "⏳" : "🗑️"}

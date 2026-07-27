@@ -1,16 +1,18 @@
 "use client";
 
 import { useState, useEffect, useCallback, useMemo } from "react";
+import dynamic from "next/dynamic";
 import Layout from "../components/layout/Layout";
 import AGGridTable from "../components/ui/ag-grid-table";
 import { TableActionButton } from "../components/ui/TableActionButton";
 import { AGGridColumn } from "../components/ui/ag-grid-table/types";
-import RequestModal from "../components/modals/RequestModal";
 import { URLs } from "../config/urls";
 import { useTheme } from "../providers/ThemeProvider";
 import { authFetch } from "../providers/AuthProvider";
 import { alertSuccess, confirmApp, toastError } from "../utils/alerts";
 import { formatBrowserLocalDateTime } from "../utils/dateUtils";
+
+const RequestModal = dynamic(() => import("../components/modals/RequestModal"), { ssr: false });
 
 type PersonnelRequest = {
   id: number;
@@ -123,6 +125,7 @@ export default function PersonnelRequestsPage() {
   const isDark = theme === "dark";
 
   const [requests, setRequests] = useState<PersonnelRequest[]>([]);
+  const requestsById = useMemo(() => new Map(requests.map((request: PersonnelRequest) => [request.id, request] as const)), [requests]);
   const [loading, setLoading] = useState(true);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -604,7 +607,7 @@ export default function PersonnelRequestsPage() {
 
       const reqId = btn.getAttribute("data-id");
       if (!reqId) return;
-      const req = requests.find((r) => r.id === Number(reqId));
+      const req = requestsById.get(Number(reqId));
       if (!req) return;
 
       if (
@@ -623,7 +626,7 @@ export default function PersonnelRequestsPage() {
 
     document.addEventListener("click", handleGridClick);
     return () => document.removeEventListener("click", handleGridClick);
-  }, [requests]);
+  }, [requestsById]);
 
   // ============================================================
   // Styles
@@ -797,6 +800,7 @@ export default function PersonnelRequestsPage() {
             <AGGridTable<PersonnelRequest>
               data={requests}
               columns={columns}
+              getRowId={(row) => row.id}
               title=""
               loading={loading}
               lang="fa"
@@ -828,18 +832,20 @@ export default function PersonnelRequestsPage() {
       </div>
 
       {/* Request Modal */}
-      <RequestModal
-        isOpen={isModalOpen}
-        onClose={() => {
-          setIsModalOpen(false);
-          setEditingRequest(null);
-        }}
-        onSubmit={
-          modalMode === "create" ? handleCreateRequest : handleUpdateRequest
-        }
-        mode={modalMode}
-        initialData={editingRequest}
-      />
+      {isModalOpen && (
+        <RequestModal
+          isOpen
+          onClose={() => {
+            setIsModalOpen(false);
+            setEditingRequest(null);
+          }}
+          onSubmit={
+            modalMode === "create" ? handleCreateRequest : handleUpdateRequest
+          }
+          mode={modalMode}
+          initialData={editingRequest}
+        />
+      )}
     </Layout>
   );
 }

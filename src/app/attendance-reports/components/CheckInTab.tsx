@@ -11,6 +11,7 @@ import {
   useContext,
 } from "react";
 import dynamic from "next/dynamic";
+import AGGridTable from "../../components/ui/ag-grid-table";
 import { TableActionButton } from "../../components/ui/TableActionButton";
 import { type AGGridColumn } from "../../components/ui/ag-grid-table/types";
 import { type AGGridTableController } from "../../components/ui/ag-grid-table/gridActions";
@@ -35,25 +36,6 @@ import {
   type CheckInFilters,
 } from "../utils/checkInFilters";
 
-const AGGridTable = dynamic(
-  () => import("../../components/ui/ag-grid-table"),
-  {
-    ssr: false,
-    loading: () => (
-      <div
-        role="status"
-        style={{
-          minHeight: 240,
-          display: "grid",
-          placeItems: "center",
-          color: "var(--app-muted)",
-        }}
-      >
-        در حال آماده‌سازی جدول تردد...
-      </div>
-    ),
-  },
-) as typeof import("../../components/ui/ag-grid-table").default;
 const LogModal = dynamic(() => import("../../components/modals/LogModal"), { ssr: false });
 const LogDetailModal = dynamic(() => import("../../components/modals/LogDetailModal"), { ssr: false });
 const LogImportModal = dynamic(() => import("../../components/modals/LogImportModal"), { ssr: false });
@@ -199,6 +181,7 @@ const rememberCheckInReports = (key: string, data: ReportData[]) => {
 const loadCheckInReports = async (
   filters: CheckInFilters,
   force = false,
+  signal?: AbortSignal,
 ): Promise<ReportData[]> => {
   const key = buildCheckInCacheKey(filters);
   const cached = CHECK_IN_CACHE.get(key);
@@ -218,7 +201,7 @@ const loadCheckInReports = async (
   }
 
   const request = (async () => {
-    const response = await authFetch(key, { cache: "no-store" });
+    const response = await authFetch(key, { cache: "no-store", signal });
     if (!response.ok) {
       let errorDetail = "خطا در دریافت اطلاعات";
       try {
@@ -268,7 +251,13 @@ const ReportsTab = memo(({ embedded = true }: ReportsTabProps) => {
     useState<ReportData | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
+  const reportsById = useMemo(
+    () => new Map(reportsData.map((report: ReportData) => [report.id, report] as const)),
+    [reportsData],
+  );
+
   const latestRequestIdRef = useRef(0);
+  const activeRequestControllerRef = useRef<AbortController | null>(null);
   const gridControllerRef = useRef<AGGridTableController<ReportData> | null>(null);
 
   const handleApplyFilters = useCallback((filters: CheckInFilters) => {
@@ -287,6 +276,9 @@ const ReportsTab = memo(({ embedded = true }: ReportsTabProps) => {
   // Fetch function — cache-first with in-flight request de-duplication
   // ============================================================
   const fetchData = useCallback(async (force = false) => {
+    activeRequestControllerRef.current?.abort();
+    const controller = new AbortController();
+    activeRequestControllerRef.current = controller;
     const requestId = ++latestRequestIdRef.current;
     const cacheKey = buildCheckInCacheKey(appliedFilters);
     const cached = CHECK_IN_CACHE.get(cacheKey);
@@ -300,10 +292,17 @@ const ReportsTab = memo(({ embedded = true }: ReportsTabProps) => {
     setError("");
 
     try {
-      const reports = await loadCheckInReports(appliedFilters, force);
+      const reports = await loadCheckInReports(
+        appliedFilters,
+        force,
+        controller.signal,
+      );
       if (requestId !== latestRequestIdRef.current) return;
       setReportsData(reports);
     } catch (err) {
+      if (controller.signal.aborted || (err instanceof DOMException && err.name === "AbortError")) {
+        return;
+      }
       if (requestId !== latestRequestIdRef.current) return;
       console.error("Fetch error:", err);
       const message = err instanceof Error ? err.message : "خطا در دریافت اطلاعات";
@@ -311,6 +310,9 @@ const ReportsTab = memo(({ embedded = true }: ReportsTabProps) => {
       setError(message);
       if (!cached) setReportsData([]);
     } finally {
+      if (activeRequestControllerRef.current === controller) {
+        activeRequestControllerRef.current = null;
+      }
       if (requestId === latestRequestIdRef.current) setIsLoading(false);
     }
   }, [appliedFilters]);
@@ -323,6 +325,11 @@ const ReportsTab = memo(({ embedded = true }: ReportsTabProps) => {
       setIsLoading(false);
     }
     void fetchData(false);
+    return () => {
+      latestRequestIdRef.current += 1;
+      activeRequestControllerRef.current?.abort();
+      activeRequestControllerRef.current = null;
+    };
   }, [appliedFilters, fetchData]);
 
   const handleDeleteLog = useCallback(async (logId: number) => {
@@ -777,7 +784,7 @@ const ReportsTab = memo(({ embedded = true }: ReportsTabProps) => {
         if (id) {
           e.preventDefault();
           e.stopPropagation();
-          const log = reportsData.find((r) => r.id === parseInt(id));
+          const log = reportsById.get(Number.parseInt(id, 10));
           if (log) {
             setSelectedLogForDetails(log);
           }
@@ -791,7 +798,7 @@ const ReportsTab = memo(({ embedded = true }: ReportsTabProps) => {
         if (id) {
           e.preventDefault();
           e.stopPropagation();
-          const log = reportsData.find((r) => r.id === parseInt(id));
+          const log = reportsById.get(Number.parseInt(id, 10));
           if (log) {
             handleEditLog(log);
           }
@@ -813,7 +820,7 @@ const ReportsTab = memo(({ embedded = true }: ReportsTabProps) => {
 
     document.addEventListener("click", handleIconClick);
     return () => document.removeEventListener("click", handleIconClick);
-  }, [handleDeleteLog, reportsData]);
+  }, [handleDeleteLog, reportsById]);
 
   // ============================================================
   // Render content (without outer Layout)
@@ -873,6 +880,7 @@ const ReportsTab = memo(({ embedded = true }: ReportsTabProps) => {
         <AGGridTable<ReportData>
           data={reportsData}
           columns={columns}
+          getRowId={(row) => row.id}
           title={`ثبت تردد · ${reportsData.length.toLocaleString("fa-IR")} رکورد`}
           loading={isLoading}
           lang="fa"

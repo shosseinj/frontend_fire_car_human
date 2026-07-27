@@ -140,6 +140,20 @@ type LocalDateTimeDisplayOptions = {
   options?: Intl.DateTimeFormatOptions;
 };
 
+const DATE_TIME_DISPLAY_CACHE_MAX_ENTRIES = 2048;
+const dateTimeDisplayCache = new Map<string, string>();
+
+const rememberDateTimeDisplay = (key: string, value: string): string => {
+  dateTimeDisplayCache.delete(key);
+  dateTimeDisplayCache.set(key, value);
+  while (dateTimeDisplayCache.size > DATE_TIME_DISPLAY_CACHE_MAX_ENTRIES) {
+    const oldestKey = dateTimeDisplayCache.keys().next().value as string | undefined;
+    if (!oldestKey) break;
+    dateTimeDisplayCache.delete(oldestKey);
+  }
+  return value;
+};
+
 const isValidCalendarDate = (year: number, month: number, day: number): boolean => {
   const candidate = new Date(year, month - 1, day);
   return (
@@ -290,7 +304,15 @@ export function formatBrowserLocalDateTime(
   if (!date) return placeholder;
 
   try {
-    return date.toLocaleString(locale, options);
+    const cacheKey = [
+      date.getTime(),
+      date.getTimezoneOffset(),
+      locale,
+      options ? JSON.stringify(options) : "",
+    ].join("|");
+    const cached = dateTimeDisplayCache.get(cacheKey);
+    if (cached !== undefined) return cached;
+    return rememberDateTimeDisplay(cacheKey, date.toLocaleString(locale, options));
   } catch {
     return placeholder;
   }

@@ -1,7 +1,6 @@
 // src/app/layout.tsx (update)
 import type { Metadata } from "next";
 import "./globals.css";
-import "./components/ui/ag-grid-table/agGridTable.css";
 import { ThemeProvider } from "./providers/ThemeProvider";
 import { AuthProvider } from "./providers/AuthProvider"; // Add this
 

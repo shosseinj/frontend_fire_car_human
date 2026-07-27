@@ -6,7 +6,6 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { toastError } from "../../utils/alerts";
 import ComboBox from "../ui/ComboBox";
-import * as faceapi from "face-api.js";
 import { URLs, buildUrl } from "../../config/urls";
 import { authFetch } from "@/app/providers/AuthProvider";
 import { parseSectionResponse, type SectionResponse } from "../../types/location";
@@ -17,6 +16,16 @@ import {
 } from "../../utils/personnelMultipart";
 import styles from "./AppModal.module.css";
 import personStyles from "./PersonModal.module.css";
+
+type FaceApiModule = typeof import("face-api.js");
+let faceApiModulePromise: Promise<FaceApiModule> | null = null;
+
+const loadFaceApiModule = (): Promise<FaceApiModule> => {
+  if (!faceApiModulePromise) {
+    faceApiModulePromise = import("face-api.js");
+  }
+  return faceApiModulePromise;
+};
 
 type ImageSource = "upload" | "webcam";
 type DetectionStatus = "idle" | "recording" | "processing" | "done";
@@ -259,6 +268,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
     setLoadingProgress("در حال بارگذاری مدل‌های تشخیص چهره...");
     try {
       const modelsPath = "/weights";
+      const faceapi = await loadFaceApiModule();
 
       await Promise.all([
         faceapi.nets.tinyFaceDetector.loadFromUri(modelsPath),
@@ -1552,6 +1562,8 @@ const PersonModal: React.FC<PersonModalProps> = ({
           >
             <img
               src={base64ToImageUrl(frame.data)}
+              loading="lazy"
+              decoding="async"
               alt="تصویر استخراج‌شده"
               className={personStyles.frameImage}
             />
@@ -1586,6 +1598,8 @@ const PersonModal: React.FC<PersonModalProps> = ({
             <img
               key={frame.id}
               src={base64ToImageUrl(frame.data)}
+              loading="lazy"
+              decoding="async"
               alt="تصویر انتخاب‌شده"
               className={personStyles.selectedThumb}
             />
@@ -1888,6 +1902,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
               <div key={image.id} className={personStyles.previewCard}>
                 <img
                   src={image.data}
+                  decoding="async"
                   alt="تصویر انتخاب‌شده"
                   className={personStyles.previewImage}
                 />

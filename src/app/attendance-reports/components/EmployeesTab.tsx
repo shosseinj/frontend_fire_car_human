@@ -1,14 +1,13 @@
 // src/app/attendance-reports/components/EmployeesTab.tsx
 "use client";
 
+import dynamic from "next/dynamic";
 import { useState, useEffect, useCallback, useMemo, memo, useContext } from "react";
 import type { ICellRendererParams, ValueFormatterParams, ValueGetterParams } from "ag-grid-community";
 import AGGridTable from "../../components/ui/ag-grid-table";
 import { TableActionButton } from "../../components/ui/TableActionButton";
 import { AGGridColumn } from "../../components/ui/ag-grid-table/types";
-import PersonModal from "../../components/modals/PersonModal";
-import ImageModal, { type PersonnelImage, type PersonnelWithImages } from "../../components/modals/ImageModal";
-import ImportModal from "../../components/modals/ImportModal";
+import type { PersonnelImage, PersonnelWithImages } from "../../components/modals/ImageModal";
 import Layout from "../../components/layout/Layout";
 import { URLs } from "../../config/urls";
 import { authFetch } from "../../providers/AuthProvider";
@@ -23,6 +22,17 @@ import {
   PERSONNEL_APPEND_IMAGE_FIELD,
   PERSONNEL_CREATE_IMAGE_FIELD,
 } from "../../utils/personnelMultipart";
+
+const ImageModal = dynamic(() => import("../../components/modals/ImageModal"), {
+  ssr: false,
+});
+const ImportModal = dynamic(() => import("../../components/modals/ImportModal"), {
+  ssr: false,
+});
+
+const PersonModal = dynamic(() => import("../../components/modals/PersonModal"), {
+  ssr: false,
+});
 
 // Types
 type Personnel = {
@@ -162,6 +172,7 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
   const { showSuccess, showError, AlertsUI } = useAlerts();
 
   const [personnel, setPersonnel] = useState<Personnel[]>([]);
+  const personnelById = useMemo(() => new Map(personnel.map((person: Personnel) => [person.id, person] as const)), [personnel]);
   const [loading, setLoading] = useState(true);
 
   const [isPersonModalOpen, setIsPersonModalOpen] = useState(false);
@@ -604,7 +615,7 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
       if (target.classList.contains("edit-btn")) {
         const personId = target.getAttribute("data-person-id");
         if (personId) {
-          const person = personnel.find((p) => p.id === Number(personId));
+          const person = personnelById.get(Number(personId));
           if (person) openEditModal(person);
         }
       }
@@ -613,7 +624,7 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
         const personId = target.getAttribute("data-person-id");
         const personName = target.getAttribute("data-person-name");
         if (personId && personName) {
-          const person = personnel.find((p) => p.id === Number(personId));
+          const person = personnelById.get(Number(personId));
           if (person) openDeletePersonnelConfirm(person);
         }
       }
@@ -621,7 +632,7 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
       if (target.classList.contains("images-btn")) {
         const personId = target.getAttribute("data-person-id");
         if (personId) {
-          const person = personnel.find((p) => p.id === Number(personId));
+          const person = personnelById.get(Number(personId));
           if (person) openImagesModal(person);
         }
       }
@@ -629,7 +640,7 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
 
     document.addEventListener("click", handleGridClick);
     return () => document.removeEventListener("click", handleGridClick);
-  }, [personnel, openImagesModal]);
+  }, [personnelById, openImagesModal]);
 
   // ─── Content (بدون Layout) ──────────────────────────────────────
   const content = (
@@ -794,6 +805,7 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
         <AGGridTable<Personnel>
           data={personnel}
           columns={columns}
+          getRowId={(row) => row.id}
           title=""
           loading={loading}
           lang="fa"
@@ -823,8 +835,9 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
       </Card>
 
       {/* Modals */}
+      {isPersonModalOpen && (
       <PersonModal
-        isOpen={isPersonModalOpen}
+        isOpen
         onClose={() => {
           setIsPersonModalOpen(false);
           setEditingPerson(null);
@@ -867,6 +880,7 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
             : null
         }
       />
+      )}
 
       {selectedPersonnel && (
         <ImageModal
@@ -887,7 +901,9 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
         />
       )}
 
-      <ImportModal isOpen={isImportModalOpen} onClose={() => setIsImportModalOpen(false)} onImportSuccess={handleImportSuccess} baseUrl={BASE_URL} updateExisting={false} skipInvalidRows />
+      {isImportModalOpen && (
+        <ImportModal isOpen onClose={() => setIsImportModalOpen(false)} onImportSuccess={handleImportSuccess} baseUrl={BASE_URL} updateExisting={false} skipInvalidRows />
+      )}
 
       {deleteConfirm.show && deleteConfirm.type === "person" && (
         <DeleteModal

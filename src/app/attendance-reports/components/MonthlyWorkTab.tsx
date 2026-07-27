@@ -280,6 +280,7 @@ const MonthlyWorkTab = memo(
           <AGGridTable<MonthlyWork>
             data={data}
             columns={columns}
+            getRowId={(row) => `${row.personnel_id}:${row.year}:${row.month}`}
             loading={loading}
             onRefresh={refetch}
             {...sharedTableProps(isDark, "monthly-work-tab")}

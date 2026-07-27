@@ -412,6 +412,7 @@ const Header: React.FC<HeaderProps> = ({
                   {profileImageUrl ? (
                     <img
                       src={profileImageUrl}
+                      decoding="async"
                       alt={displayName}
                       className="site-header__avatar-image"
                     />
@@ -460,6 +461,7 @@ const Header: React.FC<HeaderProps> = ({
                       {profileImageUrl ? (
                         <img
                           src={profileImageUrl}
+                          decoding="async"
                           alt={displayName}
                           className="site-header__avatar-image"
                         />
@@ -580,4 +582,4 @@ const Header: React.FC<HeaderProps> = ({
   );
 };
 
-export default Header;
+export default React.memo(Header);

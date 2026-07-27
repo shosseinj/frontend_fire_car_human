@@ -1,9 +1,10 @@
 // src/app/components/reports/AttendanceReportTable.tsx
 "use client";
 import React, { useMemo, useState, useEffect } from "react";
+import dynamic from "next/dynamic";
 import AGGridTable from "../ui/AGGridTable";
 import { useTheme } from "../../providers/ThemeProvider";
-import TimelineModal from "./TimelineModal";
+const TimelineModal = dynamic(() => import("./TimelineModal"), { ssr: false });
 
 export type AttendanceData = {
   person: string;
@@ -241,6 +242,7 @@ const AttendanceReportTable: React.FC<AttendanceReportTableProps> = ({ data, loa
       <AGGridTable
         rowData={rowData}
         columnDefs={columnDefs}
+        getRowId={(row: AttendanceData) => `${row.person}:${row.date_jalali || row.date}`}
         title={dateRange ? `${title} - ${dateRange}` : title}
         loading={loading}
         rowCount={data.length}

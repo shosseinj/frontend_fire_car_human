@@ -2,7 +2,7 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTheme } from "../../providers/ThemeProvider";
 import { logBodyUrl, logFaceUrl, logSnapshotUrl, LogMediaLike, withMediaVersion } from "../../utils/logMedia";
@@ -13,18 +13,52 @@ const WEBSOCKET_JALALI_TIME_ZONE = "Asia/Tehran";
 const JALALI_DATE_TIME_PARTS_PATTERN =
   /^(1[2-5]\d{2})[/-](\d{1,2})[/-](\d{1,2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?$/;
 
+const timezonePartsFormatter = new Intl.DateTimeFormat("en-US", {
+  timeZone: WEBSOCKET_JALALI_TIME_ZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+});
+const jalaliLocalDateFormatter = new Intl.DateTimeFormat(
+  "fa-IR-u-ca-persian-nu-latn",
+  { year: "numeric", month: "2-digit", day: "2-digit" },
+);
+const jalaliUtcDateFormatter = new Intl.DateTimeFormat(
+  "fa-IR-u-ca-persian-nu-latn",
+  { year: "numeric", month: "2-digit", day: "2-digit", timeZone: "UTC" },
+);
+const localTimeFormatter = new Intl.DateTimeFormat("fa-IR-u-nu-latn", {
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+});
+const utcTimeFormatter = new Intl.DateTimeFormat("fa-IR-u-nu-latn", {
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+  timeZone: "UTC",
+});
+
 const getTimeZoneOffsetMilliseconds = (date: Date, timeZone: string): number | null => {
   try {
-    const parts = new Intl.DateTimeFormat("en-US", {
-      timeZone,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-      hourCycle: "h23",
-    }).formatToParts(date);
+    const parts = timeZone === WEBSOCKET_JALALI_TIME_ZONE
+      ? timezonePartsFormatter.formatToParts(date)
+      : new Intl.DateTimeFormat("en-US", {
+          timeZone,
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+          hourCycle: "h23",
+        }).formatToParts(date);
 
     const values: Partial<Record<Intl.DateTimeFormatPartTypes, number>> = {};
     parts.forEach((part) => {
@@ -85,6 +119,31 @@ const parseWebSocketJalaliDateTime = (value: string): Date | null => {
 
   const parsed = new Date(instantTimestamp);
   return Number.isNaN(parsed.getTime()) ? null : parsed;
+};
+
+const getLocalDetectionDateTime = (timeValue: string) => {
+  const rawValue = timeValue?.trim();
+  if (!rawValue) return { date: "", time: "" };
+
+  const isJalaliValue = isJalaliDateTimeValue(rawValue);
+  const parsedDate = isJalaliValue
+    ? parseWebSocketJalaliDateTime(rawValue)
+    : parseDateTimeValue(rawValue);
+
+  if (!parsedDate) {
+    if (isJalaliValue) {
+      const [date = "", time = ""] = rawValue.replace("T", " ").split(/\s+/, 2);
+      return { date, time };
+    }
+    return { date: "", time: "" };
+  }
+
+  return {
+    date: (isJalaliValue ? jalaliUtcDateFormatter : jalaliLocalDateFormatter)
+      .format(parsedDate),
+    time: (isJalaliValue ? utcTimeFormatter : localTimeFormatter)
+      .format(parsedDate),
+  };
 };
 
 type PersonCardProps = {
@@ -167,8 +226,11 @@ const PersonCard: React.FC<PersonCardProps> = ({
   const snapshotImageUrl = logSnapshotUrl(media) || "";
   // Every dashboard category uses the detected face first. Unknown cards
   // fall back to a top-cropped body image only when the face is unavailable.
-  const imageCandidates = Array.from(
-    new Set([faceImageUrl, bodyImageUrl, snapshotImageUrl].filter(Boolean)),
+  const imageCandidates = useMemo(
+    () => Array.from(
+      new Set([faceImageUrl, bodyImageUrl, snapshotImageUrl].filter(Boolean)),
+    ),
+    [bodyImageUrl, faceImageUrl, snapshotImageUrl],
   );
   const [imageCandidateIndex, setImageCandidateIndex] = useState(0);
 
@@ -188,50 +250,10 @@ const PersonCard: React.FC<PersonCardProps> = ({
   const imageLoaded = imageStatus.url === displayImageUrl && imageStatus.loaded;
   const imageError = imageStatus.url === displayImageUrl && imageStatus.error;
 
-  const getLocalDetectionDateTime = (timeValue: string) => {
-    const rawValue = timeValue?.trim();
-    if (!rawValue) return { date: "", time: "" };
-
-    // WebSocket cards receive a Jalali wall-clock value generated in Asia/Tehran.
-    // Convert that source-zone value to an absolute instant before formatting it in
-    // the user's browser timezone. Date-only Jalali values remain literal.
-    const isJalaliValue = isJalaliDateTimeValue(rawValue);
-    const parsedDate = isJalaliValue
-      ? parseWebSocketJalaliDateTime(rawValue)
-      : parseDateTimeValue(rawValue);
-
-    if (!parsedDate) {
-      if (isJalaliValue) {
-        const [date = "", time = ""] = rawValue.replace("T", " ").split(/\s+/, 2);
-        return { date, time };
-      }
-      return { date: "", time: "" };
-    }
-
-    // `parseWebSocketJalaliDateTime` removes the erroneous +03:30 that the
-    // WebSocket payload has already added. Format that corrected instant in UTC
-    // so the browser timezone does not add +03:30 again. Canonical ISO values
-    // still use the browser's local timezone.
-    const displayTimeZone = isJalaliValue ? "UTC" : undefined;
-
-    return {
-      date: new Intl.DateTimeFormat("fa-IR-u-ca-persian-nu-latn", {
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-        timeZone: displayTimeZone,
-      }).format(parsedDate),
-      time: new Intl.DateTimeFormat("fa-IR-u-nu-latn", {
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-        hourCycle: "h23",
-        timeZone: displayTimeZone,
-      }).format(parsedDate),
-    };
-  };
-
-  const localDetectionDateTime = getLocalDetectionDateTime(person.detection_time);
+  const localDetectionDateTime = useMemo(
+    () => getLocalDetectionDateTime(person.detection_time),
+    [person.detection_time],
+  );
 
   const openPersonPage = () => {
     const query = new URLSearchParams();
@@ -356,6 +378,8 @@ const PersonCard: React.FC<PersonCardProps> = ({
               key={displayImageUrl}
               src={displayImageUrl}
               alt={displayName}
+              loading="lazy"
+              decoding="async"
               style={{
                 width: "100%",
                 height: "100%",
@@ -698,4 +722,4 @@ const PersonCard: React.FC<PersonCardProps> = ({
   );
 };
 
-export default PersonCard;
+export default memo(PersonCard);

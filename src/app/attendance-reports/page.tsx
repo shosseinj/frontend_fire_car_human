@@ -5,6 +5,7 @@
 import { useState, useCallback, useEffect, memo, startTransition } from "react";
 import type { ComponentType } from "react";
 import dynamic from "next/dynamic";
+import CheckInTab from "./components/CheckInTab";
 import Layout from "../components/layout/Layout";
 import { useTheme } from "../providers/ThemeProvider";
 import { TABS, TabKey } from "./types";
@@ -20,10 +21,10 @@ const TabLoading = () => (
 type PreloadableTab = ComponentType & { preload?: () => void };
 
 const TAB_COMPONENTS: Record<TabKey, PreloadableTab> = {
-  checkin: dynamic(() => import("./components/CheckInTab"), {
-    ssr: false,
-    loading: TabLoading,
-  }),
+  // The default tab is part of the route chunk so data fetching can start
+  // immediately after the attendance page mounts instead of waiting for an
+  // additional client-only chunk. Secondary tabs remain lazy-loaded.
+  checkin: CheckInTab as PreloadableTab,
   shift: dynamic(() => import("./components/ShiftTab"), {
     ssr: false,
     loading: TabLoading,

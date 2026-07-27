@@ -2,15 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
 import type { ICellRendererParams } from "ag-grid-community";
 import Layout from "../components/layout/Layout";
 import AGGridTable from "../components/ui/ag-grid-table";
 import type { AGGridColumn } from "../components/ui/ag-grid-table/types";
 import { TableActionButton, TableActionGroup } from "../components/ui/TableActionButton";
-import CreateAreaRoomModal, { type RoomFormData } from "../components/modals/CreateAreaRoomModal";
-import GrantMultipleAccessModal from "../components/modals/GrantMultipleAccessModal";
-import RoomAccessManagerModal from "../components/modals/RoomAccessManagerModal";
-import RoomPolygonModal, { type RoomPolygonSavePayload } from "../components/modals/RoomPolygonModal";
+import type { RoomFormData } from "../components/modals/CreateAreaRoomModal";
+import type { RoomPolygonSavePayload } from "../components/modals/RoomPolygonModal";
 import { URLs, buildUrl } from "../config/urls";
 import { authFetch, useAuth } from "../providers/AuthProvider";
 import { useTheme } from "../providers/ThemeProvider";
@@ -27,6 +26,7 @@ import {
   canManageRooms,
   readOnlyRoleMessage,
 } from "../utils/permissions";
+
 import {
   type RoomCreateRequest,
   type RoomResponse,
@@ -35,6 +35,11 @@ import {
   parseRoomResponse,
   parseSectionResponse,
 } from "../types/location";
+
+const CreateAreaRoomModal = dynamic(() => import("../components/modals/CreateAreaRoomModal"), { ssr: false });
+const GrantMultipleAccessModal = dynamic(() => import("../components/modals/GrantMultipleAccessModal"), { ssr: false });
+const RoomAccessManagerModal = dynamic(() => import("../components/modals/RoomAccessManagerModal"), { ssr: false });
+const RoomPolygonModal = dynamic(() => import("../components/modals/RoomPolygonModal"), { ssr: false });
 
 type RoomRow = RoomResponse & { section_name: string | null };
 
@@ -110,19 +115,13 @@ export default function RoomsPage() {
 
   const submitRoom = async (formData: RoomFormData) => {
     if (!canWrite) throw new Error(adminOnlyMessage);
-    if (modalMode === "create" && !formData.camera_id) {
-      throw new Error("انتخاب دوربین برای ثبت اماکن الزامی است.");
-    }
+    if (!formData.camera_id) throw new Error("انتخاب دوربین برای ثبت اماکن الزامی است.");
     setSubmitting(true);
     try {
       if (modalMode === "create") {
-        const cameraId = formData.camera_id;
-        if (!cameraId) {
-          throw new Error("انتخاب دوربین برای ثبت اماکن الزامی است.");
-        }
         const payload: RoomCreateRequest = {
           room_name: formData.name,
-          camera_id: cameraId,
+          camera_id: formData.camera_id,
           description: formData.description,
           polygon_points: parsePolygonPoints(formData.polygon_json),
         };
@@ -134,12 +133,11 @@ export default function RoomsPage() {
         if (!response.ok) throw await readApiResponseError(response, "خطا در ایجاد اماکن");
         await alertSuccess("اماکن با موفقیت ایجاد شد", "ثبت موفق");
       } else if (editingRoom) {
-        // Room update intentionally contains only fields exposed by edit mode.
-        // Camera and polygon are managed outside this form and must not leak
-        // from the existing room object into the update request.
         const payload: RoomUpdateRequest = {
           room_name: formData.name,
+          camera_id: formData.camera_id,
           description: formData.description,
+          polygon_points: parsePolygonPoints(formData.polygon_json),
         };
         const response = await authFetch(URLs.fastapi.roomById(editingRoom.id), {
           method: "PUT",
@@ -503,7 +501,6 @@ export default function RoomsPage() {
           }}
         >
           <AGGridTable<RoomRow>
-            key={`rooms-grid-${tableDataVersion || "empty"}`}
             data={rooms}
             dataVersion={tableDataVersion}
             columns={columns}
@@ -543,16 +540,19 @@ export default function RoomsPage() {
         </div>
       </div>
 
-      <RoomPolygonModal
-        room={polygonRoom}
-        cameras={cameras}
-        saving={polygonSaving}
-        onClose={() => setPolygonRoom(null)}
-        onSave={saveRoomPolygon}
-      />
+      {polygonRoom && (
+        <RoomPolygonModal
+          room={polygonRoom}
+          cameras={cameras}
+          saving={polygonSaving}
+          onClose={() => setPolygonRoom(null)}
+          onSave={saveRoomPolygon}
+        />
+      )}
 
+      {modalOpen && (
       <CreateAreaRoomModal
-        isOpen={modalOpen}
+        isOpen
         onClose={() => {
           setModalOpen(false);
           setEditingRoom(null);
@@ -569,17 +569,14 @@ export default function RoomsPage() {
         }))}
         isSubmitting={submitting}
       />
+      )}
 
-      <GrantMultipleAccessModal
-        isOpen={grantModalOpen}
-        onClose={() => setGrantModalOpen(false)}
-        onAccessChange={fetchData}
-      />
-      <RoomAccessManagerModal
-        isOpen={roomAccessModalOpen}
-        onClose={() => setRoomAccessModalOpen(false)}
-        onAccessChange={fetchData}
-      />
+      {grantModalOpen && (
+        <GrantMultipleAccessModal isOpen onClose={() => setGrantModalOpen(false)} onAccessChange={fetchData} />
+      )}
+      {roomAccessModalOpen && (
+        <RoomAccessManagerModal isOpen onClose={() => setRoomAccessModalOpen(false)} onAccessChange={fetchData} />
+      )}
     </Layout>
   );
 }

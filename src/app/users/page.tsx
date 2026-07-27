@@ -1,19 +1,21 @@
 // src/app/users/page.tsx
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
+import dynamic from "next/dynamic";
 import Layout from "../components/layout/Layout";
 import AGGridTable from "../components/ui/ag-grid-table";
 import { TableActionButton } from "../components/ui/TableActionButton";
 import { AGGridColumn } from "../components/ui/ag-grid-table/types";
-import UserModal from "../components/modals/UserModal";
-import ChangePasswordModal from "../components/modals/ChangePasswordModal"; // Add this import
 import { useTheme } from "../providers/ThemeProvider";
 import { authFetch } from "../providers/AuthProvider";
 import { alertSuccess, confirmApp, toastError } from "../utils/alerts";
 import { URLs } from "../config/urls";
 import { formatBrowserLocalDateTime } from "../utils/dateUtils";
 import { isSuperuserRole, roleLabel } from "../utils/permissions";
+
+const UserModal = dynamic(() => import("../components/modals/UserModal"), { ssr: false });
+const ChangePasswordModal = dynamic(() => import("../components/modals/ChangePasswordModal"), { ssr: false });
 
 type User = {
   id: number;
@@ -28,6 +30,7 @@ type User = {
 export default function UsersPage() {
   const { theme } = useTheme();
   const [users, setUsers] = useState<User[]>([]);
+  const usersById = useMemo(() => new Map(users.map((user: User) => [user.id, user] as const)), [users]);
   const [loading, setLoading] = useState(true);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isChangePasswordModalOpen, setIsChangePasswordModalOpen] = useState(false); // Add this state
@@ -271,7 +274,7 @@ export default function UsersPage() {
 
       if (target.classList.contains("toggle-role-btn")) {
         const userId = Number(target.getAttribute("data-user-id"));
-        const user = users.find((u) => u.id === userId);
+        const user = usersById.get(userId);
         if (user) handleToggleRole(user);
       }
 
@@ -284,7 +287,7 @@ export default function UsersPage() {
 
     document.addEventListener("click", handleGridClick);
     return () => document.removeEventListener("click", handleGridClick);
-  }, [users]);
+  }, [usersById]);
 
   const isDark = theme === "dark";
 
@@ -439,6 +442,7 @@ export default function UsersPage() {
               <AGGridTable<User>
                 data={users}
                 columns={columns}
+                getRowId={(row) => row.id}
                 title=""
                 loading={loading}
                 lang="fa"
@@ -470,10 +474,10 @@ export default function UsersPage() {
         </div>
       </div>
 
-      <UserModal isOpen={isCreateModalOpen} onClose={() => setIsCreateModalOpen(false)} onSubmit={handleCreateUser} />
+      {isCreateModalOpen && <UserModal isOpen onClose={() => setIsCreateModalOpen(false)} onSubmit={handleCreateUser} />}
 
       {/* Add ChangePasswordModal */}
-      <ChangePasswordModal isOpen={isChangePasswordModalOpen} onClose={() => setIsChangePasswordModalOpen(false)} onSubmit={handleChangePassword} />
+      {isChangePasswordModalOpen && <ChangePasswordModal isOpen onClose={() => setIsChangePasswordModalOpen(false)} onSubmit={handleChangePassword} />}
     </Layout>
   );
 }

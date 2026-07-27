@@ -2,16 +2,18 @@
 "use client";
 
 import { useState, useEffect, useCallback, useMemo } from "react";
+import dynamic from "next/dynamic";
 import AGGridTable from "../../components/ui/ag-grid-table";
 import { TableActionButton } from "../../components/ui/TableActionButton";
 import { AGGridColumn } from "../../components/ui/ag-grid-table/types";
-import ShiftModal from "../../components/modals/ShiftModal";
-import ShiftPersonnelModal from "../../components/modals/ShiftPersonnelModal";
 import { URLs } from "../../config/urls";
 import { useTheme } from "../../providers/ThemeProvider";
 import { authFetch } from "../../providers/AuthProvider";
 import { alertSuccess, confirmApp, toastError } from "../../utils/alerts";
 import { token, topBarStyle } from "../utils/shared";
+
+const ShiftModal = dynamic(() => import("../../components/modals/ShiftModal"), { ssr: false });
+const ShiftPersonnelModal = dynamic(() => import("../../components/modals/ShiftPersonnelModal"), { ssr: false });
 
 type Shift = {
   id: number;
@@ -56,6 +58,7 @@ export default function ShiftTab() {
   const isDark = theme === "dark";
 
   const [shifts, setShifts] = useState<Shift[]>([]);
+  const shiftsById = useMemo(() => new Map(shifts.map((shift: Shift) => [shift.id, shift] as const)), [shifts]);
   const [loading, setLoading] = useState(true);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -632,7 +635,7 @@ export default function ShiftTab() {
       if (target.classList.contains("edit-btn")) {
         const shiftId = target.getAttribute("data-id");
         if (shiftId) {
-          const shift = shifts.find((s) => s.id === Number(shiftId));
+          const shift = shiftsById.get(Number(shiftId));
           if (shift) openEditModal(shift);
         }
       }
@@ -640,7 +643,7 @@ export default function ShiftTab() {
       if (target.classList.contains("delete-btn")) {
         const shiftId = target.getAttribute("data-id");
         if (shiftId) {
-          const shift = shifts.find((s) => s.id === Number(shiftId));
+          const shift = shiftsById.get(Number(shiftId));
           if (shift) handleDeleteShift(shift);
         }
       }
@@ -649,7 +652,7 @@ export default function ShiftTab() {
         const shiftId = target.getAttribute("data-id");
         const shiftName = target.getAttribute("data-name");
         if (shiftId && shiftName) {
-          const shift = shifts.find((s) => s.id === Number(shiftId));
+          const shift = shiftsById.get(Number(shiftId));
           if (shift) openPersonnelModal(shift);
         }
       }
@@ -657,7 +660,7 @@ export default function ShiftTab() {
 
     document.addEventListener("click", handleGridClick);
     return () => document.removeEventListener("click", handleGridClick);
-  }, [shifts]);
+  }, [shiftsById]);
 
   // ============================================================
   // Render
@@ -722,6 +725,7 @@ export default function ShiftTab() {
         <AGGridTable<Shift>
           data={shifts}
           columns={columns}
+          getRowId={(row) => row.id}
           title=""
           loading={loading}
           lang="fa"
@@ -752,18 +756,20 @@ export default function ShiftTab() {
       </div>
 
       {/* Shift Modal */}
-      <ShiftModal
-        isOpen={isModalOpen}
-        onClose={() => {
-          setIsModalOpen(false);
-          setEditingShift(null);
-        }}
-        onSubmit={
-          modalMode === "create" ? handleCreateShift : handleUpdateShift
-        }
-        mode={modalMode}
-        initialData={editingShift}
-      />
+      {isModalOpen && (
+        <ShiftModal
+          isOpen
+          onClose={() => {
+            setIsModalOpen(false);
+            setEditingShift(null);
+          }}
+          onSubmit={
+            modalMode === "create" ? handleCreateShift : handleUpdateShift
+          }
+          mode={modalMode}
+          initialData={editingShift}
+        />
+      )}
 
       {/* Shift Personnel Modal */}
       {selectedShiftForPersonnel && (

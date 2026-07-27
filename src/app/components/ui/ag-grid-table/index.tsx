@@ -1,5 +1,6 @@
 "use client";
 
+import "./agGridTable.css";
 import React, {
   useState,
   useEffect,
@@ -263,6 +264,7 @@ import {
   isBrowserRuntime,
   hasResizeObserverSupport,
   registerAGGridTableModules,
+  ensureAGGridChartsModule,
   scheduleAGGridAnimationFrame,
   validateAGGridRuntimeIntegration,
   formatRuntimeIntegrationIssues,
@@ -3909,8 +3911,9 @@ export default function AGGridTable<
           subMenu: [
             {
               name: isFa ? "ستونی" : "Column",
-              action: () => {
+              action: async () => {
                 try {
+                  await ensureAGGridChartsModule();
                   const r = api.getCellRanges()![0];
                   api.createRangeChart({
                     chartType: "groupedColumn" as any,
@@ -3926,13 +3929,16 @@ export default function AGGridTable<
                       columns: r.columns.map((c) => c.getColId()),
                     } as any,
                   });
-                } catch {}
+                } catch (error) {
+                  console.error("[AGGridTable] Failed to create column chart:", error);
+                }
               },
             },
             {
               name: isFa ? "خطی" : "Line",
-              action: () => {
+              action: async () => {
                 try {
+                  await ensureAGGridChartsModule();
                   const r = api.getCellRanges()![0];
                   api.createRangeChart({
                     chartType: "line" as any,
@@ -3948,13 +3954,16 @@ export default function AGGridTable<
                       columns: r.columns.map((c) => c.getColId()),
                     } as any,
                   });
-                } catch {}
+                } catch (error) {
+                  console.error("[AGGridTable] Failed to create line chart:", error);
+                }
               },
             },
             {
               name: isFa ? "دایره‌ای" : "Pie",
-              action: () => {
+              action: async () => {
                 try {
+                  await ensureAGGridChartsModule();
                   const r = api.getCellRanges()![0];
                   api.createRangeChart({
                     chartType: "pie" as any,
@@ -3970,7 +3979,9 @@ export default function AGGridTable<
                       columns: r.columns.map((c) => c.getColId()),
                     } as any,
                   });
-                } catch {}
+                } catch (error) {
+                  console.error("[AGGridTable] Failed to create pie chart:", error);
+                }
               },
             },
           ],

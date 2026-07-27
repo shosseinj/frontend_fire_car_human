@@ -2,7 +2,7 @@
 
 "use client";
 
-import React, { ReactNode, useState, useEffect } from "react";
+import React, { memo, type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname } from "next/navigation";
 import Header from "./Header";
 import Footer from "./Footer";
@@ -50,11 +50,18 @@ const Layout: React.FC<LayoutProps> = ({
     return () => window.removeEventListener("storage", loadCompanyName);
   }, []);
 
-  const finalSubtitle = companyName?.trim()
+  const finalSubtitle = useMemo(() => companyName?.trim()
     ? subtitle?.trim()
       ? `${subtitle} - ${companyName}`
       : companyName
-    : subtitle;
+    : subtitle, [companyName, subtitle]);
+
+  const handleMenuClick = useCallback(() => {
+    setIsSidebarOpen((value) => !value);
+  }, []);
+  const handleSidebarClose = useCallback(() => {
+    setIsSidebarOpen(false);
+  }, []);
 
   return (
     <div className="app-shell">
@@ -62,7 +69,7 @@ const Layout: React.FC<LayoutProps> = ({
         <Header
           title={title}
           subtitle={finalSubtitle}
-          onMenuClick={() => setIsSidebarOpen((value) => !value)}
+          onMenuClick={handleMenuClick}
           isMenuOpen={isSidebarOpen}
           showBackButton={pathname !== "/"}
         />
@@ -72,9 +79,9 @@ const Layout: React.FC<LayoutProps> = ({
 
       {showFooter && <Footer fastApiUrl={fastApiUrl} wsUrl={wsUrl} totalPersons={0} />}
 
-      <Sidebar isOpen={isSidebarOpen} onClose={() => setIsSidebarOpen(false)} />
+      <Sidebar isOpen={isSidebarOpen} onClose={handleSidebarClose} />
     </div>
   );
 };
 
-export default Layout;
+export default memo(Layout);

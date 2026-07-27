@@ -101,13 +101,13 @@ export default function CreateAreaRoomModal({
       toastError("نام اماکن حداکثر ۵۰۰ نویسه است", "خطای اعتبارسنجی");
       return;
     }
-    if (mode === "create" && !cameraId) {
+    if (!cameraId) {
       toastError("انتخاب دوربین برای ثبت اماکن الزامی است", "خطای اعتبارسنجی");
       return;
     }
 
-    let normalizedPolygon: string | null = mode === "create" ? polygonJson.trim() || null : null;
-    if (mode === "create" && normalizedPolygon) {
+    let normalizedPolygon: string | null = polygonJson.trim() || null;
+    if (normalizedPolygon) {
       const parsed = parsePolygonJson(normalizedPolygon);
       if (parsed.length < 3) {
         toastError("مختصات باید یک آرایه JSON معتبر با حداقل سه نقطه باشد", "خطای اعتبارسنجی");
@@ -120,8 +120,8 @@ export default function CreateAreaRoomModal({
     try {
       await onSubmit({
         name: trimmedName,
-        camera_id: mode === "create" ? cameraId : null,
-        section_id: mode === "create" ? resolvedSectionId : null,
+        camera_id: cameraId,
+        section_id: resolvedSectionId,
         description: description.trim() || null,
         polygon_json: normalizedPolygon,
       });
@@ -153,9 +153,7 @@ export default function CreateAreaRoomModal({
               {mode === "create" ? "ایجاد اماکن" : "ویرایش اماکن"}
             </h2>
             <p className={styles.description}>
-              {mode === "create"
-                ? "اطلاعات مکان، دوربین و مختصات اولیه را ثبت کنید."
-                : "فقط اطلاعات قابل ویرایش مکان را تغییر دهید."}
+              هر مکان با شناسه عددی دوربین و مختصات چندضلعی در Backend ذخیره می‌شود.
             </p>
           </div>
           <button type="button" className={styles.closeButton} onClick={onClose} aria-label="بستن">×</button>
@@ -179,29 +177,25 @@ export default function CreateAreaRoomModal({
                 />
               </div>
 
-              {mode === "create" && (
-                <>
-                  <ComboBox
-                    options={cameraOptions}
-                    value={cameraId || null}
-                    onChange={setCameraId}
-                    label="دوربین"
-                    placeholder="انتخاب دوربین"
-                    emptyMessage="دوربینی ثبت نشده است"
-                    disabled={busy || fixedCameraId !== undefined}
-                    width="100%"
-                  />
-                  {fixedCameraId !== undefined && (
-                    <p className={styles.fieldHint}>دوربین از منبع انتخاب‌شده تعیین شده و قابل تغییر نیست.</p>
-                  )}
-
-                  <div className={styles.field}>
-                    <label className={styles.label}>بخش دوربین</label>
-                    <input className={styles.input} value={resolvedSectionName} disabled readOnly />
-                    <p className={styles.fieldHint}>بخش فقط برای نمایش است و از دوربین انتخاب‌شده تعیین می‌شود.</p>
-                  </div>
-                </>
+              <ComboBox
+                options={cameraOptions}
+                value={cameraId || null}
+                onChange={setCameraId}
+                label="دوربین"
+                placeholder="انتخاب دوربین"
+                emptyMessage="دوربینی ثبت نشده است"
+                disabled={busy || fixedCameraId !== undefined}
+                width="100%"
+              />
+              {fixedCameraId !== undefined && (
+                <p className={styles.fieldHint}>دوربین از منبع انتخاب‌شده تعیین شده و قابل تغییر نیست.</p>
               )}
+
+              <div className={styles.field}>
+                <label className={styles.label}>بخش دوربین</label>
+                <input className={styles.input} value={resolvedSectionName} disabled readOnly />
+                <p className={styles.fieldHint}>بخش فقط برای نمایش است؛ قرارداد Room در Backend با camera_id ذخیره می‌شود.</p>
+              </div>
 
               <div className={styles.field}>
                 <label className={styles.label} htmlFor="room-description">توضیحات</label>
@@ -215,31 +209,29 @@ export default function CreateAreaRoomModal({
                 />
               </div>
 
-              {mode === "create" && (
-                <div className={styles.field}>
-                  <label className={styles.label} htmlFor="room-polygon">مختصات polygon</label>
-                  <textarea
-                    id="room-polygon"
-                    className={styles.textarea}
-                    value={polygonJson}
-                    onChange={(event) => setPolygonJson(event.target.value)}
-                    disabled={busy || Boolean(points?.length)}
-                    dir="ltr"
-                    placeholder="[[0,0],[100,0],[100,100],[0,100]]"
-                  />
-                  <p className={styles.fieldHint}>
-                    {polygonPoints.length > 0
-                      ? `${polygonPoints.length.toLocaleString("fa-IR")} نقطه معتبر آماده ذخیره است.`
-                      : "مختصات باید به صورت آرایه JSON از جفت‌های عددی باشد."}
-                  </p>
-                </div>
-              )}
+              <div className={styles.field}>
+                <label className={styles.label} htmlFor="room-polygon">مختصات polygon</label>
+                <textarea
+                  id="room-polygon"
+                  className={styles.textarea}
+                  value={polygonJson}
+                  onChange={(event) => setPolygonJson(event.target.value)}
+                  disabled={busy || Boolean(points?.length)}
+                  dir="ltr"
+                  placeholder="[[0,0],[100,0],[100,100],[0,100]]"
+                />
+                <p className={styles.fieldHint}>
+                  {polygonPoints.length > 0
+                    ? `${polygonPoints.length.toLocaleString("fa-IR")} نقطه معتبر آماده ذخیره است.`
+                    : "مختصات باید به صورت آرایه JSON از جفت‌های عددی باشد."}
+                </p>
+              </div>
             </div>
           </section>
 
           <footer className={styles.footer}>
             <button type="button" className={styles.secondaryAction} onClick={onClose} disabled={busy}>انصراف</button>
-            <button type="submit" className={styles.primaryAction} disabled={busy || (mode === "create" && !cameraId)}>
+            <button type="submit" className={styles.primaryAction} disabled={busy || !cameraId}>
               {busy ? "در حال ذخیره..." : mode === "create" ? "ایجاد اماکن" : "ذخیره تغییرات"}
             </button>
           </footer>

@@ -2,6 +2,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import dynamic from "next/dynamic";
 import Layout from "@/app/components/layout/Layout";
 import AGGridTable from "@/app/components/ui/ag-grid-table";
 import { AGGridColumn } from "@/app/components/ui/ag-grid-table/types";
@@ -11,7 +12,7 @@ import { getCurrentJalaliDate, persianMonths } from "@/app/utils/dateUtils";
 import { URLs } from "@/app/config/urls";
 import { authFetch } from "@/app/providers/AuthProvider";
 import { useTheme } from "@/app/providers/ThemeProvider";
-import TimelineModal from "@/app/components/reports/TimelineModal";
+const TimelineModal = dynamic(() => import("@/app/components/reports/TimelineModal"), { ssr: false });
 
 // ============================================================
 // Types
@@ -770,6 +771,7 @@ export default function AnalyticsPage() {
           <AGGridTable
             data={attendanceData}
             columns={columns}
+            getRowId={(row: AttendanceData | MonthlySummaryData) => `${row.personnel_id}:${"date" in row ? row.date : `${row.year}:${row.month}`}`}
             title={reportType === "monthly" ? "خلاصه ماهانه" : "گزارش ورود و خروج"}
             loading={isLoading}
             lang="fa"

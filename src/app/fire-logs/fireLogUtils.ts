@@ -15,6 +15,31 @@ export const FIRE_SEVERITY_LABELS: Record<FireLogSeverity, string> = {
 
 const pad = (value: number | string) => String(value).padStart(2, "0");
 
+const tehranPartsFormatter = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Tehran",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+const fireLogDateFormatter = new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
+  dateStyle: "medium",
+  timeZone: "Asia/Tehran",
+});
+const fireLogTimeFormatter = new Intl.DateTimeFormat("fa-IR", {
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  timeZone: "Asia/Tehran",
+});
+const fireLogDateTimeFormatter = new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
+  dateStyle: "medium",
+  timeStyle: "short",
+  timeZone: "Asia/Tehran",
+});
+
 
 const jalaliToGregorianExact = (jy: number, jm: number, jd: number): [number, number, number] => {
   const start = Date.UTC(jy + 621, 0, 1);
@@ -30,15 +55,7 @@ const jalaliToGregorianExact = (jy: number, jm: number, jd: number): [number, nu
 };
 
 const getTehranGregorianParts = (value: Date) => {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Tehran",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(value);
+  const parts = tehranPartsFormatter.formatToParts(value);
   const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value ?? "";
   return {
     year: Number(get("year")),
@@ -85,25 +102,21 @@ export const formatFireLogDate = (value?: string | null) => {
   if (!value) return "—";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "—";
-  return new Intl.DateTimeFormat("fa-IR-u-ca-persian", { dateStyle: "medium", timeZone: "Asia/Tehran" }).format(date);
+  return fireLogDateFormatter.format(date);
 };
 
 export const formatFireLogTime = (value?: string | null) => {
   if (!value) return "—";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "—";
-  return new Intl.DateTimeFormat("fa-IR", { hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: "Asia/Tehran" }).format(date);
+  return fireLogTimeFormatter.format(date);
 };
 
 export const formatFireLogDateTime = (value?: string | null) => {
   if (!value) return "—";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "—";
-  return new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
-    dateStyle: "medium",
-    timeStyle: "short",
-    timeZone: "Asia/Tehran",
-  }).format(date);
+  return fireLogDateTimeFormatter.format(date);
 };
 
 export const parseFireLogConfidence = (value: string | number | null | undefined): number | null => {

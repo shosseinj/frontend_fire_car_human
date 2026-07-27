@@ -314,7 +314,7 @@ export default function CameraModal({
                   </div>
                   <aside className={`${styles.cameraPreviewPanel} ${healthResult?.status === "healthy" ? styles.cameraHealthHealthy : healthResult ? styles.cameraHealthUnhealthy : ""}`}>
                     <div className={styles.cameraPreviewHeader}><strong>پیش‌نمایش اتصال</strong><span>{healthResult?.status ?? "آماده"}</span></div>
-                    {healthResult?.snapshot ? <img className={styles.cameraHealthSnapshot} src={healthResult.snapshot} alt="تصویر آزمایشی دوربین" /> : <div className={styles.cameraPreviewEmpty}><span>📡</span><p>پس از بررسی، فریم آزمایشی اینجا نمایش داده می‌شود.</p></div>}
+                    {healthResult?.snapshot ? <img className={styles.cameraHealthSnapshot} src={healthResult.snapshot} decoding="async" alt="تصویر آزمایشی دوربین" /> : <div className={styles.cameraPreviewEmpty}><span>📡</span><p>پس از بررسی، فریم آزمایشی اینجا نمایش داده می‌شود.</p></div>}
                     {healthResult && <div className={styles.cameraHealthMessage}><strong>{healthResult.status === "healthy" ? "اتصال موفق" : "اتصال ناموفق"}</strong><span>{healthResult.message}</span></div>}
                   </aside>
                 </div>

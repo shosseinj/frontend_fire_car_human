@@ -61,6 +61,7 @@ export default function ImageViewer({ imageUrl, onClose }: ImageViewerProps) {
       >
         <img
           src={imageUrl}
+          decoding="async"
           alt="face"
           style={{
             maxWidth: "100%",

@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 /* eslint-disable @next/next/no-img-element */
 
 import {
@@ -22,7 +23,6 @@ import {
   type MouseEvent,
 } from "react";
 import Layout from "../components/layout/Layout";
-import LogDetailModal from "../components/modals/LogDetailModal";
 import AGGridTable from "../components/ui/ag-grid-table";
 import type { AGGridColumn } from "../components/ui/ag-grid-table/types";
 import CheckInFilterToolbar from "../attendance-reports/components/CheckInFilterToolbar";
@@ -41,6 +41,10 @@ import {
   type LogMediaLike,
 } from "../utils/logMedia";
 import styles from "./LogsTablePage.module.css";
+
+const LogDetailModal = dynamic(() => import("../components/modals/LogDetailModal"), {
+  ssr: false,
+});
 
 type DetectionLog = LogMediaLike & {
   id: number;
@@ -115,6 +119,18 @@ const getNationalCode = (log: DetectionLog): string => {
   return cleanText(log.person) || "—";
 };
 
+const fallbackLogDateFormatter = new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+const fallbackLogTimeFormatter = new Intl.DateTimeFormat("fa-IR", {
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+});
+
 const getLogDateParts = (log: DetectionLog): { date: string; time: string } => {
   const jalali = cleanText(log.detection_time_jalali);
   const jalaliMatch = jalali.match(
@@ -133,17 +149,8 @@ const getLogDateParts = (log: DetectionLog): { date: string; time: string } => {
   if (Number.isNaN(parsed.getTime())) return { date: "—", time: "—" };
 
   return {
-    date: new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).format(parsed),
-    time: new Intl.DateTimeFormat("fa-IR", {
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-      hourCycle: "h23",
-    }).format(parsed),
+    date: fallbackLogDateFormatter.format(parsed),
+    time: fallbackLogTimeFormatter.format(parsed),
   };
 };
 
@@ -343,11 +350,8 @@ export default function LogsTablePage() {
   }, [appliedFilters, debouncedNationalCode, page, pageSize]);
 
   useEffect(() => {
-    const timeoutId = window.setTimeout(() => void fetchLogs(), 0);
-    return () => {
-      window.clearTimeout(timeoutId);
-      abortRef.current?.abort();
-    };
+    void fetchLogs();
+    return () => abortRef.current?.abort();
   }, [fetchLogs]);
 
   const handleApplyFilters = useCallback((filters: CheckInFilters) => {
@@ -768,13 +772,15 @@ export default function LogsTablePage() {
         </section>
       </main>
 
-      <LogDetailModal
-        isOpen={Boolean(selectedLog)}
-        log={selectedLog}
-        initialFocus="face"
-        onClose={() => setSelectedLog(null)}
-        title="جزئیات کامل رویداد"
-      />
+      {selectedLog && (
+        <LogDetailModal
+          isOpen
+          log={selectedLog}
+          initialFocus="face"
+          onClose={() => setSelectedLog(null)}
+          title="جزئیات کامل رویداد"
+        />
+      )}
     </Layout>
   );
 }

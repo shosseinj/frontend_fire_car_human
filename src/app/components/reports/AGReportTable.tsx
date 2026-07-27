@@ -1,13 +1,17 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import React, { useMemo, useState, useEffect } from "react";
 import AGGridTable from "../ui/AGGridTable";
 import { useTheme } from "../../providers/ThemeProvider";
 import { authFetch } from "@/app/providers/AuthProvider";
 import { URLs } from "../../config/urls";
-import LogDetailModal from "../modals/LogDetailModal";
 import { logFaceUrl } from "../../utils/logMedia";
 import { compareDateTimeValues, formatBrowserLocalDateTime } from "../../utils/dateUtils";
+
+const LogDetailModal = dynamic(() => import("../modals/LogDetailModal"), {
+  ssr: false,
+});
 
 export type ReportData = {
   id: number;
@@ -145,6 +149,7 @@ const ImageModal = ({ logId, onClose, theme }: { logId: number; onClose: () => v
           <img
             src={imageUrl}
             alt="face"
+            decoding="async"
             style={{
               maxWidth: "100%",
               maxHeight: "90vh",
@@ -327,6 +332,7 @@ const AGReportTable: React.FC<AGReportTableProps> = ({ data, loading = false, ti
   const [detailInitialFocus, setDetailInitialFocus] = useState<"face" | "body">("face");
 
   const rowData = useMemo(() => data, [data]);
+  const dataById = useMemo(() => new Map(data.map((item) => [item.id, item] as const)), [data]);
 
   useEffect(() => {
     const handleIconClick = (e: MouseEvent) => {
@@ -338,7 +344,7 @@ const AGReportTable: React.FC<AGReportTableProps> = ({ data, loading = false, ti
         if (detectionId) {
           e.preventDefault();
           e.stopPropagation();
-          const log = data.find((item) => item.id === parseInt(detectionId));
+          const log = dataById.get(Number.parseInt(detectionId, 10));
           if (log) {
             setDetailInitialFocus("body");
             setSelectedLogForDetails(log);
@@ -353,7 +359,7 @@ const AGReportTable: React.FC<AGReportTableProps> = ({ data, loading = false, ti
         if (detectionId) {
           e.preventDefault();
           e.stopPropagation();
-          const log = data.find((item) => item.id === parseInt(detectionId));
+          const log = dataById.get(Number.parseInt(detectionId, 10));
           if (log) {
             setDetailInitialFocus("face");
             setSelectedLogForDetails(log);
@@ -367,7 +373,7 @@ const AGReportTable: React.FC<AGReportTableProps> = ({ data, loading = false, ti
     return () => {
       document.removeEventListener("click", handleIconClick);
     };
-  }, [data]);
+  }, [dataById]);
 
   const columnDefs = useMemo(
     () => [
@@ -495,7 +501,7 @@ const AGReportTable: React.FC<AGReportTableProps> = ({ data, loading = false, ti
           const thumb = logFaceUrl(log);
           return `
             <button class="ag-report-face-thumb" data-id="${log.id}" style="width:100%;height:100%;min-height:44px;border:0;background:transparent;display:flex;align-items:center;justify-content:center;cursor:${thumb ? "pointer" : "default"};padding:4px" title="نمایش تصویر بدن / فریم کامل">
-              ${thumb ? `<img src="${thumb}" alt="تصویر چهره" style="width:42px;height:42px;border-radius:10px;object-fit:cover;border:1px solid var(--app-border);box-shadow:0 2px 8px rgba(0,0,0,.12)" />` : `<span style="color:var(--app-muted);font-size: var(--app-font-size-xs)">بدون تصویر</span>`}
+              ${thumb ? `<img src="${thumb}" alt="تصویر چهره" loading="lazy" decoding="async" style="width:42px;height:42px;border-radius:10px;object-fit:cover;border:1px solid var(--app-border);box-shadow:0 2px 8px rgba(0,0,0,.12)" />` : `<span style="color:var(--app-muted);font-size: var(--app-font-size-xs)">بدون تصویر</span>`}
             </button>
           `;
         },
@@ -533,6 +539,7 @@ const AGReportTable: React.FC<AGReportTableProps> = ({ data, loading = false, ti
       <AGGridTable
         rowData={rowData}
         columnDefs={columnDefs}
+        getRowId={(row: ReportData) => row.id}
         title={title}
         loading={loading}
         rowCount={data.length}
@@ -546,13 +553,15 @@ const AGReportTable: React.FC<AGReportTableProps> = ({ data, loading = false, ti
         error={error}
       />
 
-      <LogDetailModal
-        isOpen={Boolean(selectedLogForDetails)}
-        log={selectedLogForDetails}
-        initialFocus={detailInitialFocus}
-        onClose={() => setSelectedLogForDetails(null)}
-        title={detailInitialFocus === "body" ? "تصویر بدن و جزئیات لاگ" : "جزئیات کامل لاگ"}
-      />
+      {selectedLogForDetails && (
+        <LogDetailModal
+          isOpen
+          log={selectedLogForDetails}
+          initialFocus={detailInitialFocus}
+          onClose={() => setSelectedLogForDetails(null)}
+          title={detailInitialFocus === "body" ? "تصویر بدن و جزئیات لاگ" : "جزئیات کامل لاگ"}
+        />
+      )}
     </>
   );
 };

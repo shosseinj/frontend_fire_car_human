@@ -67,4 +67,4 @@ const Footer: React.FC<FooterProps> = ({ fastApiUrl, wsUrl, totalPersons, classN
   );
 };
 
-export default Footer;
+export default React.memo(Footer);

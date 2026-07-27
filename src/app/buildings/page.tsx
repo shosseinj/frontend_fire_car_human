@@ -1,13 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import type { ICellRendererParams } from "ag-grid-community";
 import Layout from "../components/layout/Layout";
 import AGGridTable from "../components/ui/ag-grid-table";
 import type { AGGridColumn } from "../components/ui/ag-grid-table/types";
 import { TableActionButton } from "../components/ui/TableActionButton";
-import BuildingModal from "../components/modals/BuildingModal";
-import SectionModal from "../components/modals/SectionModal";
 import { URLs, buildUrl } from "../config/urls";
 import { authFetch, useAuth } from "../providers/AuthProvider";
 import { useTheme } from "../providers/ThemeProvider";
@@ -22,6 +21,7 @@ import {
   canManageSections,
   readOnlyRoleMessage,
 } from "../utils/permissions";
+
 import {
   type BuildingCreateRequest,
   type BuildingResponse,
@@ -31,6 +31,9 @@ import {
   parseBuildingResponse,
   parseSectionResponse,
 } from "../types/location";
+
+const BuildingModal = dynamic(() => import("../components/modals/BuildingModal"), { ssr: false });
+const SectionModal = dynamic(() => import("../components/modals/SectionModal"), { ssr: false });
 
 type BuildingRow = BuildingResponse & { sections: SectionResponse[] };
 
@@ -78,11 +81,19 @@ export default function BuildingsPage() {
       const buildingPage = parsePaginatedResponse(buildingPayload, parseBuildingResponse);
       const sections = parsePaginatedResponse(sectionPayload, parseSectionResponse).items;
 
+      const sectionsByBuilding = new Map<number, SectionResponse[]>();
+      for (const section of sections) {
+        if (!section.building_id) continue;
+        const group = sectionsByBuilding.get(section.building_id);
+        if (group) group.push(section);
+        else sectionsByBuilding.set(section.building_id, [section]);
+      }
+
       setTotalBuildings(buildingPage.total);
       setBuildings(
         buildingPage.items.map((building) => ({
           ...building,
-          sections: sections.filter((section) => section.building_id === building.id),
+          sections: sectionsByBuilding.get(building.id) ?? [],
         })),
       );
     } catch (error) {
@@ -95,8 +106,7 @@ export default function BuildingsPage() {
   }, []);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => void fetchBuildings(), 250);
-    return () => window.clearTimeout(timer);
+    void fetchBuildings();
   }, [fetchBuildings]);
 
   const createBuilding = async (formData: FormData) => {
@@ -452,7 +462,6 @@ export default function BuildingsPage() {
 
             <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
               <AGGridTable<BuildingRow, SectionResponse>
-                key={`buildings-grid-${tableDataVersion || "empty"}`}
                 data={buildings}
                 dataVersion={tableDataVersion}
                 columns={columns}
@@ -511,29 +520,33 @@ export default function BuildingsPage() {
         </div>
       </div>
 
-      <BuildingModal
-        isOpen={isBuildingModalOpen}
-        onClose={() => {
-          setIsBuildingModalOpen(false);
-          setEditingBuilding(null);
-        }}
-        onSubmit={modalMode === "create" ? createBuilding : updateBuilding}
-        mode={modalMode}
-        initialData={editingBuilding}
-      />
+      {isBuildingModalOpen && (
+        <BuildingModal
+          isOpen
+          onClose={() => {
+            setIsBuildingModalOpen(false);
+            setEditingBuilding(null);
+          }}
+          onSubmit={modalMode === "create" ? createBuilding : updateBuilding}
+          mode={modalMode}
+          initialData={editingBuilding}
+        />
+      )}
 
-      <SectionModal
-        isOpen={isSectionModalOpen}
-        onClose={() => {
-          setIsSectionModalOpen(false);
-          setSelectedBuilding(null);
-        }}
-        onSubmit={createSection}
-        mode="create"
-        buildings={buildings.map(({ id, name }) => ({ id, name }))}
-        initialData={selectedBuilding ? { building_id: selectedBuilding.id } : null}
-        lockedBuildingId={selectedBuilding?.id ?? null}
-      />
+      {isSectionModalOpen && (
+        <SectionModal
+          isOpen
+          onClose={() => {
+            setIsSectionModalOpen(false);
+            setSelectedBuilding(null);
+          }}
+          onSubmit={createSection}
+          mode="create"
+          buildings={buildings.map(({ id, name }) => ({ id, name }))}
+          initialData={selectedBuilding ? { building_id: selectedBuilding.id } : null}
+          lockedBuildingId={selectedBuilding?.id ?? null}
+        />
+      )}
     </Layout>
   );
 }

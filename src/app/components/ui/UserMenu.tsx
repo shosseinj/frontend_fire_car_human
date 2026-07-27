@@ -102,6 +102,7 @@ const UserMenu: React.FC<UserMenuProps> = ({ onLogout }) => {
           {profileImageUrl ? (
             <img
               src={profileImageUrl}
+              decoding="async"
               alt="Profile"
               style={{
                 width: "100%",
@@ -179,6 +180,7 @@ const UserMenu: React.FC<UserMenuProps> = ({ onLogout }) => {
               {profileImageUrl ? (
                 <img
                   src={profileImageUrl}
+                  decoding="async"
                   alt="Profile"
                   style={{
                     width: "100%",

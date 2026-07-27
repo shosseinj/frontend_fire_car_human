@@ -1,13 +1,13 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import dynamic from "next/dynamic";
 import type { ICellRendererParams } from "ag-grid-community";
 import Layout from "../components/layout/Layout";
 import AGGridTable from "../components/ui/ag-grid-table";
 import type { AGGridColumn } from "../components/ui/ag-grid-table/types";
 import { TableActionButton } from "../components/ui/TableActionButton";
-import SectionModal from "../components/modals/SectionModal";
 import { URLs, buildUrl } from "../config/urls";
 import { authFetch, useAuth } from "../providers/AuthProvider";
 import { useTheme } from "../providers/ThemeProvider";
@@ -19,6 +19,8 @@ import { adminOnlyMessage, canDeleteSections, canManageSections, readOnlyRoleMes
 import { type BuildingResponse, type SectionCreateRequest, type SectionResponse, type SectionUpdateRequest, parseBuildingResponse, parseSectionResponse } from "../types/location";
 import { getCameraSectionId, type CameraResponse } from "../types/camera";
 import { fetchCameraRecords } from "../services/cameraApi";
+
+const SectionModal = dynamic(() => import("../components/modals/SectionModal"), { ssr: false });
 
 type SectionRow = SectionResponse & {
   building_name: string | null;
@@ -37,23 +39,29 @@ function SectionsPageContent() {
   const [sections, setSections] = useState<SectionRow[]>([]);
   const [totalSections, setTotalSections] = useState(0);
   const [buildings, setBuildings] = useState<BuildingResponse[]>([]);
+  const buildingsRef = useRef<BuildingResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const buildingFilter = Number.isInteger(initialBuildingId) && initialBuildingId > 0 ? initialBuildingId : 0;
   const [modalOpen, setModalOpen] = useState(false);
   const [modalMode, setModalMode] = useState<"create" | "edit">("create");
   const [editingSection, setEditingSection] = useState<SectionResponse | null>(null);
 
-  const fetchBuildings = useCallback(async () => {
+  const fetchBuildings = useCallback(async (): Promise<BuildingResponse[]> => {
     const response = await authFetch(buildUrl(`${URLs.fastapi.buildings}/`, { skip: 0, limit: 1000 }));
     if (!response.ok) throw await readApiResponseError(response, "خطا در دریافت ساختمان‌ها");
     const payload: unknown = await response.json();
-    setBuildings(parsePaginatedResponse(payload, parseBuildingResponse).items);
+    const items = parsePaginatedResponse(payload, parseBuildingResponse).items;
+    buildingsRef.current = items;
+    setBuildings(items);
+    return items;
   }, []);
 
-  const fetchSections = useCallback(async () => {
+  const fetchSections = useCallback(async (
+    buildingRows: BuildingResponse[] | Promise<BuildingResponse[]> = buildingsRef.current,
+  ) => {
     setLoading(true);
     try {
-      const [sectionResponse, cameras] = await Promise.all([
+      const [sectionResponse, cameras, resolvedBuildings] = await Promise.all([
         authFetch(
           buildUrl(`${URLs.fastapi.sections}/`, {
             skip: 0,
@@ -62,19 +70,28 @@ function SectionsPageContent() {
           }),
         ),
         fetchCameraRecords(),
+        Promise.resolve(buildingRows),
       ]);
       if (!sectionResponse.ok) throw await readApiResponseError(sectionResponse, "خطا در دریافت بخش‌ها");
 
       const sectionPayload = await sectionResponse.json();
       const sectionPage = parsePaginatedResponse(sectionPayload, parseSectionResponse);
-      const buildingNames = new Map(buildings.map((building) => [building.id, building.name]));
+      const buildingNames = new Map(resolvedBuildings.map((building) => [building.id, building.name]));
+      const camerasBySection = new Map<number, CameraResponse[]>();
+      for (const camera of cameras) {
+        const sectionId = getCameraSectionId(camera);
+        if (!sectionId) continue;
+        const group = camerasBySection.get(sectionId);
+        if (group) group.push(camera);
+        else camerasBySection.set(sectionId, [camera]);
+      }
 
       setTotalSections(sectionPage.total);
       setSections(
         sectionPage.items.map((section) => ({
           ...section,
           building_name: section.building_id ? (buildingNames.get(section.building_id) ?? null) : null,
-          cameras: cameras.filter((camera) => getCameraSectionId(camera) === section.id),
+          cameras: camerasBySection.get(section.id) ?? [],
         })),
       );
     } catch (error) {
@@ -84,19 +101,17 @@ function SectionsPageContent() {
     } finally {
       setLoading(false);
     }
-  }, [buildingFilter, buildings]);
+  }, [buildingFilter]);
 
   useEffect(() => {
-    void fetchBuildings().catch((error: unknown) => {
+    const buildingRequest = fetchBuildings().catch((error: unknown) => {
+      buildingsRef.current = [];
       toastError(error instanceof Error ? error.message : "خطا در دریافت ساختمان‌ها", "خطا");
       setBuildings([]);
+      return [] as BuildingResponse[];
     });
-  }, [fetchBuildings]);
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => void fetchSections(), 250);
-    return () => window.clearTimeout(timer);
-  }, [fetchSections]);
+    void fetchSections(buildingRequest);
+  }, [fetchBuildings, fetchSections]);
 
   const createSection = async (formData: FormData) => {
     if (!canWrite) throw new Error(adminOnlyMessage);
@@ -355,7 +370,6 @@ function SectionsPageContent() {
 
             <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
               <AGGridTable<SectionRow, CameraResponse>
-                key={`sections-grid-${tableDataVersion || "empty"}`}
                 data={sections}
                 dataVersion={tableDataVersion}
                 columns={columns}
@@ -411,8 +425,9 @@ function SectionsPageContent() {
         </div>
       </div>
 
+      {modalOpen && (
       <SectionModal
-        isOpen={modalOpen}
+        isOpen
         onClose={() => {
           setModalOpen(false);
           setEditingSection(null);
@@ -433,6 +448,7 @@ function SectionsPageContent() {
               : null
         }
       />
+      )}
     </Layout>
   );
 }

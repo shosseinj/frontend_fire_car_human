@@ -2,15 +2,13 @@
 
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import dynamic from "next/dynamic";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import Layout from "../components/layout/Layout";
 import AGGridTable from "../components/ui/ag-grid-table";
 import { TableActionButton } from "../components/ui/TableActionButton";
 import { AGGridColumn } from "../components/ui/ag-grid-table/types";
-import PersonModal from "../components/modals/PersonModal";
-import ImageModal from "../components/modals/ImageModal";
-import ImportModal from "../components/modals/ImportModal";
 import { URLs } from "../config/urls";
 import { useTheme } from "../providers/ThemeProvider";
 import { authFetch } from "../providers/AuthProvider";
@@ -26,6 +24,18 @@ import {
   PERSONNEL_APPEND_IMAGE_FIELD,
   PERSONNEL_CREATE_IMAGE_FIELD,
 } from "../utils/personnelMultipart";
+
+const ImageModal = dynamic(() => import("../components/modals/ImageModal"), {
+  ssr: false,
+});
+
+const ImportModal = dynamic(() => import("../components/modals/ImportModal"), {
+  ssr: false,
+});
+
+const PersonModal = dynamic(() => import("../components/modals/PersonModal"), {
+  ssr: false,
+});
 
 // Types matching FastAPI backend
 type Personnel = {
@@ -126,6 +136,7 @@ export default function CreatePersonPage() {
 
   // State for personnel data
   const [personnel, setPersonnel] = useState<Personnel[]>([]);
+  const personnelById = useMemo(() => new Map(personnel.map((person: Personnel) => [person.id, person] as const)), [personnel]);
   const [loading, setLoading] = useState(true);
 
   // Modal state
@@ -629,7 +640,7 @@ export default function CreatePersonPage() {
       if (target.classList.contains("edit-btn")) {
         const personId = target.getAttribute("data-person-id");
         if (personId) {
-          const person = personnel.find((p) => p.id === Number(personId));
+          const person = personnelById.get(Number(personId));
           if (person) {
             openEditModal(person);
           }
@@ -656,7 +667,7 @@ export default function CreatePersonPage() {
       if (target.classList.contains("images-btn")) {
         const personId = target.getAttribute("data-person-id");
         if (personId) {
-          const person = personnel.find((p) => p.id === Number(personId));
+          const person = personnelById.get(Number(personId));
           if (person) {
             openImagesModal(person);
           }
@@ -666,7 +677,7 @@ export default function CreatePersonPage() {
 
     document.addEventListener("click", handleGridClick);
     return () => document.removeEventListener("click", handleGridClick);
-  }, [personnel]);
+  }, [personnelById]);
 
   const isDark = theme === "dark";
 
@@ -856,6 +867,7 @@ export default function CreatePersonPage() {
               <AGGridTable<Personnel>
                 data={personnel}
                 columns={columns}
+                getRowId={(row) => row.id}
                 title=""
                 loading={loading}
                 lang="fa"
@@ -888,6 +900,7 @@ export default function CreatePersonPage() {
       </div>
 
       {/* Person Modal for Create/Edit */}
+      {isPersonModalOpen && (
       <PersonModal
         isOpen={isPersonModalOpen}
         onClose={() => {
@@ -935,6 +948,7 @@ export default function CreatePersonPage() {
             : null
         }
       />
+      )}
 
       {/* Image Modal for Viewing/Adding Images */}
       {selectedPersonnel && (
@@ -957,14 +971,16 @@ export default function CreatePersonPage() {
         />
       )}
 
-      <ImportModal
-        isOpen={isImportModalOpen}
-        onClose={() => setIsImportModalOpen(false)}
-        onImportSuccess={handleImportSuccess}
-        baseUrl={BASE_URL}
-        updateExisting={false}
-        skipInvalidRows={true}
-      />
+      {isImportModalOpen && (
+        <ImportModal
+          isOpen
+          onClose={() => setIsImportModalOpen(false)}
+          onImportSuccess={handleImportSuccess}
+          baseUrl={BASE_URL}
+          updateExisting={false}
+          skipInvalidRows={true}
+        />
+      )}
     </Layout>
   );
 }

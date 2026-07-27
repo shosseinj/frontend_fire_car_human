@@ -110,6 +110,7 @@ const PayrollTab = memo(() => {
   );
 
   const data = useMemo(() => rawData ?? [], [rawData]);
+  const dataById = useMemo(() => new Map(data.map((record: PayrollRecord) => [record.id, record] as const)), [data]);
 
   const stats = useMemo(() => {
     if (!data.length) return null;
@@ -118,7 +119,7 @@ const PayrollTab = memo(() => {
       totalBaseSalary: data.reduce((s, r) => s + (r.base_salary || 0), 0),
       totalNetPay: data.reduce((s, r) => s + (r.net_pay || 0), 0),
     };
-  }, [data]);
+  }, [dataById]);
 
   const handleCreate = useCallback(
     async (fd: FormData) => {
@@ -211,7 +212,7 @@ const PayrollTab = memo(() => {
       const t = e.target as HTMLElement;
       const id = Number(t.getAttribute("data-id"));
       if (t.classList.contains("pr-edit")) {
-        const f = data.find((r) => r.id === id);
+        const f = dataById.get(id);
         if (f) {
           setSelected(f);
           setEditStatus(f.status);
@@ -219,7 +220,7 @@ const PayrollTab = memo(() => {
         }
       }
       if (t.classList.contains("pr-delete")) {
-        const f = data.find((r) => r.id === id);
+        const f = dataById.get(id);
         if (f) setDeleteState({ show: true, id: f.id, name: t.getAttribute("data-name") || "" });
       }
     };
@@ -475,6 +476,7 @@ const PayrollTab = memo(() => {
         <AGGridTable<PayrollRecord>
           data={data}
           columns={columns}
+          getRowId={(row) => row.id}
           title={`حقوق - ${persianMonths[jalaliMonth - 1]} ${jalaliYear}`}
           loading={loading}
           onRefresh={refetch}

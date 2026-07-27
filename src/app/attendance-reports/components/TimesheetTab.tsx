@@ -514,24 +514,24 @@ const minutesToHHMM = (minutes: number): string => {
   )}`;
 };
 
+const timesheetNumberFormatter = new Intl.NumberFormat("fa-IR");
+
 const formatDurationText = (minutes: number): string => {
   const safeMinutes =
     Number.isFinite(minutes) && minutes > 0 ? Math.floor(minutes) : 0;
   const hours = Math.floor(safeMinutes / 60);
   const remainingMinutes = safeMinutes % 60;
-  const numberFormatter = new Intl.NumberFormat("fa-IR");
-
   if (hours > 0 && remainingMinutes > 0) {
-    return `${numberFormatter.format(hours)} ساعت و ${numberFormatter.format(
+    return `${timesheetNumberFormatter.format(hours)} ساعت و ${timesheetNumberFormatter.format(
       remainingMinutes,
     )} دقیقه`;
   }
 
   if (hours > 0) {
-    return `${numberFormatter.format(hours)} ساعت`;
+    return `${timesheetNumberFormatter.format(hours)} ساعت`;
   }
 
-  return `${numberFormatter.format(remainingMinutes)} دقیقه`;
+  return `${timesheetNumberFormatter.format(remainingMinutes)} دقیقه`;
 };
 
 const normalizeJalaliDateForApi = (value: string): string =>
@@ -1671,6 +1671,7 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
         <AGGridTable<DailySummary>
           data={sortedData}
           columns={columns}
+          getRowId={(row) => `${row.person}:${row.date_jalali}`}
           loading={loading}
           onRefresh={refetch}
           {...sharedTableProps(isDark, "timesheet-tab-v3-pinned")}
@@ -1877,6 +1878,7 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
                 <AGGridTable<MiddleDetectionDetailRow>
                   data={middleDetailsGridRows}
                   columns={middleDetailsColumns}
+                  getRowId={(row) => row.rowNumber}
                   title=""
                   loading={false}
                   lang="fa"

@@ -374,6 +374,7 @@ function ProfileContent() {
               {formData.profilePicture ? (
                 <img
                   src={formData.profilePicture}
+                  decoding="async"
                   alt="Profile"
                   style={{
                     width: "100px",

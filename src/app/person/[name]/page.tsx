@@ -1,6 +1,7 @@
 /* eslint-disable react-hooks/set-state-in-effect */
 "use client";
 
+import dynamic from "next/dynamic";
 import {
   useEffect,
   useState,
@@ -13,8 +14,6 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Layout from "../../components/layout/Layout";
 import AGGridTable from "../../components/ui/ag-grid-table";
 import type { AGGridColumn } from "../../components/ui/ag-grid-table/types";
-import LogDetailModal from "../../components/modals/LogDetailModal";
-import PersonModal from "../../components/modals/PersonModal";
 import { URLs, buildUrl } from "../../config/urls";
 import { authFetch } from "@/app/providers/AuthProvider";
 import { useTheme } from "../../providers/ThemeProvider";
@@ -27,6 +26,14 @@ import {
 import { logFaceUrl } from "../../utils/logMedia";
 import { getPersonnelUploadedImageCount } from "../../utils/personnelMultipart";
 import pageStyles from "./PersonDetailsPage.module.css";
+
+const PersonModal = dynamic(() => import("../../components/modals/PersonModal"), {
+  ssr: false,
+});
+
+const LogDetailModal = dynamic(() => import("../../components/modals/LogDetailModal"), {
+  ssr: false,
+});
 
 type DetectionLog = {
   id: number;
@@ -773,6 +780,8 @@ function PersonDetailsContent() {
                 <img
                   src={thumbnail}
                   alt="تصویر چهره"
+                  loading="lazy"
+                  decoding="async"
                   style={{
                     width: "42px",
                     height: "42px",
@@ -857,26 +866,30 @@ function PersonDetailsContent() {
       showHeader={true}
       showFooter={true}
     >
-      <PersonModal
-        isOpen={isPersonModalOpen}
-        onClose={() => setIsPersonModalOpen(false)}
-        onSubmit={handleCreatePersonFromLog}
-        mode="create"
-        isLogMode={true}
-        selectedLogId={selectedLogId}
-      />
+      {isPersonModalOpen && (
+        <PersonModal
+          isOpen
+          onClose={() => setIsPersonModalOpen(false)}
+          onSubmit={handleCreatePersonFromLog}
+          mode="create"
+          isLogMode={true}
+          selectedLogId={selectedLogId}
+        />
+      )}
 
-      <PersonModal
-        isOpen={isAddImagesModalOpen}
-        onClose={() => setIsAddImagesModalOpen(false)}
-        onSubmit={handleAddImagesToExistingPerson}
-        mode="create"
-        isLogMode={false}
-        isAddImagesOnly={true}
-        selectedLogId={selectedLogId}
-        existingPersonId={personnelInfo?.id}
-        existingPersonName={displayName}
-      />
+      {isAddImagesModalOpen && (
+        <PersonModal
+          isOpen
+          onClose={() => setIsAddImagesModalOpen(false)}
+          onSubmit={handleAddImagesToExistingPerson}
+          mode="create"
+          isLogMode={false}
+          isAddImagesOnly={true}
+          selectedLogId={selectedLogId}
+          existingPersonId={personnelInfo?.id}
+          existingPersonName={displayName}
+        />
+      )}
 
       <main className={pageStyles.page} dir="rtl">
         <section className={pageStyles.hero} aria-labelledby="person-title">
@@ -1157,17 +1170,19 @@ function PersonDetailsContent() {
         </section>
       </main>
 
-      <LogDetailModal
-        isOpen={Boolean(selectedLogForDetails)}
-        log={selectedLogForDetails}
-        initialFocus={detailInitialFocus}
-        onClose={() => setSelectedLogForDetails(null)}
-        title={
-          detailInitialFocus === "body"
-            ? "تصاویر و جزئیات لاگ"
-            : "جزئیات کامل لاگ"
-        }
-      />
+      {selectedLogForDetails && (
+        <LogDetailModal
+          isOpen
+          log={selectedLogForDetails}
+          initialFocus={detailInitialFocus}
+          onClose={() => setSelectedLogForDetails(null)}
+          title={
+            detailInitialFocus === "body"
+              ? "تصاویر و جزئیات لاگ"
+              : "جزئیات کامل لاگ"
+          }
+        />
+      )}
     </Layout>
   );
 }

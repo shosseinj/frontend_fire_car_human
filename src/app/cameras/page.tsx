@@ -2,13 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
 import type { ICellRendererParams } from "ag-grid-community";
 import Layout from "../components/layout/Layout";
 import AGGridTable from "../components/ui/ag-grid-table";
 import type { AGGridColumn } from "../components/ui/ag-grid-table/types";
 import { TableActionButton } from "../components/ui/TableActionButton";
-import CameraModal from "../components/modals/CameraModal";
-import StaticVideoModal from "../components/modals/StaticVideoModal";
 import { URLs, buildUrl } from "../config/urls";
 import { authFetch, useAuth } from "../providers/AuthProvider";
 import { useTheme } from "../providers/ThemeProvider";
@@ -28,6 +27,9 @@ import {
 } from "../task-management/lib/taskManagementApi";
 import type { ProcessingSource, TaskSourceCandidate } from "../task-management/types";
 import { DEFAULT_CAMERA_AUTOMATION_SCHEDULE, DEFAULT_CAMERA_SOURCE_OPTIONS, type CameraAutomationSchedule, type CameraSourceOptions } from "../types/cameraAdvanced";
+
+const CameraModal = dynamic(() => import("../components/modals/CameraModal"), { ssr: false });
+const StaticVideoModal = dynamic(() => import("../components/modals/StaticVideoModal"), { ssr: false });
 
 type TableTab = "cameras" | "static-videos";
 
@@ -828,30 +830,34 @@ export default function CamerasPage() {
         </div>
       </div>
 
-      <CameraModal
-        isOpen={cameraModalOpen}
-        onClose={() => {
-          setCameraModalOpen(false);
-          setEditingCamera(null);
-        }}
-        onSubmit={modalMode === "create" ? createCamera : updateCamera}
-        onHealthCheck={checkCameraHealth}
-        mode={modalMode}
-        camera={editingCamera}
-        sourceConfig={editingCameraSource}
-        sections={sections}
-      />
+      {cameraModalOpen && (
+        <CameraModal
+          isOpen
+          onClose={() => {
+            setCameraModalOpen(false);
+            setEditingCamera(null);
+          }}
+          onSubmit={modalMode === "create" ? createCamera : updateCamera}
+          onHealthCheck={checkCameraHealth}
+          mode={modalMode}
+          camera={editingCamera}
+          sourceConfig={editingCameraSource}
+          sections={sections}
+        />
+      )}
 
-      <StaticVideoModal
-        isOpen={staticVideoModalOpen}
-        onClose={() => {
-          setStaticVideoModalOpen(false);
-          setEditingStaticVideo(null);
-        }}
-        onSubmit={modalMode === "create" ? createStaticVideo : updateStaticVideo}
-        mode={modalMode}
-        staticVideo={editingStaticVideo}
-      />
+      {staticVideoModalOpen && (
+        <StaticVideoModal
+          isOpen
+          onClose={() => {
+            setStaticVideoModalOpen(false);
+            setEditingStaticVideo(null);
+          }}
+          onSubmit={modalMode === "create" ? createStaticVideo : updateStaticVideo}
+          mode={modalMode}
+          staticVideo={editingStaticVideo}
+        />
+      )}
 
       {previewStaticVideo && (
         <div

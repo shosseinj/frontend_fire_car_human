@@ -53,12 +53,14 @@ const EMPTY_MONTH = (month: number): LeaveMonthData => ({
   remaining_leave_days: 0,
 });
 
+const leaveNumberFormatter = new Intl.NumberFormat("fa-IR", {
+  maximumFractionDigits: 4,
+  minimumFractionDigits: 0,
+});
+
 const formatNumber = (value: number | null | undefined): string => {
   const safeValue = Number.isFinite(value) ? Number(value) : 0;
-  return new Intl.NumberFormat("fa-IR", {
-    maximumFractionDigits: 4,
-    minimumFractionDigits: 0,
-  }).format(safeValue);
+  return leaveNumberFormatter.format(safeValue);
 };
 
 const normalizeApiDetail = (detail: unknown): string => {
@@ -216,9 +218,8 @@ export default function LeaveCardexPage() {
   }, [selectedYear]);
 
   useEffect(() => {
-    const timer = window.setTimeout(fetchLeaveSummary, 300);
+    void fetchLeaveSummary();
     return () => {
-      window.clearTimeout(timer);
       abortControllerRef.current?.abort();
     };
   }, [fetchLeaveSummary]);
@@ -571,6 +572,7 @@ export default function LeaveCardexPage() {
           <AGGridTable<LeaveTableRow>
             data={tableData}
             columns={columns}
+            getRowId={(row) => `${row.personnel_id}:${row.jalali_year}`}
             title={`کاردکس مرخصی - سال ${selectedYear}`}
             loading={isLoading}
             lang="fa"

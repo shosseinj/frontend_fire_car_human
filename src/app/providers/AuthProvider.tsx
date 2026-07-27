@@ -1,5 +1,14 @@
 "use client";
-import React, { createContext, useContext, useState, useEffect, ReactNode } from "react";
+
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import { URLs } from "../config/urls";
 
 export type User = {
@@ -32,157 +41,186 @@ export function useAuth() {
   return context;
 }
 
-// Token refresh state
-let isRefreshing = false;
-let refreshSubscribers: ((token: string) => void)[] = [];
+const AUTH_SESSION_CLEARED_EVENT = "app:auth-session-cleared";
+let refreshPromise: Promise<string> | null = null;
+const inFlightGetRequests = new Map<string, Promise<Response>>();
 
-const onRefreshed = (token: string) => {
-  refreshSubscribers.forEach((callback) => callback(token));
-  refreshSubscribers = [];
+const readAccessToken = (): string | null => {
+  if (typeof document !== "undefined") {
+    const cookieToken = document.cookie.match(/auth-token=([^;]+)/)?.[1];
+    if (cookieToken) return cookieToken;
+  }
+  return typeof window !== "undefined"
+    ? window.localStorage.getItem("access_token")
+    : null;
 };
 
-const addRefreshSubscriber = (callback: (token: string) => void) => {
-  refreshSubscribers.push(callback);
+const writeAccessToken = (accessToken: string, nextRefreshToken?: string | null) => {
+  if (typeof window !== "undefined") {
+    window.localStorage.setItem("access_token", accessToken);
+    if (nextRefreshToken) {
+      window.localStorage.setItem("refresh_token", nextRefreshToken);
+    }
+  }
+  if (typeof document !== "undefined") {
+    document.cookie = `auth-token=${accessToken}; path=/; max-age=86400; SameSite=Lax`;
+  }
 };
-
 
 export const clearAuthStorage = () => {
+  inFlightGetRequests.clear();
   if (typeof window !== "undefined") {
-    localStorage.removeItem("access_token");
-    localStorage.removeItem("refresh_token");
-    localStorage.removeItem("auth-token");
+    window.localStorage.removeItem("access_token");
+    window.localStorage.removeItem("refresh_token");
+    window.localStorage.removeItem("auth-token");
+    window.dispatchEvent(new Event(AUTH_SESSION_CLEARED_EVENT));
   }
   if (typeof document !== "undefined") {
     document.cookie = "auth-token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax";
   }
 };
 
-// Helper to get auth headers
 export const getAuthHeaders = () => {
-  const token = typeof window !== "undefined" ? localStorage.getItem("access_token") : null;
+  const token = typeof window !== "undefined"
+    ? window.localStorage.getItem("access_token")
+    : null;
   return token ? { Authorization: `Bearer ${token}` } : {};
 };
 
-// Enhanced fetch wrapper with auto-refresh
-export const authFetch = async (url: string, options: RequestInit = {}, retryCount = 0): Promise<Response> => {
-  const token = typeof window !== "undefined" ? localStorage.getItem("access_token") : null;
-  const headers = new Headers(options.headers);
-  if (token) {
-    headers.set("Authorization", `Bearer ${token}`);
-  }
+const requestFreshAccessToken = async (): Promise<string> => {
+  if (refreshPromise) return refreshPromise;
 
-  const makeRequest = () => fetch(url, { ...options, headers });
-  let response = await makeRequest();
+  refreshPromise = (async () => {
+    const refreshTokenValue = typeof window !== "undefined"
+      ? window.localStorage.getItem("refresh_token")
+      : null;
+    if (!refreshTokenValue) throw new Error("No refresh token");
 
-  // If unauthorized (401) and we haven't retried too many times
-  if (response.status === 401 && retryCount < 2) {
-    if (!isRefreshing) {
-      isRefreshing = true;
-      try {
-        const refreshTokenValue = localStorage.getItem("refresh_token");
-        if (!refreshTokenValue) {
-          throw new Error("No refresh token");
-        }
+    const response = await fetch(URLs.fastapi.auth.refresh, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refresh_token: refreshTokenValue }),
+    });
+    if (!response.ok) throw new Error("Refresh failed");
 
-        const refreshResponse = await fetch(URLs.fastapi.auth.refresh, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ refresh_token: refreshTokenValue }),
-        });
-
-        if (refreshResponse.ok) {
-          const data = await refreshResponse.json();
-          const newToken = data.access_token;
-          localStorage.setItem("access_token", newToken);
-          if (data.refresh_token) {
-            localStorage.setItem("refresh_token", data.refresh_token);
-          }
-          document.cookie = `auth-token=${newToken}; path=/; max-age=86400; SameSite=Lax`;
-          onRefreshed(newToken);
-          isRefreshing = false;
-
-          // Retry the original request with new token
-          const newHeaders = new Headers(options.headers);
-          newHeaders.set("Authorization", `Bearer ${newToken}`);
-          response = await fetch(url, { ...options, headers: newHeaders });
-        } else {
-          throw new Error("Refresh failed");
-        }
-      } catch (error) {
-        isRefreshing = false;
-        // Refresh failed - redirect to login
-        if (typeof window !== "undefined") {
-          clearAuthStorage();
-          window.location.href = "/auth/login";
-        }
-        throw error;
-      }
-    } else {
-      // Wait for refresh to complete
-      await new Promise<void>((resolve) => {
-        addRefreshSubscriber(() => resolve());
-      });
-      // Retry with new token
-      const newToken = localStorage.getItem("access_token");
-      const newHeaders = new Headers(options.headers);
-      if (newToken) {
-        newHeaders.set("Authorization", `Bearer ${newToken}`);
-      }
-      response = await fetch(url, { ...options, headers: newHeaders });
+    const data = await response.json() as {
+      access_token?: unknown;
+      refresh_token?: unknown;
+    };
+    if (typeof data.access_token !== "string" || !data.access_token) {
+      throw new Error("Refresh response did not contain an access token");
     }
-  }
-  return response;
+    writeAccessToken(
+      data.access_token,
+      typeof data.refresh_token === "string" ? data.refresh_token : null,
+    );
+    return data.access_token;
+  })().finally(() => {
+    refreshPromise = null;
+  });
+
+  return refreshPromise;
 };
+
+const executeAuthenticatedRequest = async (
+  url: string,
+  options: RequestInit,
+  retryCount: number,
+): Promise<Response> => {
+  const headers = new Headers(options.headers);
+  const token = typeof window !== "undefined"
+    ? window.localStorage.getItem("access_token")
+    : null;
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+
+  let response = await fetch(url, { ...options, headers });
+  if (response.status !== 401 || retryCount >= 2 || typeof window === "undefined") {
+    return response;
+  }
+
+  try {
+    const newToken = await requestFreshAccessToken();
+    const retryHeaders = new Headers(options.headers);
+    retryHeaders.set("Authorization", `Bearer ${newToken}`);
+    response = await fetch(url, { ...options, headers: retryHeaders });
+    return response;
+  } catch (error) {
+    clearAuthStorage();
+    window.location.href = "/auth/login";
+    throw error;
+  }
+};
+
+const createInFlightRequestKey = (url: string, options: RequestInit): string => {
+  const headers = [...new Headers(options.headers).entries()]
+    .filter(([name]) => name.toLowerCase() !== "authorization")
+    .sort(([left], [right]) => left.localeCompare(right));
+  const token = typeof window !== "undefined"
+    ? window.localStorage.getItem("access_token") ?? ""
+    : "";
+  return JSON.stringify([token, url, headers, options.cache ?? "default", options.credentials ?? "same-origin"]);
+};
+
+// Fetch wrapper with shared refresh and concurrent GET request deduplication.
+export const authFetch = async (
+  url: string,
+  options: RequestInit = {},
+  retryCount = 0,
+): Promise<Response> => {
+  const method = (options.method ?? "GET").toUpperCase();
+  const canShareRequest = method === "GET" && !options.signal && options.body == null;
+  if (!canShareRequest) {
+    return executeAuthenticatedRequest(url, options, retryCount);
+  }
+
+  const requestKey = createInFlightRequestKey(url, options);
+  let request = inFlightGetRequests.get(requestKey);
+  if (!request) {
+    request = executeAuthenticatedRequest(url, options, retryCount)
+      .finally(() => {
+        inFlightGetRequests.delete(requestKey);
+      });
+    inFlightGetRequests.set(requestKey, request);
+  }
+
+  // Every consumer receives an independent body stream.
+  return (await request).clone();
+};
+
+const normalizeUser = (value: Record<string, unknown>): User => ({
+  id: Number(value.id),
+  username: String(value.username ?? ""),
+  email: typeof value.email === "string" ? value.email : null,
+  full_name: typeof value.full_name === "string" ? value.full_name : null,
+  role: String(value.role ?? ""),
+  is_active: Boolean(value.is_active),
+  profilePicture: typeof value.profile_picture === "string"
+    ? value.profile_picture
+    : "",
+});
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  const getToken = () => {
-    const match = document.cookie.match(/auth-token=([^;]+)/);
-    return match ? match[1] : localStorage.getItem("access_token");
-  };
-
-  const setTokenCookie = (token: string) => {
-    document.cookie = `auth-token=${token}; path=/; max-age=86400; SameSite=Lax`;
-  };
-
-  const clearTokenCookie = () => {
-    clearAuthStorage();
-  };
-
-  const refreshToken = async (): Promise<boolean> => {
-    const refreshTokenValue = localStorage.getItem("refresh_token");
-    if (!refreshTokenValue) return false;
+  const refreshToken = useCallback(async (): Promise<boolean> => {
     try {
-      const response = await fetch(URLs.fastapi.auth.refresh, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ refresh_token: refreshTokenValue }),
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        localStorage.setItem("access_token", data.access_token);
-        if (data.refresh_token) {
-          localStorage.setItem("refresh_token", data.refresh_token);
-        }
-        setTokenCookie(data.access_token);
-        return true;
-      }
-      return false;
+      await requestFreshAccessToken();
+      return true;
     } catch (error) {
       console.error("Token refresh error:", error);
       return false;
     }
-  };
+  }, []);
 
-  const fetchUserProfile = async () => {
-    const token = getToken();
+  const fetchUserProfile = useCallback(async (): Promise<boolean> => {
+    const token = readAccessToken();
     if (!token) {
+      setUser(null);
       setIsLoading(false);
-      return;
+      return false;
     }
+
     try {
       const response = await authFetch(URLs.fastapi.auth.me, {
         headers: {
@@ -190,62 +228,46 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           "Content-Type": "application/json",
         },
       });
-      if (response.ok) {
-        const userData = await response.json();
-        setUser({
-          id: userData.id,
-          username: userData.username,
-          email: userData.email,
-          full_name: userData.full_name,
-          role: userData.role,
-          is_active: userData.is_active,
-          profilePicture: userData.profile_picture || "",
-        });
-      } else {
-        clearTokenCookie();
+      if (!response.ok) {
+        clearAuthStorage();
         setUser(null);
+        return false;
       }
+
+      const payload = await response.json() as Record<string, unknown>;
+      setUser(normalizeUser(payload));
+      return true;
     } catch (error) {
       console.error("Failed to fetch user profile:", error);
-      clearTokenCookie();
+      clearAuthStorage();
       setUser(null);
+      return false;
     } finally {
       setIsLoading(false);
     }
-  };
-
-  // Auto-refresh token periodically (every 10 minutes)
-  useEffect(() => {
-    const refreshInterval = setInterval(
-      async () => {
-        const token = getToken();
-        if (token && user) {
-          const success = await refreshToken();
-          if (!success && user) {
-            // If refresh fails and user exists, clear the local session immediately.
-            setUser(null);
-            clearAuthStorage();
-          }
-        }
-      },
-      10 * 60 * 1000,
-    ); // Refresh every 10 minutes
-
-    return () => clearInterval(refreshInterval);
-    // Periodic refresh should track the current user only; refreshToken reads latest storage values.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user]);
-
-  useEffect(() => {
-    const timeoutId = window.setTimeout(() => {
-      void fetchUserProfile();
-    }, 0);
-    return () => window.clearTimeout(timeoutId);
-    // fetchUserProfile intentionally runs once on provider mount to hydrate the session.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const login = async (username: string, password: string): Promise<boolean> => {
+  useEffect(() => {
+    void fetchUserProfile();
+  }, [fetchUserProfile]);
+
+  useEffect(() => {
+    if (!user) return;
+    const refreshInterval = window.setInterval(() => {
+      void refreshToken().then((success: boolean) => {
+        if (!success) {
+          setUser(null);
+          clearAuthStorage();
+        }
+      });
+    }, 10 * 60 * 1000);
+    return () => window.clearInterval(refreshInterval);
+  }, [refreshToken, user]);
+
+  const login = useCallback(async (
+    username: string,
+    password: string,
+  ): Promise<boolean> => {
     setIsLoading(true);
     try {
       const response = await fetch(URLs.fastapi.auth.login, {
@@ -253,55 +275,67 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ username, password }),
       });
-      if (response.ok) {
-        const data = await response.json();
-        localStorage.setItem("access_token", data.access_token);
-        localStorage.setItem("refresh_token", data.refresh_token);
-        setTokenCookie(data.access_token);
-        await fetchUserProfile();
-        return true;
+      if (!response.ok) return false;
+
+      const data = await response.json() as {
+        access_token?: unknown;
+        refresh_token?: unknown;
+      };
+      if (typeof data.access_token !== "string" || !data.access_token) {
+        return false;
       }
-      return false;
+      writeAccessToken(
+        data.access_token,
+        typeof data.refresh_token === "string" ? data.refresh_token : null,
+      );
+      return await fetchUserProfile();
     } catch (error) {
       console.error("Login error:", error);
       return false;
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [fetchUserProfile]);
 
-  const updateUser = async (data: Partial<User>): Promise<boolean> => {
-    const token = getToken();
+  const updateUser = useCallback(async (data: Partial<User>): Promise<boolean> => {
+    const token = readAccessToken();
     if (!token || !user) return false;
     setIsLoading(true);
     try {
       const response = await authFetch(URLs.fastapi.auth.me, {
         method: "PUT",
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
         body: JSON.stringify(data),
       });
-      if (response.ok) {
-        const updatedData = await response.json();
-        setUser((prev) => (prev ? { ...prev, ...updatedData } : null));
-        return true;
-      }
-      return false;
+      if (!response.ok) return false;
+      const updatedData = await response.json() as Partial<User>;
+      setUser((current: User | null) => current ? { ...current, ...updatedData } : null);
+      return true;
     } catch (error) {
       console.error("Update user error:", error);
       return false;
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [user]);
 
-  const changePassword = async (currentPassword: string, newPassword: string): Promise<boolean> => {
-    const token = getToken();
+  const changePassword = useCallback(async (
+    currentPassword: string,
+    newPassword: string,
+  ): Promise<boolean> => {
+    const token = readAccessToken();
     if (!token) return false;
     setIsLoading(true);
     try {
       const response = await authFetch(URLs.fastapi.auth.changePassword, {
         method: "POST",
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
         body: JSON.stringify({
           current_password: currentPassword,
           new_password: newPassword,
@@ -315,11 +349,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, []);
 
-  // FIX: Properly invalidate the token on the backend before clearing local state
-  const logout = async () => {
-    const refreshTokenValue = localStorage.getItem("refresh_token");
+  const logout = useCallback(async () => {
+    const refreshTokenValue = typeof window !== "undefined"
+      ? window.localStorage.getItem("refresh_token")
+      : null;
     if (refreshTokenValue) {
       try {
         await fetch(URLs.fastapi.auth.logout, {
@@ -333,20 +368,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     setUser(null);
     clearAuthStorage();
-  };
+  }, []);
+
+  const contextValue = useMemo<AuthContextType>(() => ({
+    user,
+    isLoading,
+    login,
+    logout,
+    updateUser,
+    changePassword,
+    refreshToken,
+  }), [
+    user,
+    isLoading,
+    login,
+    logout,
+    updateUser,
+    changePassword,
+    refreshToken,
+  ]);
 
   return (
-    <AuthContext.Provider
-      value={{
-        user,
-        isLoading,
-        login,
-        logout,
-        updateUser,
-        changePassword,
-        refreshToken,
-      }}
-    >
+    <AuthContext.Provider value={contextValue}>
       {children}
     </AuthContext.Provider>
   );

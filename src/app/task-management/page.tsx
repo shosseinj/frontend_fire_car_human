@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import {
   Camera,
   CheckSquare,
@@ -15,7 +16,6 @@ import {
 import Layout from "../components/layout/Layout";
 import { confirmApp, toastApiError, toastSuccess, toastWarning } from "../utils/alerts";
 import TaskCard from "./components/TaskCard";
-import TaskConfigModal from "./components/TaskConfigModal";
 import {
   createProcessingSourceTaskConfig,
   deleteProcessingTaskConfig,
@@ -33,6 +33,8 @@ import {
   type TaskItem,
   type TaskSourceCandidate,
 } from "./types";
+
+const TaskConfigModal = dynamic(() => import("./components/TaskConfigModal"), { ssr: false });
 
 const createTaskId = () => {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") return crypto.randomUUID();
@@ -331,7 +333,7 @@ export default function TaskManagementPage() {
                 onOpen={() => setEditingTask(task)}
                 onDelete={() => void removeTask(task)}
                 selected={selectedTaskIds.has(task.id)}
-                onSelect={(selected) => toggleTaskSelection(task.id, selected)}
+                onSelect={(selected: boolean) => toggleTaskSelection(task.id, selected)}
               />
             ))}
 
