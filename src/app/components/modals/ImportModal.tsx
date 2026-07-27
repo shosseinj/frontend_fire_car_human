@@ -263,41 +263,38 @@ export default function ImportModal({
 
       if (!isCurrentRun()) return;
 
-      const resultRecord =
-        result && typeof result === "object" && !Array.isArray(result)
-          ? (result as Record<string, unknown>)
-          : {};
-      if (resultRecord.success === false) {
-        throw new Error(
-          typeof resultRecord.message === "string"
-            ? resultRecord.message
-            : "Backend عملیات ورود اطلاعات را ناموفق اعلام کرد.",
-        );
+      if (!result || typeof result !== "object" || Array.isArray(result)) {
+        throw new Error("پاسخ سرور برای نتیجه ورود اطلاعات معتبر نیست.");
       }
-
-      setLifecycle("completed");
-      setUploadProgress(100);
-      setProgressMessage(
-        typeof resultRecord.message === "string" && resultRecord.message.trim()
-          ? resultRecord.message
-          : "عملیات ورود اطلاعات با موفقیت تکمیل شد.",
-      );
-
+      const resultRecord = result as Record<string, unknown>;
       const importSummary = toImportSummary({
         type: importType,
         fileName: selectedFile.name,
         fileSize: selectedFile.size,
         rawResult: result,
       });
+      setLifecycle("completed");
+      setUploadProgress(100);
+      setProgressMessage(
+        typeof resultRecord.message === "string" && resultRecord.message.trim()
+          ? resultRecord.message
+          : importSummary.status === "success"
+            ? "عملیات ورود اطلاعات با موفقیت تکمیل شد."
+            : importSummary.status === "partial"
+              ? "پردازش فایل با تعدادی خطا یا هشدار تکمیل شد."
+              : "پردازش فایل تکمیل شد، اما مورد موفقی ثبت نشد.",
+      );
       saveImportResult(importSummary);
 
-      // اجازه بده وضعیت ۱۰۰٪ و پیام موفقیت یک لحظه در همان Progress دیده شود.
-      await new Promise((resolve) => window.setTimeout(resolve, 450));
+      // نتیجه معتبر Backend، حتی در حالت partial/failed، باید در Modal نمایش داده شود.
+      await new Promise((resolve) => window.setTimeout(resolve, 250));
       if (!isCurrentRun()) return;
 
       setImportResult(importSummary);
       setSelectedFile(null);
-      onImportSuccess();
+      if (importSummary.successCount > 0) {
+        onImportSuccess();
+      }
     } catch (error) {
       if (
         controller.signal.aborted ||
@@ -366,7 +363,7 @@ export default function ImportModal({
         : lifecycle === "processing"
           ? "در حال پردازش در سرور"
           : lifecycle === "completed"
-            ? "موفق"
+            ? "تکمیل‌شده"
             : lifecycle === "failed"
               ? "ناموفق"
               : lifecycle === "cancelled"
@@ -409,22 +406,26 @@ export default function ImportModal({
         </header>
 
         <div className={styles.body}>
-          <div className={styles.typeTabs} aria-label="نوع ورود اطلاعات">
+          <div className={`${styles.typeTabs} ${styles.importTypeTabs}`} role="tablist" aria-label="نوع ورود اطلاعات">
             <button
               type="button"
               onClick={() => handleImportTypeChange("excel")}
-              className={`${styles.typeButton} ${
+              className={`${styles.typeButton} ${styles.importTypeButton} ${
                 isExcel ? styles.typeButtonActive : ""
               }`}
+              role="tab"
+              aria-selected={isExcel}
             >
               📊 فایل اکسل
             </button>
             <button
               type="button"
               onClick={() => handleImportTypeChange("zip")}
-              className={`${styles.typeButton} ${
+              className={`${styles.typeButton} ${styles.importTypeButton} ${
                 !isExcel ? styles.typeButtonActive : ""
               }`}
+              role="tab"
+              aria-selected={!isExcel}
             >
               📦 فایل ZIP
             </button>

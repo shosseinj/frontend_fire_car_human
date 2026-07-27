@@ -10,24 +10,13 @@ import { TableActionButton, TableActionGroup } from "../components/ui/TableActio
 import type { AGGridColumn } from "../components/ui/ag-grid-table/types";
 import styles from "../components/management/management.module.css";
 import { cameraOptionsApi, carPlatesApi, plateLogsApi } from "../services/vehicleManagementApi";
-import type {
-  CameraOption,
-  CarPlate,
-  PlateLog,
-  PlateLogDirection,
-  PlateLogPayload,
-  PlateLogSourceType,
-} from "../types/vehicleManagement";
+import type { CameraOption, CarPlate, PlateLog, PlateLogDirection, PlateLogPayload, PlateLogSourceType } from "../types/vehicleManagement";
 import { useAuth } from "../providers/AuthProvider";
 import { useTheme } from "../providers/ThemeProvider";
-import {
-  adminOnlyMessage,
-  canCreatePlateLogs,
-  canManagePlateLogs,
-  superuserOnlyMessage,
-} from "../utils/permissions";
+import { adminOnlyMessage, canCreatePlateLogs, canManagePlateLogs, superuserOnlyMessage } from "../utils/permissions";
 import { alertSuccess, showAppAlert, toastApiError, toastError, toastSuccess } from "../utils/alerts";
 import { safeMediaUrl } from "../utils/safeMediaUrl";
+import { buildCameraLogLookup, resolveCameraRecordId } from "../utils/cameraLogSelection";
 
 const LogDetailModal = dynamic(() => import("../components/modals/LogDetailModal"), { ssr: false });
 const ManagementModal = dynamic(() => import("../components/management/ManagementModal"), { ssr: false });
@@ -95,7 +84,7 @@ export default function PlateLogsPage() {
   const [submitting, setSubmitting] = useState(false);
   const [selectedPlateId, setSelectedPlateId] = useState<string>("");
   const [plateNumber, setPlateNumber] = useState("");
-  const [selectedCameraId, setSelectedCameraId] = useState<string | null>(null);
+  const [selectedCameraId, setSelectedCameraId] = useState<number | null>(null);
   const [direction, setDirection] = useState<PlateLogDirection>("unknown");
   const [sourceType, setSourceType] = useState<PlateLogSourceType>("manual");
 
@@ -103,11 +92,7 @@ export default function PlateLogsPage() {
     setLoading(true);
     setLoadError(null);
     try {
-      const [logRows, plateRows, cameraRows] = await Promise.all([
-        plateLogsApi.list(signal),
-        carPlatesApi.list(signal),
-        cameraOptionsApi.list(signal),
-      ]);
+      const [logRows, plateRows, cameraRows] = await Promise.all([plateLogsApi.list(signal), carPlatesApi.list(signal), cameraOptionsApi.list(signal)]);
       setRows(logRows);
       setPlates(plateRows);
       setCameras(cameraRows);
@@ -132,7 +117,7 @@ export default function PlateLogsPage() {
   }, [fetchRows]);
 
   const plateById = useMemo(() => new Map(plates.map((plate) => [plate.id, plate])), [plates]);
-  const cameraById = useMemo(() => new Map(cameras.map((camera) => [camera.source_id, camera])), [cameras]);
+  const cameraById = useMemo(() => buildCameraLogLookup(cameras), [cameras]);
 
   const openCreate = () => {
     if (!canCreate) {
@@ -142,49 +127,55 @@ export default function PlateLogsPage() {
     setEditing(null);
     setSelectedPlateId("");
     setPlateNumber("");
-    setSelectedCameraId(cameras[0]?.source_id ?? null);
+    setSelectedCameraId(cameras[0]?.id ?? null);
     setDirection("unknown");
     setSourceType("manual");
     setModalOpen(true);
   };
 
-  const openEdit = useCallback((row: PlateLog) => {
-    if (!canManage) {
-      toastError(superuserOnlyMessage, "دسترسی محدود");
-      return;
-    }
-    setEditing(row);
-    setSelectedPlateId(row.plate_id ? String(row.plate_id) : "");
-    setPlateNumber(row.plate_full_number);
-    setSelectedCameraId(row.camera_id);
-    setDirection(row.direction);
-    setSourceType(row.source_type);
-    setModalOpen(true);
-  }, [canManage]);
+  const openEdit = useCallback(
+    (row: PlateLog) => {
+      if (!canManage) {
+        toastError(superuserOnlyMessage, "دسترسی محدود");
+        return;
+      }
+      setEditing(row);
+      setSelectedPlateId(row.plate_id ? String(row.plate_id) : "");
+      setPlateNumber(row.plate_full_number);
+      setSelectedCameraId(resolveCameraRecordId(cameras, row.camera_id));
+      setDirection(row.direction);
+      setSourceType(row.source_type);
+      setModalOpen(true);
+    },
+    [cameras, canManage],
+  );
 
-  const handleDelete = useCallback(async (row: PlateLog) => {
-    if (!canManage) {
-      toastError(superuserOnlyMessage, "دسترسی محدود");
-      return;
-    }
-    const confirmed = await showAppAlert({
-      type: "warning",
-      title: "حذف لاگ تشخیص پلاک",
-      message: `لاگ پلاک «${row.plate_full_number}» با شناسه ${row.id} حذف شود؟`,
-      confirmText: "حذف",
-      cancelText: "انصراف",
-      showCancel: true,
-    });
-    if (!confirmed) return;
+  const handleDelete = useCallback(
+    async (row: PlateLog) => {
+      if (!canManage) {
+        toastError(superuserOnlyMessage, "دسترسی محدود");
+        return;
+      }
+      const confirmed = await showAppAlert({
+        type: "warning",
+        title: "حذف لاگ تشخیص پلاک",
+        message: `لاگ پلاک «${row.plate_full_number}» با شناسه ${row.id} حذف شود؟`,
+        confirmText: "حذف",
+        cancelText: "انصراف",
+        showCancel: true,
+      });
+      if (!confirmed) return;
 
-    try {
-      await plateLogsApi.remove(row.id);
-      setRows((current) => current.filter((item) => item.id !== row.id));
-      await alertSuccess("لاگ تشخیص پلاک با موفقیت حذف شد.", "حذف موفق");
-    } catch (error) {
-      toastApiError(error, "خطا در حذف لاگ پلاک");
-    }
-  }, [canManage]);
+      try {
+        await plateLogsApi.remove(row.id);
+        setRows((current) => current.filter((item) => item.id !== row.id));
+        await alertSuccess("لاگ تشخیص پلاک با موفقیت حذف شد.", "حذف موفق");
+      } catch (error) {
+        toastApiError(error, "خطا در حذف لاگ پلاک");
+      }
+    },
+    [canManage],
+  );
 
   const mediaRenderer = useCallback((value?: string | null) => {
     const url = safeMediaUrl(value);
@@ -196,91 +187,95 @@ export default function PlateLogsPage() {
     );
   }, []);
 
-  const columns = useMemo<AGGridColumn<PlateLog>[]>(() => [
-    { field: "id", headerName: "شناسه", width: 88, fieldType: "number" },
-    { field: "plate_full_number", headerName: "شماره کامل پلاک", minWidth: 175, cellStyle: { direction: "ltr", textAlign: "center", fontWeight: 800 } },
-    {
-      field: "plate_id",
-      headerName: "پلاک ثبت‌شده",
-      minWidth: 200,
-      valueGetter: ({ data }) => data?.plate_id ? plateById.get(data.plate_id)?.formatted_plate ?? `شناسه ${data.plate_id}` : "ثبت‌نشده",
-    },
-    {
-      field: "detection_time",
-      headerName: "زمان تشخیص",
-      minWidth: 190,
-      fieldType: "jalaliDate",
-      valueFormatter: ({ value }) => formatDateTime(String(value ?? "")),
-    },
-    {
-      field: "camera_id",
-      headerName: "دوربین",
-      minWidth: 150,
-      valueGetter: ({ data }) => data ? (cameraById.get(data.camera_id) ? getCameraLabel(cameraById.get(data.camera_id)!) : `دوربین ${data.camera_id}`) : "—",
-    },
-    {
-      field: "confidence",
-      headerName: "اطمینان",
-      minWidth: 105,
-      fieldType: "number",
-      valueFormatter: ({ value }) => typeof value === "number" ? `${(value * 100).toLocaleString("fa-IR", { maximumFractionDigits: 1 })}٪` : "—",
-    },
-    {
-      field: "direction",
-      headerName: "جهت تردد",
-      minWidth: 110,
-      cellRenderer: ({ value }) => {
-        const direction = String(value) as PlateLogDirection;
-        const className = direction === "entry" ? styles.badgeSuccess : direction === "exit" ? styles.badgeInfo : styles.badgeNeutral;
-        return <span className={`${styles.badge} ${className}`}>{directionLabels[direction] ?? direction}</span>;
+  const columns = useMemo<AGGridColumn<PlateLog>[]>(
+    () => [
+      { field: "id", headerName: "شناسه", width: 88, fieldType: "number" },
+      { field: "plate_full_number", headerName: "شماره کامل پلاک", minWidth: 175, cellStyle: { direction: "ltr", textAlign: "center", fontWeight: 800 } },
+      {
+        field: "plate_id",
+        headerName: "پلاک ثبت‌شده",
+        minWidth: 200,
+        valueGetter: ({ data }) => (data?.plate_id ? (plateById.get(data.plate_id)?.formatted_plate ?? `شناسه ${data.plate_id}`) : "ثبت‌نشده"),
       },
-    },
-    {
-      field: "source_type",
-      headerName: "منبع ثبت",
-      minWidth: 110,
-      valueFormatter: ({ value }) => sourceLabels[value as PlateLogSourceType] ?? String(value ?? "—"),
-    },
-    {
-      field: "is_verified",
-      headerName: "تأیید",
-      minWidth: 105,
-      cellRenderer: ({ value }) => <span className={`${styles.badge} ${value ? styles.badgeSuccess : styles.badgeWarning}`}>{value ? "تأییدشده" : "تأییدنشده"}</span>,
-    },
-    { field: "raw_plate_text", headerName: "متن خام", minWidth: 135, valueFormatter: ({ value }) => String(value || "—") },
-    {
-      field: "snapshot_path",
-      headerName: "تصویر لحظه‌ای",
-      width: 120,
-      sortable: false,
-      filter: false,
-      cellRenderer: ({ value }) => mediaRenderer(String(value || "")),
-    },
-    {
-      field: "plate_crop_path",
-      headerName: "برش پلاک",
-      width: 110,
-      sortable: false,
-      filter: false,
-      cellRenderer: ({ value }) => mediaRenderer(String(value || "")),
-    },
-    { field: "notes", headerName: "یادداشت", minWidth: 180, tooltipField: "notes", valueFormatter: ({ value }) => String(value || "—") },
-    {
-      field: "actions",
-      headerName: "عملیات",
-      width: 112,
-      pinned: "left",
-      sortable: false,
-      filter: false,
-      enableRowGroup: false,
-      cellRenderer: ({ data }) => data ? (
-        <TableActionGroup>
-          <TableActionButton action="edit" label="ویرایش و تأیید" onClick={() => openEdit(data)} disabled={!canManage} title={canManage ? "ویرایش و تأیید" : superuserOnlyMessage} />
-          <TableActionButton action="delete" onClick={() => void handleDelete(data)} disabled={!canManage} title={canManage ? "حذف" : superuserOnlyMessage} />
-        </TableActionGroup>
-      ) : null,
-    },
-  ], [cameraById, canManage, handleDelete, mediaRenderer, openEdit, plateById]);
+      {
+        field: "detection_time",
+        headerName: "زمان تشخیص",
+        minWidth: 190,
+        fieldType: "jalaliDate",
+        valueFormatter: ({ value }) => formatDateTime(String(value ?? "")),
+      },
+      {
+        field: "camera_id",
+        headerName: "دوربین",
+        minWidth: 150,
+        valueGetter: ({ data }) => (data ? (cameraById.get(data.camera_id) ? getCameraLabel(cameraById.get(data.camera_id)!) : `دوربین ${data.camera_id}`) : "—"),
+      },
+      {
+        field: "confidence",
+        headerName: "اطمینان",
+        minWidth: 105,
+        fieldType: "number",
+        valueFormatter: ({ value }) => (typeof value === "number" ? `${(value * 100).toLocaleString("fa-IR", { maximumFractionDigits: 1 })}٪` : "—"),
+      },
+      {
+        field: "direction",
+        headerName: "جهت تردد",
+        minWidth: 110,
+        cellRenderer: ({ value }) => {
+          const direction = String(value) as PlateLogDirection;
+          const className = direction === "entry" ? styles.badgeSuccess : direction === "exit" ? styles.badgeInfo : styles.badgeNeutral;
+          return <span className={`${styles.badge} ${className}`}>{directionLabels[direction] ?? direction}</span>;
+        },
+      },
+      {
+        field: "source_type",
+        headerName: "منبع ثبت",
+        minWidth: 110,
+        valueFormatter: ({ value }) => sourceLabels[value as PlateLogSourceType] ?? String(value ?? "—"),
+      },
+      {
+        field: "is_verified",
+        headerName: "تأیید",
+        minWidth: 105,
+        cellRenderer: ({ value }) => <span className={`${styles.badge} ${value ? styles.badgeSuccess : styles.badgeWarning}`}>{value ? "تأییدشده" : "تأییدنشده"}</span>,
+      },
+      { field: "raw_plate_text", headerName: "متن خام", minWidth: 135, valueFormatter: ({ value }) => String(value || "—") },
+      {
+        field: "snapshot_path",
+        headerName: "تصویر لحظه‌ای",
+        width: 120,
+        sortable: false,
+        filter: false,
+        cellRenderer: ({ value }) => mediaRenderer(String(value || "")),
+      },
+      {
+        field: "plate_crop_path",
+        headerName: "برش پلاک",
+        width: 110,
+        sortable: false,
+        filter: false,
+        cellRenderer: ({ value }) => mediaRenderer(String(value || "")),
+      },
+      { field: "notes", headerName: "یادداشت", minWidth: 180, tooltipField: "notes", valueFormatter: ({ value }) => String(value || "—") },
+      {
+        field: "actions",
+        headerName: "عملیات",
+        width: 112,
+        pinned: "left",
+        sortable: false,
+        filter: false,
+        enableRowGroup: false,
+        cellRenderer: ({ data }) =>
+          data ? (
+            <TableActionGroup>
+              <TableActionButton action="edit" label="ویرایش و تأیید" onClick={() => openEdit(data)} disabled={!canManage} title={canManage ? "ویرایش و تأیید" : superuserOnlyMessage} />
+              <TableActionButton action="delete" onClick={() => void handleDelete(data)} disabled={!canManage} title={canManage ? "حذف" : superuserOnlyMessage} />
+            </TableActionGroup>
+          ) : null,
+      },
+    ],
+    [cameraById, canManage, handleDelete, mediaRenderer, openEdit, plateById],
+  );
 
   const handlePlateSelection = (value: string) => {
     setSelectedPlateId(value);
@@ -310,7 +305,7 @@ export default function PlateLogsPage() {
       toastError("زمان تشخیص الزامی است.", "اطلاعات ناقص");
       return;
     }
-    if (!selectedCameraId?.trim()) {
+    if (!selectedCameraId) {
       toastError("انتخاب دوربین الزامی است.", "اطلاعات ناقص");
       return;
     }
@@ -320,7 +315,7 @@ export default function PlateLogsPage() {
       plate_full_number: plateNumber.trim(),
       raw_plate_text: read("raw_plate_text") || null,
       detection_time: fromTehranDateTimeLocal(detectionLocal),
-      camera_id: selectedCameraId,
+      camera_id: String(selectedCameraId),
       confidence: confidenceRaw ? Number(confidenceRaw) : null,
       direction: read("direction") as PlateLogDirection,
       source_type: (editing?.source_type ?? read("source_type")) as PlateLogSourceType,
@@ -345,7 +340,7 @@ export default function PlateLogsPage() {
           notes: payload.notes,
           is_verified: data.get("is_verified") === "on",
         });
-        setRows((current) => current.map((item) => item.id === updated.id ? updated : item));
+        setRows((current) => current.map((item) => (item.id === updated.id ? updated : item)));
         toastSuccess("لاگ تشخیص پلاک با موفقیت ویرایش شد.", "ویرایش موفق");
       } else {
         const created = await plateLogsApi.create(payload);
@@ -366,7 +361,9 @@ export default function PlateLogsPage() {
       <div className={styles.page}>
         <section className={styles.hero}>
           <div className={styles.heroCopy}>
-            <span className={styles.heroIcon}><ClipboardList size={23} /></span>
+            <span className={styles.heroIcon}>
+              <ClipboardList size={23} />
+            </span>
             <div>
               <h1>لاگ‌های تشخیص پلاک</h1>
               <p>نمایش زمان تشخیص، دوربین، میزان اطمینان، جهت تردد و تصاویر مرتبط</p>
@@ -420,83 +417,101 @@ export default function PlateLogsPage() {
         </section>
       </div>
 
-
-      {selectedLogDetail && (
-        <LogDetailModal
-          isOpen
-          log={selectedLogDetail}
-          logKind="plate"
-          onClose={() => setSelectedLogDetail(null)}
-          title="جزئیات کامل لاگ پلاک"
-        />
-      )}
+      {selectedLogDetail && <LogDetailModal isOpen log={selectedLogDetail} logKind="plate" onClose={() => setSelectedLogDetail(null)} title="جزئیات کامل لاگ پلاک" />}
 
       {modalOpen && (
         <ManagementModal
-        key={editing?.id ?? "create"}
-        open
-        title={editing ? "ویرایش لاگ تشخیص پلاک" : "ثبت دستی لاگ پلاک"}
-        description={editing ? "اطلاعات رویداد و وضعیت تأیید را اصلاح کنید." : "این فرم یک رویداد دستی را با زمان محلی تهران ثبت می‌کند."}
-        submitLabel={editing ? "ذخیره تغییرات" : "ثبت لاگ"}
-        submitting={submitting}
-        onClose={() => !submitting && setModalOpen(false)}
-        onSubmit={handleSubmit}
-        wide
-      >
-        <div className={`${styles.formGrid} ${styles.formGridThree}`}>
-          <div className={styles.field}>
-            <label>پلاک ثبت‌شده</label>
-            <ComboBox<string> options={[{ value: "", label: "بدون ارتباط با پلاک ثبت‌شده" }, ...plates.map((plate) => ({ value: String(plate.id), label: `${plate.formatted_plate} — ${plate.owner_name}` }))]} value={selectedPlateId} onChange={handlePlateSelection} placeholder="انتخاب پلاک ثبت‌شده" ariaLabel="پلاک ثبت‌شده" />
-          </div>
-          <div className={styles.field}>
-            <label className={styles.required}>شماره کامل پلاک</label>
-            <input name="plate_full_number" value={plateNumber} onChange={(event) => setPlateNumber(event.target.value)} maxLength={32} required dir="ltr" />
-          </div>
-          <div className={styles.field}>
-            <label>متن خام تشخیص</label>
-            <input name="raw_plate_text" maxLength={64} defaultValue={editing?.raw_plate_text ?? ""} dir="ltr" />
-          </div>
-          <div className={styles.field}>
-            <label className={styles.required}>زمان تشخیص</label>
-            <input name="detection_time" type="datetime-local" defaultValue={toDateTimeLocal(editing?.detection_time)} required />
-          </div>
-          <div className={styles.field}>
-            <label className={styles.required}>دوربین</label>
-            <ComboBox<string> name="camera_id" options={cameras.map((camera) => ({ value: camera.source_id, label: getCameraLabel(camera) }))} value={selectedCameraId} onChange={setSelectedCameraId} placeholder="انتخاب دوربین" required ariaLabel="دوربین" />
-          </div>
-          <div className={styles.field}>
-            <label>میزان اطمینان</label>
-            <input name="confidence" type="number" min={0} max={1} step="0.01" defaultValue={editing?.confidence ?? ""} placeholder="0.95" />
-            <small>مقدار بین صفر و یک؛ مثال: 0.95</small>
-          </div>
-          <div className={styles.field}>
-            <label>جهت تردد</label>
-            <ComboBox<PlateLogDirection> name="direction" options={Object.entries(directionLabels).map(([value, label]) => ({ value: value as PlateLogDirection, label }))} value={direction} onChange={setDirection} searchable={false} ariaLabel="جهت تردد" />
-          </div>
-          {!editing && (
+          key={editing?.id ?? "create"}
+          open
+          title={editing ? "ویرایش لاگ تشخیص پلاک" : "ثبت دستی لاگ پلاک"}
+          description={editing ? "اطلاعات رویداد و وضعیت تأیید را اصلاح کنید." : "این فرم یک رویداد دستی را با زمان محلی تهران ثبت می‌کند."}
+          submitLabel={editing ? "ذخیره تغییرات" : "ثبت لاگ"}
+          submitting={submitting}
+          onClose={() => !submitting && setModalOpen(false)}
+          onSubmit={handleSubmit}
+          wide
+        >
+          <div className={`${styles.formGrid} ${styles.formGridThree}`}>
             <div className={styles.field}>
-              <label>نوع منبع</label>
-              <ComboBox<PlateLogSourceType> name="source_type" options={Object.entries(sourceLabels).map(([value, label]) => ({ value: value as PlateLogSourceType, label }))} value={sourceType} onChange={setSourceType} searchable={false} ariaLabel="نوع منبع" />
+              <label>پلاک ثبت‌شده</label>
+              <ComboBox<string>
+                options={[{ value: "", label: "انتخاب پلاک" }, ...plates.map((plate) => ({ value: String(plate.id), label: `${plate.formatted_plate} — ${plate.owner_name}` }))]}
+                value={selectedPlateId}
+                onChange={handlePlateSelection}
+                placeholder="انتخاب پلاک ثبت‌شده"
+                ariaLabel="پلاک ثبت‌شده"
+              />
             </div>
-          )}
-          <div className={styles.field}>
-            <label>مسیر تصویر لحظه‌ای</label>
-            <input name="snapshot_path" maxLength={512} defaultValue={editing?.snapshot_path ?? ""} dir="ltr" />
+            <div className={styles.field}>
+              <label className={styles.required}>شماره کامل پلاک</label>
+              <input name="plate_full_number" value={plateNumber} onChange={(event) => setPlateNumber(event.target.value)} maxLength={32} required dir="ltr" />
+            </div>
+            <div className={styles.field}>
+              <label>متن خام تشخیص</label>
+              <input name="raw_plate_text" maxLength={64} defaultValue={editing?.raw_plate_text ?? ""} dir="ltr" />
+            </div>
+            <div className={styles.field}>
+              <label className={styles.required}>زمان تشخیص</label>
+              <input name="detection_time" type="datetime-local" defaultValue={toDateTimeLocal(editing?.detection_time)} required />
+            </div>
+            <div className={styles.field}>
+              <label className={styles.required}>دوربین</label>
+              <ComboBox<number>
+                options={cameras.map((camera) => ({ value: camera.id, label: getCameraLabel(camera) }))}
+                value={selectedCameraId}
+                onChange={setSelectedCameraId}
+                placeholder="انتخاب دوربین"
+                required
+                ariaLabel="دوربین"
+              />
+            </div>
+            <div className={styles.field}>
+              <label>میزان اطمینان</label>
+              <input name="confidence" type="number" min={0} max={1} step="0.01" defaultValue={editing?.confidence ?? ""} placeholder="0.95" />
+              <small>مقدار بین صفر و یک؛ مثال: 0.95</small>
+            </div>
+            <div className={styles.field}>
+              <label>جهت تردد</label>
+              <ComboBox<PlateLogDirection>
+                name="direction"
+                options={Object.entries(directionLabels).map(([value, label]) => ({ value: value as PlateLogDirection, label }))}
+                value={direction}
+                onChange={setDirection}
+                searchable={false}
+                ariaLabel="جهت تردد"
+              />
+            </div>
+            {!editing && (
+              <div className={styles.field}>
+                <label>نوع منبع</label>
+                <ComboBox<PlateLogSourceType>
+                  name="source_type"
+                  options={Object.entries(sourceLabels).map(([value, label]) => ({ value: value as PlateLogSourceType, label }))}
+                  value={sourceType}
+                  onChange={setSourceType}
+                  searchable={false}
+                  ariaLabel="نوع منبع"
+                />
+              </div>
+            )}
+            <div className={styles.field}>
+              <label>مسیر تصویر لحظه‌ای</label>
+              <input name="snapshot_path" maxLength={512} defaultValue={editing?.snapshot_path ?? ""} dir="ltr" />
+            </div>
+            <div className={styles.field}>
+              <label>مسیر تصویر برش پلاک</label>
+              <input name="plate_crop_path" maxLength={512} defaultValue={editing?.plate_crop_path ?? ""} dir="ltr" />
+            </div>
+            <div className={`${styles.field} ${styles.fieldFull}`}>
+              <label>یادداشت</label>
+              <textarea name="notes" defaultValue={editing?.notes ?? ""} />
+            </div>
+            {editing && (
+              <label className={styles.checkboxCard}>
+                <input name="is_verified" type="checkbox" defaultChecked={editing.is_verified} /> لاگ تأیید شده است
+              </label>
+            )}
           </div>
-          <div className={styles.field}>
-            <label>مسیر تصویر برش پلاک</label>
-            <input name="plate_crop_path" maxLength={512} defaultValue={editing?.plate_crop_path ?? ""} dir="ltr" />
-          </div>
-          <div className={`${styles.field} ${styles.fieldFull}`}>
-            <label>یادداشت</label>
-            <textarea name="notes" defaultValue={editing?.notes ?? ""} />
-          </div>
-          {editing && (
-            <label className={styles.checkboxCard}>
-              <input name="is_verified" type="checkbox" defaultChecked={editing.is_verified} /> لاگ تأیید شده است
-            </label>
-          )}
-        </div>
         </ManagementModal>
       )}
     </Layout>

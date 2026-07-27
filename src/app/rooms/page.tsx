@@ -110,13 +110,19 @@ export default function RoomsPage() {
 
   const submitRoom = async (formData: RoomFormData) => {
     if (!canWrite) throw new Error(adminOnlyMessage);
-    if (!formData.camera_id) throw new Error("انتخاب دوربین برای ثبت اماکن الزامی است.");
+    if (modalMode === "create" && !formData.camera_id) {
+      throw new Error("انتخاب دوربین برای ثبت اماکن الزامی است.");
+    }
     setSubmitting(true);
     try {
       if (modalMode === "create") {
+        const cameraId = formData.camera_id;
+        if (!cameraId) {
+          throw new Error("انتخاب دوربین برای ثبت اماکن الزامی است.");
+        }
         const payload: RoomCreateRequest = {
           room_name: formData.name,
-          camera_id: formData.camera_id,
+          camera_id: cameraId,
           description: formData.description,
           polygon_points: parsePolygonPoints(formData.polygon_json),
         };
@@ -128,11 +134,12 @@ export default function RoomsPage() {
         if (!response.ok) throw await readApiResponseError(response, "خطا در ایجاد اماکن");
         await alertSuccess("اماکن با موفقیت ایجاد شد", "ثبت موفق");
       } else if (editingRoom) {
+        // Room update intentionally contains only fields exposed by edit mode.
+        // Camera and polygon are managed outside this form and must not leak
+        // from the existing room object into the update request.
         const payload: RoomUpdateRequest = {
           room_name: formData.name,
-          camera_id: formData.camera_id,
           description: formData.description,
-          polygon_points: parsePolygonPoints(formData.polygon_json),
         };
         const response = await authFetch(URLs.fastapi.roomById(editingRoom.id), {
           method: "PUT",
