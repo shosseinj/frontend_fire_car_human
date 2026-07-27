@@ -1,0 +1,30 @@
+PASS | AG Grid CSS is not global | Root layout must not import table-only CSS.
+PASS | AG Grid CSS is colocated | Grid entry imports its own stylesheet.
+PASS | Default attendance tab is eager | Check-in should not wait for a second route chunk.
+PASS | Secondary attendance tabs stay lazy | Heavy inactive tabs remain code-split.
+PASS | Check-in grid is eager inside the tab | Avoid nested dynamic waterfall.
+PASS | Check-in click lookup is indexed | Interactions should not scan all rows.
+PASS | Face API is lazy | Face library loads only when recognition is requested.
+PASS | Auth context is memoized | Provider value should be referentially stable.
+PASS | Concurrent GET requests are deduplicated | Concurrent consumers get independent response bodies.
+PASS | Token refresh is shared | Concurrent 401 responses should share one refresh.
+PASS | Charts are not statically registered | Chart package should load on first chart action.
+PASS | Task sources use an identifier index | Cards should not scan all sources per render.
+PASS | Task editor is lazy | Task configuration should load only when opened.
+PASS | Dashboard initialization is immediate | Do not add a zero-delay task before first API calls.
+PASS | Legacy grid supports stable row identity | Old report tables should update rows incrementally.
+PASS | Model export formatter is shared | Date formatter should not be recreated per cell.
+PASS | Timesheet number formatter is shared | Duration formatting should reuse Intl instances.
+PASS | Closed management form is not rendered | Large form trees should not exist while the modal is closed.
+PASS | Camera forms are lazy | Camera editors should not enter the initial page chunk.
+PASS | Grid does not remount: src/app/buildings/page.tsx | Data refresh must preserve the grid instance.
+PASS | Grid does not remount: src/app/section/page.tsx | Data refresh must preserve the grid instance.
+PASS | Grid does not remount: src/app/rooms/page.tsx | Data refresh must preserve the grid instance.
+PASS | Initial fetch is not timer-delayed: src/app/fire-logs/page.tsx | The first request should begin in the mount effect.
+PASS | Initial fetch is not timer-delayed: src/app/car-plates/page.tsx | The first request should begin in the mount effect.
+PASS | Initial fetch is not timer-delayed: src/app/model-exports/page.tsx | The first request should begin in the mount effect.
+PASS | Initial fetch is not timer-delayed: src/app/plate-logs/page.tsx | The first request should begin in the mount effect.
+PASS | Initial fetch is not timer-delayed: src/app/logs-table/page.tsx | The first request should begin in the mount effect.
+PASS | Stable IDs cover core grids | Expected at least 25 explicit row ID bindings; found 28.
+
+28/28 checks passed.

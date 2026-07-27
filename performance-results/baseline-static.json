@@ -1,0 +1,77 @@
+{
+  "generatedAt": "2026-07-27T11:16:43.712Z",
+  "node": "v22.16.0",
+  "filesTotal": 313,
+  "codeFiles": 263,
+  "codeBytes": 9360066,
+  "appCodeBytes": 3521149,
+  "useClientFiles": 105,
+  "dynamicImports": 29,
+  "authFetchCalls": 155,
+  "useEffectCalls": 223,
+  "agGridTableUsages": 30,
+  "getRowIdUsages": 14,
+  "imgTags": 24,
+  "largestAppCodeFiles": [
+    {
+      "file": "src/app/developer/contracts/backend-contract.generated.ts",
+      "bytes": 243738
+    },
+    {
+      "file": "src/app/components/ui/ag-grid-table/index.tsx",
+      "bytes": 214760
+    },
+    {
+      "file": "src/app/components/ui/ag-grid-table/components.tsx",
+      "bytes": 126354
+    },
+    {
+      "file": "src/app/components/modals/PersonModal.tsx",
+      "bytes": 89161
+    },
+    {
+      "file": "src/app/general-settings/page.tsx",
+      "bytes": 82254
+    },
+    {
+      "file": "src/app/help/data/helpContent.ts",
+      "bytes": 67194
+    },
+    {
+      "file": "src/app/attendance-reports/components/PersonnelRequestsTab.tsx",
+      "bytes": 65587
+    },
+    {
+      "file": "src/app/attendance-reports/components/TimesheetTab.tsx",
+      "bytes": 63793
+    },
+    {
+      "file": "src/app/components/modals/LogDetailModal.tsx",
+      "bytes": 59815
+    },
+    {
+      "file": "src/app/developer/contracts/registry.ts",
+      "bytes": 59510
+    },
+    {
+      "file": "src/app/attendance-reports/utils/timesheetReportExport.ts",
+      "bytes": 57054
+    },
+    {
+      "file": "src/app/developer/page.tsx",
+      "bytes": 56132
+    },
+    {
+      "file": "src/app/profile/page.tsx",
+      "bytes": 53283
+    },
+    {
+      "file": "src/app/areas/page.tsx",
+      "bytes": 49235
+    },
+    {
+      "file": "src/app/developer/components/ContractAuditWorkspace.tsx",
+      "bytes": 48194
+    }
+  ]
+}

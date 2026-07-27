@@ -1,0 +1,45 @@
+{
+  "generatedAt": "2026-07-27T11:23:16.662Z",
+  "grouping": [
+    {
+      "parentCount": 1000,
+      "childCount": 1000,
+      "nested": {
+        "label": "nested-filter",
+        "milliseconds": 7.591,
+        "result": 1000
+      },
+      "indexed": {
+        "label": "indexed-map",
+        "milliseconds": 0.296,
+        "result": 1000
+      }
+    },
+    {
+      "parentCount": 5000,
+      "childCount": 10000,
+      "nested": {
+        "label": "nested-filter",
+        "milliseconds": 178.952,
+        "result": 5000
+      },
+      "indexed": {
+        "label": "indexed-map",
+        "milliseconds": 1.255,
+        "result": 5000
+      }
+    }
+  ],
+  "dateFormatting": {
+    "formatterPerItem": {
+      "label": "formatter-per-item",
+      "milliseconds": 5610.137,
+      "result": 100000
+    },
+    "sharedFormatter": {
+      "label": "shared-formatter",
+      "milliseconds": 81.755,
+      "result": 100000
+    }
+  }
+}

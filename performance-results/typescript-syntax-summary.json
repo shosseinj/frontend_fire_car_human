@@ -1,0 +1,10 @@
+{
+  "note": "TypeScript dependencies were unavailable; this is a syntax/regression comparison using the global compiler, not a successful project type-check.",
+  "originalErrorLines": 11883,
+  "finalErrorLines": 11870,
+  "finalSyntaxErrorLines": 0,
+  "newErrorsComparedWithOriginal": 20,
+  "newNonMissingModuleErrors": 0,
+  "newMissingModuleErrors": 20,
+  "missingDependencyReason": "node_modules was absent and npm ci failed with E503 from the internal registry."
+}
