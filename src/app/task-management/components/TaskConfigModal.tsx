@@ -21,7 +21,6 @@ import {
   DEFAULT_DRAW_OPTIONS,
   DEFAULT_THRESHOLDS,
   clampThreshold,
-  getProcessingSourceIdentifier,
   matchesProcessingSourceIdentifier,
   readDrawOptionsFromMetadata,
   type ProcessingSource,
@@ -58,7 +57,8 @@ const thresholdOptions: Record<ProcessingType, ThresholdOption[]> = {
   face: [
     { key: "face_human_confidence", label: "تشخیص انسان" },
     { key: "face_detection_confidence", label: "تشخیص چهره" },
-    { key: "face_recognition_threshold", label: "شناسایی هویت" },
+    { key: "face_recognition_threshold", label: "آستانه پایین" },
+    { key: "confirmation_threshold", label: "آستانه بالا" },
   ],
   plate: [
     { key: "vehicle_confidence", label: "تشخیص خودرو" },
@@ -131,7 +131,7 @@ export default function TaskConfigModal({
     const query = normalizeSearch(sourceSearch);
     if (!query) return typedSources;
     return typedSources.filter((source) =>
-      [source.name, source.id, source.sourceApiId ?? "", source.sourceUri ?? ""]
+      [source.name, source.id, source.sourceUri ?? ""]
         .some((value) => value.toLocaleLowerCase("fa").includes(query)),
     );
   }, [sourceSearch, typedSources]);
@@ -184,8 +184,7 @@ export default function TaskConfigModal({
 
   const selectSource = (source: ProcessingSource) => {
     const belongsToCurrentTask = matchesProcessingSourceIdentifier(source, task.sourceId);
-    const sourceIdentifier = getProcessingSourceIdentifier(source);
-    if (usedSourceIds.has(sourceIdentifier) && !belongsToCurrentTask) return;
+    if (usedSourceIds.has(source.id) && !belongsToCurrentTask) return;
     const effective = source.effectiveSettings;
     setValidationError("");
     const sourceProcesses = source.tasks
@@ -200,7 +199,7 @@ export default function TaskConfigModal({
 
       return {
         ...current,
-        sourceId: sourceIdentifier,
+        sourceId: source.id,
         sourceName: source.name,
         title: current.title || source.name,
         enabledProcesses: sourceProcesses,
@@ -240,6 +239,13 @@ export default function TaskConfigModal({
     }
     if (!draft.sourceId || !selectedSource) {
       setValidationError("یک منبع معتبر انتخاب کنید.");
+      return;
+    }
+    if (
+      draft.enabledProcesses.includes("face")
+      && draft.thresholds.confirmation_threshold < draft.thresholds.face_recognition_threshold
+    ) {
+      setValidationError("آستانه بالا باید بزرگ‌تر یا مساوی آستانه پایین باشد.");
       return;
     }
     await onSave({ ...draft, sourceName: selectedSource.name });
@@ -315,7 +321,7 @@ export default function TaskConfigModal({
                       <div className={styles.sourceList} role="listbox" aria-label="منابع موجود">
                         {filteredSources.map((source) => {
                           const belongsToCurrentTask = matchesProcessingSourceIdentifier(source, task.sourceId);
-                          const isUsed = usedSourceIds.has(getProcessingSourceIdentifier(source)) && !belongsToCurrentTask;
+                          const isUsed = usedSourceIds.has(source.id) && !belongsToCurrentTask;
                           const isSelected = matchesProcessingSourceIdentifier(source, draft.sourceId);
                           const SourceIcon = source.type === "camera" ? Camera : Video;
                           return (
@@ -435,7 +441,7 @@ export default function TaskConfigModal({
             {draft.sourceType === "static-video" && draft.enabledProcesses.length > 0 && (
               <div className={styles.backendNotice} role="note">
                 <AlertTriangle size={18} />
-                <p>آستانه‌های ویدئوی استاتیک روی تنظیمات همان منبع در سرور ذخیره می‌شوند.</p>
+                <p>آستانه‌های ویدئوی استاتیک در همین فضای کاری ذخیره می‌شوند.</p>
               </div>
             )}
           </section>

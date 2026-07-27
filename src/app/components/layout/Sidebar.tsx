@@ -18,7 +18,7 @@ type SubMenuItem = {
   icon: string;
 };
 
-type RequiredRole = "user" | "admin" | "superuser";
+type RequiredRole = "user" | "admin" | "superadmin";
 
 type NavGroup = {
   label: string;
@@ -76,7 +76,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
           { path: "/plate-logs", label: "لاگ‌های تشخیص پلاک", icon: "≣" },
         ],
       },
-      { path: "/model-exports", label: "خروجی مدل‌ها", icon: "⇩", requiredRole: "superuser" },
+      { path: "/model-exports", label: "خروجی مدل‌ها", icon: "⇩", requiredRole: "superadmin" },
       { path: "/rooms", label: "مدیریت نواحی", icon: "◇" },
       { path: "/visual-map", label: "نقشه بصری", icon: "◎" },
       { path: "/attendance-reports", label: "حضور و غیاب", icon: "◷" },

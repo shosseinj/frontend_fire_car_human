@@ -13,6 +13,7 @@ import { authFetch } from "../providers/AuthProvider";
 import { alertSuccess, confirmApp, toastError } from "../utils/alerts";
 import { URLs } from "../config/urls";
 import { formatBrowserLocalDateTime } from "../utils/dateUtils";
+import { isSuperuserRole, roleLabel } from "../utils/permissions";
 
 type User = {
   id: number;
@@ -51,13 +52,10 @@ export default function UsersPage() {
 
   const handleCreateUser = async (formData: any) => {
     try {
-      const endpoint = formData.role === "admin" ? URLs.fastapi.auth.createAdmin : URLs.fastapi.auth.createUser;
-      const { role, ...userData } = formData;
-
-      const response = await authFetch(endpoint, {
+      const response = await authFetch(URLs.fastapi.auth.createUser, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(userData),
+        body: JSON.stringify(formData),
       });
 
       if (!response.ok) {
@@ -78,9 +76,13 @@ export default function UsersPage() {
   const handleChangePassword = async (formData: { old_password: string; new_password: string; confirm_new_password: string }) => {
     try {
       const response = await authFetch(URLs.fastapi.auth.changePassword, {
-        method: "PUT",
+        method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(formData),
+        body: JSON.stringify({
+          current_password: formData.old_password,
+          new_password: formData.new_password,
+          confirm_password: formData.confirm_new_password,
+        }),
       });
 
       if (!response.ok) {
@@ -94,7 +96,7 @@ export default function UsersPage() {
       setTimeout(() => {
         localStorage.removeItem("access_token");
         localStorage.removeItem("refresh_token");
-        window.location.href = "/login";
+        window.location.href = "/auth/login";
       }, 3000);
 
       return true;
@@ -173,10 +175,10 @@ export default function UsersPage() {
       sortable: true,
       cellRenderer: (params: any) => {
         const role = params.value;
-        if (role === "admin" || role === "superuser") {
-          return <span style={{ color: "#f59e0b" }}>👑 {role}</span>;
+        if (isSuperuserRole(role) || role === "admin") {
+          return <span style={{ color: "#f59e0b" }}>👑 {roleLabel(role)}</span>;
         }
-        return <span style={{ color: "var(--accent)" }}>👤 {role}</span>;
+        return <span style={{ color: "var(--accent)" }}>👤 {roleLabel(role)}</span>;
       },
     },
     {
@@ -212,7 +214,7 @@ export default function UsersPage() {
       cellRenderer: (params: any) => {
         const user = params.data as User;
         if (!user) return null;
-        const isSuperuser = user.role === "superuser";
+        const isSuperuser = isSuperuserRole(user.role);
 
         if (isSuperuser) {
           return (

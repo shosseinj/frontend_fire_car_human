@@ -11,25 +11,57 @@ type EffectiveSettingsResponse = {
   face_recognition_threshold?: number;
   effective_settings?: {
     face_recognition_threshold?: number;
+    confirmation_threshold?: number;
   };
   operational?: {
     face_recognition_threshold?: number;
   };
+  display?: {
+    confirmation_threshold?: number;
+  };
+  metadata?: {
+    _settings_overrides?: {
+      face_rec_score?: number;
+      face_recognition_threshold?: number;
+      confirmation_threshold?: number;
+    };
+  };
 };
 
-async function requestThresholds(sourceUri: string | null) {
-  const url = sourceUri
-    ? URLs.fastapi.cameraEffectiveSettings(sourceUri)
-    : URLs.fastapi.generalSettings;
+const readResponse = async (url: string): Promise<EffectiveSettingsResponse> => {
   const response = await authFetch(url, { cache: "no-store" });
   if (!response.ok) {
     throw new Error(`Threshold request failed with status ${response.status}`);
   }
-  const data = (await response.json()) as EffectiveSettingsResponse;
-  const threshold = data.effective_settings?.face_recognition_threshold
-    ?? data.operational?.face_recognition_threshold
-    ?? data.face_recognition_threshold;
-  return normalizeConfidenceThresholds({ lowLevel: threshold, highLevel: threshold });
+  return (await response.json()) as EffectiveSettingsResponse;
+};
+
+async function requestThresholds(sourceUri: string | null) {
+  const general = await readResponse(URLs.fastapi.generalSettings);
+  const generalLow = general.operational?.face_recognition_threshold;
+  const generalHigh = general.display?.confirmation_threshold;
+
+  if (!sourceUri) {
+    return normalizeConfidenceThresholds({
+      lowLevel: generalLow,
+      highLevel: generalHigh,
+    });
+  }
+
+  const source = await readResponse(URLs.fastapi.cameraEffectiveSettings(sourceUri));
+  const overrides = source.metadata?._settings_overrides;
+  const low =
+    source.effective_settings?.face_recognition_threshold
+    ?? source.face_recognition_threshold
+    ?? overrides?.face_recognition_threshold
+    ?? overrides?.face_rec_score
+    ?? generalLow;
+  const high =
+    source.effective_settings?.confirmation_threshold
+    ?? overrides?.confirmation_threshold
+    ?? generalHigh;
+
+  return normalizeConfidenceThresholds({ lowLevel: low, highLevel: high });
 }
 
 export function useEffectiveConfidenceThresholds(sourceUri: string | null) {

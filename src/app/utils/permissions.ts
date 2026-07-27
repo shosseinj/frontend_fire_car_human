@@ -1,24 +1,52 @@
 import type { User } from "../providers/AuthProvider";
 
-export type UserRole = "user" | "admin" | "superuser" | string | null | undefined;
+export type CanonicalUserRole = "user" | "admin" | "superadmin";
+export type UserRole =
+  | CanonicalUserRole
+  | "viewer"
+  | "operator"
+  | "superuser"
+  | string
+  | null
+  | undefined;
 
-const roleRank: Record<string, number> = {
-  viewer: 1,
-  user: 1,
-  operator: 2,
-  admin: 3,
-  superuser: 3,
+const roleAliases: Record<string, CanonicalUserRole> = {
+  viewer: "user",
+  operator: "user",
+  user: "user",
+  admin: "admin",
+  superuser: "superadmin",
+  superadmin: "superadmin",
 };
 
-export const getRoleRank = (role: UserRole) => roleRank[String(role ?? "").toLowerCase()] ?? 0;
+const roleRank: Record<CanonicalUserRole, number> = {
+  user: 1,
+  admin: 2,
+  superadmin: 3,
+};
+
+export const normalizeUserRole = (role: UserRole): CanonicalUserRole | null => {
+  const normalized = String(role ?? "").trim().toLowerCase();
+  return roleAliases[normalized] ?? null;
+};
+
+export const getRoleRank = (role: UserRole) => {
+  const normalized = normalizeUserRole(role);
+  return normalized ? roleRank[normalized] : 0;
+};
 
 export const hasRoleAtLeast = (
   role: UserRole,
-  requiredRole: "viewer" | "user" | "operator" | "admin" | "superuser",
-) => getRoleRank(role) >= roleRank[requiredRole];
+  requiredRole: UserRole,
+) => {
+  const normalizedRequired = normalizeUserRole(requiredRole);
+  if (!normalizedRequired) return false;
+  return getRoleRank(role) >= roleRank[normalizedRequired];
+};
 
 export const isAdminRole = (role: UserRole) => hasRoleAtLeast(role, "admin");
-export const isSuperuserRole = (role: UserRole) => hasRoleAtLeast(role, "superuser");
+export const isSuperuserRole = (role: UserRole) => normalizeUserRole(role) === "superadmin";
+export const isSuperadminRole = isSuperuserRole;
 
 export const canManageUsers = (user: Pick<User, "role"> | null | undefined) => isAdminRole(user?.role);
 export const canManageSystemSettings = (user: Pick<User, "role"> | null | undefined) => isAdminRole(user?.role);
@@ -51,20 +79,18 @@ export const canManagePlateLogs = (user: Pick<User, "role"> | null | undefined) 
 export const canCreateFireLogs = (user: Pick<User, "role"> | null | undefined) => isAdminRole(user?.role);
 export const canManageFireLogs = (user: Pick<User, "role"> | null | undefined) => isSuperuserRole(user?.role);
 
-export const adminOnlyMessage = "برای انجام این عملیات به نقش مدیر یا ابرمدیر نیاز دارید.";
-export const superuserOnlyMessage = "برای حذف این مورد به نقش مدیر نیاز دارید.";
+export const adminOnlyMessage = "برای انجام این عملیات به نقش ادمین یا سوپرادمین نیاز دارید.";
+export const superuserOnlyMessage = "برای انجام این عملیات به نقش سوپرادمین نیاز دارید.";
 export const readOnlyRoleMessage = "شما دسترسی مشاهده دارید؛ عملیات مدیریتی برای نقش شما محدود شده است.";
 
 export const roleLabel = (role: UserRole) => {
-  switch (String(role ?? "").toLowerCase()) {
-    case "superuser":
+  switch (normalizeUserRole(role)) {
+    case "superadmin":
+      return "سوپرادمین";
     case "admin":
-      return "مدیر";
-    case "operator":
-      return "اپراتور";
-    case "viewer":
+      return "ادمین";
     case "user":
-      return "مشاهده‌گر";
+      return "کاربر";
     default:
       return "نامشخص";
   }

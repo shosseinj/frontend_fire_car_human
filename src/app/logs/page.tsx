@@ -4,6 +4,7 @@ import Layout from "../components/layout/Layout";
 import PersonCard from "../components/panels/PersonCard";
 import LogDetailModal from "../components/modals/LogDetailModal";
 import { useDetections, type DetectionPerson } from "../components/hooks/useDetections";
+import { useEffectiveConfidenceThresholds } from "../components/hooks/useEffectiveConfidenceThresholds";
 import {
   updateDetectionInStore,
   type Detection,
@@ -16,8 +17,10 @@ import ComboBox from "../components/ui/ComboBox";
 import { alertInfo } from "../utils/alerts";
 import {
   buildDetectionPatchFromLogResponse,
+  buildLogCategoryUpdatePayload,
   updateLogPerson,
 } from "../utils/logReclassification";
+import { categoryToConfidenceGroup, formatConfidenceThreshold } from "../utils/logConfidence";
 import { resolvePersonSelection } from "../utils/logPersonSelection";
 
 type LogCategory = "left" | "middle" | "right";
@@ -76,6 +79,7 @@ export default function LogsPage() {
     error: logsError,
     refresh: refreshLogs,
   } = useDetections();
+  const { thresholds } = useEffectiveConfidenceThresholds(null);
   const [activeTab, setActiveTab] = useState<LogCategory | "all">("all");
   const [isDragging, setIsDragging] = useState(false);
   const [dragError, setDragError] = useState<string | null>(null);
@@ -154,11 +158,6 @@ export default function LogsPage() {
     e.preventDefault();
     setIsDragging(false);
 
-    if (targetCategory === "middle") {
-      setDraggedItem(null);
-      return;
-    }
-
     try {
       const { person, category: sourceCategory } = parseDragPayload(
         e.dataTransfer.getData("text/plain"),
@@ -169,28 +168,36 @@ export default function LogsPage() {
         return;
       }
 
-      if (targetCategory === "right") {
-        const updated = await updateLogPerson(person.id, {
-          person: "Unknown",
-          confidence: 0,
-        });
-        updateDetectionInStore(
-          person.id,
-          buildDetectionPatchFromLogResponse(updated, {
-            fallback: person as Detection,
-            classification: "unknown",
-            personnelId: null,
-          }),
-        );
-        setDragError(null);
+      if (targetCategory === "left") {
+        setPendingDrop({ person, targetCategory });
+        setSelectedPersonnelId(0);
+        setUserChangedPersonnelSelection(false);
+        setShowNationalCodeModal(true);
         setDraggedItem(null);
         return;
       }
 
-      setPendingDrop({ person, targetCategory });
-      setSelectedPersonnelId(0);
-      setUserChangedPersonnelSelection(false);
-      setShowNationalCodeModal(true);
+      const classification = categoryToConfidenceGroup(targetCategory);
+      const updated = await updateLogPerson(
+        person.id,
+        buildLogCategoryUpdatePayload(
+          person as Detection,
+          classification,
+          thresholds,
+        ),
+      );
+      updateDetectionInStore(
+        person.id,
+        buildDetectionPatchFromLogResponse(updated, {
+          fallback: person as Detection,
+          classification,
+          personnelId:
+            targetCategory === "middle"
+              ? (Number(person.personnel_id) || null)
+              : null,
+        }),
+      );
+      setDragError(null);
       setDraggedItem(null);
     } catch (error) {
       console.error("Drop error:", error);
@@ -210,7 +217,7 @@ export default function LogsPage() {
       icon: "🟢",
       color: "#10b981",
       data: leftLogs,
-      description: "دقت بالای ۶۰٪",
+      description: `اطمینان ≥ ${formatConfidenceThreshold(thresholds.highLevel)}`,
     },
     {
       key: "middle" as LogCategory,
@@ -218,7 +225,7 @@ export default function LogsPage() {
       icon: "🟡",
       color: "#f59e0b",
       data: middleLogs,
-      description: "دقت ۳۰ تا ۶۰٪",
+      description: `${formatConfidenceThreshold(thresholds.lowLevel)} < اطمینان < ${formatConfidenceThreshold(thresholds.highLevel)}`,
     },
     {
       key: "right" as LogCategory,
@@ -226,7 +233,7 @@ export default function LogsPage() {
       icon: "🔴",
       color: "#ef4444",
       data: rightLogs,
-      description: "دقت زیر ۳۰٪",
+      description: `اطمینان < ${formatConfidenceThreshold(thresholds.lowLevel)}`,
     },
   ];
 
@@ -410,24 +417,17 @@ export default function LogsPage() {
                 position: "relative",
                 transition: "all 0.3s ease",
                 ...(isDragging && {
-                  borderColor: col.key === "middle" ? "#64748b" : col.color,
+                  borderColor: col.color,
                   borderWidth: "2px",
-                  borderStyle: col.key === "middle" ? "solid" : "dashed",
-                  opacity: col.key === "middle" ? 0.6 : 1,
+                  borderStyle: "dashed",
+                  opacity: 1,
                 }),
               }}
-              onDragOver={(e) => {
-                if (col.key === "middle") {
-                  e.preventDefault();
-                  e.dataTransfer.dropEffect = "none";
-                } else {
-                  handleDragOver(e);
-                }
-              }}
+              onDragOver={handleDragOver}
               onDrop={(e) => void handleDrop(e, col.key)}
             >
               {/* Drop zone indicator when dragging */}
-              {isDragging && col.key !== "middle" && (
+              {isDragging && (
                 <div
                   style={{
                     position: "absolute",
@@ -450,33 +450,6 @@ export default function LogsPage() {
                   }}
                 >
                   <span style={{ background: "rgba(0,0,0,0.7)", padding: "12px 24px", borderRadius: "12px" }}>رها کنید</span>
-                </div>
-              )}
-
-              {/* Disabled indicator for middle column */}
-              {isDragging && col.key === "middle" && (
-                <div
-                  style={{
-                    position: "absolute",
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    background: `rgba(100, 116, 139, 0.1)`,
-                    pointerEvents: "none",
-                    zIndex: 5,
-                    borderRadius: "20px",
-                    border: `2px solid #64748b`,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    fontSize: "1.2rem",
-                    color: "#64748b",
-                    fontWeight: "600",
-                    backdropFilter: "blur(4px)",
-                  }}
-                >
-                  <span style={{ background: "rgba(0,0,0,0.7)", padding: "12px 24px", borderRadius: "12px" }}>غیرقابل رها کردن</span>
                 </div>
               )}
 
@@ -663,11 +636,15 @@ export default function LogsPage() {
 
                   setIsConfirmingDrop(true);
                   try {
-                    const updated = await updateLogPerson(pendingDrop.person.id, {
-                      personnel_id: selectedPerson.id,
-                      person: selectedPerson.national_code,
-                      confidence: 1,
-                    });
+                    const updated = await updateLogPerson(
+                      pendingDrop.person.id,
+                      buildLogCategoryUpdatePayload(
+                        pendingDrop.person as Detection,
+                        "known",
+                        thresholds,
+                        selectedPerson.id,
+                      ),
+                    );
                     updateDetectionInStore(
                       pendingDrop.person.id,
                       buildDetectionPatchFromLogResponse(updated, {

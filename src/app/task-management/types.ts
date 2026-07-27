@@ -13,6 +13,7 @@ export type TaskThresholds = {
   face_human_confidence: number;
   face_detection_confidence: number;
   face_recognition_threshold: number;
+  confirmation_threshold: number;
 };
 
 export type TaskThresholdKey = keyof TaskThresholds;
@@ -68,12 +69,7 @@ export type ProcessingSource = {
   frameHeight?: number;
   metadata: Record<string, unknown>;
   effectiveSettings: Record<string, unknown>;
-  createdAt?: string;
-  updatedAt?: string;
 };
-
-export const getProcessingSourceIdentifier = (source: ProcessingSource): string =>
-  source.sourceApiId?.trim() || source.id;
 
 export const matchesProcessingSourceIdentifier = (
   source: ProcessingSource,
@@ -102,6 +98,7 @@ export const DEFAULT_THRESHOLDS: TaskThresholds = {
   face_human_confidence: 0.4,
   face_detection_confidence: 0.5,
   face_recognition_threshold: 0.45,
+  confirmation_threshold: 0.6,
 };
 
 export const DEFAULT_DRAW_OPTIONS: TaskDrawOptions = {
@@ -142,44 +139,4 @@ export const readDrawOptionsFromMetadata = (
     if (typeof metadata[key] === "boolean") next[key] = metadata[key] as boolean;
   });
   return next;
-};
-
-const readSourceThresholds = (source: ProcessingSource): TaskThresholds => {
-  const thresholds = { ...DEFAULT_THRESHOLDS };
-  (Object.keys(thresholds) as TaskThresholdKey[]).forEach((key) => {
-    const value = source.effectiveSettings[key];
-    if (typeof value === "number") thresholds[key] = clampThreshold(value);
-  });
-  return thresholds;
-};
-
-export const isRegisteredProcessingTask = (source: ProcessingSource): boolean =>
-  source.tasks.length > 0 || source.metadata.task_managed === true;
-
-export const processingSourceToTaskItem = (
-  source: ProcessingSource,
-): TaskItem | null => {
-  if (!isRegisteredProcessingTask(source)) return null;
-
-  const sourceId = getProcessingSourceIdentifier(source);
-  const createdAt = source.createdAt ?? new Date().toISOString();
-  const updatedAt = source.updatedAt ?? createdAt;
-  const storedTitle = typeof source.metadata.task_title === "string"
-    ? source.metadata.task_title.trim()
-    : "";
-
-  return {
-    id: `source-task:${sourceId}`,
-    title: storedTitle || source.name,
-    sourceType: source.type,
-    sourceId,
-    sourceName: source.name,
-    enabledProcesses: source.tasks
-      .map((task) => BACKEND_TASK_TO_PROCESSING[task])
-      .filter((process): process is ProcessingType => Boolean(process)),
-    thresholds: readSourceThresholds(source),
-    drawOptions: readDrawOptionsFromMetadata(source.metadata),
-    createdAt,
-    updatedAt,
-  };
 };

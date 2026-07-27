@@ -5,8 +5,8 @@ import { URLs } from "../config/urls";
 export type User = {
   id: number;
   username: string;
-  email?: string;
-  full_name?: string;
+  email?: string | null;
+  full_name?: string | null;
   role: string;
   is_active: boolean;
   profilePicture?: string;
@@ -84,12 +84,10 @@ export const authFetch = async (url: string, options: RequestInit = {}, retryCou
           throw new Error("No refresh token");
         }
 
-        // FIX: Pass refresh_token as a query parameter, not in the body
-        const separator = URLs.fastapi.auth.refresh.includes("?") ? "&" : "?";
-        const refreshUrl = `${URLs.fastapi.auth.refresh}${separator}refresh_token=${encodeURIComponent(refreshTokenValue)}`;
-
-        const refreshResponse = await fetch(refreshUrl, {
+        const refreshResponse = await fetch(URLs.fastapi.auth.refresh, {
           method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ refresh_token: refreshTokenValue }),
         });
 
         if (refreshResponse.ok) {
@@ -157,12 +155,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const refreshTokenValue = localStorage.getItem("refresh_token");
     if (!refreshTokenValue) return false;
     try {
-      // FIX: Pass refresh_token as a query parameter
-      const separator = URLs.fastapi.auth.refresh.includes("?") ? "&" : "?";
-      const refreshUrl = `${URLs.fastapi.auth.refresh}${separator}refresh_token=${encodeURIComponent(refreshTokenValue)}`;
-
-      const response = await fetch(refreshUrl, {
+      const response = await fetch(URLs.fastapi.auth.refresh, {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ refresh_token: refreshTokenValue }),
       });
 
       if (response.ok) {
@@ -304,12 +300,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setIsLoading(true);
     try {
       const response = await authFetch(URLs.fastapi.auth.changePassword, {
-        method: "PUT",
+        method: "POST",
         headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
         body: JSON.stringify({
-          old_password: currentPassword,
+          current_password: currentPassword,
           new_password: newPassword,
-          confirm_new_password: newPassword,
+          confirm_password: newPassword,
         }),
       });
       return response.ok;
@@ -326,9 +322,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const refreshTokenValue = localStorage.getItem("refresh_token");
     if (refreshTokenValue) {
       try {
-        const separator = URLs.fastapi.auth.logout.includes("?") ? "&" : "?";
-        const logoutUrl = `${URLs.fastapi.auth.logout}${separator}refresh_token=${encodeURIComponent(refreshTokenValue)}`;
-        await fetch(logoutUrl, { method: "POST" });
+        await fetch(URLs.fastapi.auth.logout, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ refresh_token: refreshTokenValue }),
+        });
       } catch (error) {
         console.error("Backend logout error:", error);
       }

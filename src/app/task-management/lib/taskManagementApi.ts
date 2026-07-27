@@ -30,8 +30,6 @@ type SourceApiItem = {
   frameHeight?: number;
   metadata: Record<string, unknown>;
   effectiveSettings: Record<string, unknown>;
-  createdAt?: string;
-  updatedAt?: string;
 };
 
 type PreviewSourceItem = {
@@ -57,6 +55,7 @@ const THRESHOLD_KEYS: Array<keyof TaskThresholds> = [
   "face_human_confidence",
   "face_detection_confidence",
   "face_recognition_threshold",
+  "confirmation_threshold",
 ];
 
 const SOURCE_DRAW_KEYS = [
@@ -119,6 +118,10 @@ const extractEffectiveSettings = (
     if (typeof record[key] === "number") topLevel[key] = record[key];
   });
 
+  const metadata = isRecord(record.metadata) ? record.metadata : {};
+  const metadataOverrides = isRecord(metadata._settings_overrides)
+    ? metadata._settings_overrides
+    : {};
   const overrides = isRecord(record.settings_overrides)
     ? record.settings_overrides
     : {};
@@ -128,7 +131,10 @@ const extractEffectiveSettings = (
       ? record.effective
       : {};
 
-  return { ...topLevel, ...overrides, ...effective };
+  const legacyLow = typeof metadataOverrides.face_rec_score === "number"
+    ? { face_recognition_threshold: metadataOverrides.face_rec_score }
+    : {};
+  return { ...topLevel, ...legacyLow, ...metadataOverrides, ...overrides, ...effective };
 };
 
 const extractMetadata = (
@@ -311,8 +317,6 @@ const parseSourceItems = (
       frameHeight: firstNumber(item, ["frame_height", "height", "high"]),
       metadata: extractMetadata(item),
       effectiveSettings: extractEffectiveSettings(item),
-      createdAt: firstString(item, ["created_at_utc", "created_at"]),
-      updatedAt: firstString(item, ["updated_at_utc", "updated_at"]),
     }];
   });
 };
@@ -391,8 +395,6 @@ export const fetchProcessingSources = async (): Promise<ProcessingSource[]> => {
       frameHeight: camera.frameHeight ?? source?.frameHeight,
       metadata: source?.metadata ?? {},
       effectiveSettings: source?.effectiveSettings ?? {},
-      createdAt: source?.createdAt,
-      updatedAt: source?.updatedAt,
     };
   });
 
@@ -412,8 +414,6 @@ export const fetchProcessingSources = async (): Promise<ProcessingSource[]> => {
       frameHeight: source?.frameHeight,
       metadata: source?.metadata ?? {},
       effectiveSettings: source?.effectiveSettings ?? {},
-      createdAt: source?.createdAt,
-      updatedAt: source?.updatedAt,
     };
   });
 
@@ -447,8 +447,6 @@ const mergePatchedSource = (
   frameHeight: source.frameHeight ?? updated.frameHeight,
   metadata: updated.metadata,
   effectiveSettings: updated.effectiveSettings,
-  createdAt: updated.createdAt ?? source.createdAt,
-  updatedAt: updated.updatedAt ?? source.updatedAt,
 });
 
 const requireSourceApiId = (source: ProcessingSource): string => {
@@ -606,9 +604,12 @@ export const updateProcessingSourceTaskConfig = async (
   thresholds: TaskThresholds,
   drawOptions: TaskDrawOptions,
   enabled = true,
-  taskTitle?: string,
-): Promise<ProcessingSource> =>
-  patchProcessingSource(source, {
+): Promise<ProcessingSource> => {
+  const currentOverrides = isRecord(source.metadata._settings_overrides)
+    ? source.metadata._settings_overrides
+    : {};
+
+  return patchProcessingSource(source, {
     tasks: processes.map((process) => PROCESSING_TO_BACKEND_TASK[process]),
     enabled,
     ...buildThresholdPayload(processes, thresholds),
@@ -620,21 +621,11 @@ export const updateProcessingSourceTaskConfig = async (
     metadata: {
       ...source.metadata,
       ...drawOptions,
-      task_managed: true,
-      task_title: taskTitle?.trim() || source.name,
+      _settings_overrides: {
+        ...currentOverrides,
+        face_rec_score: thresholds.face_recognition_threshold,
+        confirmation_threshold: thresholds.confirmation_threshold,
+      },
     },
-  });
-
-export const deleteProcessingTaskConfig = async (
-  source: ProcessingSource,
-): Promise<ProcessingSource> => {
-  const metadata = { ...source.metadata };
-  delete metadata.task_title;
-  metadata.task_managed = false;
-
-  return patchProcessingSource(source, {
-    tasks: [],
-    enabled: false,
-    metadata,
   });
 };

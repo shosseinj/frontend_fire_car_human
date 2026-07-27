@@ -56,7 +56,8 @@ const THRESHOLDS: Record<ProcessingType, Array<{ key: TaskThresholdKey; label: s
   face: [
     { key: "face_human_confidence", label: "اطمینان انسان" },
     { key: "face_detection_confidence", label: "اطمینان چهره" },
-    { key: "face_recognition_threshold", label: "آستانه شناسایی" },
+    { key: "face_recognition_threshold", label: "آستانه پایین" },
+    { key: "confirmation_threshold", label: "آستانه بالا" },
   ],
   plate: [
     { key: "vehicle_confidence", label: "اطمینان خودرو" },
@@ -221,6 +222,15 @@ export default function CameraModal({
     }
     const rtspError = validateRtspConnectionFields(cameraForm.rtsp, { requireHost: mode === "create" });
     if (rtspError) { setActiveTab("connection"); toastError(rtspError, "خطای آدرس RTSP"); return; }
+    if (
+      sourceOptions.processes.includes("face")
+      && sourceOptions.thresholds.confirmation_threshold < sourceOptions.thresholds.face_recognition_threshold
+    ) {
+      setActiveTab("ai");
+      setFocusedProcess("face");
+      toastError("آستانه بالا باید بزرگ‌تر یا مساوی آستانه پایین باشد", "خطای آستانه‌ها");
+      return;
+    }
 
     setLoading(true);
     try {

@@ -13,8 +13,12 @@ import ComboBox from "./components/ui/ComboBox";
 import { URLs } from "./config/urls";
 import { authFetch } from "./providers/AuthProvider";
 import { toastError, toastInfo, toastSuccess } from "./utils/alerts";
-import { formatConfidenceThreshold, type LogCategory } from "./utils/logConfidence";
-import { buildDetectionPatchFromLogResponse, updateLogPerson } from "./utils/logReclassification";
+import { categoryToConfidenceGroup, formatConfidenceThreshold, type LogCategory } from "./utils/logConfidence";
+import {
+  buildDetectionPatchFromLogResponse,
+  buildLogCategoryUpdatePayload,
+  updateLogPerson,
+} from "./utils/logReclassification";
 import { matchLogPersonToPersonnel } from "./utils/logPersonSelection";
 import { fetchSourceVideoRecords } from "./services/sourceVideoApi";
 import styles from "./Dashboard.module.css";
@@ -34,7 +38,7 @@ interface PersonnelOptionSource {
   national_code: string;
 }
 
-type ManualTarget = Exclude<LogCategory, "middle">;
+type ManualTarget = LogCategory;
 type DragState = { person: DetectionPerson; category: LogCategory } | null;
 
 const MAX_CAMERAS_LIMIT = 16;
@@ -219,29 +223,39 @@ export default function Home() {
     if (moveBusyId !== null) return;
     setMoveBusyId(person.id);
     try {
-      const payload =
-        target === "right"
-          ? { person: "Unknown", confidence: 0 }
-          : {
-              personnel_id: selectedPerson!.id,
-              person: selectedPerson!.national_code,
-              confidence: 1,
-            };
+      const classification = categoryToConfidenceGroup(target);
+      const payload = buildLogCategoryUpdatePayload(
+        person as Detection,
+        classification,
+        thresholds,
+        selectedPerson?.id,
+      );
       const updated = await updateLogPerson(person.id, payload);
-
-      const selectedFullName = target === "left" ? `${selectedPerson?.fname || ""} ${selectedPerson?.lname || ""}`.trim() : undefined;
+      const selectedFullName = target === "left"
+        ? `${selectedPerson?.fname || ""} ${selectedPerson?.lname || ""}`.trim()
+        : undefined;
+      const retainedPersonnelId = target === "middle"
+        ? (Number(person.personnel_id) || null)
+        : target === "left"
+          ? (selectedPerson?.id ?? null)
+          : null;
 
       updateDetectionInStore(
         person.id,
         buildDetectionPatchFromLogResponse(updated, {
           fallback: person as Detection,
-          classification: target === "left" ? "known" : "unknown",
-          personnelId: target === "left" ? (selectedPerson?.id ?? null) : null,
+          classification,
+          personnelId: retainedPersonnelId,
           fullNameFallback: selectedFullName,
         }),
       );
 
-      toastSuccess(target === "left" ? "لاگ به بخش افراد شناخته‌شده منتقل شد." : "لاگ به بخش افراد ناشناس منتقل شد.");
+      const successMessages: Record<ManualTarget, string> = {
+        left: "لاگ به بخش افراد شناخته‌شده منتقل شد.",
+        middle: "لاگ به بخش نامطمئن منتقل شد.",
+        right: "لاگ به بخش افراد ناشناس منتقل شد.",
+      };
+      toastSuccess(successMessages[target]);
       setPendingKnownLog(null);
       setSelectedPersonnelId(0);
     } catch (error) {
@@ -408,7 +422,12 @@ export default function Home() {
             </div>
           </div>
 
-          <div className={`${styles.unsureFrame} ${dragState ? styles.dropBlocked : ""}`} data-drop-label="بخش نامطمئن فقط به‌صورت خودکار تعیین می‌شود">
+          <div
+            className={`${styles.unsureFrame} ${dragState && dragState.category !== "middle" ? styles.dropReady : ""}`}
+            data-drop-label="رها کنید تا به نامطمئن منتقل شود"
+            onDragOver={(event) => dragState && event.preventDefault()}
+            onDrop={(event) => handleDrop(event, "middle")}
+          >
             <PersonPanel
               title="لاگ‌های نامطمئن"
               subtitle={`${formatConfidenceThreshold(thresholds.lowLevel)} < اطمینان < ${formatConfidenceThreshold(thresholds.highLevel)}`}

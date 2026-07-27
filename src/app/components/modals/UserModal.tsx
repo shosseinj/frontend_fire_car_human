@@ -10,7 +10,7 @@ type UserSubmitData = {
   password: string;
   confirm_password: string;
   full_name: string;
-  role: "user" | "admin";
+  role: "user" | "admin" | "superadmin";
 };
 
 type UserModalProps = {
@@ -26,7 +26,7 @@ const UserModal: React.FC<UserModalProps> = ({ isOpen, onClose, onSubmit }) => {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [fullName, setFullName] = useState("");
-  const [role, setRole] = useState<"user" | "admin">("user");
+  const [role, setRole] = useState<"user" | "admin" | "superadmin">("user");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const resetForm = () => {
@@ -40,8 +40,8 @@ const UserModal: React.FC<UserModalProps> = ({ isOpen, onClose, onSubmit }) => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!username.trim() || !password.trim()) {
-      toastError("نام کاربری و رمز عبور الزامی است", "خطای اعتبارسنجی");
+    if (!username.trim() || !email.trim() || !password.trim()) {
+      toastError("نام کاربری، ایمیل و رمز عبور الزامی است", "خطای اعتبارسنجی");
       return;
     }
     if (password.length < 8) {
@@ -56,11 +56,11 @@ const UserModal: React.FC<UserModalProps> = ({ isOpen, onClose, onSubmit }) => {
     setIsSubmitting(true);
     try {
       const success = await onSubmit({
-        username,
-        email,
+        username: username.trim(),
+        email: email.trim(),
         password,
         confirm_password: confirmPassword,
-        full_name: fullName,
+        full_name: fullName.trim(),
         role,
       });
 
@@ -85,8 +85,8 @@ return (
           <section className={styles.sectionCard}><div className={styles.gridTwo}>
             <div className={styles.field}><label className={styles.label} htmlFor="user-username">نام کاربری <span className={styles.required}>*</span></label><input id="user-username" className={styles.input} value={username} onChange={(e) => setUsername(e.target.value)} disabled={isSubmitting} autoComplete="username" autoFocus /></div>
             <div className={styles.field}><label className={styles.label} htmlFor="user-full-name">نام کامل</label><input id="user-full-name" className={styles.input} value={fullName} onChange={(e) => setFullName(e.target.value)} disabled={isSubmitting} /></div>
-            <div className={styles.field}><label className={styles.label} htmlFor="user-email">ایمیل</label><input id="user-email" className={styles.input} type="email" dir="ltr" value={email} onChange={(e) => setEmail(e.target.value)} disabled={isSubmitting} autoComplete="email" /></div>
-            <div className={styles.field}><label className={styles.label} htmlFor="user-role">نقش</label><ComboBox<"user" | "admin"> id="user-role" options={[{ value: "user", label: "کاربر" }, { value: "admin", label: "مدیر" }]} value={role} onChange={setRole} disabled={isSubmitting} searchable={false} ariaLabel="نقش کاربر" /></div>
+            <div className={styles.field}><label className={styles.label} htmlFor="user-email">ایمیل <span className={styles.required}>*</span></label><input id="user-email" className={styles.input} type="email" dir="ltr" value={email} onChange={(e) => setEmail(e.target.value)} disabled={isSubmitting} autoComplete="email" /></div>
+            <div className={styles.field}><label className={styles.label} htmlFor="user-role">نقش</label><ComboBox<"user" | "admin" | "superadmin"> id="user-role" options={[{ value: "user", label: "کاربر" }, { value: "admin", label: "مدیر" }, { value: "superadmin", label: "سوپرادمین" }]} value={role} onChange={setRole} disabled={isSubmitting} searchable={false} ariaLabel="نقش کاربر" /></div>
             <div className={styles.field}><label className={styles.label} htmlFor="user-password">رمز عبور <span className={styles.required}>*</span></label><input id="user-password" className={styles.input} type="password" value={password} onChange={(e) => setPassword(e.target.value)} disabled={isSubmitting} autoComplete="new-password" /></div>
             <div className={styles.field}><label className={styles.label} htmlFor="user-confirm-password">تکرار رمز عبور <span className={styles.required}>*</span></label><input id="user-confirm-password" className={styles.input} type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} disabled={isSubmitting} autoComplete="new-password" /></div>
           </div></section>

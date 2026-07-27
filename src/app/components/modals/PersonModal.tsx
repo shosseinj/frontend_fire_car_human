@@ -35,6 +35,55 @@ interface DetectionFrame {
   selected: boolean;
 }
 
+type ExtractedFramePayload = {
+  frame_number?: number;
+  frame_index?: number;
+  image_base64?: string;
+};
+
+const parseExtractedFrames = (
+  payload: unknown,
+  logId: number,
+): DetectionFrame[] => {
+  const response = payload && typeof payload === "object"
+    ? payload as { frames?: unknown }
+    : null;
+  const rawFrames = Array.isArray(response?.frames)
+    ? response.frames
+    : Array.isArray(payload)
+      ? payload
+      : [];
+
+  return rawFrames.flatMap((rawFrame, index) => {
+    if (typeof rawFrame === "string" && rawFrame.trim()) {
+      return [{
+        id: `frame-${logId}-${index}`,
+        data: rawFrame.trim(),
+        selected: false,
+      }];
+    }
+    if (!rawFrame || typeof rawFrame !== "object") return [];
+    const frame = rawFrame as ExtractedFramePayload;
+    if (typeof frame.image_base64 !== "string" || !frame.image_base64.trim()) {
+      return [];
+    }
+    const frameIndex = Number(frame.frame_index ?? frame.frame_number ?? index);
+    return [{
+      id: `frame-${logId}-${Number.isFinite(frameIndex) ? frameIndex : index}`,
+      data: frame.image_base64.trim(),
+      selected: false,
+    }];
+  });
+};
+
+const readExtractFramesError = async (response: Response): Promise<string> => {
+  const payload = await response.json().catch(() => null) as { detail?: unknown } | null;
+  if (typeof payload?.detail === "string" && payload.detail.trim()) {
+    return payload.detail.trim();
+  }
+  return `خطا در استخراج تصاویر (${response.status})`;
+};
+
 interface PersonModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -698,40 +747,21 @@ const PersonModal: React.FC<PersonModalProps> = ({
     setIsLoadingAddImagesFrames(true);
     setAddImagesFramesError(null);
     try {
-      const url = buildUrl(
-        `${URLs.fastapi.api}/extract-frames/${selectedLogId}`,
-        {
-          frame_interval: 1,
-          max_frames: 50,
-        },
-      );
-      const response = await authFetch(url);
-      if (!response.ok)
-        throw new Error(`Failed to load frames: ${response.status}`);
-      const framesData = await response.json();
-      const framesArray = Array.isArray(framesData)
-        ? framesData
-        : framesData.frames || framesData.images || [framesData];
-      const frames: DetectionFrame[] = framesArray.map(
-        (frame: any, index: number) => {
-          let imageData = "";
-          if (typeof frame === "string") imageData = frame;
-          else if (frame.image_base64) imageData = frame.image_base64;
-          else if (frame.image) imageData = frame.image;
-          else if (frame.data) imageData = frame.data;
-          else imageData = JSON.stringify(frame);
-          return {
-            id: `frame-${selectedLogId}-${index}-${Date.now()}`,
-            data: imageData,
-            selected: false,
-          };
-        },
-      );
+      const url = buildUrl(URLs.fastapi.extractFrames(selectedLogId), {
+        frame_interval: 1,
+        max_frames: 50,
+      });
+      const response = await authFetch(url, { cache: "no-store" });
+      if (!response.ok) throw new Error(await readExtractFramesError(response));
+      const frames = parseExtractedFrames(await response.json(), selectedLogId);
+      if (frames.length === 0) {
+        throw new Error("فریمی از ویدیوی این لاگ استخراج نشد");
+      }
       setAddImagesOnlyFrames(frames);
     } catch (err) {
       console.error("Error loading frames:", err);
       setAddImagesFramesError(
-        "خطا در بارگذاری تصاویر. لطفاً دوباره تلاش کنید.",
+        err instanceof Error ? err.message : "خطا در بارگذاری تصاویر. لطفاً دوباره تلاش کنید.",
       );
     } finally {
       setIsLoadingAddImagesFrames(false);
@@ -1202,39 +1232,23 @@ const PersonModal: React.FC<PersonModalProps> = ({
     setIsLoadingFrames(true);
     setFramesError(null);
     try {
-      const url = buildUrl(
-        `${URLs.fastapi.api}/extract-frames/${selectedLogId}`,
-        {
-          frame_interval: 1,
-          max_frames: 50,
-        },
-      );
-      const response = await authFetch(url);
-      if (!response.ok)
-        throw new Error(`Failed to load frames: ${response.status}`);
-      const framesData = await response.json();
-      const framesArray = Array.isArray(framesData)
-        ? framesData
-        : framesData.frames || framesData.images || [framesData];
-      const frames: DetectionFrame[] = framesArray.map(
-        (frame: any, index: number) => {
-          let imageData = "";
-          if (typeof frame === "string") imageData = frame;
-          else if (frame.image_base64) imageData = frame.image_base64;
-          else if (frame.image) imageData = frame.image;
-          else if (frame.data) imageData = frame.data;
-          else imageData = JSON.stringify(frame);
-          return {
-            id: `frame-${selectedLogId}-${index}-${Date.now()}`,
-            data: imageData,
-            selected: false,
-          };
-        },
-      );
+      if (!selectedLogId) throw new Error("شناسه لاگ برای استخراج تصاویر معتبر نیست");
+      const url = buildUrl(URLs.fastapi.extractFrames(selectedLogId), {
+        frame_interval: 1,
+        max_frames: 50,
+      });
+      const response = await authFetch(url, { cache: "no-store" });
+      if (!response.ok) throw new Error(await readExtractFramesError(response));
+      const frames = parseExtractedFrames(await response.json(), selectedLogId);
+      if (frames.length === 0) {
+        throw new Error("فریمی از ویدیوی این لاگ استخراج نشد");
+      }
       setDetectionFrames(frames);
     } catch (err) {
       console.error("Error loading frames:", err);
-      setFramesError("خطا در بارگذاری تصاویر. لطفاً دوباره تلاش کنید.");
+      setFramesError(
+        err instanceof Error ? err.message : "خطا در بارگذاری تصاویر. لطفاً دوباره تلاش کنید.",
+      );
     } finally {
       setIsLoadingFrames(false);
     }

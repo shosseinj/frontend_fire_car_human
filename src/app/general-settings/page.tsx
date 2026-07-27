@@ -105,6 +105,7 @@ type BackendGeneralSettingsSnapshot = {
     draw_face?: boolean;
     draw_skeleton?: boolean;
     draw_zones?: boolean;
+    confirmation_threshold?: number;
   };
 };
 
@@ -224,7 +225,8 @@ const normalizeBackendProcessingSettings = (
     face_det_score: snapshot.operational?.face_detection_confidence ?? current.face_det_score,
     human_det_score: snapshot.operational?.face_human_confidence ?? current.human_det_score,
     face_rec_score: recognitionThreshold ?? current.face_rec_score,
-    confirmation_threshold: recognitionThreshold ?? current.confirmation_threshold,
+    confirmation_threshold:
+      snapshot.display?.confirmation_threshold ?? current.confirmation_threshold,
   };
 };
 
@@ -487,12 +489,7 @@ export default function GeneralSettingsPage() {
   };
 
   const updateProcessingSetting = <K extends keyof BackendProcessingSettings>(key: K, value: BackendProcessingSettings[K]) => {
-    setProcessingSettings((prev) => {
-      if ((key === "face_rec_score" || key === "confirmation_threshold") && typeof value === "number") {
-        return { ...prev, face_rec_score: value, confirmation_threshold: value };
-      }
-      return { ...prev, [key]: value };
-    });
+    setProcessingSettings((prev) => ({ ...prev, [key]: value }));
   };
 
   const updatePlateSetting = <K extends keyof BackendPlateSettings>(key: K, value: BackendPlateSettings[K]) => {
@@ -565,9 +562,10 @@ export default function GeneralSettingsPage() {
           draw_face: processingSettings.draw_face,
           draw_skeleton: processingSettings.draw_skeleton,
           draw_zones: processingSettings.draw_zones,
+          confirmation_threshold: clampScore(processingSettings.confirmation_threshold),
         },
         operational: {
-          face_recognition_threshold: clampScore(processingSettings.confirmation_threshold),
+          face_recognition_threshold: clampScore(processingSettings.face_rec_score),
           face_detection_confidence: clampScore(processingSettings.face_det_score),
           face_human_confidence: clampScore(processingSettings.human_det_score),
         },
@@ -1062,9 +1060,9 @@ export default function GeneralSettingsPage() {
                   <div className={styles.processingGrid}>
                     <RangeControl label="سطح حاشیه" description="backend فعلی فیلد margin_level ارائه نمی‌کند." value={processingSettings.margin_level} min={1} max={5} step={0.1} suffix="سطح" disabled onChange={(value) => updateProcessingSetting("margin_level", clampMargin(value))} />
                     <RangeControl label="استانه تشخیص چهره" description="face_det_score؛ مقدار مجاز ۰ تا ۱" value={processingSettings.face_det_score} min={0} max={1} step={0.01} disabled={processingLoading || !canEditProcessingSettings} onChange={(value) => updateProcessingSetting("face_det_score", clampScore(value))} />
-                    <RangeControl label="آستانه شناسایی چهره" description="این کنترل با آستانه تأیید هویت backend همگام است." value={processingSettings.face_rec_score} min={0} max={1} step={0.01} disabled={processingLoading || !canEditProcessingSettings} onChange={(value) => updateProcessingSetting("face_rec_score", clampScore(value))} />
+                    <RangeControl label="آستانه پایین" description="face_recognition_threshold؛ کمتر از این مقدار ناشناس است." value={processingSettings.face_rec_score} min={0} max={1} step={0.01} disabled={processingLoading || !canEditProcessingSettings} onChange={(value) => updateProcessingSetting("face_rec_score", clampScore(value))} />
                     <RangeControl label="استانه تشخیص انسان" description="human_det_score؛ مقدار مجاز ۰ تا ۱" value={processingSettings.human_det_score} min={0} max={1} step={0.01} disabled={processingLoading || !canEditProcessingSettings} onChange={(value) => updateProcessingSetting("human_det_score", clampScore(value))} />
-                    <RangeControl label="آستانه تأیید هویت" description="confirmation_threshold؛ مرز تشخیص قطعی" value={processingSettings.confirmation_threshold} min={0} max={1} step={0.01} disabled={processingLoading || !canEditProcessingSettings} onChange={(value) => updateProcessingSetting("confirmation_threshold", clampScore(value))} />
+                    <RangeControl label="آستانه بالا" description="confirmation_threshold؛ برابر یا بیشتر از این مقدار قطعی است." value={processingSettings.confirmation_threshold} min={0} max={1} step={0.01} disabled={processingLoading || !canEditProcessingSettings} onChange={(value) => updateProcessingSetting("confirmation_threshold", clampScore(value))} />
                   </div>
                 </article>
               </div>

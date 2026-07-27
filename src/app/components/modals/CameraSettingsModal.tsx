@@ -17,6 +17,7 @@ type CameraProcessingSettings = {
   draw_skeleton?: boolean | null;
   draw_zones?: boolean | null;
   face_rec_score?: number | null;
+  face_recognition_threshold?: number | null;
   face_det_score?: number | null;
   human_det_score?: number | null;
   confirmation_threshold?: number | null;
@@ -65,7 +66,7 @@ const processingFields = [
   "draw_face",
   "draw_skeleton",
   "draw_zones",
-  "face_rec_score",
+  "face_recognition_threshold",
   "face_det_score",
   "human_det_score",
   "confirmation_threshold",
@@ -73,7 +74,9 @@ const processingFields = [
 
 const clampScore = (value: number) => Math.min(1, Math.max(0, Number.isFinite(value) ? value : 0));
 const clampMargin = (value: number) => Math.min(5, Math.max(1, Number.isFinite(value) ? value : 1));
-const hasCustomProcessing = (settings: CameraProcessingSettings) => processingFields.some((field) => settings[field] !== null && settings[field] !== undefined);
+const hasCustomProcessing = (settings: CameraProcessingSettings) =>
+  processingFields.some((field) => settings[field] !== null && settings[field] !== undefined)
+  || (settings.face_rec_score !== null && settings.face_rec_score !== undefined);
 
 
 const inheritedBooleanOptions: Array<{ value: InheritedBooleanState; label: string }> = [
@@ -168,7 +171,7 @@ export default function CameraSettingsModal({
       setDrawSkeleton(initialSettings.draw_skeleton ?? false);
       setDrawZones(initialSettings.draw_zones ?? true);
       setFaceDetScore(clampScore(initialSettings.face_det_score ?? initialSettings.detection_threshold ?? 0.4));
-      setFaceRecScore(clampScore(initialSettings.face_rec_score ?? initialSettings.confidence_threshold ?? 0.4));
+      setFaceRecScore(clampScore(initialSettings.face_recognition_threshold ?? initialSettings.face_rec_score ?? initialSettings.confidence_threshold ?? 0.4));
       setHumanDetScore(clampScore(initialSettings.human_det_score ?? 0.4));
       setConfirmationThreshold(clampScore(initialSettings.confirmation_threshold ?? 0.6));
     }, 0);
@@ -189,7 +192,7 @@ export default function CameraSettingsModal({
     formData.append("draw_skeleton", drawSkeleton.toString());
     formData.append("draw_zones", drawZones.toString());
     formData.append("face_det_score", faceDetScore.toString());
-    formData.append("face_rec_score", faceRecScore.toString());
+    formData.append("face_recognition_threshold", faceRecScore.toString());
     formData.append("human_det_score", humanDetScore.toString());
     formData.append("confirmation_threshold", confirmationThreshold.toString());
   };
@@ -292,9 +295,9 @@ export default function CameraSettingsModal({
             <div className={styles.rangeGrid}>
               <RangeControl label="سطح حاشیه" description="margin_level؛ بازه ۱ تا ۵" value={marginLevel} min={1} max={5} step={0.1} suffix="سطح" disabled={controlsDisabled} onChange={(value) => setMarginLevel(clampMargin(value))} />
               <RangeControl label="تشخیص چهره" description="face_det_score؛ بازه ۰ تا ۱" value={faceDetScore} min={0} max={1} step={0.01} disabled={controlsDisabled} onChange={(value) => setFaceDetScore(clampScore(value))} />
-              <RangeControl label="شناسایی چهره" description="face_rec_score؛ بازه ۰ تا ۱" value={faceRecScore} min={0} max={1} step={0.01} disabled={controlsDisabled} onChange={(value) => setFaceRecScore(clampScore(value))} />
+              <RangeControl label="آستانه پایین" description="face_recognition_threshold؛ کمتر از این مقدار ناشناس است" value={faceRecScore} min={0} max={1} step={0.01} disabled={controlsDisabled} onChange={(value) => setFaceRecScore(clampScore(value))} />
               <RangeControl label="تشخیص انسان" description="human_det_score؛ بازه ۰ تا ۱" value={humanDetScore} min={0} max={1} step={0.01} disabled={controlsDisabled} onChange={(value) => setHumanDetScore(clampScore(value))} />
-              <RangeControl label="آستانه تأیید نهایی" description="confirmation_threshold؛ باید بزرگ‌تر یا مساوی امتیاز شناسایی چهره و بین ۰ تا ۱ باشد" value={confirmationThreshold} min={0} max={1} step={0.01} disabled={controlsDisabled} onChange={(value) => setConfirmationThreshold(clampScore(value))} />
+              <RangeControl label="آستانه بالا" description="confirmation_threshold؛ باید بزرگ‌تر یا مساوی آستانه پایین باشد" value={confirmationThreshold} min={0} max={1} step={0.01} disabled={controlsDisabled} onChange={(value) => setConfirmationThreshold(clampScore(value))} />
             </div>
           </section>
 
