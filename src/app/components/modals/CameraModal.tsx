@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { CarFront, Check, Flame, ScanFace, type LucideIcon } from "lucide-react";
 import ComboBox from "../ui/ComboBox";
 import styles from "./AppModal.module.css";
 import { toastError } from "../../utils/alerts";
@@ -46,10 +47,10 @@ export interface CameraModalProps {
   sections: SectionResponse[];
 }
 
-const PROCESS_OPTIONS: Array<{ id: ProcessingType; label: string; icon: string }> = [
-  { id: "face", label: "تشخیص چهره", icon: "👤" },
-  { id: "plate", label: "تشخیص پلاک", icon: "🚘" },
-  { id: "fire", label: "حریق و دود", icon: "🔥" },
+const PROCESS_OPTIONS: Array<{ id: ProcessingType; label: string; description: string; icon: LucideIcon }> = [
+  { id: "face", label: "تشخیص چهره", description: "انسان، چهره و شناسایی هویت", icon: ScanFace },
+  { id: "plate", label: "تشخیص پلاک", description: "خودرو، پلاک و کنترل هم‌پوشانی", icon: CarFront },
+  { id: "fire", label: "تشخیص حریق و دود", description: "تشخیص مستقل آتش و دود", icon: Flame },
 ];
 
 const THRESHOLDS: Record<ProcessingType, Array<{ key: TaskThresholdKey; label: string }>> = {
@@ -136,7 +137,6 @@ export default function CameraModal({
   const [activeTab, setActiveTab] = useState<CameraFieldTab>("details");
   const [cameraForm, setCameraForm] = useState<CameraFormState>(emptyCameraForm);
   const [sourceOptions, setSourceOptions] = useState<CameraSourceOptions>(DEFAULT_CAMERA_SOURCE_OPTIONS);
-  const [focusedProcess, setFocusedProcess] = useState<ProcessingType>("face");
   const [schedule, setSchedule] = useState<CameraAutomationSchedule>(DEFAULT_CAMERA_AUTOMATION_SCHEDULE);
   const [loading, setLoading] = useState(false);
   const [healthChecking, setHealthChecking] = useState(false);
@@ -157,7 +157,6 @@ export default function CameraModal({
     setHealthResult(null);
     setHealthChecking(false);
     setSourceOptions(sourceOptionsFromConfig(sourceConfig));
-    setFocusedProcess(sourceOptionsFromConfig(sourceConfig).processes[0] ?? "face");
 
     if (mode === "edit" && camera) {
       setCameraForm({
@@ -202,7 +201,6 @@ export default function CameraModal({
   };
 
   const setProcessEnabled = (process: ProcessingType, enabled: boolean) => {
-    setFocusedProcess(process);
     setSourceOptions((current) => ({
       ...current,
       processes: enabled
@@ -227,7 +225,6 @@ export default function CameraModal({
       && sourceOptions.thresholds.confirmation_threshold < sourceOptions.thresholds.face_recognition_threshold
     ) {
       setActiveTab("ai");
-      setFocusedProcess("face");
       toastError("آستانه بالا باید بزرگ‌تر یا مساوی آستانه پایین باشد", "خطای آستانه‌ها");
       return;
     }
@@ -314,7 +311,7 @@ export default function CameraModal({
                   </div>
                   <aside className={`${styles.cameraPreviewPanel} ${healthResult?.status === "healthy" ? styles.cameraHealthHealthy : healthResult ? styles.cameraHealthUnhealthy : ""}`}>
                     <div className={styles.cameraPreviewHeader}><strong>پیش‌نمایش اتصال</strong><span>{healthResult?.status ?? "آماده"}</span></div>
-                    {healthResult?.snapshot ? <img className={styles.cameraHealthSnapshot} src={healthResult.snapshot} decoding="async" alt="تصویر آزمایشی دوربین" /> : <div className={styles.cameraPreviewEmpty}><span>📡</span><p>پس از بررسی، فریم آزمایشی اینجا نمایش داده می‌شود.</p></div>}
+                    {healthResult?.snapshot ? <img className={styles.cameraHealthSnapshot} src={healthResult.snapshot} alt="تصویر آزمایشی دوربین" /> : <div className={styles.cameraPreviewEmpty}><span>📡</span><p>پس از بررسی، فریم آزمایشی اینجا نمایش داده می‌شود.</p></div>}
                     {healthResult && <div className={styles.cameraHealthMessage}><strong>{healthResult.status === "healthy" ? "اتصال موفق" : "اتصال ناموفق"}</strong><span>{healthResult.message}</span></div>}
                   </aside>
                 </div>
@@ -325,37 +322,118 @@ export default function CameraModal({
               <section className={`${styles.cameraTabPanel} ${styles.cameraAiPanel}`} role="tabpanel">
                 <div className={styles.sectionHeader}><h3 className={styles.sectionTitle}>منبع پردازشی و مدل‌های AI</h3><p className={styles.sectionDescription}>هر سه پردازش را می‌توانید مستقل از هم فعال کنید. اگر هیچ پردازشی انتخاب نشود، هنگام ساخت دوربین رکورد source ایجاد نمی‌شود.</p></div>
                 <div className={styles.cameraAiToolbar}>
-                  <label className={styles.cameraInlineToggle}><input type="checkbox" checked={sourceOptions.enabled} onChange={(e) => setSourceOptions((c) => ({ ...c, enabled: e.target.checked }))} disabled={sourceOptions.processes.length === 0} /><span>source پس از ایجاد فعال باشد</span></label>
+                  <label className={styles.cameraAiMasterToggle}>
+                    <span>source پس از ایجاد فعال باشد</span>
+                    <input
+                      type="checkbox"
+                      checked={sourceOptions.enabled}
+                      onChange={(event) => setSourceOptions((current) => ({ ...current, enabled: event.target.checked }))}
+                      disabled={sourceOptions.processes.length === 0}
+                    />
+                    <i aria-hidden="true"><b /></i>
+                  </label>
                   <span>{sourceOptions.processes.length.toLocaleString("fa-IR")} از ۳ پردازش فعال</span>
                 </div>
-                <div className={styles.cameraProcessGrid}>
+
+                <div className={styles.cameraAiProcessGrid}>
                   {PROCESS_OPTIONS.map((process) => {
                     const active = sourceOptions.processes.includes(process.id);
-                    const focused = focusedProcess === process.id;
+                    const Icon = process.icon;
                     return (
-                      <article key={process.id} className={`${styles.cameraProcessButton} ${active ? styles.cameraProcessButtonActive : ""} ${focused ? styles.cameraProcessButtonFocused : ""}`}>
-                        <span className={styles.cameraProcessIcon} aria-hidden="true">{process.icon}</span>
-                        <button type="button" className={styles.cameraProcessFocusButton} onClick={() => setFocusedProcess(process.id)} aria-pressed={focused}>
+                      <label key={process.id} className={styles.cameraAiProcessOption} data-active={active}>
+                        <span className={styles.cameraAiProcessIcon}><Icon size={24} /></span>
+                        <span className={styles.cameraAiProcessCopy}>
                           <strong>{process.label}</strong>
-                          <small>{focused ? "تنظیمات در حال نمایش" : "نمایش تنظیمات"}</small>
-                        </button>
-                        <label className={styles.cameraProcessSwitch} title={active ? "غیرفعال‌کردن پردازش" : "فعال‌کردن پردازش"}>
-                          <input type="checkbox" checked={active} onChange={(event) => setProcessEnabled(process.id, event.target.checked)} />
-                          <span>{active ? "فعال" : "خاموش"}</span>
-                        </label>
-                      </article>
+                          <small>{process.description}</small>
+                        </span>
+                        <input
+                          type="checkbox"
+                          checked={active}
+                          onChange={(event) => setProcessEnabled(process.id, event.target.checked)}
+                        />
+                        <span className={styles.cameraAiProcessCheck} aria-hidden="true">{active && <Check size={16} />}</span>
+                      </label>
                     );
                   })}
                 </div>
-                <div className={styles.cameraAiSettings}>
-                  <div className={styles.cameraAiSettingsHeader}><strong>تنظیمات {PROCESS_OPTIONS.find((item) => item.id === focusedProcess)?.label}</strong>{!sourceOptions.processes.includes(focusedProcess) && <span>ابتدا کلید همین پردازش را فعال کنید.</span>}</div>
-                  <div className={styles.cameraThresholdGrid}>
-                    {THRESHOLDS[focusedProcess].map(({ key, label }) => <label key={key} className={styles.cameraCompactRange}><span>{label}<b>{sourceOptions.thresholds[key].toFixed(2)}</b></span><input type="range" min={0} max={1} step={0.01} value={sourceOptions.thresholds[key]} disabled={!sourceOptions.processes.includes(focusedProcess)} onChange={(e) => setSourceOptions((c) => ({ ...c, thresholds: { ...c.thresholds, [key]: Number(e.target.value) } }))} /></label>)}
+
+                {sourceOptions.processes.length > 0 ? (
+                  <div className={styles.cameraAiDetailsGrid}>
+                    {PROCESS_OPTIONS
+                      .filter((process) => sourceOptions.processes.includes(process.id))
+                      .map((process) => {
+                        const Icon = process.icon;
+                        return (
+                          <article key={process.id} className={styles.cameraAiDetailCard}>
+                            <header className={styles.cameraAiDetailHeader}>
+                              <span className={styles.cameraAiProcessIcon}><Icon size={20} /></span>
+                              <strong>{process.label}</strong>
+                            </header>
+
+                            <div className={styles.cameraAiDetailBody}>
+                              <section className={styles.cameraAiSettingsGroup}>
+                                <h4>آستانه‌ها</h4>
+                                <div className={styles.cameraAiThresholdList}>
+                                  {THRESHOLDS[process.id].map(({ key, label }) => {
+                                    const value = sourceOptions.thresholds[key];
+                                    return (
+                                      <div key={key} className={styles.cameraAiThresholdControl}>
+                                        <div className={styles.cameraAiThresholdLabelRow}>
+                                          <label htmlFor={`camera-threshold-${key}`}>{label}</label>
+                                          <output htmlFor={`camera-threshold-${key}`}>{Math.round(value * 100).toLocaleString("fa-IR")}٪</output>
+                                        </div>
+                                        <div
+                                          className={styles.cameraAiThresholdSliderWrap}
+                                          style={{ "--camera-threshold-progress": `${value * 100}%` } as CSSProperties}
+                                        >
+                                          <input
+                                            id={`camera-threshold-${key}`}
+                                            className={styles.cameraAiThresholdRange}
+                                            type="range"
+                                            min={0}
+                                            max={1}
+                                            step={0.01}
+                                            value={value}
+                                            aria-valuetext={`${label}: ${Math.round(value * 100)} درصد`}
+                                            onChange={(event) => setSourceOptions((current) => ({
+                                              ...current,
+                                              thresholds: { ...current.thresholds, [key]: Number(event.target.value) },
+                                            }))}
+                                          />
+                                        </div>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </section>
+
+                              <section className={styles.cameraAiSettingsGroup}>
+                                <h4>ترسیم روی تصویر</h4>
+                                <div className={styles.cameraAiDrawList}>
+                                  {DRAW_OPTIONS[process.id].map(({ key, label }) => (
+                                    <label key={key} className={styles.cameraAiDrawOption}>
+                                      <span>{label}</span>
+                                      <input
+                                        type="checkbox"
+                                        checked={sourceOptions.drawOptions[key]}
+                                        onChange={(event) => setSourceOptions((current) => ({
+                                          ...current,
+                                          drawOptions: { ...current.drawOptions, [key]: event.target.checked },
+                                        }))}
+                                      />
+                                      <i aria-hidden="true"><b /></i>
+                                    </label>
+                                  ))}
+                                </div>
+                              </section>
+                            </div>
+                          </article>
+                        );
+                      })}
                   </div>
-                  <div className={styles.cameraDrawGrid}>
-                    {DRAW_OPTIONS[focusedProcess].map(({ key, label }) => <label key={key} className={styles.cameraInlineToggle}><input type="checkbox" checked={sourceOptions.drawOptions[key]} disabled={!sourceOptions.processes.includes(focusedProcess)} onChange={(e) => setSourceOptions((c) => ({ ...c, drawOptions: { ...c.drawOptions, [key]: e.target.checked } }))} /><span>{label}</span></label>)}
-                  </div>
-                </div>
+                ) : (
+                  <div className={styles.cameraAiEmptyState}>برای ساخت source، حداقل یکی از پردازش‌های بالا را فعال کنید.</div>
+                )}
               </section>
             )}
 

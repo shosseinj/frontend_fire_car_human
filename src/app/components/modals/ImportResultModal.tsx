@@ -11,67 +11,35 @@ type ImportResultModalProps = {
   onNewImport: () => void;
 };
 
-type UnknownRecord = Record<string, unknown>;
-
-function asRecord(value: unknown): UnknownRecord {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? (value as UnknownRecord)
-    : {};
-}
-
-function asArray(value: unknown): unknown[] {
-  return Array.isArray(value) ? value : [];
-}
-
-function toCount(value: unknown): number {
-  const parsed = typeof value === "number" ? value : Number(value);
-  return Number.isFinite(parsed) ? Math.max(0, Math.trunc(parsed)) : 0;
-}
-
-function formatFileSize(size: number) {
-  if (!size) return "نامشخص";
-  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
-  return `${(size / (1024 * 1024)).toFixed(2)} MB`;
-}
-
-function formatDateTime(value: string) {
-  return formatBrowserLocalDateTime(value, { placeholder: "نامشخص" });
-}
+const STATUS_COPY = {
+  success: {
+    label: "پردازش موفق",
+    icon: "✓",
+    description: "همه موارد بدون خطا پردازش شدند.",
+  },
+  partial: {
+    label: "پردازش ناقص",
+    icon: "!",
+    description: "بخشی از فایل پردازش شد و تعدادی مورد نیازمند بررسی است.",
+  },
+  failed: {
+    label: "پردازش ناموفق",
+    icon: "×",
+    description: "پردازش تکمیل شد، اما مورد موفقی ثبت نشد.",
+  },
+} as const;
 
 export default function ImportResultModal({
   result,
   onClose,
   onNewImport,
 }: ImportResultModalProps) {
-  const successRate = useMemo(() => {
-    if (!result.totalCount) return 0;
-    return Math.round((result.successCount / result.totalCount) * 100);
-  }, [result.successCount, result.totalCount]);
-
+  const errorRows = useMemo(
+    () => result.issues.filter((issue) => !issue.status || issue.status === "error"),
+    [result.issues],
+  );
+  const statusCopy = STATUS_COPY[result.status];
   const isZip = result.type === "zip";
-  const rawResult = asRecord(result.rawResult);
-  const rawSummary = asRecord(rawResult.summary);
-  const zipDetails = asArray(rawResult.details).map(asRecord);
-  const zipSavedImages = toCount(
-    rawSummary.total_images_saved ?? rawSummary.total_processed,
-  );
-  const zipFailedImages = toCount(rawSummary.total_errors);
-  const zipProcessedPersonnel = toCount(
-    rawSummary.total_persons ?? zipDetails.length,
-  );
-  const zipSuccessfulPersonnel = zipDetails.filter(
-    (detail) => String(detail.status ?? "").toLowerCase() === "success",
-  ).length;
-  const zipUnsuccessfulPersonnel = Math.max(
-    zipProcessedPersonnel - zipSuccessfulPersonnel,
-    0,
-  );
-  const zipSkippedFolders = toCount(
-    rawSummary.skipped_folders ?? result.skippedCount,
-  );
-
-  const resultTypeTitle = isZip ? "نتیجه ورود ZIP" : "نتیجه ورود اکسل";
-  const hasIssues = result.issues.length > 0 || result.failedCount > 0;
 
   return (
     <div
@@ -83,27 +51,25 @@ export default function ImportResultModal({
       onClick={onClose}
     >
       <section
-        className={`${styles.modalCard} app-modal-card`}
+        className={`${styles.modalCard} ${styles.importResultCard} app-modal-card`}
+        data-result-status={result.status}
         onClick={(event) => event.stopPropagation()}
       >
-        <header className={styles.header}>
-          <div>
-            <span
-              className={
-                hasIssues ? styles.statusChipWarning : styles.statusChipSuccess
-              }
-            >
-              {hasIssues ? "پردازش با هشدار" : "پردازش موفق"}
-            </span>
+        <header className={`${styles.header} ${styles.importResultHeader}`}>
+          <span className={styles.importResultStatusIcon} aria-hidden="true">
+            {statusCopy.icon}
+          </span>
+          <div className={styles.headerCopy}>
+            <span className={styles.importResultStatusLabel}>{statusCopy.label}</span>
             <h2 id="import-result-title" className={styles.title}>
-              {resultTypeTitle}
+              {isZip ? "نتیجه ورود فایل ZIP" : "نتیجه ورود فایل اکسل"}
             </h2>
-            <p className={styles.subtitle}>
-              فایل <strong>{result.fileName}</strong> در{" "}
-              {formatDateTime(result.createdAt)} پردازش شد.
+            <p className={styles.subtitle} title={result.fileName}>
+              <span className={styles.importResultFileName}>{result.fileName}</span>
+              <span aria-hidden="true"> · </span>
+              {formatBrowserLocalDateTime(result.createdAt, { placeholder: "زمان نامشخص" })}
             </p>
           </div>
-
           <button
             type="button"
             onClick={onClose}
@@ -114,157 +80,86 @@ export default function ImportResultModal({
           </button>
         </header>
 
-        <div className={styles.body}>
-          <div className={styles.statsGrid}>
-            <div className={styles.statCard}>
-              <span>{isZip ? "کل تصاویر" : "کل رکوردها"}</span>
-              <strong>{result.totalCount.toLocaleString("fa-IR")}</strong>
+        <div className={styles.importResultBody}>
+          <p className={styles.importResultLead}>{statusCopy.description}</p>
+
+          <div className={styles.importResultStats} aria-label="خلاصه نتیجه ورود اطلاعات">
+            <div className={styles.importResultStat} data-tone="success">
+              <span>موفق</span>
+              <strong>{result.successCount.toLocaleString("fa-IR")}</strong>
             </div>
-            <div className={styles.statCard}>
-              <span>{isZip ? "تصاویر موفق" : "موفق"}</span>
-              <strong className={styles.successText}>
-                {result.successCount.toLocaleString("fa-IR")}
-              </strong>
+            <div className={styles.importResultStat} data-tone="error">
+              <span>خطا</span>
+              <strong>{result.failedCount.toLocaleString("fa-IR")}</strong>
             </div>
-            <div className={styles.statCard}>
-              <span>{isZip ? "تصاویر ناموفق" : "ناموفق"}</span>
-              <strong className={styles.dangerText}>
-                {result.failedCount.toLocaleString("fa-IR")}
-              </strong>
+            <div className={styles.importResultStat} data-tone="warning">
+              <span>هشدار</span>
+              <strong>{result.warningCount.toLocaleString("fa-IR")}</strong>
             </div>
-            <div className={styles.statCard}>
-              <span>درصد موفقیت</span>
-              <strong>{successRate.toLocaleString("fa-IR")}%</strong>
+            <div className={styles.importResultStat} data-tone="skipped">
+              <span>ردشده</span>
+              <strong>{result.skippedCount.toLocaleString("fa-IR")}</strong>
             </div>
           </div>
 
-          <div className={styles.contentGrid}>
-            <aside className={styles.panel}>
-              <h3 className={styles.panelTitle}>جزئیات فایل</h3>
-              <dl className={styles.fileDetails}>
-                <div className={styles.detailRow}>
-                  <dt>نام فایل</dt>
-                  <dd>{result.fileName}</dd>
-                </div>
-                <div className={styles.detailRow}>
-                  <dt>نوع ورود</dt>
-                  <dd>{isZip ? "ZIP" : "اکسل"}</dd>
-                </div>
-                <div className={styles.detailRow}>
-                  <dt>حجم فایل</dt>
-                  <dd>{formatFileSize(result.fileSize)}</dd>
-                </div>
-
-                {isZip ? (
-                  <>
-                    <div className={styles.detailRow}>
-                      <dt>پوشه‌های پردازش‌شده</dt>
-                      <dd>{zipProcessedPersonnel.toLocaleString("fa-IR")}</dd>
-                    </div>
-                    <div className={styles.detailRow}>
-                      <dt>پرسنل دارای تصویر موفق</dt>
-                      <dd>{zipSuccessfulPersonnel.toLocaleString("fa-IR")}</dd>
-                    </div>
-                    <div className={styles.detailRow}>
-                      <dt>پرسنل ناموفق یا بدون تصویر</dt>
-                      <dd>{zipUnsuccessfulPersonnel.toLocaleString("fa-IR")}</dd>
-                    </div>
-                    <div className={styles.detailRow}>
-                      <dt>تصاویر ذخیره‌شده</dt>
-                      <dd>{zipSavedImages.toLocaleString("fa-IR")}</dd>
-                    </div>
-                    <div className={styles.detailRow}>
-                      <dt>تصاویر ناموفق</dt>
-                      <dd>{zipFailedImages.toLocaleString("fa-IR")}</dd>
-                    </div>
-                    <div className={styles.detailRow}>
-                      <dt>پوشه‌های ردشده</dt>
-                      <dd>{zipSkippedFolders.toLocaleString("fa-IR")}</dd>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div className={styles.detailRow}>
-                      <dt>ایجاد شده</dt>
-                      <dd>{result.createdCount.toLocaleString("fa-IR")}</dd>
-                    </div>
-                    <div className={styles.detailRow}>
-                      <dt>به‌روزرسانی شده</dt>
-                      <dd>{result.updatedCount.toLocaleString("fa-IR")}</dd>
-                    </div>
-                    <div className={styles.detailRow}>
-                      <dt>رد شده</dt>
-                      <dd>{result.skippedCount.toLocaleString("fa-IR")}</dd>
-                    </div>
-                  </>
-                )}
-              </dl>
-            </aside>
-
-            <section className={styles.panel}>
-              <div className={styles.panelHeader}>
-                <div>
-                  <h3 className={styles.panelTitle}>خطاها و هشدارها</h3>
-                  <p className={styles.panelDescription}>
-                    موارد ناموفق یا هشدارهای برگشتی از پردازش فایل.
-                  </p>
-                </div>
-                <span
-                  className={
-                    result.issues.length
-                      ? styles.countChipDanger
-                      : styles.countChipSuccess
-                  }
-                >
-                  {result.issues.length.toLocaleString("fa-IR")} مورد
-                </span>
+          <section className={styles.importResultErrors} aria-labelledby="import-errors-title">
+            <div className={styles.importResultErrorsHeader}>
+              <div>
+                <h3 id="import-errors-title" className={styles.panelTitle}>خطاهای نیازمند بررسی</h3>
+                <p className={styles.panelDescription}>
+                  فقط فایل‌های ناموفق نمایش داده می‌شوند.
+                </p>
               </div>
+              <span className={errorRows.length ? styles.countChipDanger : styles.countChipSuccess}>
+                {errorRows.length.toLocaleString("fa-IR")} مورد
+              </span>
+            </div>
 
-              {result.issues.length ? (
-                <div className={styles.tableWrap}>
-                  <table className={styles.issueTable}>
-                    <thead>
-                      <tr>
-                        <th>{isZip ? "پوشه/پرسنل" : "ردیف"}</th>
-                        <th>کد ملی</th>
-                        <th>{isZip ? "فایل" : "نام"}</th>
-                        <th>دلیل</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {result.issues.map((issue, index) => (
-                        <tr key={`${issue.reason}-${index}`}>
-                          <td>{issue.row ?? index + 1}</td>
-                          <td>{issue.nationalCode ?? "—"}</td>
-                          <td>{issue.name ?? "—"}</td>
-                          <td className={styles.dangerText}>{issue.reason}</td>
+            {errorRows.length ? (
+              <div className={styles.importResultTableViewport}>
+                <table className={styles.importResultTable}>
+                  <thead>
+                    <tr>
+                      <th scope="col">#</th>
+                      <th scope="col">فایل</th>
+                      <th scope="col">دلیل خطا</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {errorRows.map((issue, index) => {
+                      const fileName = issue.name ?? issue.nationalCode ?? String(issue.row ?? "—");
+                      return (
+                        <tr key={`${fileName}-${issue.reason}-${index}`}>
+                          <td>{(index + 1).toLocaleString("fa-IR")}</td>
+                          <td>
+                            <span className={styles.importResultCellEllipsis} title={fileName} dir="auto">
+                              {fileName}
+                            </span>
+                          </td>
+                          <td>
+                            <span className={styles.importResultCellEllipsis} title={issue.reason} dir="auto">
+                              {issue.reason}
+                            </span>
+                          </td>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ) : (
-                <div className={styles.emptyState}>
-                  خطا یا هشدار قابل نمایش وجود ندارد.
-                </div>
-              )}
-            </section>
-          </div>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className={styles.importResultEmpty}>
+                خطایی برای نمایش وجود ندارد.
+              </div>
+            )}
+          </section>
         </div>
 
-        <footer className={styles.footer}>
-          <button
-            type="button"
-            onClick={onNewImport}
-            className="app-secondary-action"
-          >
+        <footer className={`${styles.footer} ${styles.importResultFooter}`}>
+          <button type="button" onClick={onNewImport} className="app-secondary-action">
             ورود فایل جدید
           </button>
-          <button
-            type="button"
-            onClick={onClose}
-            className="app-primary-action"
-          >
+          <button type="button" onClick={onClose} className="app-primary-action">
             بستن
           </button>
         </footer>

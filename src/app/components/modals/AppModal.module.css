@@ -7142,6 +7142,12 @@
   justify-content: flex-start;
 }
 
+.cameraAiPanel {
+  overflow-y: auto !important;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable;
+}
+
 .cameraAiToolbar {
   display: flex;
   align-items: center;
@@ -7172,82 +7178,351 @@
   accent-color: var(--accent);
 }
 
-.cameraProcessGrid {
+.cameraAiMasterToggle {
+  position: relative;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 40px;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-primary);
+  font-size: var(--app-font-size-sm);
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.cameraAiMasterToggle > input,
+.cameraAiProcessOption > input,
+.cameraAiDrawOption > input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.cameraAiMasterToggle > i,
+.cameraAiDrawOption > i {
+  position: relative;
+  width: 40px;
+  height: 23px;
+  justify-self: end;
+  border: 1px solid var(--modal-field-border);
+  border-radius: 999px;
+  background: var(--modal-border);
+  transition: background 150ms ease, border-color 150ms ease, box-shadow 150ms ease, opacity 150ms ease;
+}
+
+.cameraAiMasterToggle > i b,
+.cameraAiDrawOption > i b {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 15px;
+  height: 15px;
+  border-radius: 999px;
+  background: var(--text-primary);
+  transition: transform 150ms ease;
+}
+
+.cameraAiMasterToggle > input:checked + i,
+.cameraAiDrawOption > input:checked + i {
+  border-color: rgba(var(--accent-rgb), 0.58);
+  background: rgba(var(--accent-rgb), 0.48);
+}
+
+.cameraAiMasterToggle > input:checked + i b,
+.cameraAiDrawOption > input:checked + i b {
+  transform: translateX(-17px);
+}
+
+.cameraAiMasterToggle > input:focus-visible + i,
+.cameraAiDrawOption > input:focus-visible + i {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.12);
+}
+
+.cameraAiMasterToggle > input:disabled + i {
+  cursor: not-allowed;
+  opacity: 0.48;
+}
+
+.cameraAiProcessGrid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
 }
 
-.cameraProcessButton {
-  min-height: 68px;
+.cameraAiProcessOption {
+  position: relative;
+  min-width: 0;
+  min-height: 88px;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: 48px minmax(0, 1fr) 30px;
   align-items: center;
-  gap: 8px;
-  padding: 10px 12px;
+  gap: 14px;
+  padding: 15px 16px;
   border: 1px solid var(--modal-border);
-  border-radius: 13px;
-  background: color-mix(in srgb, var(--modal-field-bg) 88%, transparent);
-  color: var(--text-secondary);
-  cursor: pointer;
-  font-family: var(--app-font-family);
-  text-align: right;
-}
-
-.cameraProcessButton strong { color: var(--text-primary); font-size: .82rem; }
-.cameraProcessButton small { font-size: .7rem; }
-.cameraProcessButtonActive {
-  border-color: rgba(var(--accent-rgb), .52);
-  background: rgba(var(--accent-rgb), .12);
-  color: var(--accent);
-}
-.cameraProcessButtonFocused { box-shadow: 0 0 0 3px rgba(var(--accent-rgb), .11); }
-
-.cameraAiSettings {
-  min-height: 0;
-  display: grid;
-  gap: 10px;
-  padding: 12px;
-  border: 1px solid var(--modal-border);
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--modal-panel) 88%, transparent);
-}
-
-.cameraAiSettingsHeader {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  border-radius: 16px;
   color: var(--text-primary);
-  font-size: .82rem;
+  background: color-mix(in srgb, var(--modal-field-bg) 88%, transparent);
+  cursor: pointer;
+  transition: border-color 150ms ease, background 150ms ease, transform 150ms ease;
 }
-.cameraAiSettingsHeader span { color: #f59e0b; font-size: .72rem; }
 
-.cameraThresholdGrid {
+.cameraAiProcessOption:hover {
+  transform: translateY(-1px);
+  border-color: rgba(var(--accent-rgb), 0.36);
+}
+
+.cameraAiProcessOption[data-active="true"] {
+  border-color: rgba(var(--accent-rgb), 0.5);
+  background: color-mix(in srgb, var(--modal-field-bg) 91%, var(--accent) 9%);
+}
+
+.cameraAiProcessIcon {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 auto;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px 12px;
+  place-items: center;
+  border-radius: 10px;
+  color: var(--accent);
+  background: rgba(var(--accent-rgb), 0.09);
 }
 
-.cameraCompactRange {
+.cameraAiProcessCopy {
   min-width: 0;
   display: grid;
   gap: 4px;
-  color: var(--text-secondary);
-  font-size: .72rem;
-  font-weight: 700;
 }
-.cameraCompactRange > span { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.cameraCompactRange b { color: var(--accent); font-variant-numeric: tabular-nums; }
-.cameraCompactRange input { width: 100%; accent-color: var(--accent); }
 
-.cameraDrawGrid {
+.cameraAiProcessCopy strong {
+  font-size: 0.94rem;
+  font-weight: 900;
+  line-height: 1.5;
+}
+
+.cameraAiProcessCopy small {
+  color: var(--text-secondary);
+  font-size: var(--app-font-size-sm);
+  font-weight: 650;
+  line-height: 1.65;
+}
+
+.cameraAiProcessCheck {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  justify-self: end;
+  border: 1px solid var(--modal-field-border);
+  border-radius: 9px;
+  color: transparent;
+  background: color-mix(in srgb, var(--modal-field-bg) 94%, transparent);
+  transition: border-color 150ms ease, background 150ms ease, color 150ms ease, transform 150ms ease;
+}
+
+.cameraAiProcessOption[data-active="true"] .cameraAiProcessCheck {
+  border-color: var(--accent);
+  color: #fff;
+  background: var(--accent);
+  transform: scale(1.04);
+}
+
+.cameraAiProcessOption > input:focus-visible ~ .cameraAiProcessCheck {
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.14);
+}
+
+.cameraAiDetailsGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+  align-items: stretch;
+  gap: 14px;
+}
+
+.cameraAiDetailCard {
+  min-width: 0;
+  min-height: 350px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid rgba(var(--accent-rgb), 0.3);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--modal-panel) 94%, var(--accent) 6%);
+}
+
+.cameraAiDetailHeader {
+  min-height: 58px;
   display: flex;
   align-items: center;
-  gap: 8px 18px;
-  flex-wrap: wrap;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--modal-border);
+  background: color-mix(in srgb, var(--modal-panel) 92%, var(--accent) 8%);
+}
+
+.cameraAiDetailHeader .cameraAiProcessIcon {
+  width: 34px;
+  height: 34px;
+}
+
+.cameraAiDetailHeader > strong {
+  font-size: 0.86rem;
+  font-weight: 880;
+}
+
+.cameraAiDetailBody {
+  min-height: 0;
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(145px, 0.65fr);
+  align-content: start;
+  gap: 14px;
+  padding: 14px;
+}
+
+.cameraAiSettingsGroup {
+  min-width: 0;
+}
+
+.cameraAiSettingsGroup + .cameraAiSettingsGroup {
+  padding-inline-start: 14px;
+  border-inline-start: 1px solid var(--modal-border);
+}
+
+.cameraAiSettingsGroup h4 {
+  margin: 0 0 8px;
+  color: var(--text-secondary);
+  font-size: var(--app-font-size-xs);
+  font-weight: 850;
+  line-height: 1.5;
+}
+
+.cameraAiThresholdList {
+  display: grid;
+  gap: 8px;
+}
+
+.cameraAiThresholdControl {
+  min-width: 0;
+  padding: 9px 11px 10px;
+  border: 1px solid var(--modal-border);
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--modal-field-bg) 90%, transparent);
+}
+
+.cameraAiThresholdLabelRow {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.cameraAiThresholdLabelRow label {
+  min-width: 0;
+  font-size: var(--app-font-size-sm);
+  font-weight: 830;
+  line-height: 1.5;
+}
+
+.cameraAiThresholdLabelRow output {
+  flex: 0 0 auto;
+  color: var(--accent);
+  font-size: var(--app-font-size-sm);
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  direction: ltr;
+}
+
+.cameraAiThresholdSliderWrap {
+  --camera-threshold-progress: 50%;
+  position: relative;
+  min-width: 0;
   padding-top: 8px;
-  border-top: 1px dashed var(--modal-border);
+  direction: rtl;
+}
+
+.cameraAiThresholdRange {
+  width: 100%;
+  height: 8px;
+  display: block;
+  margin: 0;
+  appearance: none;
+  border-radius: 999px;
+  outline: none;
+  cursor: pointer;
+  background: linear-gradient(to left, var(--accent) 0, var(--accent) var(--camera-threshold-progress), var(--modal-field-border) var(--camera-threshold-progress), var(--modal-field-border) 100%);
+}
+
+.cameraAiThresholdRange:focus-visible {
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.13);
+}
+
+.cameraAiThresholdRange::-webkit-slider-thumb {
+  width: 12px;
+  height: 20px;
+  appearance: none;
+  border: 2px solid var(--modal-panel);
+  border-radius: 5px;
+  background: var(--accent);
+  box-shadow: 0 0 0 1px rgba(var(--accent-rgb), 0.42);
+}
+
+.cameraAiThresholdRange::-moz-range-thumb {
+  width: 12px;
+  height: 20px;
+  border: 2px solid var(--modal-panel);
+  border-radius: 5px;
+  background: var(--accent);
+  box-shadow: 0 0 0 1px rgba(var(--accent-rgb), 0.42);
+}
+
+.cameraAiDrawList {
+  display: grid;
+  gap: 6px;
+}
+
+.cameraAiDrawOption {
+  position: relative;
+  min-width: 0;
+  min-height: 39px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 40px;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 9px;
+  border: 1px solid var(--modal-border);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--modal-field-bg) 90%, transparent);
+  cursor: pointer;
+  transition: border-color 150ms ease, background 150ms ease;
+}
+
+.cameraAiDrawOption:hover {
+  border-color: rgba(var(--accent-rgb), 0.36);
+  background: rgba(var(--accent-rgb), 0.06);
+}
+
+.cameraAiDrawOption > span {
+  font-size: var(--app-font-size-sm);
+  font-weight: 800;
+  line-height: 1.5;
+}
+
+.cameraAiEmptyState {
+  min-height: 120px;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  border: 1px dashed var(--modal-field-border);
+  border-radius: 14px;
+  color: var(--text-secondary);
+  background: color-mix(in srgb, var(--modal-field-bg) 88%, transparent);
+  font-size: var(--app-font-size-sm);
+  font-weight: 750;
+  text-align: center;
 }
 
 .cameraScheduleGrid {
@@ -7300,10 +7575,20 @@
 @media (max-width: 920px) {
   .cameraModal .cameraTabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cameraAiPanel, .cameraSchedulePanel { overflow: auto; }
+  .cameraAiDetailsGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cameraAiDetailBody { grid-template-columns: 1fr; }
+  .cameraAiSettingsGroup + .cameraAiSettingsGroup {
+    padding-inline-start: 0;
+    padding-top: 14px;
+    border-inline-start: 0;
+    border-top: 1px solid var(--modal-border);
+  }
 }
 
 @media (max-width: 720px) {
-  .cameraProcessGrid, .cameraThresholdGrid, .cameraScheduleGrid { grid-template-columns: 1fr; }
+  .cameraAiProcessGrid, .cameraAiDetailsGrid, .cameraScheduleGrid { grid-template-columns: 1fr; }
+  .cameraAiDetailCard { min-height: 0; }
+  .cameraAiToolbar { align-items: stretch; flex-direction: column; }
   .cameraScheduleMaster { grid-column: auto; }
 }
 
