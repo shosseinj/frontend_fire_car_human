@@ -22,224 +22,23 @@ import { alertSuccess, confirmApp, toastError } from "../../utils/alerts";
 import { ThemeCtx } from "../utils/shared";
 import { Card } from "./UI";
 import Layout from "../../components/layout/Layout";
-import Image from "next/image";
 import { logFaceUrl } from "../../utils/logMedia";
 import { buildDetectionLogCreatePayload } from "../utils/logPayload";
 import CheckInFilterToolbar from "./CheckInFilterToolbar";
-import {
-  formatMinuteDuration,
-  normalizeMinuteDuration,
-} from "../utils/durationMinutes";
+import { formatMinuteDuration } from "../utils/durationMinutes";
 import {
   DEFAULT_CHECK_IN_FILTERS,
-  buildDetectionLogFilterQuery,
   type CheckInFilters,
 } from "../utils/checkInFilters";
+import {
+  getCachedCheckInReports,
+  loadCheckInReports,
+  type ReportData,
+} from "../services/checkInReports";
 
 const LogModal = dynamic(() => import("../../components/modals/LogModal"), { ssr: false });
 const LogDetailModal = dynamic(() => import("../../components/modals/LogDetailModal"), { ssr: false });
 const LogImportModal = dynamic(() => import("../../components/modals/LogImportModal"), { ssr: false });
-
-// ============================================================
-// Types
-// ============================================================
-type DetectionLog = {
-  id: number;
-  person: string;
-  confidence: number | null;
-  detection_time: string;
-  detection_time_persian: string;
-  face_image_url: string | null;
-  face_image_path?: string | null;
-  face_thumbnail?: string | null;
-  body_image_url?: string | null;
-  body_image_path?: string | null;
-  body_thumbnail?: string | null;
-  full_frame_url?: string | null;
-  full_frame_path?: string | null;
-  image_url?: string | null;
-  image_path?: string | null;
-  video_url: string | null;
-  video_path?: string | null;
-  ref_img_id: number | null;
-  fname: string | null;
-  lname: string | null;
-  full_name: string | null;
-  room_id: number | null;
-  access_granted: boolean | null;
-  counts_for_attendance: boolean;
-  illegal_presence_minutes?: number | string | null;
-  building_name?: string | null;
-  section_name?: string | null;
-  camera_name?: string | null;
-  unknown_faces_path?: string | null;
-  log_type?: string | null;
-  room_name?: string | null;
-  created_at?: string;
-  updated_at?: string;
-  created_by_username?: string | null;
-  updated_by_username?: string | null;
-};
-
-type ReportData = {
-  id: number;
-  person: string;
-  full_name: string | null;
-  confidence: number | null;
-  face_image_url: string | null;
-  face_image_path?: string | null;
-  face_thumbnail?: string | null;
-  body_image_url?: string | null;
-  body_image_path?: string | null;
-  body_thumbnail?: string | null;
-  full_frame_url?: string | null;
-  full_frame_path?: string | null;
-  image_url?: string | null;
-  image_path?: string | null;
-  video_url: string | null;
-  video_path?: string | null;
-  detection_time: string;
-  building_name: string | null;
-  section_name: string | null;
-  camera_name: string | null;
-  room_id: number | null;
-  access_granted: boolean | null;
-  counts_for_attendance: boolean;
-  illegal_presence_minutes: number;
-  ref_img_id: number | null;
-  log_type?: string | null;
-  unknown_faces_path?: string | null;
-  room_name?: string | null;
-  created_at?: string;
-  updated_at?: string;
-  created_by_username?: string | null;
-  updated_by_username?: string | null;
-};
-
-// ============================================================
-// Helpers
-// ============================================================
-const convertToReportData = (log: DetectionLog): ReportData => ({
-  id: log.id,
-  person: log.person || "Unknown",
-  full_name: log.full_name || null,
-  confidence: log.confidence,
-  face_image_url: log.face_image_url,
-  face_image_path: log.face_image_path || null,
-  face_thumbnail: log.face_thumbnail || null,
-  body_image_url: log.body_image_url || null,
-  body_image_path: log.body_image_path || null,
-  body_thumbnail: log.body_thumbnail || null,
-  full_frame_url: log.full_frame_url || null,
-  full_frame_path: log.full_frame_path || null,
-  image_url: log.image_url || null,
-  image_path: log.image_path || null,
-  video_url: log.video_url,
-  video_path: log.video_path || null,
-  detection_time: log.detection_time,
-  building_name: log.building_name || null,
-  section_name: log.section_name || null,
-  camera_name: log.camera_name || null,
-  room_id: log.room_id ?? null,
-  access_granted: log.access_granted ?? null,
-  counts_for_attendance: log.counts_for_attendance ?? true,
-  illegal_presence_minutes: normalizeMinuteDuration(
-    log.illegal_presence_minutes,
-  ),
-  ref_img_id: log.ref_img_id ?? null,
-  log_type: log.log_type || null,
-  unknown_faces_path: log.unknown_faces_path || null,
-  room_name: log.room_name || null,
-  created_at: log.created_at,
-  updated_at: log.updated_at,
-  created_by_username: log.created_by_username || null,
-  updated_by_username: log.updated_by_username || null,
-});
-
-const CHECK_IN_CACHE_TTL_MS = 60_000;
-const CHECK_IN_CACHE_MAX_ENTRIES = 8;
-type CheckInCacheEntry = { data: ReportData[]; updatedAt: number };
-const CHECK_IN_CACHE = new Map<string, CheckInCacheEntry>();
-
-type CheckInInflightEntry = {
-  promise: Promise<ReportData[]>;
-  signal?: AbortSignal;
-};
-
-const CHECK_IN_INFLIGHT = new Map<string, CheckInInflightEntry>();
-
-const buildCheckInCacheKey = (filters: CheckInFilters): string => {
-  const params = buildDetectionLogFilterQuery(filters, { skip: 0, limit: 1000 });
-  return buildUrl(`${URLs.fastapi.logs}/filter`, params);
-};
-
-const rememberCheckInReports = (key: string, data: ReportData[]) => {
-  CHECK_IN_CACHE.delete(key);
-  CHECK_IN_CACHE.set(key, { data, updatedAt: Date.now() });
-  while (CHECK_IN_CACHE.size > CHECK_IN_CACHE_MAX_ENTRIES) {
-    const oldest = CHECK_IN_CACHE.keys().next().value as string | undefined;
-    if (!oldest) break;
-    CHECK_IN_CACHE.delete(oldest);
-  }
-};
-
-const loadCheckInReports = async (
-  filters: CheckInFilters,
-  force = false,
-  signal?: AbortSignal,
-): Promise<ReportData[]> => {
-  const key = buildCheckInCacheKey(filters);
-  const cached = CHECK_IN_CACHE.get(key);
-  if (!force && cached && Date.now() - cached.updatedAt < CHECK_IN_CACHE_TTL_MS) {
-    return cached.data;
-  }
-  if (force) CHECK_IN_CACHE.delete(key);
-
-  const existing = CHECK_IN_INFLIGHT.get(key);
-  if (existing?.signal?.aborted) {
-    // React Strict Mode aborts the first mount request in development. Do not
-    // let the second mount reuse that already-aborted shared promise.
-    CHECK_IN_INFLIGHT.delete(key);
-  } else if (existing) {
-    if (!force) return existing.promise;
-    try {
-      await existing.promise;
-    } catch {
-      // A forced refresh still starts a fresh request after a failed/stale one.
-    }
-  }
-
-  let entry: CheckInInflightEntry;
-  const request = (async () => {
-    const response = await authFetch(key, { cache: "no-store", signal });
-    if (!response.ok) {
-      let errorDetail = "خطا در دریافت اطلاعات";
-      try {
-        const errorData = await response.json() as { detail?: unknown };
-        if (typeof errorData.detail === "string") errorDetail = errorData.detail;
-      } catch {
-        if (response.status === 500) errorDetail = "خطای سرور داخلی. لطفاً با پشتیبانی تماس بگیرید.";
-      }
-      throw new Error(errorDetail);
-    }
-    const data: unknown = await response.json();
-    const reports = Array.isArray(data)
-      ? (data as DetectionLog[]).map(convertToReportData)
-      : [];
-    rememberCheckInReports(key, reports);
-    return reports;
-  })().finally(() => {
-    // An aborted Strict Mode request may finish after its replacement started.
-    // Only delete the entry that belongs to this exact request.
-    if (CHECK_IN_INFLIGHT.get(key) === entry) {
-      CHECK_IN_INFLIGHT.delete(key);
-    }
-  });
-
-  entry = { promise: request, signal };
-  CHECK_IN_INFLIGHT.set(key, entry);
-  return request;
-};
 
 // ============================================================
 // Main Component
@@ -251,9 +50,8 @@ type ReportsTabProps = {
 const ReportsTab = memo(({ embedded = true }: ReportsTabProps) => {
   const { isDark } = useContext(ThemeCtx);
 
-  const initialCacheKey = buildCheckInCacheKey(DEFAULT_CHECK_IN_FILTERS);
-  const initialCache = CHECK_IN_CACHE.get(initialCacheKey);
-  const [reportsData, setReportsData] = useState<ReportData[]>(initialCache?.data ?? []);
+  const initialCache = getCachedCheckInReports(DEFAULT_CHECK_IN_FILTERS);
+  const [reportsData, setReportsData] = useState<ReportData[]>(initialCache ?? []);
   const [isLoading, setIsLoading] = useState(!initialCache);
   const [error, setError] = useState("");
   const [appliedFilters, setAppliedFilters] = useState<CheckInFilters>(
@@ -295,11 +93,10 @@ const ReportsTab = memo(({ embedded = true }: ReportsTabProps) => {
     const controller = new AbortController();
     activeRequestControllerRef.current = controller;
     const requestId = ++latestRequestIdRef.current;
-    const cacheKey = buildCheckInCacheKey(appliedFilters);
-    const cached = CHECK_IN_CACHE.get(cacheKey);
+    const cached = getCachedCheckInReports(appliedFilters);
 
     if (cached) {
-      setReportsData(cached.data);
+      setReportsData(cached);
       setIsLoading(false);
     } else {
       setIsLoading(true);
@@ -307,11 +104,11 @@ const ReportsTab = memo(({ embedded = true }: ReportsTabProps) => {
     setError("");
 
     try {
-      const reports = await loadCheckInReports(
-        appliedFilters,
+      const reports = await loadCheckInReports(appliedFilters, {
         force,
-        controller.signal,
-      );
+        signal: controller.signal,
+        source: force ? "refresh" : "page",
+      });
       if (requestId !== latestRequestIdRef.current) return;
       setReportsData(reports);
     } catch (err) {
@@ -333,10 +130,9 @@ const ReportsTab = memo(({ embedded = true }: ReportsTabProps) => {
   }, [appliedFilters]);
 
   useEffect(() => {
-    const cacheKey = buildCheckInCacheKey(appliedFilters);
-    const cached = CHECK_IN_CACHE.get(cacheKey);
+    const cached = getCachedCheckInReports(appliedFilters);
     if (cached) {
-      setReportsData(cached.data);
+      setReportsData(cached);
       setIsLoading(false);
     }
     void fetchData(false);
@@ -732,12 +528,13 @@ const ReportsTab = memo(({ embedded = true }: ReportsTabProps) => {
                 padding: 4,
               }}
             >
-              <Image
+              <img
                 src={thumbnailUrl}
                 alt="تصویر چهره"
                 width={42}
                 height={42}
-                unoptimized
+                loading="lazy"
+                decoding="async"
                 style={{
                   width: 42,
                   height: 42,

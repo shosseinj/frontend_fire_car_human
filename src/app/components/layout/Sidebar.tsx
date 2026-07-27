@@ -45,6 +45,35 @@ const AG_GRID_ROUTES = new Set([
 ]);
 
 let attendanceWarmupStarted = false;
+let attendanceDataWarmupPromise: Promise<unknown> | null = null;
+
+const canPrefetchAttendanceData = (): boolean => {
+  if (typeof navigator === "undefined") return false;
+  const connection = (navigator as Navigator & {
+    connection?: { saveData?: boolean; effectiveType?: string };
+  }).connection;
+  if (connection?.saveData) return false;
+  return connection?.effectiveType !== "slow-2g" && connection?.effectiveType !== "2g";
+};
+
+const warmupAttendanceData = (): Promise<unknown> => {
+  if (attendanceDataWarmupPromise) return attendanceDataWarmupPromise;
+  attendanceDataWarmupPromise = import(
+    "../../attendance-reports/services/checkInReports"
+  )
+    .then(({ prefetchDefaultCheckInReports }) => prefetchDefaultCheckInReports())
+    .catch((error) => {
+      attendanceDataWarmupPromise = null;
+      throw error;
+    });
+  return attendanceDataWarmupPromise;
+};
+
+const warmupAttendanceExperience = async (includeData: boolean): Promise<void> => {
+  const tasks: Promise<unknown>[] = [warmupAGGridTable()];
+  if (includeData) tasks.push(warmupAttendanceData());
+  await Promise.all(tasks);
+};
 
 const normalizeMenuSearch = (value: string) =>
   value
@@ -175,7 +204,11 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
   // signals intent by hovering or focusing a concrete destination.
   const prefetchPath = useCallback(
     (path: string) => {
-      if (AG_GRID_ROUTES.has(path)) {
+      if (path === "/attendance-reports") {
+        void warmupAttendanceExperience(true).catch((error) => {
+          console.warn("[Sidebar] Attendance warmup failed:", error);
+        });
+      } else if (AG_GRID_ROUTES.has(path)) {
         void warmupAGGridTable().catch((error) => {
           console.warn("[Sidebar] AG Grid warmup failed:", error);
         });
@@ -186,25 +219,31 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
   );
 
   useEffect(() => {
-    if (attendanceWarmupStarted || pathname === "/attendance-reports") return;
+    if (
+      attendanceWarmupStarted ||
+      pathname === "/attendance-reports" ||
+      !user
+    ) {
+      return;
+    }
 
     const warmup = () => {
       if (attendanceWarmupStarted) return;
       attendanceWarmupStarted = true;
-      void warmupAGGridTable().catch((error) => {
-        console.warn("[Sidebar] AG Grid idle warmup failed:", error);
+      void warmupAttendanceExperience(canPrefetchAttendanceData()).catch((error) => {
+        console.warn("[Sidebar] Attendance idle warmup failed:", error);
       });
       router.prefetch("/attendance-reports");
     };
 
     if (typeof window.requestIdleCallback === "function") {
-      const idleId = window.requestIdleCallback(warmup, { timeout: 1_500 });
+      const idleId = window.requestIdleCallback(warmup, { timeout: 2_500 });
       return () => window.cancelIdleCallback(idleId);
     }
 
-    const timeoutId = window.setTimeout(warmup, 800);
+    const timeoutId = window.setTimeout(warmup, 1_200);
     return () => window.clearTimeout(timeoutId);
-  }, [pathname, router]);
+  }, [pathname, router, user]);
 
   const handleLogout = async () => {
     try {

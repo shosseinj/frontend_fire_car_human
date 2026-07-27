@@ -10,6 +10,7 @@ const gridIndex = await read("src/app/components/ui/ag-grid-table/index.tsx");
 const legacyGrid = await read("src/app/components/ui/AGGridTable.tsx");
 const attendance = await read("src/app/attendance-reports/page.tsx");
 const checkIn = await read("src/app/attendance-reports/components/CheckInTab.tsx");
+const checkInService = await read("src/app/attendance-reports/services/checkInReports.ts");
 const personModal = await read("src/app/components/modals/PersonModal.tsx");
 const authProvider = await read("src/app/providers/AuthProvider.tsx");
 const runtime = await read("src/app/components/ui/ag-grid-table/agGridRuntime.ts");
@@ -29,7 +30,7 @@ check("Default attendance tab is eager", attendance.includes('import CheckInTab 
 check("Secondary attendance tabs stay lazy", attendance.includes('dynamic(() => import("./components/TimesheetTab")'), "Heavy inactive tabs remain code-split.");
 check("Check-in grid is eager inside the tab", checkIn.includes('import AGGridTable from "../../components/ui/ag-grid-table"'), "Avoid nested dynamic waterfall.");
 check("Check-in defaults to last month", checkIn.includes("() => ({ ...DEFAULT_CHECK_IN_FILTERS })") && !checkIn.includes("lastCheckInFilters"), "Every fresh entry must request last_month without clicking Apply.");
-check("Aborted check-in requests are not reused", checkIn.includes("existing?.signal?.aborted") && checkIn.includes("CHECK_IN_INFLIGHT.get(key) === entry"), "React Strict Mode must start a replacement request after aborting the first mount.");
+check("Aborted check-in subscribers do not cancel shared requests", checkInService.includes("waitForSharedRequest") && checkInService.includes("controller: AbortController") && checkInService.includes("CHECK_IN_INFLIGHT.get(key) === entry"), "React Strict Mode cleanup should stop only the subscriber while the shared request continues.");
 check("AG Grid is warmed in the background", gridWarmup.includes('import("./index")') && sidebar.includes("warmupAGGridTable") && sidebar.includes('router.prefetch("/attendance-reports")'), "Heavy shared grid code should compile before the user opens attendance.");
 check("Turbopack dev cache is persistent", nextConfig.includes("turbopackFileSystemCacheForDev: true"), "Warm AG Grid compiler artifacts should survive dev-server restarts.");
 check("Check-in click lookup is indexed", checkIn.includes("reportsById") && !checkIn.includes("reportsData.find("), "Interactions should not scan all rows.");
