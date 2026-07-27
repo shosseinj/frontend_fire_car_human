@@ -66,14 +66,15 @@ export default function VideosPage() {
 
     try {
       const nextCameras = await fetchSourceVideoRecords({ cache: "no-store" });
-      const enabledCameras = nextCameras.filter((camera) => camera.enabled);
+      const aiCameras = nextCameras.filter((camera) => camera.tasks.length > 0);
+      const enabledCameras = aiCameras.filter((camera) => camera.enabled);
       const enabledCameraIds = new Set(
         enabledCameras.map((camera) => camera.id),
       );
       const shouldInitializeGrid = !hasInitializedGridRef.current;
       hasInitializedGridRef.current = true;
 
-      setCameras(nextCameras);
+      setCameras(aiCameras);
       setCameraLoadError(null);
       setGridSlots((previousSlots) => {
         const nextSlots = previousSlots.map((cameraId) =>
@@ -301,7 +302,7 @@ export default function VideosPage() {
   };
 
   return (
-    <Layout title="🎥 دیوار ویدیویی" subtitle="مدیریت و مشاهده زنده دوربین‌ها" showHeader={true} showFooter={true}>
+    <Layout title="🎥 دیوار ویدیویی هوشمند" subtitle="مشاهده زنده منابع دارای پردازش هوش مصنوعی" showHeader={true} showFooter={true}>
       <div style={{ display: "flex", height: "100%", minHeight: 0, gap: "16px", position: "relative", overflow: "hidden" }}>
         {/* Left Sidebar - Camera List */}
         {isSidebarOpen && (

@@ -55,6 +55,7 @@ export type DetectionPerson = {
 type RawDetection = Partial<DetectionPerson> & {
   id?: number;
   face_image_base64?: string | null;
+  body_image_base64?: string | null;
   classification?: LogConfidenceGroup;
 };
 
@@ -72,8 +73,9 @@ const base64ToImageUrl = (base64: string): string => {
 };
 
 const getDetectionImage = (item: RawDetection): string => {
+  if (item.body_image_base64) return base64ToImageUrl(item.body_image_base64);
   if (item.face_image_base64) return base64ToImageUrl(item.face_image_base64);
-  return logFaceUrl(item) || "";
+  return logBodyUrl(item) || logFaceUrl(item) || "";
 };
 
 const isValidSide = (value: unknown): value is LogCategory =>

@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, useCallback } from "react";
-import { useVideoStream } from "../hooks/useVideoStream";
+import { useVideoStream, type VideoStreamMode } from "../hooks/useVideoStream";
 import { useTheme } from "../../providers/ThemeProvider";
 
 interface VideoPlayerProps {
@@ -11,6 +11,8 @@ interface VideoPlayerProps {
   onClick?: () => void;
   onRemove?: () => void; // NEW: callback to remove from grid
   hideHeader?: boolean;
+  streamMode?: VideoStreamMode;
+  routeBase?: string;
 }
 
 interface ContextMenuState {
@@ -19,14 +21,14 @@ interface ContextMenuState {
   y: number;
 }
 
-export default function VideoPlayer({ cameraId, title, compact = false, isSpotlight = false, onClick, onRemove, hideHeader = false }: VideoPlayerProps) {
+export default function VideoPlayer({ cameraId, title, compact = false, isSpotlight = false, onClick, onRemove, hideHeader = false, streamMode = "ai", routeBase = "/videos" }: VideoPlayerProps) {
   const imgRef = useRef<HTMLImageElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const previousUrlRef = useRef<string | null>(null);
   const [hasReceivedFrame, setHasReceivedFrame] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [contextMenu, setContextMenu] = useState<ContextMenuState>({ visible: false, x: 0, y: 0 });
-  const { isConnected, isLoading, error, fps, frame, reconnect } = useVideoStream(cameraId);
+  const { isConnected, isLoading, error, fps, frame, reconnect } = useVideoStream(cameraId, streamMode);
   const { theme } = useTheme();
 
   // Reset the displayed image when the selected camera changes.
@@ -145,18 +147,18 @@ export default function VideoPlayer({ cameraId, title, compact = false, isSpotli
 
   // Open in new tab
   const openInNewTab = useCallback(() => {
-    const url = `${window.location.origin}/videos?camera=${cameraId}`;
+    const url = `${window.location.origin}${routeBase}?camera=${encodeURIComponent(cameraId)}`;
     window.open(url, "_blank");
-  }, [cameraId]);
+  }, [cameraId, routeBase]);
 
   // Copy camera link
   const copyCameraLink = useCallback(() => {
-    const url = `${window.location.origin}/videos?camera=${cameraId}`;
+    const url = `${window.location.origin}${routeBase}?camera=${encodeURIComponent(cameraId)}`;
     navigator.clipboard.writeText(url).then(() => {
       // Show brief success feedback
       console.log("✅ Link copied:", url);
     });
-  }, [cameraId]);
+  }, [cameraId, routeBase]);
 
   // Download current frame
   const downloadFrame = useCallback(() => {

@@ -9,6 +9,7 @@ export interface Detection {
   confidence: number;
   detection_time: string;
   face_image_base64?: string | null;
+  body_image_base64?: string | null;
   face_image_url?: string | null;
   face_image_path?: string | null;
   face_thumbnail?: string | null;

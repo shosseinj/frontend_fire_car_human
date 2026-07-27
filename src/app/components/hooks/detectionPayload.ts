@@ -113,6 +113,7 @@ export const normalizeDetectionPayload = (value: unknown): Detection | null => {
 
   const stringFields: Array<keyof Detection> = [
     "face_image_base64",
+    "body_image_base64",
     "face_image_url",
     "face_image_path",
     "face_thumbnail",

@@ -222,7 +222,7 @@ export default function TaskManagementPage() {
     setIsSaving(true);
     try {
       const selectedSource = sources.find((source) => matchesProcessingSourceIdentifier(source, draft.sourceId));
-      if (!selectedSource?.sourceUri) throw new Error("منبع پردازشی انتخاب‌شده معتبر نیست");
+      if (!selectedSource?.sourceApiId) throw new Error("منبع پردازشی انتخاب‌شده معتبر نیست");
 
       const sourceChanged = Boolean(
         task.sourceId && !matchesProcessingSourceIdentifier(selectedSource, task.sourceId),
@@ -270,7 +270,7 @@ export default function TaskManagementPage() {
           if (sourceChanged && task.sourceId && matchesProcessingSourceIdentifier(source, task.sourceId)) {
             return {
               ...source,
-              enabled: false,
+              enabled: source.enabled,
               tasks: [],
               metadata: { ...source.metadata, task_managed: false },
             };

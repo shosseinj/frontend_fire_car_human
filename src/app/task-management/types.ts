@@ -69,6 +69,8 @@ export type ProcessingSource = {
   frameHeight?: number;
   metadata: Record<string, unknown>;
   effectiveSettings: Record<string, unknown>;
+  createdAt?: string;
+  updatedAt?: string;
 };
 
 export const matchesProcessingSourceIdentifier = (
@@ -139,4 +141,37 @@ export const readDrawOptionsFromMetadata = (
     if (typeof metadata[key] === "boolean") next[key] = metadata[key] as boolean;
   });
   return next;
+};
+
+export const getProcessingSourceIdentifier = (source: ProcessingSource): string =>
+  source.id || (source.sourceApiId ? `source:${source.sourceApiId}` : source.runtimeSourceId ?? source.sourceUri ?? "");
+
+export const processingSourceToTaskItem = (source: ProcessingSource): TaskItem | null => {
+  const enabledProcesses = source.tasks
+    .map((task) => BACKEND_TASK_TO_PROCESSING[task])
+    .filter((process): process is ProcessingType => Boolean(process));
+  const explicitlyManaged = source.metadata.task_managed === true;
+  if (enabledProcesses.length === 0 && !explicitlyManaged) return null;
+
+  const thresholds: TaskThresholds = { ...DEFAULT_THRESHOLDS };
+  (Object.keys(thresholds) as TaskThresholdKey[]).forEach((key) => {
+    const value = source.effectiveSettings[key];
+    if (typeof value === "number") thresholds[key] = clampThreshold(value);
+  });
+
+  const now = new Date().toISOString();
+  return {
+    id: `task:${source.sourceApiId ?? source.id}`,
+    title: typeof source.metadata.task_title === "string" && source.metadata.task_title.trim()
+      ? source.metadata.task_title.trim()
+      : source.name,
+    sourceType: source.type,
+    sourceId: getProcessingSourceIdentifier(source),
+    sourceName: source.name,
+    enabledProcesses,
+    thresholds,
+    drawOptions: readDrawOptionsFromMetadata(source.metadata),
+    createdAt: source.createdAt ?? now,
+    updatedAt: source.updatedAt ?? source.createdAt ?? now,
+  };
 };

@@ -2,7 +2,7 @@
 "use client";
 
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import AGGridTable from "../../components/ui/ag-grid-table/dist";
+import AGGridTable from "../../components/ui/ag-grid-table";
 import { TableActionButton } from "../../components/ui/TableActionButton";
 import type { AGGridColumn } from "../../components/ui/ag-grid-table/types";
 import RequestModal from "../../components/modals/RequestModal";

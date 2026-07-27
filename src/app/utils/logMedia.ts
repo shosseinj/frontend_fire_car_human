@@ -9,10 +9,14 @@ export type LogMediaLike = {
   face_thumbnail?: string | null;
   face_image_base64?: string | null;
   face_image?: string | null;
+  face_crop_url?: string | null;
   body_image_url?: string | null;
   body_image_path?: string | null;
   body_thumbnail?: string | null;
   body_image?: string | null;
+  body_image_base64?: string | null;
+  person_image?: string | null;
+  person_image_url?: string | null;
   snapshot_image_url?: string | null;
   snapshot_url?: string | null;
   snapshot_path?: string | null;
@@ -20,6 +24,11 @@ export type LogMediaLike = {
   snapshot_image?: string | null;
   plate_crop_path?: string | null;
   reference_image?: string | null;
+  reference_image_base64?: string | null;
+  reference_image_url?: string | null;
+  reference_face_url?: string | null;
+  ref_image_url?: string | null;
+  ref_img_url?: string | null;
   full_frame_url?: string | null;
   full_frame_path?: string | null;
   image_url?: string | null;
@@ -69,7 +78,7 @@ export const resolveMediaPath = (value?: string | null): string | null => {
 };
 
 export const logFaceUrl = (log: LogMediaLike): string | null => {
-  const explicit = resolveMediaPath(log.face_image) || resolveMediaPath(log.face_thumbnail) || resolveMediaPath(log.face_image_url) || base64ToDataUrl(log.face_image_base64) || resolveMediaPath(log.face_image_path);
+  const explicit = resolveMediaPath(log.face_image) || resolveMediaPath(log.face_crop_url) || resolveMediaPath(log.face_thumbnail) || resolveMediaPath(log.face_image_url) || base64ToDataUrl(log.face_image_base64) || resolveMediaPath(log.face_image_path);
   if (explicit) return explicit;
   const id = getLogId(log);
   return id ? `${URLs.fastapi.logs}/${id}/face` : null;
@@ -77,7 +86,10 @@ export const logFaceUrl = (log: LogMediaLike): string | null => {
 
 export const logBodyUrl = (log: LogMediaLike): string | null => {
   const explicit =
+    base64ToDataUrl(log.body_image_base64) ||
     resolveMediaPath(log.body_image) ||
+    resolveMediaPath(log.person_image) ||
+    resolveMediaPath(log.person_image_url) ||
     resolveMediaPath(log.body_thumbnail) ||
     resolveMediaPath(log.body_image_url) ||
     resolveMediaPath(log.body_image_path) ||
@@ -120,7 +132,12 @@ export const logSnapshotUrl = (log: LogMediaLike): string | null => {
 };
 
 export const logReferenceUrl = (log: LogMediaLike): string | null =>
-  resolveMediaPath(log.reference_image);
+  base64ToDataUrl(log.reference_image_base64) ||
+  resolveMediaPath(log.reference_image) ||
+  resolveMediaPath(log.reference_image_url) ||
+  resolveMediaPath(log.reference_face_url) ||
+  resolveMediaPath(log.ref_image_url) ||
+  resolveMediaPath(log.ref_img_url);
 
 export const logFaceVideoUrl = (log: LogMediaLike): string | null => {
   const explicit = resolveMediaPath(log.face_video_url);

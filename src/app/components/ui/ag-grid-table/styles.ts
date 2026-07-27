@@ -7163,4 +7163,104 @@ body.dark .ag-grid-table-root .ag-details-grid,
   align-content: center !important;
 }
 
+
+/* Production responsive toolbar override: keep the existing control order, wrap instead of scrolling. */
+.ag-grid-table-root,
+.ag-grid-table-root .ag-grid-table-container,
+.ag-grid-table-root .ag-grid-table-wrapper {
+  min-width: 0 !important;
+  max-width: 100% !important;
+}
+
+.ag-grid-table-root .ag-grid-table-toolbar {
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  align-content: flex-start !important;
+  overflow-x: hidden !important;
+  overflow-y: visible !important;
+  white-space: normal !important;
+  scrollbar-width: none !important;
+}
+
+.ag-grid-table-root .ag-grid-table-toolbar::-webkit-scrollbar {
+  display: none !important;
+}
+
+.ag-grid-table-root .ag-grid-table-toolbar > *,
+.ag-grid-table-root .ag-grid-table-toolbar > div:last-child,
+.ag-grid-table-root .ag-grid-table-toolbar .ag-grid-table-toolbar-search-controls,
+.ag-grid-table-root .ag-grid-table-toolbar .ag-grid-table-search-controls,
+.ag-grid-table-root .ag-grid-table-font-controls,
+.ag-grid-table-root .ag-grid-table-saved-views {
+  min-width: 0 !important;
+  max-width: 100% !important;
+  flex-shrink: 1 !important;
+  flex-wrap: wrap !important;
+  white-space: normal !important;
+}
+
+.ag-grid-table-root .ag-grid-table-toolbar > div:last-child {
+  flex: 1 1 520px !important;
+  justify-content: flex-end !important;
+}
+
+.ag-grid-table-root .ag-grid-table-toolbar .ag-grid-table-toolbar-search-controls,
+.ag-grid-table-root .ag-grid-table-toolbar .ag-grid-table-search-controls {
+  display: flex !important;
+  flex: 1 1 420px !important;
+  width: auto !important;
+  overflow: visible !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+}
+
+.ag-grid-table-root .ag-grid-table-toolbar .ag-grid-table-quick-search,
+.ag-grid-table-root .ag-grid-table-toolbar .ag-grid-table-column-search-inline,
+.ag-grid-table-root .ag-grid-table-toolbar-search-controls .ag-grid-table-quick-search,
+.ag-grid-table-root .ag-grid-table-toolbar-search-controls .ag-grid-table-column-search-inline {
+  width: auto !important;
+  min-width: min(100%, 150px) !important;
+  max-width: 100% !important;
+  flex: 1 1 180px !important;
+}
+
+.ag-grid-table-root .ag-grid-table-toolbar .ag-grid-table-column-search-inline,
+.ag-grid-table-root .ag-grid-table-toolbar-search-controls .ag-grid-table-column-search-inline {
+  flex-basis: 260px !important;
+}
+
+.ag-grid-table-root .ag-grid-table-toolbar button,
+.ag-grid-table-root .ag-grid-table-toolbar input,
+.ag-grid-table-root .ag-grid-table-toolbar select {
+  max-width: 100% !important;
+}
+
+.ag-grid-table-root .ag-grid-table-saved-views input,
+.ag-grid-table-root .ag-grid-table-saved-views select {
+  width: auto !important;
+  min-width: min(100%, 130px) !important;
+  max-width: 100% !important;
+  flex: 1 1 140px !important;
+}
+
+@media (max-width: 760px) {
+  .ag-grid-table-root .ag-grid-table-toolbar,
+  .ag-grid-table-root .ag-grid-table-toolbar > div:last-child,
+  .ag-grid-table-root .ag-grid-table-toolbar .ag-grid-table-toolbar-search-controls,
+  .ag-grid-table-root .ag-grid-table-toolbar .ag-grid-table-search-controls {
+    gap: 6px !important;
+  }
+
+  .ag-grid-table-root .ag-grid-table-toolbar > div:last-child,
+  .ag-grid-table-root .ag-grid-table-toolbar .ag-grid-table-toolbar-search-controls,
+  .ag-grid-table-root .ag-grid-table-toolbar .ag-grid-table-search-controls {
+    flex-basis: 100% !important;
+    width: 100% !important;
+  }
+}
+
 `;

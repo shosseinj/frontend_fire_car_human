@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { URLs, buildUrl } from "../../config/urls";
 import { authFetch } from "../../providers/AuthProvider";
 import {
+  simpleVideoWallManager,
   websocketManager,
   type BroadcastFrame,
 } from "../../services/websocketManager";
@@ -132,7 +133,12 @@ interface UseVideoStreamReturn {
   reconnect: () => void;
 }
 
-export function useVideoStream(cameraId: string): UseVideoStreamReturn {
+export type VideoStreamMode = "ai" | "simple";
+
+export function useVideoStream(
+  cameraId: string,
+  streamMode: VideoStreamMode = "ai",
+): UseVideoStreamReturn {
   const [isConnected, setIsConnected] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -142,6 +148,8 @@ export function useVideoStream(cameraId: string): UseVideoStreamReturn {
   const frameCountRef = useRef(0);
   const lastFpsUpdateRef = useRef(0);
   const hasFrameRef = useRef(false);
+
+  const selectedManager = streamMode === "simple" ? simpleVideoWallManager : websocketManager;
 
   useEffect(() => {
     let active = true;
@@ -162,7 +170,7 @@ export function useVideoStream(cameraId: string): UseVideoStreamReturn {
       };
     }
 
-    const unsubscribeFromFrames = websocketManager.subscribe(
+    const unsubscribeFromFrames = selectedManager.subscribe(
       normalizedCameraId,
       (nextFrame) => {
         if (!active) return;
@@ -184,7 +192,7 @@ export function useVideoStream(cameraId: string): UseVideoStreamReturn {
       },
     );
 
-    const unsubscribeFromStatus = websocketManager.subscribeToStatus(
+    const unsubscribeFromStatus = selectedManager.subscribeToStatus(
       (snapshot) => {
         if (!active) return;
 
@@ -213,7 +221,7 @@ export function useVideoStream(cameraId: string): UseVideoStreamReturn {
       unsubscribeFromStatus();
       unsubscribeFromFrames();
     };
-  }, [cameraId]);
+  }, [cameraId, selectedManager]);
 
   const reconnect = useCallback(() => {
     frameCountRef.current = 0;
@@ -223,8 +231,8 @@ export function useVideoStream(cameraId: string): UseVideoStreamReturn {
     setIsLoading(true);
     setError(null);
     setFps(0);
-    websocketManager.reconnect();
-  }, []);
+    selectedManager.reconnect();
+  }, [selectedManager]);
 
   return { isConnected, isLoading, error, fps, frame, reconnect };
 }

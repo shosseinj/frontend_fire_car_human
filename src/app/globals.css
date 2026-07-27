@@ -4893,3 +4893,19 @@ a:focus-visible,
     transition: none !important;
   }
 }
+
+/* AG Grid page containment: toolbars wrap on narrow/zoomed displays instead of widening the page. */
+.ag-grid-table-root,
+.ag-grid-table-container,
+.ag-grid-table-wrapper {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.ag-grid-table-root .ag-grid-table-toolbar {
+  max-width: 100%;
+  min-width: 0;
+  flex-wrap: wrap;
+  overflow-x: hidden;
+}
+

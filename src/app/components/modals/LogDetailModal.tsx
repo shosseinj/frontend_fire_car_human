@@ -41,6 +41,7 @@ import {
   getLogId,
   logBodyUrl,
   logFaceUrl,
+  logReferenceUrl,
   logFaceVideoUrl,
   logSnapshotUrl,
   logUnknownFacesUrl,
@@ -653,7 +654,7 @@ export default function LogDetailModal({
     const face = logFaceUrl(resolvedLog);
     const body = logBodyUrl(resolvedLog);
     const snapshot = logSnapshotUrl(resolvedLog);
-    const reference = resolveImage(resolvedLog.reference_image);
+    const reference = logReferenceUrl(resolvedLog);
     const unknown = logUnknownFacesUrl(resolvedLog);
 
     return [

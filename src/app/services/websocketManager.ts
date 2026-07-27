@@ -59,6 +59,7 @@ export interface BroadcastDetectionSummary {
   confidence: number;
   detection_time: string;
   face_image_base64?: string | null;
+  body_image_base64?: string | null;
   access_granted?: boolean | null;
   counts_for_attendance?: boolean | null;
   classification: BroadcastDetectionClassification;
@@ -108,7 +109,7 @@ const parseFrameHeader = (value: unknown): BroadcastFrameHeader => {
     sourceId.length === 0 ||
     typeof frameIndex !== "number" ||
     !Number.isFinite(frameIndex) ||
-    !isStringArray(tasks)
+    (tasks !== undefined && !isStringArray(tasks))
   ) {
     throw new Error("Incomplete broadcast frame header");
   }
@@ -116,7 +117,7 @@ const parseFrameHeader = (value: unknown): BroadcastFrameHeader => {
   return {
     source_id: sourceId,
     frame_index: frameIndex,
-    tasks,
+    tasks: tasks ?? [],
   };
 };
 
@@ -213,6 +214,7 @@ export const parseBroadcastDetection = (
   const stringFields = [
     "full_name",
     "face_image_base64",
+    "body_image_base64",
     "room_name",
     "camera_name",
     "section_name",
@@ -337,7 +339,7 @@ const parseCameraChangedEvent = (value: unknown): CameraChangedEvent | null => {
   };
 };
 
-class WebSocketManager {
+export class WebSocketManager {
   private socket: WebSocket | null = null;
   private readonly frameListeners = new Map<string, Set<FrameListener>>();
   private readonly statusListeners = new Set<StatusListener>();
@@ -355,7 +357,10 @@ class WebSocketManager {
     closeReason: null,
   };
 
-  constructor(private readonly url: string) {}
+  constructor(
+    private readonly url: string,
+    private readonly connectionLabel = "پخش زنده دوربین و لاگ‌ها",
+  ) {}
 
   subscribe(sourceId: string, listener: FrameListener): () => void {
     const normalizedSourceId = sourceId.trim();
@@ -510,7 +515,7 @@ class WebSocketManager {
 
     socket.onerror = () => {
       if (this.socket !== socket) return;
-      this.updateSnapshot({ error: "خطا در اتصال زنده دوربین و لاگ‌ها" });
+      this.updateSnapshot({ error: `خطا در اتصال ${this.connectionLabel}` });
     };
 
     socket.onclose = (event) => {
@@ -522,11 +527,11 @@ class WebSocketManager {
 
       const error =
         event.code === 1013
-          ? "پخش زنده دوربین و لاگ‌ها در سمت سرور غیرفعال است"
+          ? `${this.connectionLabel} در سمت سرور غیرفعال است`
           : event.reason ||
             (event.code === 1000
               ? "اتصال زنده توسط سرور بسته شد"
-              : "اتصال زنده دوربین و لاگ‌ها قطع شد");
+              : `اتصال ${this.connectionLabel} قطع شد`);
 
       this.updateSnapshot({
         state: "disconnected",
@@ -683,4 +688,10 @@ class WebSocketManager {
 
 export const websocketManager = new WebSocketManager(
   URLs.websocket.broadcast,
+  "پخش زنده دوربین و لاگ‌ها",
+);
+
+export const simpleVideoWallManager = new WebSocketManager(
+  URLs.websocket.videoWall,
+  "دیوار ویدیویی ساده",
 );

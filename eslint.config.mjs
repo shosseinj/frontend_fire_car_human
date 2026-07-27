@@ -15,6 +15,13 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    "src/app/components/ui/ag-grid-table/dist/**",
+    "src/app/components/ui/ag-grid-table/docs/**",
+    "src/app/components/ui/ag-grid-table/examples/**",
+    "src/app/components/ui/ag-grid-table/.storybook/**",
+    "src/app/components/ui/ag-grid-table/**/*.test.{ts,tsx}",
+    "src/app/components/ui/ag-grid-table/**/*.example.tsx",
+    "src/stories/**",
   ]),
   ...storybook.configs["flat/recommended"]
 ]);

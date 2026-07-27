@@ -118,6 +118,7 @@ export const URLs = {
   websocket: {
     base: BASE_URLS.WEBSOCKET,
     broadcast: `${BASE_URLS.WEBSOCKET}/api/v1/broadcast/ws`,
+    videoWall: `${BASE_URLS.WEBSOCKET}/api/v1/video-wall/ws?wall=true`,
   },
 };
 

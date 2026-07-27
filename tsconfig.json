@@ -13,24 +13,29 @@
     "isolatedModules": true,
     "jsx": "react-jsx",
     "incremental": true,
-    "plugins": [
-      {
-        "name": "next"
-      }
-    ],
-    "paths": {
-      "@/*": ["./src/*"]
-    },
+    "plugins": [{ "name": "next" }],
+    "paths": { "@/*": ["./src/*"] },
     "typeRoots": ["./node_modules/@types", "./src/types"]
   },
   "include": [
     "next-env.d.ts",
-    "src/types/**/*.d.ts", // Add this line
-    "**/*.ts",
-    "**/*.tsx",
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    "src/**/*.d.ts",
+    "*.ts",
+    "*.mts",
     ".next/types/**/*.ts",
-    ".next/dev/types/**/*.ts",
-    "**/*.mts"
+    ".next/dev/types/**/*.ts"
   ],
-  "exclude": ["node_modules"]
+  "exclude": [
+    "node_modules",
+    "src/app/components/ui/ag-grid-table/dist/**",
+    "src/app/components/ui/ag-grid-table/.storybook/**",
+    "src/app/components/ui/ag-grid-table/docs/**",
+    "src/app/components/ui/ag-grid-table/examples/**",
+    "src/app/components/ui/ag-grid-table/**/*.test.ts",
+    "src/app/components/ui/ag-grid-table/**/*.test.tsx",
+    "src/app/components/ui/ag-grid-table/**/*.example.tsx",
+    "src/stories/**"
+  ]
 }
