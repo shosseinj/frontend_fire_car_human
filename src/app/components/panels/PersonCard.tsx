@@ -2,7 +2,7 @@
 
 "use client";
 
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTheme } from "../../providers/ThemeProvider";
 import { logBodyUrl, logFaceUrl, logSnapshotUrl, LogMediaLike, withMediaVersion } from "../../utils/logMedia";
@@ -12,6 +12,7 @@ import { isJalaliDateTimeValue, jalaliToGregorian, parseDateTimeValue } from "..
 const WEBSOCKET_JALALI_TIME_ZONE = "Asia/Tehran";
 const JALALI_DATE_TIME_PARTS_PATTERN =
   /^(1[2-5]\d{2})[/-](\d{1,2})[/-](\d{1,2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?$/;
+const PERSON_CARD_IMAGE_TIMEOUT_MS = 12_000;
 
 const timezonePartsFormatter = new Intl.DateTimeFormat("en-US", {
   timeZone: WEBSOCKET_JALALI_TIME_ZONE,
@@ -250,6 +251,28 @@ const PersonCard: React.FC<PersonCardProps> = ({
   const imageLoaded = imageStatus.url === displayImageUrl && imageStatus.loaded;
   const imageError = imageStatus.url === displayImageUrl && imageStatus.error;
 
+  const handleImageFailure = useCallback(() => {
+    if (imageCandidateIndex + 1 < imageCandidates.length) {
+      setImageStatus({ url: "", loaded: false, error: false });
+      setImageCandidateIndex((currentIndex) =>
+        currentIndex === imageCandidateIndex ? currentIndex + 1 : currentIndex,
+      );
+      return;
+    }
+
+    setImageStatus({ url: displayImageUrl, loaded: false, error: true });
+  }, [displayImageUrl, imageCandidateIndex, imageCandidates.length]);
+
+  useEffect(() => {
+    if (!displayImageUrl || imageLoaded || imageError) return;
+
+    const timeoutId = window.setTimeout(
+      handleImageFailure,
+      PERSON_CARD_IMAGE_TIMEOUT_MS,
+    );
+    return () => window.clearTimeout(timeoutId);
+  }, [displayImageUrl, handleImageFailure, imageError, imageLoaded]);
+
   const localDetectionDateTime = useMemo(
     () => getLocalDetectionDateTime(person.detection_time),
     [person.detection_time],
@@ -378,15 +401,20 @@ const PersonCard: React.FC<PersonCardProps> = ({
               key={displayImageUrl}
               src={displayImageUrl}
               alt={displayName}
-              loading="lazy"
+              loading={
+                displayImageUrl.startsWith("data:") || displayImageUrl.startsWith("blob:")
+                  ? "eager"
+                  : "lazy"
+              }
               decoding="async"
               style={{
                 width: "100%",
                 height: "100%",
                 objectFit: "cover",
                 objectPosition: selectedBodyThumbnail ? "50% 12%" : "50% 30%",
-                display: imageLoaded ? "block" : "none",
-                transition: "transform 400ms ease, filter 300ms ease",
+                display: "block",
+                opacity: imageLoaded ? 1 : 0,
+                transition: "opacity 180ms ease, transform 400ms ease, filter 300ms ease",
                 transformOrigin: selectedBodyThumbnail ? "50% 12%" : "50% 30%",
                 transform: hovered ? "scale(1.02)" : "scale(1)",
                 filter: hovered ? "brightness(1.15) saturate(1.1)" : "brightness(1) saturate(1)",
@@ -394,14 +422,7 @@ const PersonCard: React.FC<PersonCardProps> = ({
               onLoad={() =>
                 setImageStatus({ url: displayImageUrl, loaded: true, error: false })
               }
-              onError={() => {
-                if (imageCandidateIndex + 1 < imageCandidates.length) {
-                  setImageCandidateIndex((currentIndex) => currentIndex + 1);
-                  setImageStatus({ url: "", loaded: false, error: false });
-                  return;
-                }
-                setImageStatus({ url: displayImageUrl, loaded: false, error: true });
-              }}
+              onError={handleImageFailure}
             />
             {!imageLoaded && (
               <div

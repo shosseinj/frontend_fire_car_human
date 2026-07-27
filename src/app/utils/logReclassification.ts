@@ -4,48 +4,27 @@ import { authFetch } from "../providers/AuthProvider";
 import type { LogConfidenceGroup } from "./logConfidence";
 
 export type LogPersonUpdatePayload = {
-  person?: string;
-  confidence?: number;
-  personnel_id?: number;
+  person: string;
 };
 
-
-export function confidenceForLogGroup(
-  classification: LogConfidenceGroup,
-  thresholds: { lowLevel: number; highLevel: number },
-): number {
-  const low = Math.min(1, Math.max(0, Number(thresholds.lowLevel) || 0));
-  const high = Math.min(1, Math.max(low, Number(thresholds.highLevel) || low));
-
-  if (classification === "known") return high;
-  if (classification === "unknown") return Math.max(0, low - 0.01);
-  if (high > low) return low + (high - low) / 2;
-  return Math.min(1, low + 0.01);
-}
-
 export function buildLogCategoryUpdatePayload(
-  log: Pick<Detection, "person" | "personnel_id">,
   classification: LogConfidenceGroup,
-  thresholds: { lowLevel: number; highLevel: number },
-  personnelId?: number | null,
+  nationalCode?: string | null,
 ): LogPersonUpdatePayload {
-  const confidence = confidenceForLogGroup(classification, thresholds);
-
-  if (classification === "known") {
-    if (!personnelId) throw new Error("برای انتقال به بخش شناخته‌شده انتخاب پرسنل الزامی است.");
-    return { personnel_id: personnelId, confidence };
-  }
-
   if (classification === "unknown") {
-    return { person: "Unknown", confidence };
+    return { person: "unknown" };
   }
 
-  const existingPersonnelId = Number(log.personnel_id);
-  if (Number.isInteger(existingPersonnelId) && existingPersonnelId > 0) {
-    return { personnel_id: existingPersonnelId, confidence };
+  if (classification === "unsure") {
+    throw new Error("بخش نامطمئن فقط به‌صورت خودکار تعیین می‌شود.");
   }
 
-  return { person: log.person?.trim() || "Unknown", confidence };
+  const normalizedNationalCode = nationalCode?.trim();
+  if (!normalizedNationalCode) {
+    throw new Error("برای انتقال به بخش شناخته‌شده انتخاب پرسنل الزامی است.");
+  }
+
+  return { person: normalizedNationalCode };
 }
 
 export type BuildDetectionPatchOptions = {

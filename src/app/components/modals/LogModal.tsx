@@ -471,7 +471,6 @@ const LogModal: React.FC<LogModalProps> = ({
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              personnel_id: selectedPersonnel.id,
               person: selectedNationalCode,
             }),
           },

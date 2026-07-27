@@ -20,7 +20,7 @@ import {
   buildLogCategoryUpdatePayload,
   updateLogPerson,
 } from "../utils/logReclassification";
-import { categoryToConfidenceGroup, formatConfidenceThreshold } from "../utils/logConfidence";
+import { formatConfidenceThreshold } from "../utils/logConfidence";
 import { resolvePersonSelection } from "../utils/logPersonSelection";
 
 const LogDetailModal = dynamic(() => import("../components/modals/LogDetailModal"), {
@@ -28,6 +28,7 @@ const LogDetailModal = dynamic(() => import("../components/modals/LogDetailModal
 });
 
 type LogCategory = "left" | "middle" | "right";
+type ManualTarget = Exclude<LogCategory, "middle">;
 
 type Personnel = {
   id: number;
@@ -45,6 +46,9 @@ type DragPayload = {
 
 const isLogCategory = (value: unknown): value is LogCategory =>
   value === "left" || value === "middle" || value === "right";
+
+const isManualTarget = (value: LogCategory): value is ManualTarget =>
+  value !== "middle";
 
 const parseDragPayload = (rawValue: string): DragPayload => {
   const parsed: unknown = JSON.parse(rawValue);
@@ -157,7 +161,7 @@ export default function LogsPage() {
 
   const handleDrop = async (
     e: React.DragEvent,
-    targetCategory: LogCategory,
+    targetCategory: ManualTarget,
   ) => {
     e.preventDefault();
     setIsDragging(false);
@@ -181,24 +185,16 @@ export default function LogsPage() {
         return;
       }
 
-      const classification = categoryToConfidenceGroup(targetCategory);
       const updated = await updateLogPerson(
         person.id,
-        buildLogCategoryUpdatePayload(
-          person as Detection,
-          classification,
-          thresholds,
-        ),
+        buildLogCategoryUpdatePayload("unknown"),
       );
       updateDetectionInStore(
         person.id,
         buildDetectionPatchFromLogResponse(updated, {
           fallback: person as Detection,
-          classification,
-          personnelId:
-            targetCategory === "middle"
-              ? (Number(person.personnel_id) || null)
-              : null,
+          classification: "unknown",
+          personnelId: null,
         }),
       );
       setDragError(null);
@@ -427,8 +423,12 @@ export default function LogsPage() {
                   opacity: 1,
                 }),
               }}
-              onDragOver={handleDragOver}
-              onDrop={(e) => void handleDrop(e, col.key)}
+              onDragOver={(e) => {
+                if (isManualTarget(col.key)) handleDragOver(e);
+              }}
+              onDrop={(e) => {
+                if (isManualTarget(col.key)) void handleDrop(e, col.key);
+              }}
             >
               {/* Drop zone indicator when dragging */}
               {isDragging && (
@@ -453,7 +453,11 @@ export default function LogsPage() {
                     backdropFilter: "blur(4px)",
                   }}
                 >
-                  <span style={{ background: "rgba(0,0,0,0.7)", padding: "12px 24px", borderRadius: "12px" }}>رها کنید</span>
+                  <span style={{ background: "rgba(0,0,0,0.7)", padding: "12px 24px", borderRadius: "12px" }}>
+                    {col.key === "middle"
+                      ? "بخش نامطمئن فقط به‌صورت خودکار تعیین می‌شود"
+                      : "رها کنید"}
+                  </span>
                 </div>
               )}
 
@@ -645,10 +649,8 @@ export default function LogsPage() {
                     const updated = await updateLogPerson(
                       pendingDrop.person.id,
                       buildLogCategoryUpdatePayload(
-                        pendingDrop.person as Detection,
                         "known",
-                        thresholds,
-                        selectedPerson.id,
+                        selectedPerson.national_code,
                       ),
                     );
                     updateDetectionInStore(

@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { Detection } from "../components/hooks/detectionStore";
-import { buildDetectionPatchFromLogResponse } from "./logReclassification";
+import {
+  buildDetectionPatchFromLogResponse,
+  buildLogCategoryUpdatePayload,
+} from "./logReclassification";
 
 const fallback: Detection = {
   id: 9,
@@ -65,4 +68,31 @@ describe("buildDetectionPatchFromLogResponse", () => {
     expect(patch.full_name).toBeUndefined();
   });
 
+});
+
+
+describe("buildLogCategoryUpdatePayload", () => {
+  it("sends only the selected national code for a known-person move", () => {
+    expect(buildLogCategoryUpdatePayload("known", " 0012345678 ")).toEqual({
+      person: "0012345678",
+    });
+  });
+
+  it("sends the exact unknown marker for an unknown-person move", () => {
+    expect(buildLogCategoryUpdatePayload("unknown")).toEqual({
+      person: "unknown",
+    });
+  });
+
+  it("rejects manual moves to the unsure section", () => {
+    expect(() => buildLogCategoryUpdatePayload("unsure")).toThrow(
+      "بخش نامطمئن فقط به‌صورت خودکار تعیین می‌شود.",
+    );
+  });
+
+  it("requires a national code for known-person moves", () => {
+    expect(() => buildLogCategoryUpdatePayload("known", "  ")).toThrow(
+      "برای انتقال به بخش شناخته‌شده انتخاب پرسنل الزامی است.",
+    );
+  });
 });

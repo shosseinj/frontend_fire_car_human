@@ -13,7 +13,7 @@ import ComboBox from "./components/ui/ComboBox";
 import { URLs } from "./config/urls";
 import { authFetch } from "./providers/AuthProvider";
 import { toastError, toastInfo, toastSuccess } from "./utils/alerts";
-import { categoryToConfidenceGroup, formatConfidenceThreshold, type LogCategory } from "./utils/logConfidence";
+import { formatConfidenceThreshold, type LogCategory } from "./utils/logConfidence";
 import {
   buildDetectionPatchFromLogResponse,
   buildLogCategoryUpdatePayload,
@@ -38,7 +38,7 @@ interface PersonnelOptionSource {
   national_code: string;
 }
 
-type ManualTarget = LogCategory;
+type ManualTarget = Exclude<LogCategory, "middle">;
 type DragState = { person: DetectionPerson; category: LogCategory } | null;
 
 const MAX_CAMERAS_LIMIT = 16;
@@ -222,22 +222,18 @@ export default function Home() {
     if (moveBusyId !== null) return;
     setMoveBusyId(person.id);
     try {
-      const classification = categoryToConfidenceGroup(target);
+      const classification = target === "left" ? "known" : "unknown";
       const payload = buildLogCategoryUpdatePayload(
-        person as Detection,
         classification,
-        thresholds,
-        selectedPerson?.id,
+        selectedPerson?.national_code,
       );
       const updated = await updateLogPerson(person.id, payload);
       const selectedFullName = target === "left"
         ? `${selectedPerson?.fname || ""} ${selectedPerson?.lname || ""}`.trim()
         : undefined;
-      const retainedPersonnelId = target === "middle"
-        ? (Number(person.personnel_id) || null)
-        : target === "left"
-          ? (selectedPerson?.id ?? null)
-          : null;
+      const retainedPersonnelId = target === "left"
+        ? (selectedPerson?.id ?? null)
+        : null;
 
       updateDetectionInStore(
         person.id,
@@ -251,7 +247,6 @@ export default function Home() {
 
       const successMessages: Record<ManualTarget, string> = {
         left: "لاگ به بخش افراد شناخته‌شده منتقل شد.",
-        middle: "لاگ به بخش نامطمئن منتقل شد.",
         right: "لاگ به بخش افراد ناشناس منتقل شد.",
       };
       toastSuccess(successMessages[target]);
@@ -422,10 +417,8 @@ export default function Home() {
           </div>
 
           <div
-            className={`${styles.unsureFrame} ${dragState && dragState.category !== "middle" ? styles.dropReady : ""}`}
-            data-drop-label="رها کنید تا به نامطمئن منتقل شود"
-            onDragOver={(event) => dragState && event.preventDefault()}
-            onDrop={(event) => handleDrop(event, "middle")}
+            className={`${styles.unsureFrame} ${dragState ? styles.dropBlocked : ""}`}
+            data-drop-label="بخش نامطمئن فقط به‌صورت خودکار تعیین می‌شود"
           >
             <PersonPanel
               title="لاگ‌های نامطمئن"
