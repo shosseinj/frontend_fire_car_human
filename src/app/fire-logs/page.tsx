@@ -2,9 +2,8 @@
 
 import { ExternalLink, Flame, Plus, RefreshCw, RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import dynamic from "next/dynamic";
 import Layout from "../components/layout/Layout";
-import LogDetailModal from "../components/modals/LogDetailModal";
-import ManagementModal from "../components/management/ManagementModal";
 import AGGridTable from "../components/ui/ag-grid-table";
 import type { AGGridColumn } from "../components/ui/ag-grid-table/types";
 import ComboBox from "../components/ui/ComboBox";
@@ -19,6 +18,9 @@ import { alertSuccess, showAppAlert, toastApiError, toastError, toastSuccess } f
 import { adminOnlyMessage, canCreateFireLogs, canManageFireLogs, superuserOnlyMessage } from "../utils/permissions";
 import { safeMediaUrl } from "../utils/safeMediaUrl";
 import { FIRE_HAZARD_LABELS, FIRE_SEVERITY_LABELS, formatFireLogDate, formatFireLogDateTime, formatFireLogTime, jalaliLocalToTimezoneIso, normalizeFireLogMediaUrl, parseFireLogConfidence, toJalaliDateValue, toTehranTimeValue } from "./fireLogUtils";
+
+const LogDetailModal = dynamic(() => import("../components/modals/LogDetailModal"), { ssr: false });
+const ManagementModal = dynamic(() => import("../components/management/ManagementModal"), { ssr: false });
 
 const getCameraLabel = (camera: CameraOption) => camera.camera_name?.trim() || camera.name?.trim() || `دوربین ${camera.id}`;
 
@@ -357,17 +359,20 @@ export default function FireLogsPage() {
       </div>
 
 
-      <LogDetailModal
-        isOpen={Boolean(selectedLogDetail)}
-        log={selectedLogDetail}
-        logKind="fire_smoke"
-        onClose={() => setSelectedLogDetail(null)}
-        title="جزئیات کامل لاگ حریق و دود"
-      />
+      {selectedLogDetail && (
+        <LogDetailModal
+          isOpen
+          log={selectedLogDetail}
+          logKind="fire_smoke"
+          onClose={() => setSelectedLogDetail(null)}
+          title="جزئیات کامل لاگ حریق و دود"
+        />
+      )}
 
-      <ManagementModal
+      {modalOpen && (
+        <ManagementModal
         key={editing?.id ?? "create"}
-        open={modalOpen}
+        open
         title={editing ? "ویرایش لاگ حریق و دود" : "ثبت لاگ حریق و دود"}
         description={editing ? "اطلاعات رویداد انتخاب‌شده را اصلاح کنید." : "رویداد تشخیص را با تاریخ و ساعت محلی ثبت کنید."}
         submitLabel={editing ? "ذخیره تغییرات" : "ثبت رویداد"}
@@ -415,7 +420,8 @@ export default function FireLogsPage() {
             <input name="video_url" maxLength={512} defaultValue={editing?.video_url ?? ""} dir="ltr" placeholder="/media/fire/event.mp4" />
           </div>
         </div>
-      </ManagementModal>
+        </ManagementModal>
+      )}
     </Layout>
   );
 }

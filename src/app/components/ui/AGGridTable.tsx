@@ -58,7 +58,7 @@ const AGGridTable: React.FC<AGGridTableProps> = ({
   const gridRef = useRef<HTMLDivElement>(null);
   const gridApiRef = useRef<any>(null);
   const [isAGGridLoaded, setIsAGGridLoaded] = useState(false);
-  const [gridInitialized, setGridInitialized] = useState(false);
+  const gridInitializedRef = useRef(false);
   const [currentPivotMode, setCurrentPivotMode] = useState(pivotMode);
   const [showPivotPanel, setShowPivotPanel] = useState(false);
 
@@ -80,8 +80,13 @@ const AGGridTable: React.FC<AGGridTableProps> = ({
     };
 
     checkAGGrid();
-    const interval = setInterval(checkAGGrid, 500);
-    return () => clearInterval(interval);
+    if ((window as any).agGrid) return;
+
+    const interval = window.setInterval(() => {
+      checkAGGrid();
+      if ((window as any).agGrid) window.clearInterval(interval);
+    }, 500);
+    return () => window.clearInterval(interval);
   }, []);
 
   // Toggle pivot mode
@@ -96,7 +101,8 @@ const AGGridTable: React.FC<AGGridTableProps> = ({
 
   // Initialize grid
   useEffect(() => {
-    if (isAGGridLoaded && gridRef.current && !gridInitialized && (window as any).agGrid) {
+    if (isAGGridLoaded && gridRef.current && !gridInitializedRef.current && (window as any).agGrid) {
+      gridInitializedRef.current = true;
       try {
         console.log("Initializing AG Grid with data:", rowData?.length || 0, "rows");
 
@@ -169,7 +175,7 @@ const AGGridTable: React.FC<AGGridTableProps> = ({
           overlayLoadingTemplate: '<div class="ag-overlay-loading-center" style="background: rgba(245,158,11,0.1); border: 1px solid rgba(245,158,11,0.2); border-radius: 8px; padding: 20px;">در حال بارگذاری...</div>',
           onGridReady: (params: any) => {
             gridApiRef.current = params.api;
-            setGridInitialized(true);
+            gridInitializedRef.current = true;
 
             if (loading) {
               params.api.showLoadingOverlay();
@@ -193,10 +199,20 @@ const AGGridTable: React.FC<AGGridTableProps> = ({
           console.error("AG Grid API not recognized");
         }
       } catch (error) {
+        gridInitializedRef.current = false;
         console.error("Error initializing AG Grid:", error);
       }
     }
-  }, [isAGGridLoaded, gridInitialized]);
+    return () => {
+      try {
+        gridApiRef.current?.destroy?.();
+      } catch {
+        // The grid may already be destroyed by its host during route changes.
+      }
+      gridApiRef.current = null;
+      gridInitializedRef.current = false;
+    };
+  }, [isAGGridLoaded]);
 
   // Update row data
   useEffect(() => {
@@ -266,8 +282,12 @@ const AGGridTable: React.FC<AGGridTableProps> = ({
 
   // Fixed CSS for RTL Persian layout with tactical theme
   useEffect(() => {
-    const style = document.createElement("style");
-    style.id = "ag-grid-tactical-styles";
+    let style = document.getElementById("ag-grid-tactical-styles") as HTMLStyleElement | null;
+    const isNewStyle = !style;
+    if (!style) {
+      style = document.createElement("style");
+      style.id = "ag-grid-tactical-styles";
+    }
 
     style.textContent = `
       .ag-root-wrapper {
@@ -514,13 +534,15 @@ const AGGridTable: React.FC<AGGridTableProps> = ({
       }
     `;
 
-    document.head.appendChild(style);
+    if (isNewStyle) document.head.appendChild(style);
+    style.dataset.users = String(Number(style.dataset.users || "0") + 1);
 
     return () => {
-      const existingStyle = document.getElementById("ag-grid-tactical-styles");
-      if (existingStyle) {
-        document.head.removeChild(existingStyle);
-      }
+      const existingStyle = document.getElementById("ag-grid-tactical-styles") as HTMLStyleElement | null;
+      if (!existingStyle) return;
+      const remainingUsers = Math.max(0, Number(existingStyle.dataset.users || "1") - 1);
+      existingStyle.dataset.users = String(remainingUsers);
+      if (remainingUsers === 0) existingStyle.remove();
     };
   }, [isDark, accent, accentDim, borderColor]);
 

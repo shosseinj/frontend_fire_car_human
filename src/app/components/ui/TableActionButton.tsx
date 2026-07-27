@@ -49,6 +49,7 @@ export function TableActionButton({
       className={`${styles.button} ${styles[action]} ${className}`.trim()}
       aria-label={buttonProps["aria-label"] ?? label}
       title={title ?? label}
+      data-grid-action="true"
       onPointerDown={handlePointerDown}
       onClick={handleClick}
     >
@@ -58,5 +59,9 @@ export function TableActionButton({
 }
 
 export function TableActionGroup({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <div className={`${styles.group} ${className}`.trim()}>{children}</div>;
+  return (
+    <div className={`${styles.group} ${className}`.trim()} data-grid-action="true">
+      {children}
+    </div>
+  );
 }

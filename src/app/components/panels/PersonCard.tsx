@@ -2,10 +2,11 @@
 
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTheme } from "../../providers/ThemeProvider";
-import { logFaceUrl, LogMediaLike, withMediaVersion } from "../../utils/logMedia";
+import { logBodyUrl, logFaceUrl, logSnapshotUrl, LogMediaLike, withMediaVersion } from "../../utils/logMedia";
+import type { LogCategory } from "../../utils/logConfidence";
 import { isJalaliDateTimeValue, jalaliToGregorian, parseDateTimeValue } from "../../utils/dateUtils";
 
 const WEBSOCKET_JALALI_TIME_ZONE = "Asia/Tehran";
@@ -132,6 +133,7 @@ type PersonCardProps = {
   imageWidth?: number;
   scale?: number;
   layout?: "vertical" | "horizontal";
+  category?: LogCategory;
 };
 
 const PersonCard: React.FC<PersonCardProps> = ({
@@ -145,6 +147,7 @@ const PersonCard: React.FC<PersonCardProps> = ({
   imageWidth = 60,
   scale = 1,
   layout = "vertical",
+  category,
 }) => {
   const router = useRouter();
   const { theme } = useTheme();
@@ -158,7 +161,30 @@ const PersonCard: React.FC<PersonCardProps> = ({
   const hovered = isHovered || localHovered;
   const isHorizontalLayout = layout === "horizontal";
   const cardHeight = `clamp(${116 * scale}px, ${9 * scale}rem, ${210 * scale}px)`;
-  const rawDisplayImageUrl = person.face_image_url || logFaceUrl(person as LogMediaLike) || "";
+  const media = person as LogMediaLike;
+  const faceImageUrl = person.face_image_url || logFaceUrl(media) || "";
+  const bodyImageUrl = person.body_image_url || logBodyUrl(media) || "";
+  const snapshotImageUrl = logSnapshotUrl(media) || "";
+  const prefersBodyThumbnail = category === "right";
+  const imageCandidates = Array.from(
+    new Set(
+      (prefersBodyThumbnail
+        ? [bodyImageUrl, faceImageUrl, snapshotImageUrl]
+        : [faceImageUrl, bodyImageUrl, snapshotImageUrl]
+      ).filter(Boolean),
+    ),
+  );
+  const [imageCandidateIndex, setImageCandidateIndex] = useState(0);
+
+  useEffect(() => {
+    setImageCandidateIndex(0);
+    setImageStatus({ url: "", loaded: false, error: false });
+  }, [person.id, category, faceImageUrl, bodyImageUrl, snapshotImageUrl]);
+
+  const rawDisplayImageUrl = imageCandidates[imageCandidateIndex] || "";
+  const selectedBodyThumbnail = Boolean(
+    rawDisplayImageUrl && bodyImageUrl && rawDisplayImageUrl === bodyImageUrl,
+  );
   const displayImageUrl = withMediaVersion(
     rawDisplayImageUrl,
     person.media_version ?? person.updated_at_utc ?? person.updated_at ?? person.ref_img_id,
@@ -315,10 +341,10 @@ const PersonCard: React.FC<PersonCardProps> = ({
         style={{
           position: "relative",
           width: `${imageWidth}px`,
-          maxWidth: "38%",
-          minWidth: `${Math.min(72, imageWidth)}px`,
+          maxWidth: "46%",
+          minWidth: `${Math.max(96, Math.min(120, imageWidth))}px`,
           height: "100%",
-          background: theme === "dark" ? "linear-gradient(145deg, rgba(var(--accent-rgb), 0.2), rgba(0,0,0,0.4))" : "linear-gradient(145deg, rgba(var(--accent-rgb), 0.15), rgba(255,255,255,0.4))",
+          background: "color-mix(in srgb, var(--card-bg) 92%, var(--accent) 8%)",
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
@@ -338,15 +364,22 @@ const PersonCard: React.FC<PersonCardProps> = ({
                 width: "100%",
                 height: "100%",
                 objectFit: "cover",
+                objectPosition: selectedBodyThumbnail ? "50% 12%" : "50% 35%",
                 display: imageLoaded ? "block" : "none",
                 transition: "transform 400ms ease, filter 300ms ease",
-                transform: hovered ? "scale(1.15) rotate(0.5deg)" : "scale(1)",
+                transformOrigin: selectedBodyThumbnail ? "50% 12%" : "50% 35%",
+                transform: hovered ? "scale(1.06)" : "scale(1)",
                 filter: hovered ? "brightness(1.15) saturate(1.1)" : "brightness(1) saturate(1)",
               }}
               onLoad={() =>
                 setImageStatus({ url: displayImageUrl, loaded: true, error: false })
               }
               onError={() => {
+                if (imageCandidateIndex + 1 < imageCandidates.length) {
+                  setImageCandidateIndex((currentIndex) => currentIndex + 1);
+                  setImageStatus({ url: "", loaded: false, error: false });
+                  return;
+                }
                 setImageStatus({ url: displayImageUrl, loaded: false, error: true });
               }}
             />

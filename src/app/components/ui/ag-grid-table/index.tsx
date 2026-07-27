@@ -3258,6 +3258,16 @@ export default function AGGridTable<
 
   const onRowClicked = useCallback(
     (event: any) => {
+      const target = event?.event?.target;
+      if (
+        target instanceof Element &&
+        target.closest(
+          '[data-grid-action], button, a, input, select, textarea, [role="button"], [role="menuitem"]',
+        )
+      ) {
+        return;
+      }
+
       if (event.data) {
         emitTelemetry(
           "grid.row.clicked" as any,

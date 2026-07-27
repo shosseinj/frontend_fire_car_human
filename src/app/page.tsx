@@ -298,7 +298,7 @@ export default function Home() {
   };
 
   const dashboardVariables = {
-    "--known-width": isKnownPanelVisible ? "clamp(15.75rem, 20vw, 20.375rem)" : COLLAPSED_WIDTH,
+    "--known-width": isKnownPanelVisible ? "clamp(19rem, 24vw, 25rem)" : COLLAPSED_WIDTH,
     "--unknown-width": isUnknownPanelVisible ? "clamp(15.75rem, 20vw, 20.375rem)" : COLLAPSED_WIDTH,
   } as CSSProperties;
 
@@ -440,7 +440,7 @@ export default function Home() {
               maxVisibleCards={100}
               height="auto"
               scale={0.85}
-              imageWidth={116}
+              imageWidth={160}
               orientation="horizontal"
               headerPlacement="inline"
               compactEmptyState

@@ -53,8 +53,14 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
   const navGroups: NavGroup[] = useMemo(
     () => [
       { path: "/", label: "داشبورد", icon: "⌘" },
-      { path: "/videos", label: "دیوار ویدیویی هوشمند", icon: "▣" },
-      { path: "/simple-video-wall", label: "دیوار ویدیویی ساده", icon: "▦" },
+      {
+        label: "دیوارهای ویدیویی",
+        icon: "▦",
+        subItems: [
+          { path: "/videos", label: "دیوار ویدیویی هوشمند", icon: "▣" },
+          { path: "/simple-video-wall", label: "دیوار ویدیویی ساده", icon: "▦" },
+        ],
+      },
       { path: "/logs", label: "گزارشات و لاگ‌ها", icon: "▤" },
       { path: "/logs-table", label: "جدول رویدادها", icon: "▥" },
       { path: "/users", label: "مدیریت کاربران", icon: "♙", requiredRole: "admin" },

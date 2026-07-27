@@ -3,17 +3,19 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import dynamic from "next/dynamic";
 import PersonCard from "./PersonCard";
 import LoadingSpinner from "../ui/LoadingSpinner";
 import ErrorDisplay from "../ui/ErrorDisplay";
-import FacePreviewModal from "../modals/FacePreviewModal";
-import ClipPreviewModal from "../modals/ClipPreviewModal";
-import LogDetailModal from "../modals/LogDetailModal";
 import { useTheme } from "../../providers/ThemeProvider";
 import { URLs } from "../../config/urls";
 import type { LogMediaLike } from "../../utils/logMedia";
 import type { DetectionPerson } from "../hooks/useDetections";
 import type { LogCategory } from "../../utils/logConfidence";
+
+const FacePreviewModal = dynamic(() => import("../modals/FacePreviewModal"), { ssr: false });
+const ClipPreviewModal = dynamic(() => import("../modals/ClipPreviewModal"), { ssr: false });
+const LogDetailModal = dynamic(() => import("../modals/LogDetailModal"), { ssr: false });
 
 type PersonPanelProps = {
   title: string;
@@ -529,8 +531,8 @@ const PersonPanel: React.FC<PersonPanelProps> = ({
                       ? `translateY(-${2 * scale}px)`
                       : "translateX(0)",
                   opacity: draggedPersonId === person.id ? 0.45 : isSilentLoading ? 0.98 : 1,
-                  flex: orientation === "horizontal" ? "0 0 clamp(19rem, 31vw, 23rem)" : undefined,
-                  minWidth: orientation === "horizontal" ? "19rem" : undefined,
+                  flex: orientation === "horizontal" ? "0 0 clamp(22rem, 36vw, 28rem)" : undefined,
+                  minWidth: orientation === "horizontal" ? "22rem" : undefined,
                   height: orientation === "horizontal" ? NORMAL_CARD_HEIGHT : undefined,
                   minHeight: orientation === "horizontal" ? NORMAL_CARD_HEIGHT : undefined,
                   alignSelf: orientation === "horizontal" ? "center" : undefined,
@@ -571,6 +573,7 @@ const PersonPanel: React.FC<PersonPanelProps> = ({
                   imageWidth={scaledImageWidth}
                   scale={scale}
                   layout={orientation}
+                  category={category}
                 />
               </div>
             ))
@@ -709,13 +712,15 @@ const PersonPanel: React.FC<PersonPanelProps> = ({
       {/* Clip Preview Modal */}
       {selectedVideo && <ClipPreviewModal videoUrl={selectedVideo.url} personName={selectedVideo.personName} onClose={handleCloseVideo} />}
 
-      <LogDetailModal
-        isOpen={Boolean(selectedLogDetail)}
-        log={selectedLogDetail}
-        onClose={handleCloseDetails}
-        title="جزئیات کامل لاگ"
-        initialFocus="face"
-      />
+      {selectedLogDetail && (
+        <LogDetailModal
+          isOpen
+          log={selectedLogDetail}
+          onClose={handleCloseDetails}
+          title="جزئیات کامل لاگ"
+          initialFocus="face"
+        />
+      )}
 
       <style>{`
         @keyframes pulseLive {

@@ -72,10 +72,14 @@ const base64ToImageUrl = (base64: string): string => {
   return `data:image/jpeg;base64,${base64}`;
 };
 
-const getDetectionImage = (item: RawDetection): string => {
-  if (item.body_image_base64) return base64ToImageUrl(item.body_image_base64);
+const getFaceImage = (item: RawDetection): string => {
   if (item.face_image_base64) return base64ToImageUrl(item.face_image_base64);
-  return logBodyUrl(item) || logFaceUrl(item) || "";
+  return logFaceUrl(item) || "";
+};
+
+const getBodyImage = (item: RawDetection): string => {
+  if (item.body_image_base64) return base64ToImageUrl(item.body_image_base64);
+  return logBodyUrl(item) || "";
 };
 
 const isValidSide = (value: unknown): value is LogCategory =>
@@ -139,10 +143,10 @@ export function useDetections(options: UseDetectionsOptions = {}) {
         full_name: item.full_name || undefined,
         confidence,
         detection_time: item.detection_time || "",
-        face_image_url: getDetectionImage(mediaLike),
+        face_image_url: getFaceImage(mediaLike),
         face_image_path: item.face_image_path || null,
         face_thumbnail: item.face_thumbnail || null,
-        body_image_url: item.body_image_url || logBodyUrl(mediaLike),
+        body_image_url: getBodyImage(mediaLike),
         body_image_path: item.body_image_path || null,
         body_thumbnail: item.body_thumbnail || null,
         full_frame_url: item.full_frame_url || null,

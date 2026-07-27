@@ -2,13 +2,12 @@
 
 import { ClipboardList, ExternalLink, Plus, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import dynamic from "next/dynamic";
 import Layout from "../components/layout/Layout";
-import LogDetailModal from "../components/modals/LogDetailModal";
 import AGGridTable from "../components/ui/ag-grid-table";
 import ComboBox from "../components/ui/ComboBox";
 import { TableActionButton, TableActionGroup } from "../components/ui/TableActionButton";
 import type { AGGridColumn } from "../components/ui/ag-grid-table/types";
-import ManagementModal from "../components/management/ManagementModal";
 import styles from "../components/management/management.module.css";
 import { cameraOptionsApi, carPlatesApi, plateLogsApi } from "../services/vehicleManagementApi";
 import type {
@@ -29,6 +28,9 @@ import {
 } from "../utils/permissions";
 import { alertSuccess, showAppAlert, toastApiError, toastError, toastSuccess } from "../utils/alerts";
 import { safeMediaUrl } from "../utils/safeMediaUrl";
+
+const LogDetailModal = dynamic(() => import("../components/modals/LogDetailModal"), { ssr: false });
+const ManagementModal = dynamic(() => import("../components/management/ManagementModal"), { ssr: false });
 
 const directionLabels: Record<PlateLogDirection, string> = {
   entry: "ورود",
@@ -419,17 +421,20 @@ export default function PlateLogsPage() {
       </div>
 
 
-      <LogDetailModal
-        isOpen={Boolean(selectedLogDetail)}
-        log={selectedLogDetail}
-        logKind="plate"
-        onClose={() => setSelectedLogDetail(null)}
-        title="جزئیات کامل لاگ پلاک"
-      />
+      {selectedLogDetail && (
+        <LogDetailModal
+          isOpen
+          log={selectedLogDetail}
+          logKind="plate"
+          onClose={() => setSelectedLogDetail(null)}
+          title="جزئیات کامل لاگ پلاک"
+        />
+      )}
 
-      <ManagementModal
+      {modalOpen && (
+        <ManagementModal
         key={editing?.id ?? "create"}
-        open={modalOpen}
+        open
         title={editing ? "ویرایش لاگ تشخیص پلاک" : "ثبت دستی لاگ پلاک"}
         description={editing ? "اطلاعات رویداد و وضعیت تأیید را اصلاح کنید." : "این فرم یک رویداد دستی را با زمان محلی تهران ثبت می‌کند."}
         submitLabel={editing ? "ذخیره تغییرات" : "ثبت لاگ"}
@@ -492,7 +497,8 @@ export default function PlateLogsPage() {
             </label>
           )}
         </div>
-      </ManagementModal>
+        </ManagementModal>
+      )}
     </Layout>
   );
 }

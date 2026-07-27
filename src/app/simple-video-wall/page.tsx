@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Layout from "../components/layout/Layout";
 import VideoPlayer from "../components/video/VideoPlayer";
 import { useTheme } from "../providers/ThemeProvider";
@@ -56,14 +56,21 @@ export default function SimpleVideoWallPage() {
   const [gridViewportSize, setGridViewportSize] = useState({ width: 0, height: 0 });
   const hasInitializedGridRef = useRef(false);
   const gridContainerRef = useRef<HTMLDivElement | null>(null);
+  const activeCameraRequestRef = useRef<AbortController | null>(null);
 
   const fetchCameras = useCallback(async (showLoading = false) => {
+    activeCameraRequestRef.current?.abort();
+    const controller = new AbortController();
+    activeCameraRequestRef.current = controller;
     if (showLoading) setIsLoadingCameras(true);
 
     try {
-      const nextCameras = await fetchSourceVideoRecords({ cache: "no-store" });
+      const nextCameras = await fetchSourceVideoRecords({
+        cache: "no-store",
+        signal: controller.signal,
+      });
       const simpleCameras = nextCameras.filter((camera) =>
-        camera.source_type === "rtsp" && camera.tasks.length === 0,
+        camera.source_type === "rtsp" && camera.tasks.length > 0,
       );
       const enabledCameras = simpleCameras.filter((camera) => camera.enabled);
       const enabledCameraIds = new Set(
@@ -91,35 +98,49 @@ export default function SimpleVideoWallPage() {
         return nextSlots;
       });
     } catch (error) {
+      if (controller.signal.aborted) return;
       console.error("Failed to fetch cameras", error);
-      setCameraLoadError("خطا در دریافت دوربین‌های ساده");
+      setCameraLoadError("خطا در دریافت دوربین‌های دارای مدل");
     } finally {
-      if (showLoading) setIsLoadingCameras(false);
+      if (activeCameraRequestRef.current === controller) {
+        activeCameraRequestRef.current = null;
+        if (showLoading) setIsLoadingCameras(false);
+      }
     }
   }, []);
 
   useEffect(() => {
     void fetchCameras(true);
+    return () => activeCameraRequestRef.current?.abort();
   }, [fetchCameras]);
 
   useEffect(() => {
     const gridContainer = gridContainerRef.current;
     if (!gridContainer) return;
 
+    let animationFrame = 0;
     const updateGridViewportSize = () => {
-      const { width, height } = gridContainer.getBoundingClientRect();
-      setGridViewportSize({ width, height });
+      window.cancelAnimationFrame(animationFrame);
+      animationFrame = window.requestAnimationFrame(() => {
+        const { width, height } = gridContainer.getBoundingClientRect();
+        const nextWidth = Math.round(width);
+        const nextHeight = Math.round(height);
+        setGridViewportSize((current) =>
+          current.width === nextWidth && current.height === nextHeight
+            ? current
+            : { width: nextWidth, height: nextHeight },
+        );
+      });
     };
 
     updateGridViewportSize();
 
     const resizeObserver = new ResizeObserver(updateGridViewportSize);
     resizeObserver.observe(gridContainer);
-    window.addEventListener("resize", updateGridViewportSize);
 
     return () => {
       resizeObserver.disconnect();
-      window.removeEventListener("resize", updateGridViewportSize);
+      window.cancelAnimationFrame(animationFrame);
     };
   }, [isSidebarOpen]);
 
@@ -137,14 +158,23 @@ export default function SimpleVideoWallPage() {
     };
   }, [fetchCameras]);
 
-  const availableCameras = cameras.filter((camera) => camera.enabled);
-  const normalizedSearchQuery = searchQuery.trim().toLocaleLowerCase();
-  const filteredCameras = availableCameras.filter((camera) =>
-    camera.name.toLocaleLowerCase().includes(normalizedSearchQuery),
+  const availableCameras = useMemo(
+    () => cameras.filter((camera) => camera.enabled),
+    [cameras],
+  );
+  const normalizedSearchQuery = searchQuery.trim().toLocaleLowerCase("fa");
+  const filteredCameras = useMemo(
+    () => availableCameras.filter((camera) =>
+      camera.name.toLocaleLowerCase("fa").includes(normalizedSearchQuery),
+    ),
+    [availableCameras, normalizedSearchQuery],
   );
 
-  const assignedCameraIds = gridSlots.slice(0, gridLayout).filter(
-    (cameraId): cameraId is number => cameraId !== null,
+  const assignedCameraIds = useMemo(
+    () => gridSlots.slice(0, gridLayout).filter(
+      (cameraId): cameraId is number => cameraId !== null,
+    ),
+    [gridLayout, gridSlots],
   );
 
   const gridSideCount = Math.sqrt(gridLayout);
