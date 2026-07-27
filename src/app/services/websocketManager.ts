@@ -183,32 +183,38 @@ export const parseBroadcastDetection = (
 ): BroadcastDetectionSummary | null => {
   if (!isRecord(value)) return null;
 
-  const id = asNullableNumber(value.id);
-  const confidence = asNullableNumber(value.confidence);
-  const detectionTime = asNullableString(value.detection_time);
+  const id = asNullableNumber(value.id ?? value.log_id);
   if (
     id === null ||
     id === undefined ||
     !Number.isInteger(id) ||
-    id <= 0 ||
-    confidence === null ||
-    confidence === undefined ||
-    detectionTime === null ||
-    detectionTime === undefined ||
-    !isDetectionClassification(value.classification)
+    id <= 0
   ) {
     return null;
   }
 
+  // `dashboard.html` treats the message as a tolerant recent-detection snapshot:
+  // only the id is mandatory. Missing optional fields must not drop the card.
+  const confidence = asNullableNumber(value.confidence) ?? 0;
+  const detectionTime =
+    asNullableString(value.detection_time) ??
+    asNullableString(value.detection_time_local) ??
+    asNullableString(value.detection_time_utc) ??
+    asNullableString(value.detection_time_jalali) ??
+    "";
+  const classification = isDetectionClassification(value.classification)
+    ? value.classification
+    : "unknown";
   const person = asNullableString(value.person);
+  const fullName = asNullableString(value.full_name);
   const area = asNullableString(value.area);
   const detection: BroadcastDetectionSummary = {
     id,
-    person: person?.trim() || "Unknown",
-    area: area?.trim() || "بدون ناحیه",
+    person: fullName?.trim() || person?.trim() || "Unknown",
+    area: area?.trim() || "",
     confidence,
     detection_time: detectionTime,
-    classification: value.classification,
+    classification,
   };
 
   const stringFields = [
@@ -575,6 +581,14 @@ export class WebSocketManager {
   }
 
   private handleControlMessage(rawMessage: string): void {
+    // The metadata-only dashboard socket can receive one frame_metadata JSON
+    // message per camera frame. Skip those hot-path messages before JSON.parse;
+    // the dashboard only needs recent_detections and camera_changed events.
+    if (rawMessage.includes('"type":"frame_metadata"') ||
+        rawMessage.includes('"type": "frame_metadata"')) {
+      return;
+    }
+
     try {
       const payload = JSON.parse(rawMessage) as unknown;
       if (isRecord(payload) && payload.type === "keepalive") return;
@@ -689,6 +703,11 @@ export class WebSocketManager {
 export const websocketManager = new WebSocketManager(
   URLs.websocket.broadcast,
   "پخش زنده دوربین و لاگ‌ها",
+);
+
+export const dashboardDetectionsManager = new WebSocketManager(
+  URLs.websocket.recentDetections,
+  "لاگ‌های زنده داشبورد",
 );
 
 export const simpleVideoWallManager = new WebSocketManager(

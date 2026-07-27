@@ -63,6 +63,7 @@ export interface SectionUpdateRequest {
  */
 export interface RoomResponse {
   id: number;
+  camera_id: number | null;
   section_id: number | null;
   name: string;
   description: string | null;
@@ -74,14 +75,14 @@ export interface RoomResponse {
 
 export interface RoomCreateRequest {
   room_name: string;
-  section_id?: number | null;
+  camera_id: number;
   description?: string | null;
   polygon_points?: number[][] | null;
 }
 
 export interface RoomUpdateRequest {
   room_name?: string;
-  section_id?: number | null;
+  camera_id?: number;
   description?: string | null;
   polygon_points?: number[][] | null;
 }
@@ -170,6 +171,7 @@ export const parseRoomResponse = (value: unknown): RoomResponse | null => {
     : stringOrNull(value.polygon_json);
   return {
     id: value.id as number,
+    camera_id: integerOrNull(value.camera_id),
     section_id: integerOrNull(value.section_id),
     name,
     description: stringOrNull(value.description),

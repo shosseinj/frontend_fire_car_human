@@ -7,8 +7,16 @@ import { toastError } from "../../utils/alerts";
 import type { Point, RoomResponse, SectionResponse } from "../../types/location";
 import { parsePolygonJson, serializePolygon } from "../../utils/locationApi";
 
+export type RoomCameraOption = {
+  id: number;
+  name: string;
+  section_id: number | null;
+  source_type?: string | null;
+};
+
 export interface RoomFormData {
   name: string;
+  camera_id: number | null;
   section_id: number | null;
   description: string | null;
   polygon_json: string | null;
@@ -21,7 +29,9 @@ interface CreateAreaRoomModalProps {
   mode?: "create" | "edit";
   initialData?: RoomResponse | null;
   sections?: SectionResponse[];
+  cameras?: RoomCameraOption[];
   fixedSectionId?: number | null;
+  fixedCameraId?: number | null;
   points?: Point[];
   areaName?: string;
   isSubmitting?: boolean;
@@ -34,24 +44,33 @@ export default function CreateAreaRoomModal({
   mode = "create",
   initialData,
   sections = [],
+  cameras = [],
   fixedSectionId,
+  fixedCameraId,
   points,
   areaName = "",
   isSubmitting = false,
 }: CreateAreaRoomModalProps) {
   const [name, setName] = useState("");
-  const [sectionId, setSectionId] = useState(0);
+  const [cameraId, setCameraId] = useState(0);
   const [description, setDescription] = useState("");
   const [polygonJson, setPolygonJson] = useState("");
   const [localSubmitting, setLocalSubmitting] = useState(false);
 
-  const sectionOptions = useMemo(
-    () => [
-      { value: 0, label: "بدون بخش" },
-      ...sections.map((section) => ({ value: section.id, label: section.name })),
-    ],
-    [sections],
+  const cameraOptions = useMemo(
+    () => cameras.map((camera) => ({
+      value: camera.id,
+      label: camera.name,
+    })),
+    [cameras],
   );
+
+  const selectedCamera = useMemo(
+    () => cameras.find((camera) => camera.id === cameraId) ?? null,
+    [cameraId, cameras],
+  );
+  const resolvedSectionId = fixedSectionId ?? selectedCamera?.section_id ?? initialData?.section_id ?? null;
+  const resolvedSectionName = sections.find((section) => section.id === resolvedSectionId)?.name ?? "بدون بخش";
 
   useEffect(() => {
     if (!isOpen) return;
@@ -64,10 +83,10 @@ export default function CreateAreaRoomModal({
       }
     }
     setName(initialData?.name ?? areaName ?? "");
-    setSectionId(fixedSectionId ?? initialData?.section_id ?? 0);
+    setCameraId(fixedCameraId ?? initialData?.camera_id ?? cameras[0]?.id ?? 0);
     setDescription(initialData?.description ?? "");
     setPolygonJson(pointPolygon || initialData?.polygon_json || "");
-  }, [areaName, fixedSectionId, initialData, isOpen, points]);
+  }, [areaName, cameras, fixedCameraId, initialData, isOpen, points]);
 
   const busy = isSubmitting || localSubmitting;
 
@@ -82,12 +101,16 @@ export default function CreateAreaRoomModal({
       toastError("نام اماکن حداکثر ۵۰۰ نویسه است", "خطای اعتبارسنجی");
       return;
     }
+    if (!cameraId) {
+      toastError("انتخاب دوربین برای ثبت اماکن الزامی است", "خطای اعتبارسنجی");
+      return;
+    }
 
     let normalizedPolygon: string | null = polygonJson.trim() || null;
     if (normalizedPolygon) {
       const parsed = parsePolygonJson(normalizedPolygon);
       if (parsed.length < 3) {
-        toastError("polygon_json باید یک آرایه JSON معتبر با حداقل سه نقطه باشد", "خطای اعتبارسنجی");
+        toastError("مختصات باید یک آرایه JSON معتبر با حداقل سه نقطه باشد", "خطای اعتبارسنجی");
         return;
       }
       normalizedPolygon = serializePolygon(parsed);
@@ -97,7 +120,8 @@ export default function CreateAreaRoomModal({
     try {
       await onSubmit({
         name: trimmedName,
-        section_id: sectionId || null,
+        camera_id: cameraId,
+        section_id: resolvedSectionId,
         description: description.trim() || null,
         polygon_json: normalizedPolygon,
       });
@@ -129,7 +153,7 @@ export default function CreateAreaRoomModal({
               {mode === "create" ? "ایجاد اماکن" : "ویرایش اماکن"}
             </h2>
             <p className={styles.description}>
-              هر مکان در سامانه به یک بخش وابسته است و مختصات آن به‌صورت JSON ذخیره می‌شود.
+              هر مکان با شناسه عددی دوربین و مختصات چندضلعی در Backend ذخیره می‌شود.
             </p>
           </div>
           <button type="button" className={styles.closeButton} onClick={onClose} aria-label="بستن">×</button>
@@ -154,16 +178,24 @@ export default function CreateAreaRoomModal({
               </div>
 
               <ComboBox
-                options={sectionOptions}
-                value={sectionId}
-                onChange={setSectionId}
-                label="بخش"
-                disabled={busy || fixedSectionId !== undefined}
+                options={cameraOptions}
+                value={cameraId || null}
+                onChange={setCameraId}
+                label="دوربین"
+                placeholder="انتخاب دوربین"
+                emptyMessage="دوربینی ثبت نشده است"
+                disabled={busy || fixedCameraId !== undefined}
                 width="100%"
               />
-              {fixedSectionId !== undefined && (
-                <p className={styles.fieldHint}>بخش از انتساب دوربین انتخاب‌شده تعیین شده است.</p>
+              {fixedCameraId !== undefined && (
+                <p className={styles.fieldHint}>دوربین از منبع انتخاب‌شده تعیین شده و قابل تغییر نیست.</p>
               )}
+
+              <div className={styles.field}>
+                <label className={styles.label}>بخش دوربین</label>
+                <input className={styles.input} value={resolvedSectionName} disabled readOnly />
+                <p className={styles.fieldHint}>بخش فقط برای نمایش است؛ قرارداد Room در Backend با camera_id ذخیره می‌شود.</p>
+              </div>
 
               <div className={styles.field}>
                 <label className={styles.label} htmlFor="room-description">توضیحات</label>
@@ -178,7 +210,7 @@ export default function CreateAreaRoomModal({
               </div>
 
               <div className={styles.field}>
-                <label className={styles.label} htmlFor="room-polygon">مختصات polygon_json</label>
+                <label className={styles.label} htmlFor="room-polygon">مختصات polygon</label>
                 <textarea
                   id="room-polygon"
                   className={styles.textarea}
@@ -199,7 +231,7 @@ export default function CreateAreaRoomModal({
 
           <footer className={styles.footer}>
             <button type="button" className={styles.secondaryAction} onClick={onClose} disabled={busy}>انصراف</button>
-            <button type="submit" className={styles.primaryAction} disabled={busy}>
+            <button type="submit" className={styles.primaryAction} disabled={busy || !cameraId}>
               {busy ? "در حال ذخیره..." : mode === "create" ? "ایجاد اماکن" : "ذخیره تغییرات"}
             </button>
           </footer>

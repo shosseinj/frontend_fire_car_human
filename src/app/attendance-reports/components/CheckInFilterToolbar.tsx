@@ -157,7 +157,7 @@ const parseOptionalNumber = (value: string): number | undefined => {
 
 const requestList = async <T,>(
   url: string,
-  signal: AbortSignal,
+  signal?: AbortSignal,
 ): Promise<T[]> => {
   const response = await authFetch(url, { signal, cache: "no-store" });
   if (!response.ok) {
@@ -165,6 +165,40 @@ const requestList = async <T,>(
   }
   const body: unknown = await response.json();
   return Array.isArray(body) ? (body as T[]) : [];
+};
+
+
+const FILTER_OPTIONS_TTL_MS = 5 * 60_000;
+let filterOptionsCache: { value: FilterOptions; updatedAt: number } | null = null;
+let filterOptionsInflight: Promise<{ value: FilterOptions; failureCount: number }> | null = null;
+
+const fetchFilterOptions = async (): Promise<{ value: FilterOptions; failureCount: number }> => {
+  if (filterOptionsCache && Date.now() - filterOptionsCache.updatedAt < FILTER_OPTIONS_TTL_MS) {
+    return { value: filterOptionsCache.value, failureCount: 0 };
+  }
+  if (filterOptionsInflight) return filterOptionsInflight;
+
+  filterOptionsInflight = (async () => {
+    const requests = await Promise.allSettled([
+      requestList<PersonnelRecord>(buildUrl(`${URLs.fastapi.personnel}/`, { skip: 0, limit: 1000 })),
+      requestList<BuildingRecord>(buildUrl(`${URLs.fastapi.buildings}/`, { active_only: false, skip: 0, limit: 1000 })),
+      requestList<SectionRecord>(buildUrl(`${URLs.fastapi.sections}/`, { active_only: false, skip: 0, limit: 1000 })),
+      fetchCameraRecords(),
+      requestList<RoomRecord>(buildUrl(`${URLs.fastapi.rooms}/`, { active_only: false, skip: 0, limit: 1000 })),
+    ]);
+    const value: FilterOptions = {
+      personnel: requests[0].status === "fulfilled" ? requests[0].value : [],
+      buildings: requests[1].status === "fulfilled" ? requests[1].value : [],
+      sections: requests[2].status === "fulfilled" ? requests[2].value : [],
+      cameras: requests[3].status === "fulfilled" ? requests[3].value : [],
+      rooms: requests[4].status === "fulfilled" ? requests[4].value : [],
+    };
+    const failureCount = requests.filter((result) => result.status === "rejected").length;
+    if (failureCount === 0) filterOptionsCache = { value, updatedAt: Date.now() };
+    return { value, failureCount };
+  })().finally(() => { filterOptionsInflight = null; });
+
+  return filterOptionsInflight;
 };
 
 const labelForPeriod = (filters: CheckInFilters): string => {
@@ -213,12 +247,11 @@ export default function CheckInFilterToolbar({
   const [isOpen, setIsOpen] = useState(false);
   const [draftFilters, setDraftFilters] = useState<CheckInFilters>(appliedFilters);
   const [validationError, setValidationError] = useState<string | null>(null);
-  const [options, setOptions] = useState<FilterOptions>(EMPTY_OPTIONS);
+  const [options, setOptions] = useState<FilterOptions>(filterOptionsCache?.value ?? EMPTY_OPTIONS);
   const [optionsLoading, setOptionsLoading] = useState(false);
   const [optionsError, setOptionsError] = useState<string | null>(null);
   const [panelPosition, setPanelPosition] = useState<PanelPosition | null>(null);
-  const optionsLoadedRef = useRef(false);
-  const optionsControllerRef = useRef<AbortController | null>(null);
+  const optionsLoadedRef = useRef(Boolean(filterOptionsCache));
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
 
@@ -320,69 +353,25 @@ export default function CheckInFilterToolbar({
     [visibleRooms],
   );
 
-  const loadOptions = useCallback(async () => {
+  const loadOptions = useCallback(async (force = false) => {
     if (optionsLoadedRef.current || optionsLoading) return;
-    optionsControllerRef.current?.abort();
-    const controller = new AbortController();
-    optionsControllerRef.current = controller;
+    if (force) filterOptionsCache = null;
     setOptionsLoading(true);
     setOptionsError(null);
-
-    const requests = await Promise.allSettled([
-      requestList<PersonnelRecord>(
-        buildUrl(`${URLs.fastapi.personnel}/`, { skip: 0, limit: 1000 }),
-        controller.signal,
-      ),
-      requestList<BuildingRecord>(
-        buildUrl(`${URLs.fastapi.buildings}/`, {
-          active_only: false,
-          skip: 0,
-          limit: 1000,
-        }),
-        controller.signal,
-      ),
-      requestList<SectionRecord>(
-        buildUrl(`${URLs.fastapi.sections}/`, {
-          active_only: false,
-          skip: 0,
-          limit: 1000,
-        }),
-        controller.signal,
-      ),
-      fetchCameraRecords({ signal: controller.signal }),
-      requestList<RoomRecord>(
-        buildUrl(`${URLs.fastapi.rooms}/`, {
-          active_only: false,
-          skip: 0,
-          limit: 1000,
-        }),
-        controller.signal,
-      ),
-    ]);
-
-    if (controller.signal.aborted) return;
-
-    const nextOptions: FilterOptions = {
-      personnel: requests[0].status === "fulfilled" ? requests[0].value : [],
-      buildings: requests[1].status === "fulfilled" ? requests[1].value : [],
-      sections: requests[2].status === "fulfilled" ? requests[2].value : [],
-      cameras: requests[3].status === "fulfilled" ? requests[3].value : [],
-      rooms: requests[4].status === "fulfilled" ? requests[4].value : [],
-    };
-    const failureCount = requests.filter(
-      (result) => result.status === "rejected",
-    ).length;
-
-    setOptions(nextOptions);
-    optionsLoadedRef.current = failureCount === 0;
-    if (failureCount > 0) {
-      setOptionsError(
-        failureCount === requests.length
-          ? "بارگذاری گزینه‌های فیلتر ناموفق بود. دوباره تلاش کنید."
-          : "بخشی از گزینه‌های فیلتر در دسترس نیست.",
-      );
+    try {
+      const result = await fetchFilterOptions();
+      setOptions(result.value);
+      optionsLoadedRef.current = result.failureCount === 0;
+      if (result.failureCount > 0) {
+        setOptionsError(
+          result.failureCount === 5
+            ? "بارگذاری گزینه‌های فیلتر ناموفق بود. دوباره تلاش کنید."
+            : "بخشی از گزینه‌های فیلتر در دسترس نیست.",
+        );
+      }
+    } finally {
+      setOptionsLoading(false);
     }
-    setOptionsLoading(false);
   }, [optionsLoading]);
 
   const updatePanelPosition = useCallback(() => {
@@ -453,13 +442,6 @@ export default function CheckInFilterToolbar({
     document.addEventListener("mousedown", handlePointerDown);
     return () => document.removeEventListener("mousedown", handlePointerDown);
   }, [closePanel, isOpen]);
-
-  useEffect(
-    () => () => {
-      optionsControllerRef.current?.abort();
-    },
-    [],
-  );
 
   const handlePanelKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.defaultPrevented) return;
@@ -882,7 +864,7 @@ export default function CheckInFilterToolbar({
                     type="button"
                     onClick={() => {
                       optionsLoadedRef.current = false;
-                      void loadOptions();
+                      void loadOptions(true);
                     }}
                   >
                     تلاش مجدد

@@ -1,15 +1,14 @@
 // src/app/components/hooks/useVideoStream.ts
 import { useCallback, useEffect, useRef, useState } from "react";
-import { URLs, buildUrl } from "../../config/urls";
-import { authFetch } from "../../providers/AuthProvider";
 import {
+  dashboardDetectionsManager,
   simpleVideoWallManager,
   websocketManager,
   type BroadcastFrame,
 } from "../../services/websocketManager";
 import {
   getDetectionSnapshot,
-  mergeRecentDetections,
+  replaceRecentDetections,
   subscribeToDetections,
   updateDetectionAfterMutation,
   type Detection,
@@ -31,95 +30,48 @@ export function useDetectionSubscriber() {
   ]);
   const [isLoading, setIsLoading] = useState(() => detections.length === 0);
   const [isConnected, setIsConnected] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
   const [connectionError, setConnectionError] = useState<string | null>(null);
-  const activeRequestRef = useRef<AbortController | null>(null);
-
-  const loadRecentLogs = useCallback(async (showLoading = true) => {
-    activeRequestRef.current?.abort();
-    const controller = new AbortController();
-    activeRequestRef.current = controller;
-    if (showLoading && getDetectionSnapshot().length === 0) setIsLoading(true);
-
-    try {
-      const response = await authFetch(
-        buildUrl(`${URLs.fastapi.logs}/filter`, {
-          period: "last_month",
-          include_thumbnails: true,
-          skip: 0,
-          limit: 100,
-        }),
-        { cache: "no-store", signal: controller.signal },
-      );
-      if (!response.ok) {
-        throw new Error(`خطا در دریافت لاگ‌ها (${response.status})`);
-      }
-
-      const payload = (await response.json()) as unknown;
-      const normalized = normalizeDetectionPayloadList(payload);
-      mergeRecentDetections(normalized);
-      setLoadError(null);
-    } catch (error) {
-      if (controller.signal.aborted) return;
-      setLoadError(
-        error instanceof Error && error.message
-          ? error.message
-          : "خطا در دریافت لاگ‌های اخیر",
-      );
-    } finally {
-      if (!controller.signal.aborted) setIsLoading(false);
-    }
-  }, []);
 
   useEffect(() => {
     const unsubscribeFromStore = subscribeToDetections((newDetections) => {
       setDetections([...newDetections]);
-      if (newDetections.length > 0) setIsLoading(false);
+      setIsLoading(false);
     });
 
+    // Match dashboard.html: the backend message is the authoritative snapshot.
+    // Do not merge a month of REST history into it, otherwise stale cards remain.
     const unsubscribeFromRecentDetections =
-      websocketManager.subscribeToRecentDetections((event) => {
+      dashboardDetectionsManager.subscribeToRecentDetections((event) => {
         const normalized = normalizeDetectionPayloadList(event.detections);
-        mergeRecentDetections(normalized, {
+        replaceRecentDetections(normalized, {
           mutationRefreshLogId: event.updated_log_id ?? null,
         });
-        setLoadError(null);
+        setConnectionError(null);
         setIsLoading(false);
       });
 
-    const unsubscribeFromStatus = websocketManager.subscribeToStatus((snapshot) => {
-      setIsConnected(snapshot.state === "connected");
-      setConnectionError(
-        snapshot.state === "disconnected" ? snapshot.error : null,
-      );
-    });
-
-    void loadRecentLogs(true);
-    const intervalId = window.setInterval(() => {
-      if (document.visibilityState === "visible") void loadRecentLogs(false);
-    }, 15_000);
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === "visible") void loadRecentLogs(false);
-    };
-    document.addEventListener("visibilitychange", handleVisibilityChange);
+    const unsubscribeFromStatus = dashboardDetectionsManager.subscribeToStatus(
+      (snapshot) => {
+        setIsConnected(snapshot.state === "connected");
+        setConnectionError(
+          snapshot.state === "disconnected" ? snapshot.error : null,
+        );
+      },
+    );
 
     return () => {
       unsubscribeFromStore();
       unsubscribeFromRecentDetections();
       unsubscribeFromStatus();
-      window.clearInterval(intervalId);
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-      activeRequestRef.current?.abort();
     };
-  }, [loadRecentLogs]);
+  }, []);
 
   const refresh = useCallback(async () => {
-    await loadRecentLogs(true);
-    websocketManager.reconnect();
-  }, [loadRecentLogs]);
+    setIsLoading(getDetectionSnapshot().length === 0);
+    dashboardDetectionsManager.reconnect();
+  }, []);
 
-  const error =
-    detections.length === 0 ? loadError ?? connectionError ?? "" : "";
+  const error = detections.length === 0 ? connectionError ?? "" : "";
 
   return { detections, isLoading, isConnected, error, refresh };
 }

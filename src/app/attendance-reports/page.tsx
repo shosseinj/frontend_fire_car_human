@@ -2,7 +2,7 @@
 
 "use client";
 
-import { useState, useCallback, useEffect, memo } from "react";
+import { useState, useCallback, useEffect, memo, startTransition } from "react";
 import type { ComponentType } from "react";
 import dynamic from "next/dynamic";
 import Layout from "../components/layout/Layout";
@@ -17,7 +17,9 @@ const TabLoading = () => (
   </div>
 );
 
-const TAB_COMPONENTS: Record<TabKey, ComponentType> = {
+type PreloadableTab = ComponentType & { preload?: () => void };
+
+const TAB_COMPONENTS: Record<TabKey, PreloadableTab> = {
   checkin: dynamic(() => import("./components/CheckInTab"), {
     ssr: false,
     loading: TabLoading,
@@ -60,9 +62,11 @@ const TabBar = memo(
   ({
     activeTab,
     onTabChange,
+    onTabIntent,
   }: {
     activeTab: TabKey;
     onTabChange: (tab: TabKey) => void;
+    onTabIntent: (tab: TabKey) => void;
   }) => {
     return (
       <nav aria-label="بخش‌های حضور و غیاب" className="attendance-pro-tabs">
@@ -83,6 +87,8 @@ const TabBar = memo(
                 aria-label={tab.label}
                 title={tab.label}
                 onClick={() => onTabChange(tab.key)}
+                onPointerEnter={() => onTabIntent(tab.key)}
+                onFocus={() => onTabIntent(tab.key)}
                 className={`attendance-pro-tab ${isActive ? "attendance-pro-tab--active" : ""}`}
               >
                 <span className="attendance-pro-tab__icon" aria-hidden="true">
@@ -100,7 +106,7 @@ const TabBar = memo(
 
 TabBar.displayName = "TabBar";
 
-const DEFAULT_TAB: TabKey = "timesheet";
+const DEFAULT_TAB: TabKey = "checkin";
 
 const isValidTab = (value: string | null): value is TabKey =>
   Boolean(value && TABS.some((tab) => tab.key === value));
@@ -109,44 +115,27 @@ export default function AttendanceReportsPage() {
   const { theme } = useTheme();
   const isDark = theme === "dark";
   const [activeTab, setActiveTab] = useState<TabKey>(DEFAULT_TAB);
-  const [mountedTabs, setMountedTabs] = useState<Set<TabKey>>(
-    new Set([DEFAULT_TAB]),
-  );
-  const [isTabStateReady, setIsTabStateReady] = useState(false);
+
+  const preloadTab = useCallback((tab: TabKey) => {
+    TAB_COMPONENTS[tab].preload?.();
+  }, []);
 
   useEffect(() => {
     const restoreTabFromUrl = () => {
       const url = new URL(window.location.href);
-      const requestedTab = url.searchParams.get("tab");
-      const restoredTab = isValidTab(requestedTab)
-        ? requestedTab
-        : DEFAULT_TAB;
-
-      setActiveTab(restoredTab);
-      setMountedTabs((previous) => {
-        if (previous.has(restoredTab)) return previous;
-
-        const next = new Set(previous);
-        next.add(restoredTab);
-        return next;
-      });
-      setIsTabStateReady(true);
+      const nextTab = url.searchParams.get("tab");
+      const resolvedTab = isValidTab(nextTab) ? nextTab : DEFAULT_TAB;
+      preloadTab(resolvedTab);
+      startTransition(() => setActiveTab(resolvedTab));
     };
-
     restoreTabFromUrl();
     window.addEventListener("popstate", restoreTabFromUrl);
-
     return () => window.removeEventListener("popstate", restoreTabFromUrl);
-  }, []);
+  }, [preloadTab]);
 
   const handleTabChange = useCallback((tab: TabKey) => {
-    setActiveTab(tab);
-    setMountedTabs((prev) => {
-      if (prev.has(tab)) return prev;
-      const next = new Set(prev);
-      next.add(tab);
-      return next;
-    });
+    preloadTab(tab);
+    startTransition(() => setActiveTab(tab));
 
     if (typeof window !== "undefined") {
       const url = new URL(window.location.href);
@@ -157,7 +146,9 @@ export default function AttendanceReportsPage() {
         `${url.pathname}${url.search}${url.hash}`,
       );
     }
-  }, []);
+  }, [preloadTab]);
+
+  const ActiveTabComponent = TAB_COMPONENTS[activeTab];
 
   return (
     <ThemeCtx.Provider value={{ isDark }}>
@@ -298,29 +289,21 @@ export default function AttendanceReportsPage() {
         `}</style>
 
         <div className="attendance-page-shell">
-          <TabBar activeTab={activeTab} onTabChange={handleTabChange} />
+          <TabBar
+            activeTab={activeTab}
+            onTabChange={handleTabChange}
+            onTabIntent={preloadTab}
+          />
 
           <div className="attendance-content-shell">
-            {!isTabStateReady ? (
-              <TabLoading />
-            ) : (
-              TABS.map((tab) => {
-                if (!mountedTabs.has(tab.key)) return null;
-                const Component = TAB_COMPONENTS[tab.key];
-
-                return (
-                  <div
-                    key={tab.key}
-                    role="tabpanel"
-                    aria-label={tab.label}
-                    className="tab-panel"
-                    hidden={activeTab !== tab.key}
-                  >
-                    {activeTab === tab.key ? <Component /> : null}
-                  </div>
-                );
-              })
-            )}
+            <div
+              key={activeTab}
+              role="tabpanel"
+              aria-label={TABS.find((tab) => tab.key === activeTab)?.label}
+              className="tab-panel"
+            >
+              <ActiveTabComponent />
+            </div>
           </div>
         </div>
       </Layout>

@@ -298,7 +298,7 @@ export default function Home() {
   };
 
   const dashboardVariables = {
-    "--known-width": isKnownPanelVisible ? "clamp(19rem, 24vw, 25rem)" : COLLAPSED_WIDTH,
+    "--known-width": isKnownPanelVisible ? "clamp(22rem, 27vw, 31rem)" : COLLAPSED_WIDTH,
     "--unknown-width": isUnknownPanelVisible ? "clamp(15.75rem, 20vw, 20.375rem)" : COLLAPSED_WIDTH,
   } as CSSProperties;
 
@@ -319,8 +319,8 @@ export default function Home() {
                 emptyMessage="تشخیص قطعی جدیدی ثبت نشده است"
                 maxVisibleCards={100}
                 height="100%"
-                scale={0.74}
-                imageWidth={180}
+                scale={0.9}
+                imageWidth={210}
                 category="left"
                 draggableCards
                 draggedPersonId={dragState?.person.id}
@@ -439,8 +439,8 @@ export default function Home() {
               emptyMessage="تشخیص نامطمئنی در این بازه وجود ندارد"
               maxVisibleCards={100}
               height="auto"
-              scale={0.85}
-              imageWidth={160}
+              scale={0.96}
+              imageWidth={220}
               orientation="horizontal"
               headerPlacement="inline"
               compactEmptyState
@@ -468,8 +468,8 @@ export default function Home() {
                 emptyMessage="تشخیص ناشناس جدیدی ثبت نشده است"
                 maxVisibleCards={100}
                 height="100%"
-                scale={0.74}
-                imageWidth={126}
+                scale={0.82}
+                imageWidth={160}
                 category="right"
                 draggableCards
                 draggedPersonId={dragState?.person.id}

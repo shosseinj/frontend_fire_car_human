@@ -2,9 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
 import Layout from "../components/layout/Layout";
 import ComboBox from "../components/ui/ComboBox";
-import CreateAreaRoomModal, { type RoomFormData } from "../components/modals/CreateAreaRoomModal";
+import type {
+  RoomCameraOption,
+  RoomFormData,
+} from "../components/modals/CreateAreaRoomModal";
 import { useVideoStream } from "../components/hooks/useVideoStream";
 import { URLs, buildUrl } from "../config/urls";
 import { authFetch, useAuth } from "../providers/AuthProvider";
@@ -13,9 +17,24 @@ import { readApiResponseError } from "../utils/apiError";
 import { alertSuccess, confirmApp, toastError } from "../utils/alerts";
 import { parsePaginatedResponse, parsePolygonJson, parsePolygonPoints, serializePolygon } from "../utils/locationApi";
 import { canDeleteRooms, canManageRooms } from "../utils/permissions";
-import { type Point, type RoomCreateRequest, type RoomResponse, type RoomUpdateRequest, type SectionResponse, parseRoomResponse, parseSectionResponse } from "../types/location";
+import {
+  type Point,
+  type RoomCreateRequest,
+  type RoomResponse,
+  type RoomUpdateRequest,
+  type SectionResponse,
+  parseRoomResponse,
+  parseSectionResponse,
+} from "../types/location";
+import type { CameraResponse } from "../types/camera";
 import type { SourceVideoRecord } from "../types/videoSource";
+import { fetchCameraRecords } from "../services/cameraApi";
 import { fetchSourceVideoRecords } from "../services/sourceVideoApi";
+
+const CreateAreaRoomModal = dynamic(
+  () => import("../components/modals/CreateAreaRoomModal"),
+  { ssr: false },
+);
 
 const COLORS = ["#ef4444", "#8b5cf6", "#10b981", "#f59e0b", "#06b6d4", "#ec4899"];
 
@@ -29,48 +48,89 @@ type AreaSourceRecord = SourceVideoRecord & {
   playable?: boolean;
 };
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
 
 const asPositiveInteger = (value: unknown): number | null => {
   const parsed = typeof value === "number" ? value : Number(value);
   return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
 };
 
-const readMetadataLocationId = (source: AreaSourceRecord, key: "section_id" | "room_id"): number | null => {
+const readMetadataLocationId = (
+  source: AreaSourceRecord,
+  key: "section_id" | "room_id",
+): number | null => {
   const metadata = isRecord(source.metadata) ? source.metadata : {};
   const location = isRecord(metadata.location) ? metadata.location : {};
   const camelKey = key === "section_id" ? "sectionId" : "roomId";
 
-  return asPositiveInteger(metadata[key]) ?? asPositiveInteger(metadata[camelKey]) ?? asPositiveInteger(location[key]) ?? asPositiveInteger(location[camelKey]);
+  return asPositiveInteger(metadata[key])
+    ?? asPositiveInteger(metadata[camelKey])
+    ?? asPositiveInteger(location[key])
+    ?? asPositiveInteger(location[camelKey]);
 };
 
-const isSourcePlayable = (source: AreaSourceRecord): boolean => source.playable ?? Boolean(source.source_id?.trim());
+const isSourcePlayable = (source: AreaSourceRecord): boolean =>
+  source.playable ?? Boolean(source.source_id?.trim());
 
-const getSourceSectionId = (source: AreaSourceRecord | null | undefined, rooms: RoomResponse[]): number | null => {
+const getSourceSectionId = (
+  source: AreaSourceRecord | null | undefined,
+  rooms: RoomResponse[],
+): number | null => {
   if (!source) return null;
 
-  const sectionId = asPositiveInteger(source.section_id) ?? readMetadataLocationId(source, "section_id");
+  const sectionId = asPositiveInteger(source.section_id)
+    ?? readMetadataLocationId(source, "section_id");
   if (sectionId) return sectionId;
 
-  const roomId = asPositiveInteger(source.room_id) ?? readMetadataLocationId(source, "room_id");
-  return roomId ? (rooms.find((room) => room.id === roomId)?.section_id ?? null) : null;
+  const roomId = asPositiveInteger(source.room_id)
+    ?? readMetadataLocationId(source, "room_id");
+  return roomId
+    ? rooms.find((room) => room.id === roomId)?.section_id ?? null
+    : null;
 };
 
-const getSourceTypeLabel = (source: AreaSourceRecord | null | undefined): string => (source?.source_type === "static_video" ? "ویدیوی استاتیک" : "دوربین");
+const getSourceTypeLabel = (source: AreaSourceRecord | null | undefined): string =>
+  source?.source_type === "static_video" ? "ویدیوی استاتیک" : "دوربین";
+
+const normalizeSourceKey = (value: string | null | undefined): string =>
+  (value ?? "").trim().replace(/\/+$/, "").toLocaleLowerCase("en-US");
+
+const findCameraForSource = (
+  source: AreaSourceRecord | null | undefined,
+  cameras: CameraResponse[],
+): CameraResponse | null => {
+  if (!source || source.source_type === "static_video") return null;
+  const sourceKeys = new Set([
+    normalizeSourceKey(source.source_id),
+    normalizeSourceKey(source.source_uri),
+    normalizeSourceKey(source.display_source_uri),
+  ].filter(Boolean));
+  const bySource = cameras.find((camera) =>
+    sourceKeys.has(normalizeSourceKey(camera.source_id))
+    || sourceKeys.has(normalizeSourceKey(camera.source_uri))
+    || sourceKeys.has(normalizeSourceKey(camera.url)),
+  );
+  if (bySource) return bySource;
+  const byIdAndName = cameras.find((camera) => camera.id === source.id && camera.name === source.name);
+  return byIdAndName ?? cameras.find((camera) => camera.name === source.name) ?? null;
+};
 
 export default function AreaManagementPage() {
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, isLoading: authLoading } = useAuth();
   const { theme } = useTheme();
   const isDark = theme === "dark";
   const canWrite = canManageRooms(user);
   const canDelete = canDeleteRooms(user);
 
   const [sources, setSources] = useState<AreaSourceRecord[]>([]);
+  const [cameras, setCameras] = useState<CameraResponse[]>([]);
   const [sections, setSections] = useState<SectionResponse[]>([]);
   const [rooms, setRooms] = useState<RoomResponse[]>([]);
   const [selectedSourceId, setSelectedSourceId] = useState("");
   const [dataLoading, setDataLoading] = useState(true);
+  const [cameraLoadError, setCameraLoadError] = useState<string | null>(null);
   const [currentPoints, setCurrentPoints] = useState<Point[]>([]);
   const [currentAreaName, setCurrentAreaName] = useState("");
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
@@ -87,6 +147,7 @@ export default function AreaManagementPage() {
   const videoPanelRef = useRef<HTMLDivElement>(null);
   const imageRef = useRef<HTMLImageElement | null>(null);
   const animationRef = useRef<number | null>(null);
+  const scheduleDrawRef = useRef<() => void>(() => undefined);
   const messageTimerRef = useRef<number | null>(null);
 
   const { frame, isConnected, isLoading, error, fps, reconnect } = useVideoStream(selectedSourceId);
@@ -94,22 +155,41 @@ export default function AreaManagementPage() {
   const fetchData = useCallback(async () => {
     setDataLoading(true);
     try {
-      const [sourceRows, sectionResponse, roomResponse] = await Promise.all([
+      setCameraLoadError(null);
+      const [sourceResult, cameraResult, sectionResult, roomResult] = await Promise.allSettled([
         fetchSourceVideoRecords({ cache: "no-store" }),
+        fetchCameraRecords({ cache: "no-store" }),
         authFetch(buildUrl(`${URLs.fastapi.sections}/`, { skip: 0, limit: 1000 })),
         authFetch(buildUrl(`${URLs.fastapi.rooms}/`, { skip: 0, limit: 1000 })),
       ]);
+      if (sourceResult.status === "rejected") throw sourceResult.reason;
+      if (sectionResult.status === "rejected") throw sectionResult.reason;
+      if (roomResult.status === "rejected") throw roomResult.reason;
+      const sourceRows = sourceResult.value;
+      const cameraRows = cameraResult.status === "fulfilled" ? cameraResult.value : [];
+      if (cameraResult.status === "rejected") {
+        setCameraLoadError(cameraResult.reason instanceof Error ? cameraResult.reason.message : "دریافت فهرست دوربین‌ها ناموفق بود");
+      }
+      const sectionResponse = sectionResult.value;
+      const roomResponse = roomResult.value;
       if (!sectionResponse.ok) throw await readApiResponseError(sectionResponse, "خطا در دریافت بخش‌ها");
       if (!roomResponse.ok) throw await readApiResponseError(roomResponse, "خطا در دریافت اماکن");
 
-      const [sectionPayload, roomPayload] = await Promise.all([sectionResponse.json(), roomResponse.json()]);
+      const [sectionPayload, roomPayload] = await Promise.all([
+        sectionResponse.json(),
+        roomResponse.json(),
+      ]);
       const sectionRows = parsePaginatedResponse(sectionPayload, parseSectionResponse).items;
       const roomRows = parsePaginatedResponse(roomPayload, parseRoomResponse).items;
       setSources(sourceRows);
+      setCameras(cameraRows);
       setSections(sectionRows);
       setRooms(roomRows);
       setSelectedSourceId((current) => {
-        if (current && sourceRows.some((source) => source.source_id === current && source.enabled && isSourcePlayable(source))) {
+        if (
+          current
+          && sourceRows.some((source) => source.source_id === current && source.enabled && isSourcePlayable(source))
+        ) {
           return current;
         }
         return sourceRows.find((source) => source.enabled && isSourcePlayable(source))?.source_id ?? "";
@@ -117,6 +197,7 @@ export default function AreaManagementPage() {
     } catch (fetchError) {
       toastError(fetchError instanceof Error ? fetchError.message : "خطا در بارگذاری اطلاعات", "خطا");
       setSources([]);
+      setCameras([]);
       setSections([]);
       setRooms([]);
       setSelectedSourceId("");
@@ -125,13 +206,46 @@ export default function AreaManagementPage() {
     }
   }, []);
 
+  const fetchRooms = useCallback(async () => {
+    const response = await authFetch(
+      buildUrl(`${URLs.fastapi.rooms}/`, { skip: 0, limit: 1000 }),
+      { cache: "no-store" },
+    );
+    if (!response.ok) {
+      throw await readApiResponseError(response, "خطا در دریافت اماکن");
+    }
+    const payload: unknown = await response.json();
+    setRooms(parsePaginatedResponse(payload, parseRoomResponse).items);
+  }, []);
+
   useEffect(() => {
     void fetchData();
   }, [fetchData]);
 
-  const selectedSource = useMemo(() => sources.find((source) => source.source_id === selectedSourceId) ?? null, [sources, selectedSourceId]);
-  const selectedSectionId = useMemo(() => getSourceSectionId(selectedSource, rooms), [rooms, selectedSource]);
-  const selectedSection = useMemo(() => sections.find((section) => section.id === selectedSectionId) ?? null, [sections, selectedSectionId]);
+  const selectedSource = useMemo(
+    () => sources.find((source) => source.source_id === selectedSourceId) ?? null,
+    [sources, selectedSourceId],
+  );
+  const selectedCamera = useMemo(
+    () => findCameraForSource(selectedSource, cameras),
+    [cameras, selectedSource],
+  );
+  const selectedSectionId = selectedCamera?.section_id
+    ?? getSourceSectionId(selectedSource, rooms);
+  const selectedSection = useMemo(
+    () => sections.find((section) => section.id === selectedSectionId) ?? null,
+    [sections, selectedSectionId],
+  );
+  const selectedCameraId = selectedCamera?.id ?? null;
+  const roomCameraOptions = useMemo<RoomCameraOption[]>(
+    () => cameras.map((camera) => ({
+      id: camera.id,
+      name: camera.name,
+      section_id: camera.section_id,
+      source_type: camera.source_type,
+    })),
+    [cameras],
+  );
 
   useEffect(() => {
     const nextDimensions = selectedSource
@@ -140,7 +254,11 @@ export default function AreaManagementPage() {
           height: Math.max(16, selectedSource.frame_height || 9),
         }
       : { width: 1280, height: 720 };
-    setFrameDimensions((current) => (current.width === nextDimensions.width && current.height === nextDimensions.height ? current : nextDimensions));
+    setFrameDimensions((current) =>
+      current.width === nextDimensions.width && current.height === nextDimensions.height
+        ? current
+        : nextDimensions,
+    );
   }, [selectedSource]);
 
   useEffect(() => {
@@ -160,7 +278,9 @@ export default function AreaManagementPage() {
         width = height * aspect;
       }
       const next = { width: Math.floor(width), height: Math.floor(height) };
-      setDisplaySize((current) => (current.width === next.width && current.height === next.height ? current : next));
+      setDisplaySize((current) =>
+        current.width === next.width && current.height === next.height ? current : next,
+      );
     };
 
     const observer = new ResizeObserver(updateSize);
@@ -172,7 +292,10 @@ export default function AreaManagementPage() {
       window.removeEventListener("resize", updateSize);
     };
   }, [frameDimensions]);
-  const visibleRooms = useMemo(() => (selectedSectionId ? rooms.filter((room) => room.section_id === selectedSectionId) : []), [rooms, selectedSectionId]);
+  const visibleRooms = useMemo(
+    () => (selectedCameraId ? rooms.filter((room) => room.camera_id === selectedCameraId) : []),
+    [rooms, selectedCameraId],
+  );
 
   useEffect(() => {
     imageRef.current = null;
@@ -187,9 +310,14 @@ export default function AreaManagementPage() {
       if (active) {
         imageRef.current = image;
         if (image.naturalWidth > 0 && image.naturalHeight > 0) {
-          setFrameDimensions((current) => (current.width === image.naturalWidth && current.height === image.naturalHeight ? current : { width: image.naturalWidth, height: image.naturalHeight }));
+          setFrameDimensions((current) =>
+            current.width === image.naturalWidth && current.height === image.naturalHeight
+              ? current
+              : { width: image.naturalWidth, height: image.naturalHeight },
+          );
         }
       }
+      scheduleDrawRef.current();
       URL.revokeObjectURL(url);
     };
     image.onerror = () => URL.revokeObjectURL(url);
@@ -225,7 +353,15 @@ export default function AreaManagementPage() {
       context.fillStyle = "#94a3b8";
       context.font = "16px Vazir";
       context.textAlign = "center";
-      context.fillText(!selectedSourceId ? "یک منبع ویدیویی انتخاب کنید" : isLoading ? "در حال اتصال به پخش مشترک..." : (error ?? "در انتظار دریافت فریم..."), canvas.width / 2, canvas.height / 2);
+      context.fillText(
+        !selectedSourceId
+          ? "یک منبع ویدیویی انتخاب کنید"
+          : isLoading
+            ? "در حال اتصال به پخش مشترک..."
+            : error ?? "در انتظار دریافت فریم...",
+        canvas.width / 2,
+        canvas.height / 2,
+      );
     }
 
     visibleRooms.forEach((room, index) => {
@@ -264,15 +400,28 @@ export default function AreaManagementPage() {
       });
     }
 
-    animationRef.current = window.requestAnimationFrame(draw);
   }, [currentPoints, error, frameDimensions, isLoading, selectedSourceId, visibleRooms]);
 
-  useEffect(() => {
-    animationRef.current = window.requestAnimationFrame(draw);
-    return () => {
-      if (animationRef.current !== null) window.cancelAnimationFrame(animationRef.current);
-    };
+  const scheduleDraw = useCallback(() => {
+    if (animationRef.current !== null) return;
+    animationRef.current = window.requestAnimationFrame(() => {
+      animationRef.current = null;
+      draw();
+    });
   }, [draw]);
+
+  scheduleDrawRef.current = scheduleDraw;
+
+  useEffect(() => {
+    scheduleDraw();
+  }, [displaySize, scheduleDraw]);
+
+  useEffect(() => () => {
+    if (animationRef.current !== null) {
+      window.cancelAnimationFrame(animationRef.current);
+      animationRef.current = null;
+    }
+  }, []);
 
   const showMessage = useCallback((type: "success" | "error", text: string) => {
     setMessage({ type, text });
@@ -283,12 +432,9 @@ export default function AreaManagementPage() {
     }, 3500);
   }, []);
 
-  useEffect(
-    () => () => {
-      if (messageTimerRef.current !== null) window.clearTimeout(messageTimerRef.current);
-    },
-    [],
-  );
+  useEffect(() => () => {
+    if (messageTimerRef.current !== null) window.clearTimeout(messageTimerRef.current);
+  }, []);
 
   const handleCanvasClick = (event: React.MouseEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
@@ -310,8 +456,8 @@ export default function AreaManagementPage() {
       showMessage("error", "ابتدا یک دوربین یا ویدیوی استاتیک انتخاب کنید.");
       return;
     }
-    if (!selectedSectionId) {
-      showMessage("error", "منبع انتخاب‌شده به هیچ بخشی اختصاص داده نشده است. ابتدا برای منبع section_id یا room_id معتبر ثبت کنید.");
+    if (!selectedCameraId) {
+      showMessage("error", "بک‌اند ثبت اماکن را فقط برای دوربین پشتیبانی می‌کند؛ ویدیوی استاتیک صرفاً قابل نمایش است.");
       return;
     }
     if (currentPoints.length < 3) {
@@ -322,20 +468,22 @@ export default function AreaManagementPage() {
     setModalMode("create");
     setPendingPoints([...currentPoints]);
     setModalOpen(true);
-  }, [currentPoints, selectedSourceId, selectedSectionId, showMessage]);
+  }, [currentPoints, selectedCameraId, selectedSourceId, showMessage]);
 
   const submitRoom = async (formData: RoomFormData) => {
     if (!canWrite) throw new Error("برای ثبت یا ویرایش اماکن به نقش مدیر نیاز دارید.");
-    if (!selectedSectionId && !editingRoom?.section_id) {
-      throw new Error("بخش اماکن مشخص نیست.");
+    if (!formData.camera_id) {
+      throw new Error("دوربین اماکن مشخص نیست.");
     }
     setSubmitting(true);
     try {
-      const polygonJson = pendingPoints.length >= 3 ? serializePolygon(pendingPoints) : formData.polygon_json;
+      const polygonJson = pendingPoints.length >= 3
+        ? serializePolygon(pendingPoints)
+        : formData.polygon_json;
       if (modalMode === "create") {
         const payload: RoomCreateRequest = {
           room_name: formData.name,
-          section_id: selectedSectionId,
+          camera_id: formData.camera_id,
           description: formData.description,
           polygon_points: parsePolygonPoints(polygonJson),
         };
@@ -349,7 +497,7 @@ export default function AreaManagementPage() {
       } else if (editingRoom) {
         const payload: RoomUpdateRequest = {
           room_name: formData.name,
-          section_id: formData.section_id ?? editingRoom.section_id,
+          camera_id: formData.camera_id,
           description: formData.description,
           polygon_points: parsePolygonPoints(polygonJson),
         };
@@ -367,7 +515,7 @@ export default function AreaManagementPage() {
       setPendingPoints([]);
       setCurrentPoints([]);
       setCurrentAreaName("");
-      await fetchData();
+      await fetchRooms();
     } finally {
       setSubmitting(false);
     }
@@ -417,7 +565,7 @@ export default function AreaManagementPage() {
       setEditingRoom(null);
       setCurrentPoints([]);
     }
-    await fetchData();
+    await fetchRooms();
     await alertSuccess("اماکن حذف شد", "حذف موفق");
   };
 
@@ -449,9 +597,19 @@ export default function AreaManagementPage() {
     [rooms, sections],
   );
 
-  const cameraSourceOptions = useMemo(() => sources.filter((source) => source.source_type !== "static_video").map(buildSourceOption), [buildSourceOption, sources]);
+  const cameraSourceOptions = useMemo(
+    () => sources
+      .filter((source) => source.source_type !== "static_video")
+      .map(buildSourceOption),
+    [buildSourceOption, sources],
+  );
 
-  const staticVideoSourceOptions = useMemo(() => sources.filter((source) => source.source_type === "static_video").map(buildSourceOption), [buildSourceOption, sources]);
+  const staticVideoSourceOptions = useMemo(
+    () => sources
+      .filter((source) => source.source_type === "static_video")
+      .map(buildSourceOption),
+    [buildSourceOption, sources],
+  );
 
   const selectSource = useCallback((sourceId: string) => {
     setSelectedSourceId(sourceId);
@@ -460,10 +618,27 @@ export default function AreaManagementPage() {
     imageRef.current = null;
   }, []);
 
+  const saveBlockReason = useMemo(() => {
+    if (authLoading) return "در حال بررسی سطح دسترسی...";
+    if (!canWrite) return "سطح دسترسی شما اجازه ثبت یا ویرایش ناحیه را نمی‌دهد.";
+    if (!selectedSourceId) return "ابتدا یک منبع ویدیویی انتخاب کنید.";
+    if (!selectedSource?.enabled) return "منبع انتخاب‌شده غیرفعال است.";
+    if (cameraLoadError) return "فهرست دوربین‌ها دریافت نشد؛ تطبیق camera_id ممکن نیست.";
+    if (!selectedCameraId) return "منبع انتخاب‌شده با هیچ camera_id عددی تطبیق داده نشد.";
+    if (!imageRef.current) return "برای ثبت ناحیه ابتدا منتظر دریافت یک فریم معتبر بمانید.";
+    if (currentPoints.length < 3) return "برای ثبت ناحیه حداقل سه نقطه لازم است.";
+    return null;
+  }, [authLoading, cameraLoadError, canWrite, currentPoints.length, selectedCameraId, selectedSource, selectedSourceId]);
+
   const videoAspectRatio = `${Math.max(1, frameDimensions.width)} / ${Math.max(1, frameDimensions.height)}`;
 
   return (
-    <Layout title="🗺️ مدیریت نواحی نظارتی" subtitle="ابتدا دوربین یا ویدیوی مورد نظر را انتخاب کنید، سپس روی تصویر کلیک کنید تا نقاط ناحیه را مشخص کنید" showHeader={true} showFooter={true}>
+    <Layout
+      title="🗺️ مدیریت نواحی نظارتی"
+      subtitle="ابتدا دوربین یا ویدیوی مورد نظر را انتخاب کنید، سپس روی تصویر کلیک کنید تا نقاط ناحیه را مشخص کنید"
+      showHeader={true}
+      showFooter={true}
+    >
       <style>{`
         .hover-effect-back:hover {
           transform: translateY(-2px);
@@ -537,7 +712,9 @@ export default function AreaManagementPage() {
           <span>بازگشت به مدیریت اماکن</span>
         </button>
 
-        <div style={{ fontSize: "0.875rem", color: isDark ? "#94a3b8" : "#64748b" }}>{visibleRooms.length.toLocaleString("fa-IR")} ناحیه برای بخش منبع فعلی</div>
+        <div style={{ fontSize: "0.875rem", color: isDark ? "#94a3b8" : "#64748b" }}>
+          {visibleRooms.length.toLocaleString("fa-IR")} ناحیه برای دوربین فعلی
+        </div>
       </div>
 
       <div className="areas-page-content" dir="rtl" style={{ padding: "20px", flex: 1, minHeight: 0 }}>
@@ -587,74 +764,80 @@ export default function AreaManagementPage() {
               }}
             >
               <canvas
-                ref={canvasRef}
-                onClick={handleCanvasClick}
-                style={{
-                  display: "block",
-                  cursor: selectedSourceId && isConnected ? "crosshair" : "not-allowed",
-                  width: "100%",
-                  height: "100%",
-                  objectFit: "contain",
-                  opacity: selectedSourceId && isConnected ? 1 : 0.78,
-                }}
-              />
+              ref={canvasRef}
+              onClick={handleCanvasClick}
+              style={{
+                display: "block",
+                cursor: selectedSourceId && isConnected ? "crosshair" : "not-allowed",
+                width: "100%",
+                height: "100%",
+                objectFit: "contain",
+                opacity: selectedSourceId && isConnected ? 1 : 0.78,
+              }}
+            />
 
+            <div
+              style={{
+                position: "absolute",
+                top: "10px",
+                right: "10px",
+                background: isConnected ? "rgba(16, 185, 129, 0.9)" : "rgba(239, 68, 68, 0.9)",
+                color: "white",
+                padding: "5px 9px",
+                borderRadius: "6px",
+                fontSize: "var(--app-font-size-xs)",
+                zIndex: 10,
+                boxShadow: "0 2px 8px rgba(0,0,0,.25)",
+              }}
+            >
+              {isConnected
+                ? `✅ متصل • ${fps.toLocaleString("fa-IR")} FPS`
+                : isLoading
+                  ? "🔄 در حال اتصال"
+                  : selectedSourceId
+                    ? "❌ قطع"
+                    : "⚠️ منبع انتخاب نشده"}
+            </div>
+
+            {!isConnected && selectedSourceId && (
+              <button
+                type="button"
+                onClick={reconnect}
+                style={{
+                  position: "absolute",
+                  top: "44px",
+                  right: "10px",
+                  zIndex: 10,
+                  border: "1px solid rgba(255,255,255,.35)",
+                  borderRadius: "6px",
+                  padding: "5px 9px",
+                  background: "rgba(0,0,0,.65)",
+                  color: "white",
+                  cursor: "pointer",
+                  fontFamily: "var(--app-font-family)",
+                }}
+              >
+                اتصال مجدد
+              </button>
+            )}
+
+            {selectedSource && (
               <div
                 style={{
                   position: "absolute",
-                  top: "10px",
+                  bottom: "10px",
                   right: "10px",
-                  background: isConnected ? "rgba(16, 185, 129, 0.9)" : "rgba(239, 68, 68, 0.9)",
-                  color: "white",
-                  padding: "5px 9px",
+                  background: "rgba(0,0,0,0.72)",
+                  color: "#cbd5e1",
+                  padding: "5px 10px",
                   borderRadius: "6px",
-                  fontSize: "var(--app-font-size-xs)",
+                  fontSize: "var(--app-font-size-sm)",
                   zIndex: 10,
-                  boxShadow: "0 2px 8px rgba(0,0,0,.25)",
                 }}
               >
-                {isConnected ? `✅ متصل • ${fps.toLocaleString("fa-IR")} FPS` : isLoading ? "🔄 در حال اتصال" : selectedSourceId ? "❌ قطع" : "⚠️ منبع انتخاب نشده"}
+                {getSourceTypeLabel(selectedSource)}: {selectedSource.name} • بخش: {selectedSection?.name ?? "بدون بخش"} • {visibleRooms.length.toLocaleString("fa-IR")} ناحیه مرتبط با دوربین
               </div>
-
-              {!isConnected && selectedSourceId && (
-                <button
-                  type="button"
-                  onClick={reconnect}
-                  style={{
-                    position: "absolute",
-                    top: "44px",
-                    right: "10px",
-                    zIndex: 10,
-                    border: "1px solid rgba(255,255,255,.35)",
-                    borderRadius: "6px",
-                    padding: "5px 9px",
-                    background: "rgba(0,0,0,.65)",
-                    color: "white",
-                    cursor: "pointer",
-                    fontFamily: "var(--app-font-family)",
-                  }}
-                >
-                  اتصال مجدد
-                </button>
-              )}
-
-              {selectedSource && (
-                <div
-                  style={{
-                    position: "absolute",
-                    bottom: "10px",
-                    right: "10px",
-                    background: "rgba(0,0,0,0.72)",
-                    color: "#cbd5e1",
-                    padding: "5px 10px",
-                    borderRadius: "6px",
-                    fontSize: "var(--app-font-size-sm)",
-                    zIndex: 10,
-                  }}
-                >
-                  {getSourceTypeLabel(selectedSource)}: {selectedSource.name} • بخش: {selectedSection?.name ?? "بدون بخش"} • {visibleRooms.length.toLocaleString("fa-IR")} ناحیه
-                </div>
-              )}
+            )}
             </section>
           </div>
 
@@ -682,12 +865,18 @@ export default function AreaManagementPage() {
                 fontSize: "var(--app-font-size-xs)",
               }}
             >
-              <span style={{ flex: 1, padding: "6px 8px", borderRadius: "7px", background: "rgba(59,130,246,.14)", textAlign: "center" }}>📷 {cameraSourceOptions.length.toLocaleString("fa-IR")} دوربین</span>
-              <span style={{ flex: 1, padding: "6px 8px", borderRadius: "7px", background: "rgba(168,85,247,.14)", textAlign: "center" }}>🎬 {staticVideoSourceOptions.length.toLocaleString("fa-IR")} ویدیو</span>
+              <span style={{ flex: 1, padding: "6px 8px", borderRadius: "7px", background: "rgba(59,130,246,.14)", textAlign: "center" }}>
+                📷 {cameraSourceOptions.length.toLocaleString("fa-IR")} دوربین
+              </span>
+              <span style={{ flex: 1, padding: "6px 8px", borderRadius: "7px", background: "rgba(168,85,247,.14)", textAlign: "center" }}>
+                🎬 {staticVideoSourceOptions.length.toLocaleString("fa-IR")} ویدیو
+              </span>
             </div>
 
             {dataLoading ? (
-              <div style={{ color: "#94a3b8", textAlign: "center", padding: "10px" }}>در حال دریافت منابع از /api/v1/sources...</div>
+              <div style={{ color: "#94a3b8", textAlign: "center", padding: "10px" }}>
+                در حال دریافت منابع از /api/v1/sources...
+              </div>
             ) : cameraSourceOptions.length === 0 && staticVideoSourceOptions.length === 0 ? (
               <div style={{ color: "#f59e0b", textAlign: "center", padding: "10px", fontSize: "var(--app-font-size-sm)" }}>
                 هیچ دوربین یا ویدیویی در /api/v1/sources ثبت نشده است
@@ -746,13 +935,17 @@ export default function AreaManagementPage() {
                       textAlign: "center",
                     }}
                   >
-                    {isConnected ? `🔴 ${getSourceTypeLabel(selectedSource)} آماده ثبت ناحیه است` : (error ?? `⏳ در حال اتصال به ${getSourceTypeLabel(selectedSource)}...`)}
+                    {isConnected
+                      ? selectedCameraId
+                        ? `🔴 ${getSourceTypeLabel(selectedSource)} آماده ثبت ناحیه است`
+                        : `▶️ ${getSourceTypeLabel(selectedSource)} آماده نمایش است`
+                      : error ?? `⏳ در حال اتصال به ${getSourceTypeLabel(selectedSource)}...`}
                   </div>
                 )}
               </div>
             )}
 
-            {!selectedSectionId && selectedSourceId && (
+            {selectedSourceId && !selectedCameraId && (
               <div
                 style={{
                   color: "#f59e0b",
@@ -765,7 +958,15 @@ export default function AreaManagementPage() {
                   lineHeight: 1.8,
                 }}
               >
-                این منبع به هیچ بخشی اختصاص داده نشده است؛ ایجاد اماکن تا زمان ثبت section_id یا room_id معتبر غیرفعال است.
+                {selectedSource?.source_type === "static_video"
+                  ? <>این ویدیو از مسیر <code>/api/v1/sources</code> قابل نمایش است، اما schema فعلی بک‌اند برای ثبت اماکن یک <code>camera_id</code> معتبر می‌خواهد؛ بنابراین ذخیره ناحیه برای ویدیو غیرفعال است.</>
+                  : <>منبع دوربین از <code>/api/v1/sources</code> دریافت شد، اما با رکورد عددی دوربین تطبیق داده نشد؛ تا زمان دریافت <code>camera_id</code> معتبر، ذخیره ناحیه غیرفعال است.</>}
+              </div>
+            )}
+
+            {cameraLoadError && (
+              <div style={{ color: "#fecaca", margin: "0 0 14px", padding: "8px 10px", border: "1px solid rgba(239,68,68,.4)", borderRadius: 8, background: "rgba(239,68,68,.1)", fontSize: "var(--app-font-size-xs)" }}>
+                خطا در دریافت دوربین‌ها: {cameraLoadError}
               </div>
             )}
 
@@ -802,15 +1003,15 @@ export default function AreaManagementPage() {
               <button
                 type="button"
                 onClick={saveRedesign}
-                disabled={!canWrite || currentPoints.length < 3 || !selectedSectionId}
+                disabled={Boolean(saveBlockReason)}
                 style={{
                   flex: 1,
                   padding: "10px",
-                  background: canWrite && currentPoints.length >= 3 && selectedSectionId ? "#10b981" : "#64748b",
+                  background: saveBlockReason ? "#64748b" : "#10b981",
                   border: "none",
                   borderRadius: "8px",
                   color: "white",
-                  cursor: canWrite && currentPoints.length >= 3 && selectedSectionId ? "pointer" : "not-allowed",
+                  cursor: saveBlockReason ? "not-allowed" : "pointer",
                   fontFamily: "var(--app-font-family)",
                 }}
               >
@@ -835,10 +1036,17 @@ export default function AreaManagementPage() {
                 🗑️ پاک کردن
               </button>
             </div>
+            {saveBlockReason && (
+              <div style={{ color: "#fbbf24", margin: "-10px 0 14px", fontSize: "var(--app-font-size-xs)", lineHeight: 1.8 }}>
+                {saveBlockReason}
+              </div>
+            )}
 
             <div style={{ maxHeight: "360px", overflowY: "auto" }}>
               {visibleRooms.length === 0 ? (
-                <div style={{ color: "#94a3b8", textAlign: "center", padding: "20px" }}>{selectedSectionId ? "هنوز ناحیه‌ای برای این بخش تعریف نشده است" : "لطفاً منبعی دارای بخش انتخاب کنید"}</div>
+                <div style={{ color: "#94a3b8", textAlign: "center", padding: "20px" }}>
+                  {selectedCameraId ? "هنوز ناحیه‌ای برای این دوربین تعریف نشده است" : "برای ویدیوی استاتیک امکان ثبت اماکن در بک‌اند وجود ندارد"}
+                </div>
               ) : (
                 visibleRooms.map((room, index) => {
                   const points = parsePolygonJson(room.polygon_json);
@@ -857,7 +1065,12 @@ export default function AreaManagementPage() {
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
                         <strong style={{ color }}>{room.name}</strong>
                         {canDelete && (
-                          <button type="button" onClick={() => void deleteRoom(room)} style={{ background: "none", border: "none", color: "#ef4444", cursor: "pointer", fontSize: "1.125rem" }} title="حذف">
+                          <button
+                            type="button"
+                            onClick={() => void deleteRoom(room)}
+                            style={{ background: "none", border: "none", color: "#ef4444", cursor: "pointer", fontSize: "1.125rem" }}
+                            title="حذف"
+                          >
                             ✕
                           </button>
                         )}
@@ -867,10 +1080,18 @@ export default function AreaManagementPage() {
                       </div>
                       {canWrite && (
                         <div style={{ display: "flex", gap: "6px", marginTop: "8px", flexWrap: "wrap" }}>
-                          <button type="button" onClick={() => openEditModal(room)} style={{ border: 0, borderRadius: "6px", padding: "5px 9px", cursor: "pointer", color: "#0ea5e9", background: "rgba(14,165,233,.14)" }}>
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(room)}
+                            style={{ border: 0, borderRadius: "6px", padding: "5px 9px", cursor: "pointer", color: "#0ea5e9", background: "rgba(14,165,233,.14)" }}
+                          >
                             ✏️ ویرایش
                           </button>
-                          <button type="button" onClick={() => openEditModal(room, true)} style={{ border: 0, borderRadius: "6px", padding: "5px 9px", cursor: "pointer", color: "#a78bfa", background: "rgba(139,92,246,.15)" }}>
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(room, true)}
+                            style={{ border: 0, borderRadius: "6px", padding: "5px 9px", cursor: "pointer", color: "#a78bfa", background: "rgba(139,92,246,.15)" }}
+                          >
                             🖊️ بازطراحی
                           </button>
                         </div>
@@ -931,32 +1152,20 @@ export default function AreaManagementPage() {
         >
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px", paddingBottom: "8px", borderBottom: "1px solid rgba(255,255,255,0.1)" }}>
             <div style={{ color: "#8b5cf6", fontWeight: "bold", fontSize: "0.875rem" }}>💡 راهنمای استفاده</div>
-            <button type="button" onClick={() => setShowTips(false)} style={{ background: "none", border: "none", color: "#64748b", cursor: "pointer", fontSize: "1.125rem" }}>
-              ✕
-            </button>
+            <button type="button" onClick={() => setShowTips(false)} style={{ background: "none", border: "none", color: "#64748b", cursor: "pointer", fontSize: "1.125rem" }}>✕</button>
           </div>
           <div style={{ fontSize: "var(--app-font-size-sm)", color: "#cbd5e1", lineHeight: 2 }}>
-            <div>
-              🖱️ <strong>کلیک چپ</strong> روی تصویر: اضافه کردن نقطه
-            </div>
-            <div>
-              📍 <strong>نقاط فعلی</strong>: {currentPoints.length.toLocaleString("fa-IR")} نقطه
-            </div>
-            <div>
-              ⏎ <strong>Enter</strong>: ذخیره ناحیه و ایجاد اماکن
-            </div>
-            <div>
-              🗑️ <strong>D</strong>: حذف آخرین نقطه
-            </div>
-            <div>
-              ❌ <strong>C</strong>: پاک کردن همه نقاط
-            </div>
-            <div style={{ color: "#f59e0b", marginTop: "4px" }}>هر ناحیه برای بخش منبع ویدیویی فعلی ذخیره می‌شود.</div>
+            <div>🖱️ <strong>کلیک چپ</strong> روی تصویر: اضافه کردن نقطه</div>
+            <div>📍 <strong>نقاط فعلی</strong>: {currentPoints.length.toLocaleString("fa-IR")} نقطه</div>
+            <div>⏎ <strong>Enter</strong>: ذخیره ناحیه و ایجاد اماکن</div>
+            <div>🗑️ <strong>D</strong>: حذف آخرین نقطه</div>
+            <div>❌ <strong>C</strong>: پاک کردن همه نقاط</div>
+            <div style={{ color: "#f59e0b", marginTop: "4px" }}>هر ناحیه با شناسه دوربین فعلی در بک‌اند ذخیره می‌شود.</div>
           </div>
         </div>
       )}
 
-      <CreateAreaRoomModal
+      {modalOpen && <CreateAreaRoomModal
         isOpen={modalOpen}
         onClose={() => {
           setModalOpen(false);
@@ -966,11 +1175,14 @@ export default function AreaManagementPage() {
         mode={modalMode}
         initialData={editingRoom}
         sections={sections}
+        cameras={roomCameraOptions}
         fixedSectionId={editingRoom?.section_id ?? selectedSectionId}
+        fixedCameraId={editingRoom?.camera_id ?? selectedCameraId}
         points={pendingPoints.length >= 3 ? pendingPoints : undefined}
         areaName={editingRoom?.name ?? currentAreaName}
         isSubmitting={submitting}
-      />
+      />}
     </Layout>
   );
+
 }

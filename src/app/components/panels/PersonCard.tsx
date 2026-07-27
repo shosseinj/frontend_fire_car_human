@@ -162,17 +162,13 @@ const PersonCard: React.FC<PersonCardProps> = ({
   const isHorizontalLayout = layout === "horizontal";
   const cardHeight = `clamp(${116 * scale}px, ${9 * scale}rem, ${210 * scale}px)`;
   const media = person as LogMediaLike;
-  const faceImageUrl = person.face_image_url || logFaceUrl(media) || "";
-  const bodyImageUrl = person.body_image_url || logBodyUrl(media) || "";
+  const faceImageUrl = logFaceUrl(media) || "";
+  const bodyImageUrl = logBodyUrl(media) || "";
   const snapshotImageUrl = logSnapshotUrl(media) || "";
-  const prefersBodyThumbnail = category === "right";
+  // Every dashboard category uses the detected face first. Unknown cards
+  // fall back to a top-cropped body image only when the face is unavailable.
   const imageCandidates = Array.from(
-    new Set(
-      (prefersBodyThumbnail
-        ? [bodyImageUrl, faceImageUrl, snapshotImageUrl]
-        : [faceImageUrl, bodyImageUrl, snapshotImageUrl]
-      ).filter(Boolean),
-    ),
+    new Set([faceImageUrl, bodyImageUrl, snapshotImageUrl].filter(Boolean)),
   );
   const [imageCandidateIndex, setImageCandidateIndex] = useState(0);
 
@@ -341,8 +337,8 @@ const PersonCard: React.FC<PersonCardProps> = ({
         style={{
           position: "relative",
           width: `${imageWidth}px`,
-          maxWidth: "46%",
-          minWidth: `${Math.max(96, Math.min(120, imageWidth))}px`,
+          maxWidth: isHorizontalLayout ? "48%" : "52%",
+          minWidth: `${Math.max(112, Math.min(154, imageWidth))}px`,
           height: "100%",
           background: "color-mix(in srgb, var(--card-bg) 92%, var(--accent) 8%)",
           display: "flex",
@@ -364,11 +360,11 @@ const PersonCard: React.FC<PersonCardProps> = ({
                 width: "100%",
                 height: "100%",
                 objectFit: "cover",
-                objectPosition: selectedBodyThumbnail ? "50% 12%" : "50% 35%",
+                objectPosition: selectedBodyThumbnail ? "50% 12%" : "50% 30%",
                 display: imageLoaded ? "block" : "none",
                 transition: "transform 400ms ease, filter 300ms ease",
-                transformOrigin: selectedBodyThumbnail ? "50% 12%" : "50% 35%",
-                transform: hovered ? "scale(1.06)" : "scale(1)",
+                transformOrigin: selectedBodyThumbnail ? "50% 12%" : "50% 30%",
+                transform: hovered ? "scale(1.02)" : "scale(1)",
                 filter: hovered ? "brightness(1.15) saturate(1.1)" : "brightness(1) saturate(1)",
               }}
               onLoad={() =>

@@ -153,6 +153,50 @@ export const mergeRecentDetections = (
   if (changed) broadcast();
 };
 
+
+export const replaceRecentDetections = (
+  incomingDetections: Detection[],
+  options: { mutationRefreshLogId?: number | null } = {},
+) => {
+  const mutationRefreshLogId = options.mutationRefreshLogId ?? null;
+  const existingById = new Map(detections.map((item) => [Number(item.id), item]));
+  const next: Detection[] = [];
+  const seen = new Set<number>();
+
+  incomingDetections.forEach((incoming) => {
+    const logId = normalizeId(incoming.id);
+    if (!Number.isFinite(logId) || seen.has(logId)) return;
+    seen.add(logId);
+
+    const existing = existingById.get(logId);
+    const guard = activeMutationGuard(logId);
+    const isMutationRefresh = mutationRefreshLogId !== null && logId === mutationRefreshLogId;
+
+    if (guard && existing && (!isMutationRefresh || !sameExpectedValue(incoming, guard))) {
+      next.push(existing);
+      return;
+    }
+
+    next.push(existing ? { ...existing, ...incoming, id: logId } : { ...incoming, id: logId });
+  });
+
+  const limited = next.slice(0, 100);
+  const unchanged =
+    limited.length === detections.length &&
+    limited.every((item, index) => {
+      const current = detections[index];
+      if (current === item) return true;
+      const itemKeys = Object.keys(item) as Array<keyof Detection>;
+      const currentKeys = Object.keys(current) as Array<keyof Detection>;
+      return itemKeys.length === currentKeys.length &&
+        itemKeys.every((key) => Object.is(item[key], current[key]));
+    });
+
+  if (unchanged) return;
+  detections = limited;
+  broadcast();
+};
+
 export const updateDetectionAfterMutation = (
   logIdValue: number,
   patch: Partial<Detection>,

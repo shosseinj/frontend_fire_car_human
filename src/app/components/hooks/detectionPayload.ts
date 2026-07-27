@@ -86,8 +86,8 @@ export const normalizeDetectionPayload = (value: unknown): Detection | null => {
   const confidence = asNumber(value.confidence) ?? 0;
   if (id === null || !Number.isInteger(id) || id <= 0) return null;
 
-  const person = asString(value.person) || "Unknown";
   const fullName = asNullableString(value.full_name);
+  const person = asString(value.full_name) || asString(value.person) || "Unknown";
   const detectionTime =
     asString(value.detection_time_jalali) ||
     asString(value.detection_time_local) ||

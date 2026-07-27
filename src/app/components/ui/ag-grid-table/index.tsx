@@ -63,7 +63,6 @@ import {
   formatJalali,
   scheduleAutoFitGridColumns,
 } from "./utils";
-import { GRID_STYLES } from "./styles";
 import { getBrowserStorage, useDebouncedValue } from "./hooks";
 import { AGGridErrorBoundary } from "./ErrorBoundary";
 import {
@@ -1184,6 +1183,8 @@ export default function AGGridTable<
         "--ag-grid-table-base-font-size": `${effectiveFontSizePx}px`,
         "--ag-grid-table-font-size": `clamp(13px, ${Math.max(13, Number((effectiveFontSizePx * combinedGridScale).toFixed(2)))}px, ${Math.min(22, effectiveFontSizePx + 0.5)}px)`,
         "--ag-grid-table-header-font-size": `clamp(14px, ${Math.max(14, Number(((effectiveFontSizePx + 1) * Math.max(0.86, combinedGridScale)).toFixed(2)))}px, ${Math.min(23, effectiveFontSizePx + 1.5)}px)`,
+        "--ag-grid-table-runtime-row-height": `${resolvedRowHeight}px`,
+        "--ag-grid-table-runtime-header-height": `${resolvedHeaderHeight}px`,
         "--ag-grid-table-cell-horizontal-padding": `clamp(10px, ${Math.max(10, 15 * combinedGridScale)}px, 16px)`,
         "--ag-grid-table-header-horizontal-padding": `clamp(10px, ${Math.max(10, 14 * combinedGridScale)}px, 16px)`,
         "--ag-grid-table-grid-size": `clamp(3px, ${Math.max(3, 5 * combinedGridScale)}px, 5px)`,
@@ -1192,6 +1193,8 @@ export default function AGGridTable<
       effectiveFontSizePx,
       effectiveFontStack,
       combinedGridScale,
+      resolvedHeaderHeight,
+      resolvedRowHeight,
       responsiveDesignOptions,
     ],
   );
@@ -2097,102 +2100,9 @@ export default function AGGridTable<
     syncSavedViewsFromRemote,
   ]);
 
-  // ============================================================
-  // INJECT CUSTOM STYLES
-  // ============================================================
-  useEffect(() => {
-    const styleId = "ag-grid-custom-styles";
-    let styleEl = document.getElementById(styleId) as HTMLStyleElement | null;
-    if (!styleEl) {
-      styleEl = document.createElement("style");
-      styleEl.id = styleId;
-      document.head.appendChild(styleEl);
-    }
-    const pivotFilterStyles = `
-      /* Pivot tool panel — clearer backgrounds and readable text */
-      .ag-theme-alpine .ag-column-panel,
-      .ag-theme-alpine-custom .ag-column-panel {
-        background: var(--card-bg, var(--ag-grid-table-theme-surface, #fff)) !important;
-        color: var(--foreground, var(--ag-grid-table-theme-text, #111)) !important;
-      }
-      .ag-theme-alpine .ag-pivot-mode-panel,
-      .ag-theme-alpine-custom .ag-pivot-mode-panel {
-        background: var(--card-bg, var(--ag-grid-table-theme-surface, #fff)) !important;
-        border-bottom: 1px solid var(--card-border, var(--ag-grid-table-theme-border, #e5e7eb)) !important;
-        padding: 8px 12px !important;
-      }
-      .ag-theme-alpine .ag-pivot-mode-panel .ag-checkbox-label,
-      .ag-theme-alpine-custom .ag-pivot-mode-panel .ag-checkbox-label {
-        font-weight: 700 !important;
-        font-size: 0.8125rem !important;
-        color: var(--foreground, var(--ag-grid-table-theme-text, #111)) !important;
-      }
-      .ag-theme-alpine .ag-column-tool-panel-column-group,
-      .ag-theme-alpine-custom .ag-column-tool-panel-column-group {
-        background: var(--hover-bg, var(--ag-grid-table-theme-row-hover, #f5f5f5)) !important;
-        border-radius: 6px !important;
-        margin: 2px 4px !important;
-        font-weight: 600 !important;
-        color: var(--foreground, var(--ag-grid-table-theme-text, #111)) !important;
-      }
-      .ag-theme-alpine .ag-column-drop-title-bar,
-      .ag-theme-alpine-custom .ag-column-drop-title-bar {
-        background: var(--accent-soft, rgba(var(--accent-rgb, 79, 70, 229), 0.08)) !important;
-        color: var(--foreground, var(--ag-grid-table-theme-text, #111)) !important;
-        font-weight: 700 !important;
-        font-size: var(--app-font-size-sm) !important;
-        text-transform: uppercase !important;
-        letter-spacing: 0.05em !important;
-        padding: 6px 10px !important;
-        border-radius: 6px 6px 0 0 !important;
-      }
-      .ag-theme-alpine .ag-column-drop-cell,
-      .ag-theme-alpine-custom .ag-column-drop-cell {
-        background: var(--card-bg, var(--ag-grid-table-theme-surface, #fff)) !important;
-        color: var(--foreground, var(--ag-grid-table-theme-text, #111)) !important;
-        border: 1px solid var(--card-border, var(--ag-grid-table-theme-border, #e5e7eb)) !important;
-        border-radius: 6px !important;
-        font-size: var(--app-font-size-sm) !important;
-        font-weight: 800 !important;
-        padding: 4px 10px !important;
-        margin: 2px !important;
-      }
-      .ag-theme-alpine .ag-column-drop-cell:hover,
-      .ag-theme-alpine-custom .ag-column-drop-cell:hover {
-        background: var(--hover-bg, var(--ag-grid-table-theme-row-hover, #f5f5f5)) !important;
-        border-color: var(--accent, var(--ag-grid-table-accent, #4f46e5)) !important;
-      }
-      .ag-theme-alpine .ag-filter-toolpanel-instance,
-      .ag-theme-alpine-custom .ag-filter-toolpanel-instance {
-        border-bottom: 1px solid var(--card-border, var(--ag-grid-table-theme-border, #e5e7eb)) !important;
-      }
-      .ag-theme-alpine .ag-filter-toolpanel-header,
-      .ag-theme-alpine-custom .ag-filter-toolpanel-header {
-        background: var(--hover-bg, var(--ag-grid-table-theme-row-hover, #f9fafb)) !important;
-        color: var(--foreground, var(--ag-grid-table-theme-text, #111)) !important;
-        font-weight: 600 !important;
-        font-size: 0.8125rem !important;
-      }
-      .ag-theme-alpine .ag-header-cell-filter-button,
-      .ag-theme-alpine-custom .ag-header-cell-filter-button {
-        opacity: 0.6;
-        transition: opacity 0.15s;
-      }
-      .ag-theme-alpine .ag-header-cell-filter-button:hover,
-      .ag-theme-alpine-custom .ag-header-cell-filter-button:hover,
-      .ag-theme-alpine .ag-header-cell-filtered .ag-header-cell-filter-button,
-      .ag-theme-alpine-custom .ag-header-cell-filtered .ag-header-cell-filter-button {
-        opacity: 1;
-        color: var(--foreground, var(--ag-grid-table-theme-text, #111)) !important;
-      }
-      .ag-theme-alpine .ag-header-cell-filtered,
-      .ag-theme-alpine-custom .ag-header-cell-filtered {
-        background: var(--accent-soft, rgba(var(--accent-rgb, 79, 70, 229), 0.08)) !important;
-      }
-    `;
-    styleEl.textContent =
-      GRID_STYLES(resolvedRowHeight, resolvedHeaderHeight) + pivotFilterStyles;
-  }, [resolvedRowHeight, resolvedHeaderHeight]);
+  // AG Grid theme CSS is imported statically. Row/header sizes are supplied
+  // through CSS variables, avoiding regeneration of a 300KB style string.
+
 
   // ============================================================
   // Event Handlers
@@ -5560,74 +5470,7 @@ export default function AGGridTable<
         <div className="flex gap-3 flex-wrap items-center">
           {customActions}
 
-          {showFontControls && (
-            <div
-              className="ag-grid-table-font-controls flex flex-wrap items-center gap-2 rounded-2xl border px-3 py-2 shadow-sm"
-              style={{
-                borderColor: "var(--card-border)",
-                backgroundColor: "var(--card-bg)",
-              }}
-            >
-              <span
-                className="text-sm font-semibold hidden md:inline-flex items-center gap-1.5"
-                style={{ color: "var(--text-secondary)" }}
-              >
-                <SlidersHorizontal className="h-4 w-4" />
-                {isFa ? "ظاهر:" : "Appearance:"}
-              </span>
-              <select
-                aria-label={isFa ? "انتخاب فونت جدول" : "Select table font"}
-                value={String(effectiveFontFamily)}
-                onChange={(event) => updateFontFamily(event.target.value)}
-                className="h-10 min-w-[150px] rounded-xl border-2 px-3 text-sm font-medium outline-none focus:ring-2 focus:ring-offset-1 transition-all cursor-pointer"
-                style={{
-                  borderColor: "var(--card-border)",
-                  backgroundColor: "var(--card-bg)",
-                  color: "var(--foreground)",
-                }}
-              >
-                {AG_GRID_TABLE_FONT_FAMILIES.map((font) => (
-                  <option key={font.value} value={font.value}>
-                    {isFa ? font.labelFa : font.labelEn}
-                  </option>
-                ))}
-                {!AG_GRID_TABLE_FONT_FAMILIES.some(
-                  (font) => font.value === effectiveFontFamily,
-                ) && (
-                  <option value={String(effectiveFontFamily)}>
-                    {String(effectiveFontFamily)}
-                  </option>
-                )}
-              </select>
-              <select
-                aria-label={
-                  isFa ? "انتخاب اندازه فونت جدول" : "Select table font size"
-                }
-                value={String(effectiveFontSizePreference)}
-                onChange={(event) => updateFontSize(event.target.value)}
-                className="h-10 min-w-[120px] rounded-xl border-2 px-3 text-sm font-medium outline-none focus:ring-2 focus:ring-offset-1 transition-all cursor-pointer"
-                style={{
-                  borderColor: "var(--card-border)",
-                  backgroundColor: "var(--card-bg)",
-                  color: "var(--foreground)",
-                }}
-              >
-                {AG_GRID_TABLE_FONT_SIZE_PRESETS.map((size) => (
-                  <option key={size.value} value={size.value}>
-                    {isFa ? size.labelFa : size.labelEn} ·{" "}
-                    {isFa ? toPersianDigits(size.px) : size.px}px
-                  </option>
-                ))}
-                {!AG_GRID_TABLE_FONT_SIZE_PRESETS.some(
-                  (size) => size.value === effectiveFontSizePreference,
-                ) && (
-                  <option value={String(effectiveFontSizePreference)}>
-                    {String(effectiveFontSizePx)}px
-                  </option>
-                )}
-              </select>
-            </div>
-          )}
+
 
           {/* Saved Views / Reports section */}
           {withSavedViews && (
@@ -5899,6 +5742,7 @@ export default function AGGridTable<
               </div>
             )}
 
+            <div className="ag-grid-table-column-search-appearance-group flex min-w-0 flex-wrap items-center gap-1">
             <div className="ag-grid-table-column-search-inline flex min-w-[220px] flex-1 items-center gap-1.5">
               <div className="relative min-w-0 flex-1">
                 <Columns3
@@ -5937,6 +5781,75 @@ export default function AGGridTable<
                   {isFa ? "پاک" : "Clear"}
                 </button>
               )}
+            </div>
+            {showFontControls && (
+              <div
+                className="ag-grid-table-font-controls flex flex-wrap items-center gap-2 rounded-2xl border px-3 py-2 shadow-sm"
+                style={{
+                  borderColor: "var(--card-border)",
+                  backgroundColor: "var(--card-bg)",
+                }}
+              >
+                <span
+                  className="text-sm font-semibold hidden md:inline-flex items-center gap-1.5"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  <SlidersHorizontal className="h-4 w-4" />
+                  {isFa ? "ظاهر:" : "Appearance:"}
+                </span>
+                <select
+                  aria-label={isFa ? "انتخاب فونت جدول" : "Select table font"}
+                  value={String(effectiveFontFamily)}
+                  onChange={(event) => updateFontFamily(event.target.value)}
+                  className="h-10 min-w-[150px] rounded-xl border-2 px-3 text-sm font-medium outline-none focus:ring-2 focus:ring-offset-1 transition-all cursor-pointer"
+                  style={{
+                    borderColor: "var(--card-border)",
+                    backgroundColor: "var(--card-bg)",
+                    color: "var(--foreground)",
+                  }}
+                >
+                  {AG_GRID_TABLE_FONT_FAMILIES.map((font) => (
+                    <option key={font.value} value={font.value}>
+                      {isFa ? font.labelFa : font.labelEn}
+                    </option>
+                  ))}
+                  {!AG_GRID_TABLE_FONT_FAMILIES.some(
+                    (font) => font.value === effectiveFontFamily,
+                  ) && (
+                    <option value={String(effectiveFontFamily)}>
+                      {String(effectiveFontFamily)}
+                    </option>
+                  )}
+                </select>
+                <select
+                  aria-label={
+                    isFa ? "انتخاب اندازه فونت جدول" : "Select table font size"
+                  }
+                  value={String(effectiveFontSizePreference)}
+                  onChange={(event) => updateFontSize(event.target.value)}
+                  className="h-10 min-w-[120px] rounded-xl border-2 px-3 text-sm font-medium outline-none focus:ring-2 focus:ring-offset-1 transition-all cursor-pointer"
+                  style={{
+                    borderColor: "var(--card-border)",
+                    backgroundColor: "var(--card-bg)",
+                    color: "var(--foreground)",
+                  }}
+                >
+                  {AG_GRID_TABLE_FONT_SIZE_PRESETS.map((size) => (
+                    <option key={size.value} value={size.value}>
+                      {isFa ? size.labelFa : size.labelEn} ·{" "}
+                      {isFa ? toPersianDigits(size.px) : size.px}px
+                    </option>
+                  ))}
+                  {!AG_GRID_TABLE_FONT_SIZE_PRESETS.some(
+                    (size) => size.value === effectiveFontSizePreference,
+                  ) && (
+                    <option value={String(effectiveFontSizePreference)}>
+                      {String(effectiveFontSizePx)}px
+                    </option>
+                  )}
+                </select>
+              </div>
+            )}
             </div>
           </div>
         </div>
@@ -6327,310 +6240,3 @@ export function useAGGridData<T>(
 
   return { data, loading, error, refetch: fetchData, setData };
 }
-
-export { AGGridErrorBoundary } from "./ErrorBoundary";
-export {
-  sanitizeExportFileName,
-  createDatedExportFileName,
-} from "./exportUtils";
-export {
-  createGridStateStorageKey,
-  clearGridState,
-  restoreGridState,
-  saveGridState,
-} from "./gridPersistence";
-export {
-  createGridViewsStorageKey,
-  listGridViews,
-  exportGridViews,
-  importGridViews,
-  mergeGridViews,
-  replaceGridViews,
-  renameGridView,
-} from "./gridViews";
-export {
-  validateAGGridConfig,
-  formatValidationWarnings,
-  getHighestValidationSeverity,
-} from "./gridValidation";
-export {
-  createAGGridTelemetryEmitter,
-  createTelemetryTableId,
-  evaluateAGGridPerformanceBudget,
-} from "./gridTelemetry";
-export { createAGGridTableActionBus, createActionResult } from "./gridActions";
-export {
-  AG_GRID_TABLE_DEFAULT_DESIGN_TOKENS,
-  AG_GRID_TABLE_DENSITY_PRESETS,
-  createAGGridTableCSSVariables,
-  evaluateAGGridTableDesignReadiness,
-  formatDesignReadinessIssues,
-  getAGGridTableThemeClassName,
-  getHighestDesignSeverity,
-  resolveAGGridTableDesignOptions,
-} from "./designSystem";
-export {
-  createFetchAGGridBackendHttpClient,
-  createBackendSavedViewsSyncAdapter,
-  createBackendPreferencesAdapter,
-  createBackendTelemetryAdapter,
-  createBackendIntegrationContext,
-  evaluateAGGridBackendIntegrationReadiness,
-  formatBackendIntegrationIssues,
-  getHighestBackendIntegrationSeverity,
-} from "./backendIntegration";
-export {
-  validateAGGridTablePackageQuality,
-  formatPackageQualityIssues,
-  getHighestPackageQualitySeverity,
-} from "./qualityGates";
-export type {
-  StoredGridState,
-  GridStateRestoreResult,
-} from "./gridPersistence";
-export type {
-  AGGridColumn,
-  AGGridMasterDetailConfig,
-  AGGridTableProps,
-  AGGridTableFontFamily,
-  AGGridTableFontSettings,
-  AGGridTableFontSizePreset,
-  AGGridSavedViewsSyncAdapter,
-  SelectionAggregationMetrics,
-  UseAGGridDataOptions,
-} from "./types";
-export type {
-  AGGridBackendHttpClient,
-  AGGridBackendIntegrationContext,
-  AGGridBackendIntegrationIssue,
-  AGGridBackendIntegrationOptions,
-  AGGridBackendIntegrationReadinessInput,
-  AGGridBackendIntegrationReadinessResult,
-  AGGridPreferencesAdapter,
-  AGGridPreferencePayload,
-} from "./backendIntegration";
-export type {
-  AGGridTableDesignIssue,
-  AGGridTableDesignQualityInput,
-  AGGridTableDesignQualityResult,
-  AGGridTableDesignSeverity,
-  AGGridTableDesignTokens,
-  AGGridTableDesignVariant,
-  AGGridTableResolvedDesignOptions,
-  AGGridTableThemeMode,
-  AGGridTableVisualDensity,
-} from "./designSystem";
-export type {
-  AGGridValidationWarning,
-  AGGridValidationInput,
-  AGGridValidationSeverity,
-} from "./gridValidation";
-export type {
-  AGGridPerformanceBudget,
-  AGGridPerformanceWarning,
-  AGGridTelemetryAdapter,
-  AGGridTelemetryEvent,
-  AGGridTelemetryEventName,
-  AGGridTelemetrySeverity,
-} from "./gridTelemetry";
-export type {
-  AGGridTableAction,
-  AGGridTableActionBus,
-  AGGridTableActionResult,
-  AGGridTableController,
-} from "./gridActions";
-export type { StoredGridView } from "./gridViews";
-export type {
-  AGGridTablePackageQualityInput,
-  AGGridTablePackageQualityIssue,
-  AGGridTablePackageQualityResult,
-  AGGridTableQualitySeverity,
-} from "./qualityGates";
-export {
-  validateAGGridTableDocsQuality,
-  formatDocsQualityIssues,
-  getHighestDocsQualitySeverity,
-} from "./docsQuality";
-export type {
-  AGGridTableDocsQualityInput,
-  AGGridTableDocsQualityIssue,
-  AGGridTableDocsQualityResult,
-  AGGridTableDocsQualitySeverity,
-} from "./docsQuality";
-
-export {
-  validateAGGridTableAccessibilityQuality,
-  formatAccessibilityQualityIssues,
-  getHighestAccessibilityQualitySeverity,
-} from "./accessibilityQuality";
-export type {
-  AGGridTableAccessibilityQualityInput,
-  AGGridTableAccessibilityQualityIssue,
-  AGGridTableAccessibilityQualityResult,
-  AGGridTableAccessibilityQualitySeverity,
-} from "./accessibilityQuality";
-export {
-  AG_GRID_TABLE_VERSION,
-  AG_GRID_TABLE_STAGE,
-  AG_GRID_TABLE_COMPATIBILITY,
-  getAGGridTablePackageInfo,
-} from "./version";
-export type { AGGridTablePackageInfo } from "./version";
-
-export {
-  validateAGGridTableSecurityQuality,
-  formatSecurityQualityIssues,
-  getHighestSecurityQualitySeverity,
-} from "./securityQuality";
-export type {
-  AGGridTableSecurityQualityInput,
-  AGGridTableSecurityQualityIssue,
-  AGGridTableSecurityQualityResult,
-  AGGridTableSecurityQualitySeverity,
-  AGGridTableSecuritySourceFile,
-} from "./securityQuality";
-export {
-  validateAGGridRuntimeIntegration,
-  formatRuntimeIntegrationIssues,
-  getHighestRuntimeIntegrationSeverity,
-  getRuntimeNow,
-  isBrowserRuntime,
-  hasResizeObserverSupport,
-} from "./agGridRuntime";
-export {
-  createAGGridServerSideDatasource,
-  normalizeAGGridServerSideRequest,
-  createOffsetPaginationQuery,
-  evaluateAGGridLargeDataReadiness,
-  formatLargeDataReadinessIssues,
-  getHighestLargeDataReadinessSeverity,
-} from "./serverSideData";
-export type {
-  AGGridRuntimeIntegrationInput,
-  AGGridRuntimeIntegrationIssue,
-  AGGridRuntimeIntegrationResult,
-  AGGridRuntimeIntegrationSeverity,
-} from "./agGridRuntime";
-export type {
-  AGGridServerSideFetch,
-  AGGridServerSideOptions,
-  AGGridServerSideRequest,
-  AGGridServerSideResponse,
-  AGGridServerSideSortModelItem,
-  AGGridServerSideRowModelType,
-  AGGridLargeDataReadinessInput,
-  AGGridLargeDataReadinessIssue,
-  AGGridLargeDataReadinessResult,
-  AGGridLargeDataSeverity,
-} from "./serverSideData";
-
-export {
-  evaluateAGGridBenchmarkScenario,
-  runAGGridBenchmarkSuite,
-  createStandardAGGridBenchmarkScenarios,
-  estimateAGGridInitialRenderMs,
-  estimateAGGridClientMemoryMb,
-  formatAGGridBenchmarkResult,
-  formatAGGridBenchmarkSuite,
-} from "./performanceBenchmark";
-export type {
-  AGGridBenchmarkProfile,
-  AGGridBenchmarkScenario,
-  AGGridBenchmarkIssue,
-  AGGridBenchmarkResult,
-  AGGridBenchmarkSuiteResult,
-  AGGridBenchmarkSeverity,
-} from "./performanceBenchmark";
-
-export {
-  validateAGGridTableReleaseCandidate,
-  formatReleaseCandidateIssues,
-  getHighestReleaseCandidateSeverity,
-  getReleaseCandidateVersionChannel,
-} from "./releaseCandidateQuality";
-export type {
-  AGGridReleaseCandidateInput,
-  AGGridReleaseCandidateIssue,
-  AGGridReleaseCandidateResult,
-  AGGridReleaseCandidateSeverity,
-  AGGridReleaseChannel,
-} from "./releaseCandidateQuality";
-
-export {
-  validateAGGridTableFinalReleaseReadiness,
-  formatFinalReleaseIssues,
-  getHighestFinalReleaseSeverity,
-  getFinalReleaseDecision,
-} from "./finalReleaseQuality";
-export type {
-  AGGridFinalReleaseDecision,
-  AGGridFinalReleaseIssue,
-  AGGridFinalReleaseManifest,
-  AGGridFinalReleaseReadinessInput,
-  AGGridFinalReleaseReadinessResult,
-  AGGridFinalReleaseSeverity,
-} from "./finalReleaseQuality";
-
-export {
-  PIVOT_ANALYTICS_VERSION,
-  applyOptimizedPivotSearch,
-  computeOptimizedPivotResult,
-  createPivotMatrixRows,
-  exportPivotResultAsCsv,
-  exportPivotResultAsExcelXml,
-  exportPivotResultAsJson,
-  findPivotDrillDownRows,
-  formatPivotCellValue,
-  finalizePivotAccumulator,
-  getPivotCompositeKey,
-  validatePivotAnalyticsReadiness,
-} from "./pivotAnalytics";
-export type {
-  PivotAnalyticsOptions,
-  PivotAnalyticsWarning,
-  PivotCellAccumulator,
-  PivotResultMetrics,
-} from "./pivotAnalytics";
-export {
-  PIVOT_SERVER_SIDE_VERSION,
-  createFetchPivotServerSideAdapter,
-  createPivotServerSideQuery,
-  estimatePivotServerSideCells,
-  formatPivotServerSideWarnings,
-  normalizePivotServerSideResponse,
-  shouldUseServerSidePivot,
-  validatePivotServerSideReadiness,
-  validatePivotServerSideResult,
-} from "./pivotServerSide";
-export type {
-  FetchPivotAdapterOptions,
-  PivotServerSideAdapter,
-  PivotServerSideMode,
-  PivotServerSideQuery,
-  PivotServerSideReadinessInput,
-  PivotServerSideResponse,
-  PivotServerSideSeverity,
-  PivotServerSideWarning,
-} from "./pivotServerSide";
-
-export {
-  PIVOT_ASYNC_VERSION,
-  computePivotResultAsync,
-  createInlinePivotWorkerFactory,
-  createPivotAbortController,
-  isPivotWorkerSupported,
-  resolvePivotComputeStrategy,
-  shouldUseAsyncPivot,
-  summarizePivotMetrics,
-  validatePivotAsyncReadiness,
-} from "./pivotAsync";
-export type {
-  PivotAsyncOptions,
-  PivotAsyncReadinessInput,
-  PivotAsyncResult,
-  PivotAsyncStatusMeta,
-  PivotAsyncWarning,
-  PivotComputeMode,
-  PivotComputeStatus,
-  PivotComputeStrategy,
-} from "./pivotAsync";

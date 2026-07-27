@@ -2,6 +2,8 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
+import { createGrid } from "ag-grid-community";
+import { registerAGGridTableModules } from "./ag-grid-table/agGridRuntime";
 import { useTheme } from "../../providers/ThemeProvider";
 import TableSearch from "./TableSearch";
 
@@ -57,7 +59,6 @@ const AGGridTable: React.FC<AGGridTableProps> = ({
   const { theme } = useTheme();
   const gridRef = useRef<HTMLDivElement>(null);
   const gridApiRef = useRef<any>(null);
-  const [isAGGridLoaded, setIsAGGridLoaded] = useState(false);
   const gridInitializedRef = useRef(false);
   const [currentPivotMode, setCurrentPivotMode] = useState(pivotMode);
   const [showPivotPanel, setShowPivotPanel] = useState(false);
@@ -67,26 +68,10 @@ const AGGridTable: React.FC<AGGridTableProps> = ({
   const accentDim = "rgba(245, 158, 11, 0.12)";
   const borderColor = `rgba(245, 158, 11, 0.15)`;
 
-  // Check if AG Grid is loaded
+  // Register the installed AG Grid modules once. The previous implementation
+  // polled window.agGrid every 500ms forever when the CDN global was absent.
   useEffect(() => {
-    const checkAGGrid = () => {
-      if (typeof window !== "undefined" && (window as any).agGrid) {
-        setIsAGGridLoaded(true);
-
-        if ((window as any).agGrid.LicenseManager) {
-          (window as any).agGrid.LicenseManager.setLicenseKey("DownloadDevTools_COM_NDEwMjM0NTgwMDAwMA==59158b5225400879a12a96634544f5b6");
-        }
-      }
-    };
-
-    checkAGGrid();
-    if ((window as any).agGrid) return;
-
-    const interval = window.setInterval(() => {
-      checkAGGrid();
-      if ((window as any).agGrid) window.clearInterval(interval);
-    }, 500);
-    return () => window.clearInterval(interval);
+    registerAGGridTableModules();
   }, []);
 
   // Toggle pivot mode
@@ -101,7 +86,7 @@ const AGGridTable: React.FC<AGGridTableProps> = ({
 
   // Initialize grid
   useEffect(() => {
-    if (isAGGridLoaded && gridRef.current && !gridInitializedRef.current && (window as any).agGrid) {
+    if (gridRef.current && !gridInitializedRef.current) {
       gridInitializedRef.current = true;
       try {
         console.log("Initializing AG Grid with data:", rowData?.length || 0, "rows");
@@ -189,15 +174,7 @@ const AGGridTable: React.FC<AGGridTableProps> = ({
           },
         };
 
-        const agGrid = (window as any).agGrid;
-
-        if (typeof agGrid.createGrid === "function") {
-          agGrid.createGrid(gridRef.current, gridOptions);
-        } else if (typeof agGrid.Grid === "function") {
-          new agGrid.Grid(gridRef.current, gridOptions);
-        } else {
-          console.error("AG Grid API not recognized");
-        }
+        gridApiRef.current = createGrid(gridRef.current, gridOptions as any);
       } catch (error) {
         gridInitializedRef.current = false;
         console.error("Error initializing AG Grid:", error);
@@ -212,7 +189,7 @@ const AGGridTable: React.FC<AGGridTableProps> = ({
       gridApiRef.current = null;
       gridInitializedRef.current = false;
     };
-  }, [isAGGridLoaded]);
+  }, []);
 
   // Update row data
   useEffect(() => {
@@ -545,46 +522,6 @@ const AGGridTable: React.FC<AGGridTableProps> = ({
       if (remainingUsers === 0) existingStyle.remove();
     };
   }, [isDark, accent, accentDim, borderColor]);
-
-  if (!isAGGridLoaded) {
-    return (
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          justifyContent: "center",
-          height,
-          background: isDark ? "rgba(8, 10, 18, 0.8)" : "rgba(252, 253, 255, 0.8)",
-          borderRadius: "8px",
-          border: `1px solid ${borderColor}`,
-          padding: "20px",
-        }}
-      >
-        <div
-          style={{
-            width: "32px",
-            height: "32px",
-            border: `2px solid ${accentDim}`,
-            borderTopColor: accent,
-            borderRadius: "50%",
-            animation: "spin 0.8s linear infinite",
-            marginBottom: "16px",
-          }}
-        />
-        <div
-          style={{
-            color: accent,
-            fontSize: "0.8rem",
-            letterSpacing: "1px",
-          }}
-        >
-          در حال بارگذاری جدول...
-        </div>
-        <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
-      </div>
-    );
-  }
 
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%", gap: "12px" }}>

@@ -10,7 +10,7 @@ import {
   memo,
   useContext,
 } from "react";
-import AGGridTable from "../../components/ui/ag-grid-table";
+import dynamic from "next/dynamic";
 import { TableActionButton } from "../../components/ui/TableActionButton";
 import { type AGGridColumn } from "../../components/ui/ag-grid-table/types";
 import { type AGGridTableController } from "../../components/ui/ag-grid-table/gridActions";
@@ -22,9 +22,6 @@ import { ThemeCtx } from "../utils/shared";
 import { Card } from "./UI";
 import Layout from "../../components/layout/Layout";
 import Image from "next/image";
-import LogModal from "../../components/modals/LogModal";
-import LogDetailModal from "../../components/modals/LogDetailModal";
-import LogImportModal from "../../components/modals/LogImportModal";
 import { logFaceUrl } from "../../utils/logMedia";
 import { buildDetectionLogCreatePayload } from "../utils/logPayload";
 import CheckInFilterToolbar from "./CheckInFilterToolbar";
@@ -37,6 +34,29 @@ import {
   buildDetectionLogFilterQuery,
   type CheckInFilters,
 } from "../utils/checkInFilters";
+
+const AGGridTable = dynamic(
+  () => import("../../components/ui/ag-grid-table"),
+  {
+    ssr: false,
+    loading: () => (
+      <div
+        role="status"
+        style={{
+          minHeight: 240,
+          display: "grid",
+          placeItems: "center",
+          color: "var(--app-muted)",
+        }}
+      >
+        در حال آماده‌سازی جدول تردد...
+      </div>
+    ),
+  },
+) as typeof import("../../components/ui/ag-grid-table").default;
+const LogModal = dynamic(() => import("../../components/modals/LogModal"), { ssr: false });
+const LogDetailModal = dynamic(() => import("../../components/modals/LogDetailModal"), { ssr: false });
+const LogImportModal = dynamic(() => import("../../components/modals/LogImportModal"), { ssr: false });
 
 // ============================================================
 // Types
@@ -154,6 +174,73 @@ const convertToReportData = (log: DetectionLog): ReportData => ({
   updated_by_username: log.updated_by_username || null,
 });
 
+const CHECK_IN_CACHE_TTL_MS = 60_000;
+const CHECK_IN_CACHE_MAX_ENTRIES = 8;
+type CheckInCacheEntry = { data: ReportData[]; updatedAt: number };
+const CHECK_IN_CACHE = new Map<string, CheckInCacheEntry>();
+const CHECK_IN_INFLIGHT = new Map<string, Promise<ReportData[]>>();
+let lastCheckInFilters: CheckInFilters = { ...DEFAULT_CHECK_IN_FILTERS };
+
+const buildCheckInCacheKey = (filters: CheckInFilters): string => {
+  const params = buildDetectionLogFilterQuery(filters, { skip: 0, limit: 1000 });
+  return buildUrl(`${URLs.fastapi.logs}/filter`, params);
+};
+
+const rememberCheckInReports = (key: string, data: ReportData[]) => {
+  CHECK_IN_CACHE.delete(key);
+  CHECK_IN_CACHE.set(key, { data, updatedAt: Date.now() });
+  while (CHECK_IN_CACHE.size > CHECK_IN_CACHE_MAX_ENTRIES) {
+    const oldest = CHECK_IN_CACHE.keys().next().value as string | undefined;
+    if (!oldest) break;
+    CHECK_IN_CACHE.delete(oldest);
+  }
+};
+
+const loadCheckInReports = async (
+  filters: CheckInFilters,
+  force = false,
+): Promise<ReportData[]> => {
+  const key = buildCheckInCacheKey(filters);
+  const cached = CHECK_IN_CACHE.get(key);
+  if (!force && cached && Date.now() - cached.updatedAt < CHECK_IN_CACHE_TTL_MS) {
+    return cached.data;
+  }
+  if (force) CHECK_IN_CACHE.delete(key);
+
+  const existing = CHECK_IN_INFLIGHT.get(key);
+  if (existing) {
+    if (!force) return existing;
+    try {
+      await existing;
+    } catch {
+      // A forced refresh still starts a fresh request after a failed/stale one.
+    }
+  }
+
+  const request = (async () => {
+    const response = await authFetch(key, { cache: "no-store" });
+    if (!response.ok) {
+      let errorDetail = "خطا در دریافت اطلاعات";
+      try {
+        const errorData = await response.json() as { detail?: unknown };
+        if (typeof errorData.detail === "string") errorDetail = errorData.detail;
+      } catch {
+        if (response.status === 500) errorDetail = "خطای سرور داخلی. لطفاً با پشتیبانی تماس بگیرید.";
+      }
+      throw new Error(errorDetail);
+    }
+    const data: unknown = await response.json();
+    const reports = Array.isArray(data)
+      ? (data as DetectionLog[]).map(convertToReportData)
+      : [];
+    rememberCheckInReports(key, reports);
+    return reports;
+  })().finally(() => CHECK_IN_INFLIGHT.delete(key));
+
+  CHECK_IN_INFLIGHT.set(key, request);
+  return request;
+};
+
 // ============================================================
 // Main Component
 // ============================================================
@@ -164,11 +251,13 @@ type ReportsTabProps = {
 const ReportsTab = memo(({ embedded = true }: ReportsTabProps) => {
   const { isDark } = useContext(ThemeCtx);
 
-  const [reportsData, setReportsData] = useState<ReportData[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
+  const initialCacheKey = buildCheckInCacheKey(DEFAULT_CHECK_IN_FILTERS);
+  const initialCache = CHECK_IN_CACHE.get(initialCacheKey);
+  const [reportsData, setReportsData] = useState<ReportData[]>(initialCache?.data ?? []);
+  const [isLoading, setIsLoading] = useState(!initialCache);
   const [error, setError] = useState("");
   const [appliedFilters, setAppliedFilters] = useState<CheckInFilters>(
-    DEFAULT_CHECK_IN_FILTERS,
+    () => ({ ...lastCheckInFilters }),
   );
   const [selectedLogForDetails, setSelectedLogForDetails] =
     useState<ReportData | null>(null);
@@ -179,90 +268,62 @@ const ReportsTab = memo(({ embedded = true }: ReportsTabProps) => {
     useState<ReportData | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const fetchAbortControllerRef = useRef<AbortController | null>(null);
   const latestRequestIdRef = useRef(0);
   const gridControllerRef = useRef<AGGridTableController<ReportData> | null>(null);
 
   const handleApplyFilters = useCallback((filters: CheckInFilters) => {
     gridControllerRef.current?.getGridApi()?.paginationGoToFirstPage();
+    lastCheckInFilters = { ...filters };
     setAppliedFilters(filters);
   }, []);
 
   const handleResetFilters = useCallback(() => {
     gridControllerRef.current?.getGridApi()?.paginationGoToFirstPage();
+    lastCheckInFilters = { ...DEFAULT_CHECK_IN_FILTERS };
     setAppliedFilters(DEFAULT_CHECK_IN_FILTERS);
   }, []);
 
   // ============================================================
-  // Fetch function
+  // Fetch function — cache-first with in-flight request de-duplication
   // ============================================================
-  const fetchData = useCallback(async () => {
-    fetchAbortControllerRef.current?.abort();
-    const controller = new AbortController();
-    fetchAbortControllerRef.current = controller;
+  const fetchData = useCallback(async (force = false) => {
     const requestId = ++latestRequestIdRef.current;
+    const cacheKey = buildCheckInCacheKey(appliedFilters);
+    const cached = CHECK_IN_CACHE.get(cacheKey);
 
-    setIsLoading(true);
+    if (cached) {
+      setReportsData(cached.data);
+      setIsLoading(false);
+    } else {
+      setIsLoading(true);
+    }
     setError("");
 
     try {
-      const params = buildDetectionLogFilterQuery(appliedFilters, {
-        skip: 0,
-        limit: 1000,
-      });
-      const url = buildUrl(`${URLs.fastapi.logs}/filter`, params);
-      const response = await authFetch(url, {
-        cache: "no-store",
-        signal: controller.signal,
-      });
-
-      if (!response.ok) {
-        let errorDetail = "خطا در دریافت اطلاعات";
-        try {
-          const errorData: unknown = await response.json();
-          if (
-            typeof errorData === "object" &&
-            errorData !== null &&
-            "detail" in errorData
-          ) {
-            const detail = (errorData as { detail?: unknown }).detail;
-            if (typeof detail === "string") errorDetail = detail;
-          }
-        } catch {
-          if (response.status === 500) {
-            errorDetail = "خطای سرور داخلی. لطفاً با پشتیبانی تماس بگیرید.";
-          }
-        }
-        throw new Error(errorDetail);
-      }
-
-      const data: unknown = await response.json();
+      const reports = await loadCheckInReports(appliedFilters, force);
       if (requestId !== latestRequestIdRef.current) return;
-      const reports = Array.isArray(data)
-        ? (data as DetectionLog[]).map(convertToReportData)
-        : [];
       setReportsData(reports);
     } catch (err) {
-      if (controller.signal.aborted) return;
+      if (requestId !== latestRequestIdRef.current) return;
       console.error("Fetch error:", err);
-      const message =
-        err instanceof Error ? err.message : "خطا در دریافت اطلاعات";
+      const message = err instanceof Error ? err.message : "خطا در دریافت اطلاعات";
       toastError(message, "خطا");
-      if (requestId === latestRequestIdRef.current) {
-        setError(message);
-        setReportsData([]);
-      }
+      setError(message);
+      if (!cached) setReportsData([]);
     } finally {
-      if (requestId === latestRequestIdRef.current) {
-        setIsLoading(false);
-      }
+      if (requestId === latestRequestIdRef.current) setIsLoading(false);
     }
   }, [appliedFilters]);
 
   useEffect(() => {
-    void fetchData();
-    return () => fetchAbortControllerRef.current?.abort();
-  }, [fetchData]);
+    const cacheKey = buildCheckInCacheKey(appliedFilters);
+    const cached = CHECK_IN_CACHE.get(cacheKey);
+    if (cached) {
+      setReportsData(cached.data);
+      setIsLoading(false);
+    }
+    void fetchData(false);
+  }, [appliedFilters, fetchData]);
 
   const handleDeleteLog = useCallback(async (logId: number) => {
     const confirmed = await confirmApp(
@@ -296,7 +357,7 @@ const ReportsTab = memo(({ embedded = true }: ReportsTabProps) => {
         throw new Error(errorDetail);
       }
 
-      await fetchData(); // Refresh the table
+      await fetchData(true); // Refresh the table
       await alertSuccess("لاگ با موفقیت حذف شد!", "حذف موفق");
     } catch (err) {
       console.error("Delete error:", err);
@@ -326,7 +387,7 @@ const ReportsTab = memo(({ embedded = true }: ReportsTabProps) => {
         throw new Error(error.detail?.[0]?.msg || "خطا در ایجاد لاگ");
       }
 
-      fetchData(); // Refresh the table
+      void fetchData(true); // Refresh the table
       await alertSuccess("لاگ با موفقیت ایجاد شد!", "ثبت موفق");
       return true;
     } catch (err) {
@@ -343,7 +404,7 @@ const ReportsTab = memo(({ embedded = true }: ReportsTabProps) => {
   };
 
   const handleEditSuccess = async () => {
-    await fetchData();
+    await fetchData(true);
     setIsEditModalOpen(false);
     setSelectedLogForEdit(null);
     await alertSuccess("لاگ با موفقیت ویرایش شد!", "ویرایش موفق");
@@ -802,7 +863,7 @@ const ReportsTab = memo(({ embedded = true }: ReportsTabProps) => {
             appliedFilters={appliedFilters}
             onApply={handleApplyFilters}
             onReset={handleResetFilters}
-            onRefresh={fetchData}
+            onRefresh={() => fetchData(true)}
             onCreate={() => setIsCreateModalOpen(true)}
             onImport={() => setIsImportModalOpen(true)}
             loading={isLoading || isDeleting}
@@ -872,29 +933,29 @@ const ReportsTab = memo(({ embedded = true }: ReportsTabProps) => {
         />
       </Card>
 
-      <LogDetailModal
+      {selectedLogForDetails && <LogDetailModal
         isOpen={Boolean(selectedLogForDetails)}
         log={selectedLogForDetails}
         initialFocus="face"
         onClose={() => setSelectedLogForDetails(null)}
         title="جزئیات کامل لاگ"
-      />
+      />}
 
-      <LogImportModal
+      {isImportModalOpen && <LogImportModal
         isOpen={isImportModalOpen}
         onClose={() => setIsImportModalOpen(false)}
-        onImportSuccess={fetchData}
-      />
+        onImportSuccess={() => fetchData(true)}
+      />}
 
-      <LogModal
+      {isCreateModalOpen && <LogModal
         isOpen={isCreateModalOpen}
         onClose={() => setIsCreateModalOpen(false)}
         onSubmit={handleCreateLog}
         mode="create"
         baseUrl={URLs.fastapi.api}
-      />
+      />}
 
-      {selectedLogForEdit && (
+      {selectedLogForEdit && isEditModalOpen && (
         <LogModal
           isOpen={isEditModalOpen}
           onClose={() => {

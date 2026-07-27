@@ -1,7 +1,7 @@
 // src/app/components/layout/Sidebar.tsx
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "../../providers/ThemeProvider";
 import { clearAuthStorage, useAuth } from "../../providers/AuthProvider";
@@ -153,32 +153,15 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
     onClose();
   };
 
-  useEffect(() => {
-    const prefetchRoutes = () => {
-      visibleNavGroups.forEach((group) => {
-        if (group.path) router.prefetch(group.path);
-        group.subItems?.forEach((item) => router.prefetch(item.path));
-      });
-    };
-
-    const browserWindow = window as Window & {
-      requestIdleCallback?: (
-        callback: IdleRequestCallback,
-        options?: IdleRequestOptions,
-      ) => number;
-      cancelIdleCallback?: (handle: number) => void;
-    };
-
-    if (browserWindow.requestIdleCallback && browserWindow.cancelIdleCallback) {
-      const idleId = browserWindow.requestIdleCallback(prefetchRoutes, {
-        timeout: 2500,
-      });
-      return () => browserWindow.cancelIdleCallback?.(idleId);
-    }
-
-    const timeoutId = globalThis.setTimeout(prefetchRoutes, 700);
-    return () => globalThis.clearTimeout(timeoutId);
-  }, [visibleNavGroups, router]);
+  // Eagerly prefetching every route triggered a compile storm because most
+  // destinations include the large AG Grid bundle. Prefetch only when the user
+  // signals intent by hovering or focusing a concrete destination.
+  const prefetchPath = useCallback(
+    (path: string) => {
+      if (path !== pathname) router.prefetch(path);
+    },
+    [pathname, router],
+  );
 
   const handleLogout = async () => {
     try {
@@ -359,6 +342,8 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
                   type="button"
                   className={`ai-nav-item ${groupActive ? "ai-nav-item--active" : ""}`}
                   onClick={() => handleNavigation(group.path!)}
+                  onMouseEnter={() => prefetchPath(group.path!)}
+                  onFocus={() => prefetchPath(group.path!)}
                 >
                   <span className="ai-nav-item__beam" />
                   <span className="ai-nav-item__label">{group.label}</span>
@@ -401,6 +386,8 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
                             type="button"
                             className={`ai-subitem ${active ? "ai-subitem--active" : ""}`}
                             onClick={() => handleNavigation(subItem.path)}
+                            onMouseEnter={() => prefetchPath(subItem.path)}
+                            onFocus={() => prefetchPath(subItem.path)}
                           >
                             <span className="ai-subitem__dot" />
                             <span className="ai-subitem__label">
@@ -426,7 +413,13 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
         </nav>
 
         <footer className="ai-sidebar__footer">
-          <button type="button" className="ai-footer-link" onClick={() => handleNavigation("/general-settings")}>
+          <button
+            type="button"
+            className="ai-footer-link"
+            onClick={() => handleNavigation("/general-settings")}
+            onMouseEnter={() => prefetchPath("/general-settings")}
+            onFocus={() => prefetchPath("/general-settings")}
+          >
             <span>⚙</span>
             <span>تنظیمات سیستم</span>
           </button>

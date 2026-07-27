@@ -531,8 +531,8 @@ const PersonPanel: React.FC<PersonPanelProps> = ({
                       ? `translateY(-${2 * scale}px)`
                       : "translateX(0)",
                   opacity: draggedPersonId === person.id ? 0.45 : isSilentLoading ? 0.98 : 1,
-                  flex: orientation === "horizontal" ? "0 0 clamp(22rem, 36vw, 28rem)" : undefined,
-                  minWidth: orientation === "horizontal" ? "22rem" : undefined,
+                  flex: orientation === "horizontal" ? "0 0 clamp(28rem, 44vw, 36rem)" : undefined,
+                  minWidth: orientation === "horizontal" ? "28rem" : undefined,
                   height: orientation === "horizontal" ? NORMAL_CARD_HEIGHT : undefined,
                   minHeight: orientation === "horizontal" ? NORMAL_CARD_HEIGHT : undefined,
                   alignSelf: orientation === "horizontal" ? "center" : undefined,

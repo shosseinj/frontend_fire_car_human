@@ -269,6 +269,42 @@ const extractApiError = async (response: Response) => {
   }
 };
 
+const MEDIA_FIELD_PATTERN = /(face|body|snapshot|reference|image|thumbnail|frame|plate_crop|video)/i;
+
+const hasUsableMediaValue = (value: unknown): boolean => {
+  if (value === null || value === undefined) return false;
+  if (typeof value !== "string") return true;
+  const cleaned = cleanText(value);
+  return Boolean(cleaned);
+};
+
+const DETECTED_FACE_FIELDS = new Set([
+  "face_image_base64",
+  "face_image",
+  "face_image_url",
+  "face_crop_url",
+  "detected_face_url",
+  "face_thumbnail",
+  "face_image_path",
+]);
+
+const hasExplicitDetectedFace = (record: LogDetailRecord): boolean =>
+  Array.from(DETECTED_FACE_FIELDS).some((key) => hasUsableMediaValue(record[key]));
+
+const mergeLogDetails = (
+  base: LogDetailRecord,
+  payload: Record<string, unknown>,
+): LogDetailRecord => {
+  const merged: LogDetailRecord = { ...base };
+  const preserveDashboardFace = hasExplicitDetectedFace(base);
+  for (const [key, value] of Object.entries(payload)) {
+    if (MEDIA_FIELD_PATTERN.test(key) && !hasUsableMediaValue(value)) continue;
+    if (preserveDashboardFace && DETECTED_FACE_FIELDS.has(key)) continue;
+    merged[key] = value;
+  }
+  return merged;
+};
+
 const resolveImage = (...values: unknown[]): string | null => {
   for (const value of values) {
     const text = cleanText(value);
@@ -534,7 +570,7 @@ export default function LogDetailModal({
           }
 
           if (!controller.signal.aborted) {
-            setDetails({ ...sourceLog, ...payload } as LogDetailRecord);
+            setDetails(mergeLogDetails(sourceLog, payload));
           }
         } catch (requestError) {
           if (controller.signal.aborted) return;

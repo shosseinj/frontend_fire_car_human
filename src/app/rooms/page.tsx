@@ -110,12 +110,13 @@ export default function RoomsPage() {
 
   const submitRoom = async (formData: RoomFormData) => {
     if (!canWrite) throw new Error(adminOnlyMessage);
+    if (!formData.camera_id) throw new Error("انتخاب دوربین برای ثبت اماکن الزامی است.");
     setSubmitting(true);
     try {
       if (modalMode === "create") {
         const payload: RoomCreateRequest = {
           room_name: formData.name,
-          section_id: formData.section_id,
+          camera_id: formData.camera_id,
           description: formData.description,
           polygon_points: parsePolygonPoints(formData.polygon_json),
         };
@@ -129,7 +130,7 @@ export default function RoomsPage() {
       } else if (editingRoom) {
         const payload: RoomUpdateRequest = {
           room_name: formData.name,
-          section_id: formData.section_id,
+          camera_id: formData.camera_id,
           description: formData.description,
           polygon_points: parsePolygonPoints(formData.polygon_json),
         };
@@ -150,22 +151,36 @@ export default function RoomsPage() {
   };
 
   const saveRoomPolygon = async (payload: RoomPolygonSavePayload) => {
+    const room = rooms.find((item) => item.id === payload.room_id);
+    if (!room?.camera_id) {
+      toastError("این مکان camera_id معتبر ندارد و قابل ذخیره نیست.", "خطا");
+      return;
+    }
+
     setPolygonSaving(true);
     try {
-      const response = await fetch(`/api/mock/rooms/${payload.room_id}/polygon`, {
-        method: "PATCH",
+      const updatePayload: RoomUpdateRequest = {
+        room_name: room.name,
+        camera_id: room.camera_id,
+        description: room.description,
+        polygon_points: payload.polygon_points,
+      };
+      const response = await authFetch(URLs.fastapi.roomById(payload.room_id), {
+        method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(updatePayload),
       });
-      if (!response.ok) throw new Error("درخواست آزمایشی ذخیره چندضلعی ناموفق بود");
+      if (!response.ok) {
+        throw await readApiResponseError(response, "خطا در ذخیره مختصات چندضلعی");
+      }
       const polygonJson = JSON.stringify(payload.polygon_points);
-      setRooms((current) => current.map((room) =>
-        room.id === payload.room_id
-          ? { ...room, polygon_json: polygonJson, updated_at_utc: payload.updated_at }
-          : room,
+      setRooms((current) => current.map((item) =>
+        item.id === payload.room_id
+          ? { ...item, polygon_json: polygonJson, updated_at_utc: payload.updated_at }
+          : item,
       ));
       setPolygonRoom(null);
-      await alertSuccess("مختصات چندضلعی در سرویس آزمایشی ذخیره شد", "ذخیره موفق");
+      await alertSuccess("مختصات چندضلعی با موفقیت ذخیره شد", "ذخیره موفق");
     } catch (error) {
       toastError(error instanceof Error ? error.message : "خطا در ذخیره چندضلعی", "خطا");
     } finally {
@@ -539,6 +554,12 @@ export default function RoomsPage() {
         mode={modalMode}
         initialData={editingRoom}
         sections={sections}
+        cameras={cameras.map((camera) => ({
+          id: camera.id,
+          name: camera.name,
+          section_id: camera.section_id,
+          source_type: camera.source_type,
+        }))}
         isSubmitting={submitting}
       />
 

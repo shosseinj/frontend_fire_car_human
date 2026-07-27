@@ -1,6 +1,4 @@
-// src/components/ui/ag-grid-table/styles.ts
 
-export const GRID_STYLES = (rowHeight: number, headerHeight: number) => `
 @font-face { font-family: 'Vazir Light UI'; src: local('Vazir Light UI'), local('Vazir Light'), local('Vazirmatn Light'), url('https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/fonts/webfonts/Vazirmatn-Light.woff2') format('woff2'); font-weight: 300; font-style: normal; font-display: swap; }
 @font-face { font-family: 'Vazir Light UI'; src: local('Vazir UI'), local('Vazir'), local('Vazirmatn Regular'), url('https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/fonts/webfonts/Vazirmatn-Regular.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
 @font-face { font-family: 'Vazir Light UI'; src: local('Vazir Medium'), local('Vazirmatn Medium'), url('https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/fonts/webfonts/Vazirmatn-Medium.woff2') format('woff2'); font-weight: 500; font-style: normal; font-display: swap; }
@@ -21,8 +19,8 @@ export const GRID_STYLES = (rowHeight: number, headerHeight: number) => `
   --ag-font-size: var(--ag-grid-table-font-size, 16px);
   --ag-font-family: var(--ag-grid-table-font-family, "Vazir Light UI", "Vazir", "Vazirmatn", Tahoma, Arial, system-ui, sans-serif);
   --ag-grid-table-header-font-size: var(--ag-grid-table-header-font-size-custom, 17px);
-  --ag-row-height: ${rowHeight}px;
-  --ag-header-height: ${headerHeight}px;
+  --ag-row-height: var(--ag-grid-table-runtime-row-height, 48px);
+  --ag-header-height: var(--ag-grid-table-runtime-header-height, 48px);
   --ag-cell-horizontal-padding: var(--ag-grid-table-cell-horizontal-padding, 16px);
   --ag-grid-size: var(--ag-grid-table-grid-size, 6px);
   --ag-grid-table-body-font-weight: 300;
@@ -7263,4 +7261,100 @@ body.dark .ag-grid-table-root .ag-details-grid,
   }
 }
 
-`;
+
+
+/* Pivot tool panel — static stylesheet; previously regenerated at runtime. */
+.ag-theme-alpine .ag-column-panel,
+.ag-theme-alpine-custom .ag-column-panel {
+  background: var(--card-bg, var(--ag-grid-table-theme-surface, #fff)) !important;
+  color: var(--foreground, var(--ag-grid-table-theme-text, #111)) !important;
+}
+.ag-theme-alpine .ag-pivot-mode-panel,
+.ag-theme-alpine-custom .ag-pivot-mode-panel {
+  background: var(--card-bg, var(--ag-grid-table-theme-surface, #fff)) !important;
+  border-bottom: 1px solid var(--card-border, var(--ag-grid-table-theme-border, #e5e7eb)) !important;
+  padding: 8px 12px !important;
+}
+.ag-theme-alpine .ag-pivot-mode-panel .ag-checkbox-label,
+.ag-theme-alpine-custom .ag-pivot-mode-panel .ag-checkbox-label {
+  font-weight: 700 !important;
+  font-size: 0.8125rem !important;
+  color: var(--foreground, var(--ag-grid-table-theme-text, #111)) !important;
+}
+.ag-theme-alpine .ag-column-tool-panel-column-group,
+.ag-theme-alpine-custom .ag-column-tool-panel-column-group {
+  background: var(--hover-bg, var(--ag-grid-table-theme-row-hover, #f5f5f5)) !important;
+  border-radius: 6px !important;
+  margin: 2px 4px !important;
+  font-weight: 600 !important;
+  color: var(--foreground, var(--ag-grid-table-theme-text, #111)) !important;
+}
+.ag-theme-alpine .ag-column-drop-title-bar,
+.ag-theme-alpine-custom .ag-column-drop-title-bar {
+  background: var(--accent-soft, rgba(var(--accent-rgb, 79, 70, 229), 0.08)) !important;
+  color: var(--foreground, var(--ag-grid-table-theme-text, #111)) !important;
+  font-weight: 700 !important;
+  font-size: var(--app-font-size-sm) !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.05em !important;
+  padding: 6px 10px !important;
+  border-radius: 6px 6px 0 0 !important;
+}
+.ag-theme-alpine .ag-column-drop-cell,
+.ag-theme-alpine-custom .ag-column-drop-cell {
+  background: var(--card-bg, var(--ag-grid-table-theme-surface, #fff)) !important;
+  color: var(--foreground, var(--ag-grid-table-theme-text, #111)) !important;
+  border: 1px solid var(--card-border, var(--ag-grid-table-theme-border, #e5e7eb)) !important;
+  border-radius: 6px !important;
+  font-size: var(--app-font-size-sm) !important;
+  font-weight: 800 !important;
+  padding: 4px 10px !important;
+  margin: 2px !important;
+}
+.ag-theme-alpine .ag-column-drop-cell:hover,
+.ag-theme-alpine-custom .ag-column-drop-cell:hover {
+  background: var(--hover-bg, var(--ag-grid-table-theme-row-hover, #f5f5f5)) !important;
+  border-color: var(--accent, var(--ag-grid-table-accent, #4f46e5)) !important;
+}
+.ag-theme-alpine .ag-filter-toolpanel-instance,
+.ag-theme-alpine-custom .ag-filter-toolpanel-instance {
+  border-bottom: 1px solid var(--card-border, var(--ag-grid-table-theme-border, #e5e7eb)) !important;
+}
+.ag-theme-alpine .ag-filter-toolpanel-header,
+.ag-theme-alpine-custom .ag-filter-toolpanel-header {
+  background: var(--hover-bg, var(--ag-grid-table-theme-row-hover, #f9fafb)) !important;
+  color: var(--foreground, var(--ag-grid-table-theme-text, #111)) !important;
+  font-weight: 600 !important;
+  font-size: 0.8125rem !important;
+}
+.ag-theme-alpine .ag-header-cell-filter-button,
+.ag-theme-alpine-custom .ag-header-cell-filter-button {
+  opacity: 0.6;
+  transition: opacity 0.15s;
+}
+.ag-theme-alpine .ag-header-cell-filter-button:hover,
+.ag-theme-alpine-custom .ag-header-cell-filter-button:hover,
+.ag-theme-alpine .ag-header-cell-filtered .ag-header-cell-filter-button,
+.ag-theme-alpine-custom .ag-header-cell-filtered .ag-header-cell-filter-button {
+  opacity: 1;
+  color: var(--foreground, var(--ag-grid-table-theme-text, #111)) !important;
+}
+.ag-theme-alpine .ag-header-cell-filtered,
+.ag-theme-alpine-custom .ag-header-cell-filtered {
+  background: var(--accent-soft, rgba(var(--accent-rgb, 79, 70, 229), 0.08)) !important;
+}
+
+/* Keep column search and appearance/font controls together without changing the rest of the toolbar. */
+.ag-grid-table-column-search-appearance-group {
+  column-gap: 4px !important;
+  row-gap: 6px;
+  max-width: 100%;
+}
+
+.ag-grid-table-column-search-appearance-group > .ag-grid-table-column-search-inline {
+  margin: 0 !important;
+}
+
+.ag-grid-table-column-search-appearance-group > .ag-grid-table-font-controls {
+  margin: 0 !important;
+}

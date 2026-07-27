@@ -117,7 +117,8 @@ export const URLs = {
   // ============ WebSocket URLs ============
   websocket: {
     base: BASE_URLS.WEBSOCKET,
-    broadcast: `${BASE_URLS.WEBSOCKET}/api/v1/broadcast/ws`,
+    broadcast: `${BASE_URLS.WEBSOCKET}/api/v1/broadcast/ws?wall=true`,
+    recentDetections: `${BASE_URLS.WEBSOCKET}/api/v1/broadcast/ws?wall=true&metadata_only=true`,
     videoWall: `${BASE_URLS.WEBSOCKET}/api/v1/video-wall/ws?wall=true`,
   },
 };

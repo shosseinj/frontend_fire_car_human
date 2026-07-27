@@ -115,12 +115,13 @@ export function useDetections(options: UseDetectionsOptions = {}) {
       const item = rawItem as RawDetection;
       if (!item?.id) return;
 
-      const personValue = item.person || "";
-      const isUnknownPerson =
-        !personValue ||
-        personValue === "ناشناس" ||
-        personValue === "Unknown" ||
-        personValue.includes("Unknown");
+      const personValue = item.full_name || item.person || "";
+      const normalizedPersonValue = personValue.trim();
+      const isUnknownPerson = item.classification === "unknown" ||
+        !normalizedPersonValue ||
+        normalizedPersonValue === "ناشناس" ||
+        normalizedPersonValue === "Unknown" ||
+        normalizedPersonValue.includes("Unknown");
       const confidence = Number.isFinite(Number(item.confidence))
         ? Number(item.confidence)
         : 0;
@@ -137,7 +138,7 @@ export function useDetections(options: UseDetectionsOptions = {}) {
       const mediaLike = { ...item, id: item.id, logId: item.id };
       const personData: DetectionPerson = {
         id: item.id,
-        person: personValue || "Unknown",
+        person: normalizedPersonValue || "Unknown",
         personnel_id: item.personnel_id ?? null,
         area: item.area || item.room_name || item.camera_name || "بدون ناحیه",
         full_name: item.full_name || undefined,
