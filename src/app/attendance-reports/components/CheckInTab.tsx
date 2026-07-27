@@ -160,8 +160,13 @@ const CHECK_IN_CACHE_TTL_MS = 60_000;
 const CHECK_IN_CACHE_MAX_ENTRIES = 8;
 type CheckInCacheEntry = { data: ReportData[]; updatedAt: number };
 const CHECK_IN_CACHE = new Map<string, CheckInCacheEntry>();
-const CHECK_IN_INFLIGHT = new Map<string, Promise<ReportData[]>>();
-let lastCheckInFilters: CheckInFilters = { ...DEFAULT_CHECK_IN_FILTERS };
+
+type CheckInInflightEntry = {
+  promise: Promise<ReportData[]>;
+  signal?: AbortSignal;
+};
+
+const CHECK_IN_INFLIGHT = new Map<string, CheckInInflightEntry>();
 
 const buildCheckInCacheKey = (filters: CheckInFilters): string => {
   const params = buildDetectionLogFilterQuery(filters, { skip: 0, limit: 1000 });
@@ -191,15 +196,20 @@ const loadCheckInReports = async (
   if (force) CHECK_IN_CACHE.delete(key);
 
   const existing = CHECK_IN_INFLIGHT.get(key);
-  if (existing) {
-    if (!force) return existing;
+  if (existing?.signal?.aborted) {
+    // React Strict Mode aborts the first mount request in development. Do not
+    // let the second mount reuse that already-aborted shared promise.
+    CHECK_IN_INFLIGHT.delete(key);
+  } else if (existing) {
+    if (!force) return existing.promise;
     try {
-      await existing;
+      await existing.promise;
     } catch {
       // A forced refresh still starts a fresh request after a failed/stale one.
     }
   }
 
+  let entry: CheckInInflightEntry;
   const request = (async () => {
     const response = await authFetch(key, { cache: "no-store", signal });
     if (!response.ok) {
@@ -218,9 +228,16 @@ const loadCheckInReports = async (
       : [];
     rememberCheckInReports(key, reports);
     return reports;
-  })().finally(() => CHECK_IN_INFLIGHT.delete(key));
+  })().finally(() => {
+    // An aborted Strict Mode request may finish after its replacement started.
+    // Only delete the entry that belongs to this exact request.
+    if (CHECK_IN_INFLIGHT.get(key) === entry) {
+      CHECK_IN_INFLIGHT.delete(key);
+    }
+  });
 
-  CHECK_IN_INFLIGHT.set(key, request);
+  entry = { promise: request, signal };
+  CHECK_IN_INFLIGHT.set(key, entry);
   return request;
 };
 
@@ -240,7 +257,7 @@ const ReportsTab = memo(({ embedded = true }: ReportsTabProps) => {
   const [isLoading, setIsLoading] = useState(!initialCache);
   const [error, setError] = useState("");
   const [appliedFilters, setAppliedFilters] = useState<CheckInFilters>(
-    () => ({ ...lastCheckInFilters }),
+    () => ({ ...DEFAULT_CHECK_IN_FILTERS }),
   );
   const [selectedLogForDetails, setSelectedLogForDetails] =
     useState<ReportData | null>(null);
@@ -262,14 +279,12 @@ const ReportsTab = memo(({ embedded = true }: ReportsTabProps) => {
 
   const handleApplyFilters = useCallback((filters: CheckInFilters) => {
     gridControllerRef.current?.getGridApi()?.paginationGoToFirstPage();
-    lastCheckInFilters = { ...filters };
-    setAppliedFilters(filters);
+    setAppliedFilters({ ...filters });
   }, []);
 
   const handleResetFilters = useCallback(() => {
     gridControllerRef.current?.getGridApi()?.paginationGoToFirstPage();
-    lastCheckInFilters = { ...DEFAULT_CHECK_IN_FILTERS };
-    setAppliedFilters(DEFAULT_CHECK_IN_FILTERS);
+    setAppliedFilters({ ...DEFAULT_CHECK_IN_FILTERS });
   }, []);
 
   // ============================================================

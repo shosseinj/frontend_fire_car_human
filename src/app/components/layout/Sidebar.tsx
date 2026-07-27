@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "../../providers/ThemeProvider";
 import { clearAuthStorage, useAuth } from "../../providers/AuthProvider";
 import { hasRoleAtLeast } from "../../utils/permissions";
+import { warmupAGGridTable } from "../ui/ag-grid-table/warmup";
 
 type SidebarProps = {
   isOpen: boolean;
@@ -28,6 +29,22 @@ type NavGroup = {
   requiredRole?: RequiredRole;
   subItems?: SubMenuItem[];
 };
+
+const AG_GRID_ROUTES = new Set([
+  "/attendance-reports",
+  "/logs-table",
+  "/users",
+  "/buildings",
+  "/section",
+  "/cameras",
+  "/fire-logs",
+  "/car-plates",
+  "/plate-logs",
+  "/model-exports",
+  "/rooms",
+]);
+
+let attendanceWarmupStarted = false;
 
 const normalizeMenuSearch = (value: string) =>
   value
@@ -158,10 +175,36 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
   // signals intent by hovering or focusing a concrete destination.
   const prefetchPath = useCallback(
     (path: string) => {
+      if (AG_GRID_ROUTES.has(path)) {
+        void warmupAGGridTable().catch((error) => {
+          console.warn("[Sidebar] AG Grid warmup failed:", error);
+        });
+      }
       if (path !== pathname) router.prefetch(path);
     },
     [pathname, router],
   );
+
+  useEffect(() => {
+    if (attendanceWarmupStarted || pathname === "/attendance-reports") return;
+
+    const warmup = () => {
+      if (attendanceWarmupStarted) return;
+      attendanceWarmupStarted = true;
+      void warmupAGGridTable().catch((error) => {
+        console.warn("[Sidebar] AG Grid idle warmup failed:", error);
+      });
+      router.prefetch("/attendance-reports");
+    };
+
+    if (typeof window.requestIdleCallback === "function") {
+      const idleId = window.requestIdleCallback(warmup, { timeout: 1_500 });
+      return () => window.cancelIdleCallback(idleId);
+    }
+
+    const timeoutId = window.setTimeout(warmup, 800);
+    return () => window.clearTimeout(timeoutId);
+  }, [pathname, router]);
 
   const handleLogout = async () => {
     try {
@@ -342,6 +385,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
                   type="button"
                   className={`ai-nav-item ${groupActive ? "ai-nav-item--active" : ""}`}
                   onClick={() => handleNavigation(group.path!)}
+                  onPointerDown={() => prefetchPath(group.path!)}
                   onMouseEnter={() => prefetchPath(group.path!)}
                   onFocus={() => prefetchPath(group.path!)}
                 >
@@ -386,6 +430,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
                             type="button"
                             className={`ai-subitem ${active ? "ai-subitem--active" : ""}`}
                             onClick={() => handleNavigation(subItem.path)}
+                            onPointerDown={() => prefetchPath(subItem.path)}
                             onMouseEnter={() => prefetchPath(subItem.path)}
                             onFocus={() => prefetchPath(subItem.path)}
                           >

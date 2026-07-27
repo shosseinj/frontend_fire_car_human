@@ -3,8 +3,12 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
-  // Remove eslint and typescript configs - they should be in separate files
-  // Or keep only valid NextConfig properties
+  experimental: {
+    // Next 16.0 does not enable this by default. Persist Turbopack artifacts
+    // in .next so heavy routes such as AG Grid restore much faster after a
+    // development-server restart. This has no effect on the rendered output.
+    turbopackFileSystemCacheForDev: true,
+  },
 };
 
 export default nextConfig;
