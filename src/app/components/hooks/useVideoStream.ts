@@ -8,12 +8,15 @@ import {
 } from "../../services/websocketManager";
 import {
   getDetectionSnapshot,
+  mergeRecentDetections,
   replaceRecentDetections,
   subscribeToDetections,
   updateDetectionAfterMutation,
   type Detection,
 } from "./detectionStore";
 import { normalizeDetectionPayloadList } from "./detectionPayload";
+import { buildUrl, URLs } from "../../config/urls";
+import { authFetch } from "../../providers/AuthProvider";
 
 export type { Detection } from "./detectionStore";
 
@@ -31,6 +34,34 @@ export function useDetectionSubscriber() {
   const [isLoading, setIsLoading] = useState(() => detections.length === 0);
   const [isConnected, setIsConnected] = useState(false);
   const [connectionError, setConnectionError] = useState<string | null>(null);
+  const [restError, setRestError] = useState<string | null>(null);
+  const receivedRealtimeSnapshotRef = useRef(false);
+
+  const loadRecentDetections = useCallback(async (signal?: AbortSignal) => {
+    try {
+      const response = await authFetch(
+        buildUrl(`${URLs.fastapi.logs}/filter`, {
+          period: "all",
+          include_thumbnails: true,
+          skip: 0,
+          limit: 100,
+        }),
+        { signal, cache: "no-store" },
+      );
+      if (!response.ok) {
+        throw new Error(`دریافت لاگ‌ها با خطای ${response.status} مواجه شد.`);
+      }
+      const normalized = normalizeDetectionPayloadList(await response.json());
+      if (receivedRealtimeSnapshotRef.current) mergeRecentDetections(normalized);
+      else replaceRecentDetections(normalized);
+      setRestError(null);
+      setIsLoading(false);
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      setRestError(error instanceof Error ? error.message : "خطا در دریافت لاگ‌ها");
+      setIsLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     const unsubscribeFromStore = subscribeToDetections((newDetections) => {
@@ -42,6 +73,7 @@ export function useDetectionSubscriber() {
     // Do not merge a month of REST history into it, otherwise stale cards remain.
     const unsubscribeFromRecentDetections =
       dashboardDetectionsManager.subscribeToRecentDetections((event) => {
+        receivedRealtimeSnapshotRef.current = true;
         const normalized = normalizeDetectionPayloadList(event.detections);
         replaceRecentDetections(normalized, {
           mutationRefreshLogId: event.updated_log_id ?? null,
@@ -59,19 +91,24 @@ export function useDetectionSubscriber() {
       },
     );
 
+    const controller = new AbortController();
+    void loadRecentDetections(controller.signal);
+
     return () => {
+      controller.abort();
       unsubscribeFromStore();
       unsubscribeFromRecentDetections();
       unsubscribeFromStatus();
     };
-  }, []);
+  }, [loadRecentDetections]);
 
   const refresh = useCallback(async () => {
     setIsLoading(getDetectionSnapshot().length === 0);
+    await loadRecentDetections();
     dashboardDetectionsManager.reconnect();
-  }, []);
+  }, [loadRecentDetections]);
 
-  const error = detections.length === 0 ? connectionError ?? "" : "";
+  const error = detections.length === 0 ? restError ?? connectionError ?? "" : "";
 
   return { detections, isLoading, isConnected, error, refresh };
 }

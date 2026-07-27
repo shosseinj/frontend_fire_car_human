@@ -1,25 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
-import ComboBox from "../ui/ComboBox";
 import { useVideoStream } from "../hooks/useVideoStream";
 import type { CameraResponse } from "../../types/camera";
-import { getCameraSectionId } from "../../types/camera";
 import type { Point, RoomResponse } from "../../types/location";
-import { parsePolygonJson, serializePolygon } from "../../utils/locationApi";
+import { parsePolygonJson } from "../../utils/locationApi";
 import styles from "./RoomPolygonModal.module.css";
 
-const STORAGE_PREFIX = "room-polygon-draft:";
 const pointDistance = (left: Point, right: Point) => Math.hypot(left.x - right.x, left.y - right.y);
 
 export type RoomPolygonSavePayload = {
   room_id: number;
-  camera_id: number;
-  source_uri: string;
-  frame_width: number;
-  frame_height: number;
-  polygon_points: number[][];
-  updated_at: string;
+  polygon_points: number[][] | null;
 };
 
 type Props = {
@@ -34,27 +26,21 @@ export default function RoomPolygonModal({ room, cameras, saving, onClose, onSav
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const imageRef = useRef<HTMLImageElement | null>(null);
   const dragIndexRef = useRef<number | null>(null);
-  const [cameraId, setCameraId] = useState(0);
   const [points, setPoints] = useState<Point[]>([]);
   const [selectedPoint, setSelectedPoint] = useState<number | null>(null);
   const [frameSize, setFrameSize] = useState({ width: 1280, height: 720 });
 
-  const availableCameras = useMemo(() => {
-    if (!room) return [];
-    const sameSection = cameras.filter((camera) => getCameraSectionId(camera) === room.section_id);
-    return sameSection.length ? sameSection : cameras;
-  }, [cameras, room]);
-  const selectedCamera = availableCameras.find((camera) => camera.id === cameraId) ?? null;
+  const selectedCamera = useMemo(
+    () => (room?.camera_id ? cameras.find((camera) => camera.id === room.camera_id) ?? null : null),
+    [cameras, room?.camera_id],
+  );
   const { frame, isConnected, isLoading, error, reconnect } = useVideoStream(selectedCamera?.source_id ?? "");
 
   useEffect(() => {
     if (!room) return;
-    const stored = typeof window !== "undefined" ? window.localStorage.getItem(`${STORAGE_PREFIX}${room.id}`) : null;
-    setPoints(parsePolygonJson(stored ?? room.polygon_json));
+    setPoints(parsePolygonJson(room.polygon_json));
     setSelectedPoint(null);
-    const preferred = availableCameras[0]?.id ?? 0;
-    setCameraId(preferred);
-  }, [availableCameras, room]);
+  }, [room]);
 
   useEffect(() => {
     imageRef.current = null;
@@ -172,23 +158,16 @@ export default function RoomPolygonModal({ room, cameras, saving, onClose, onSav
   const stopDragging = () => { dragIndexRef.current = null; };
 
   const submit = async () => {
-    if (!room || !selectedCamera || points.length < 3) return;
-    const payload: RoomPolygonSavePayload = {
+    if (!room || !selectedCamera || (points.length > 0 && points.length < 3)) return;
+    await onSave({
       room_id: room.id,
-      camera_id: selectedCamera.id,
-      source_uri: selectedCamera.source_id,
-      frame_width: frameSize.width,
-      frame_height: frameSize.height,
-      polygon_points: points.map((point) => [Math.round(point.x * 100) / 100, Math.round(point.y * 100) / 100]),
-      updated_at: new Date().toISOString(),
-    };
-    await onSave(payload);
-    window.localStorage.setItem(`${STORAGE_PREFIX}${room.id}`, serializePolygon(points));
+      polygon_points: points.length === 0
+        ? null
+        : points.map((point) => [Math.round(point.x * 100) / 100, Math.round(point.y * 100) / 100]),
+    });
   };
 
   if (!room) return null;
-  const cameraOptions = availableCameras.map((camera) => ({ value: camera.id, label: camera.name }));
-
   return (
     <div className={styles.overlay} role="presentation" onMouseDown={onClose}>
       <section className={styles.modal} role="dialog" aria-modal="true" onMouseDown={(event) => event.stopPropagation()} dir="rtl">
@@ -214,16 +193,17 @@ export default function RoomPolygonModal({ room, cameras, saving, onClose, onSav
 
           <aside className={styles.side}>
             <div className={styles.card}>
-              <div className={styles.label}>
-                دوربین نمایش‌دهنده ناحیه
-                <ComboBox options={cameraOptions} value={cameraId} onChange={setCameraId} width="100%" />
-              </div>
-              <p className={styles.info}>{selectedCamera ? `${frameSize.width} × ${frameSize.height} — ${isConnected ? "متصل" : "در انتظار اتصال"}` : "دوربین متناظر با بخش این اماکن پیدا نشد."}</p>
+              <div className={styles.label}>دوربین اختصاص‌یافته به مکان</div>
+              <p className={styles.info}>
+                {selectedCamera
+                  ? `${selectedCamera.name} — ${frameSize.width} × ${frameSize.height} — ${isConnected ? "متصل" : "در انتظار اتصال"}`
+                  : "دوربین اختصاص‌یافته به این مکان در منابع فعال پیدا نشد."}
+              </p>
               {error && <button type="button" className={styles.button} onClick={reconnect}>اتصال مجدد</button>}
             </div>
 
             <div className={styles.card}>
-              <div className={styles.status}>تعداد نقاط: {points.length.toLocaleString("fa-IR")} {points.length >= 3 ? "— آماده ذخیره" : "— حداقل سه نقطه لازم است"}</div>
+              <div className={styles.status}>تعداد نقاط: {points.length.toLocaleString("fa-IR")} {points.length === 0 ? "— آماده پاک‌کردن ناحیه" : points.length >= 3 ? "— آماده ذخیره" : "— حداقل سه نقطه لازم است"}</div>
               <div className={styles.toolbar}>
                 <button type="button" className={styles.button} disabled={!points.length} onClick={() => setPoints((current) => current.slice(0, -1))}>حذف آخرین</button>
                 <button type="button" className={styles.danger} disabled={selectedPoint === null} onClick={() => {
@@ -237,7 +217,7 @@ export default function RoomPolygonModal({ room, cameras, saving, onClose, onSav
             </div>
 
             <div className={styles.card}>
-              <p className={styles.info}>درخواست آزمایشی به مسیر <code>/api/mock/rooms/{room.id}/polygon</code> ارسال می‌شود و پاسخ آن روی جدول اعمال می‌شود.</p>
+              <p className={styles.info}>مختصات با PATCH واقعی روی همین مکان ذخیره می‌شوند و پردازش ناحیه پس از پاسخ سرور به‌روزرسانی می‌شود.</p>
               <ol className={styles.points}>
                 {points.map((point, index) => <li key={`${index}-${point.x}-${point.y}`}>[{point.x.toFixed(1)}, {point.y.toFixed(1)}]</li>)}
               </ol>
@@ -247,7 +227,7 @@ export default function RoomPolygonModal({ room, cameras, saving, onClose, onSav
 
         <footer className={styles.footer}>
           <button type="button" className={styles.secondary} onClick={onClose} disabled={saving}>انصراف</button>
-          <button type="button" className={styles.primary} onClick={() => void submit()} disabled={saving || !selectedCamera || points.length < 3}>
+          <button type="button" className={styles.primary} onClick={() => void submit()} disabled={saving || !selectedCamera || (points.length > 0 && points.length < 3)}>
             {saving ? "در حال ارسال..." : "ارسال و ذخیره چندضلعی"}
           </button>
         </footer>

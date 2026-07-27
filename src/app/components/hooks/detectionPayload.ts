@@ -89,10 +89,10 @@ export const normalizeDetectionPayload = (value: unknown): Detection | null => {
   const fullName = asNullableString(value.full_name);
   const person = asString(value.full_name) || asString(value.person) || "Unknown";
   const detectionTime =
-    asString(value.detection_time_jalali) ||
-    asString(value.detection_time_local) ||
-    asString(value.detection_time_utc) ||
     asString(value.detection_time) ||
+    asString(value.detection_time_utc) ||
+    asString(value.detection_time_local) ||
+    asString(value.detection_time_jalali) ||
     "";
   const area =
     asString(value.area) ||

@@ -235,7 +235,7 @@ const fireHazardLabel = (record: LogDetailRecord) => {
   const explicit = cleanText(record.hazard_type)?.toLowerCase();
   if (explicit === "fire") return "حریق";
   if (explicit === "smoke") return "دود";
-  if (explicit === "fire_and_smoke") return "حریق و دود";
+  if (explicit === "fire_smoke" || explicit === "fire_and_smoke") return "حریق و دود";
 
   const fireCount = readNumber(record, "fire_count") ?? 0;
   const smokeCount = readNumber(record, "smoke_count") ?? 0;
@@ -383,12 +383,13 @@ function AuthenticatedVideo({ source, label }: { source: string | null; label: s
   const [reloadKey, setReloadKey] = useState(0);
 
   const safeSource = useMemo(
-    () =>
-      safeMediaUrl(source, {
-        allowImageData: false,
-        allowBlob: true,
-        allowExternalHttp: true,
-      }),
+    () => source?.startsWith("/api/protected-media?")
+      ? source
+      : safeMediaUrl(source, {
+          allowImageData: false,
+          allowBlob: true,
+          allowExternalHttp: true,
+        }),
     [source],
   );
 
@@ -414,7 +415,7 @@ function AuthenticatedVideo({ source, label }: { source: string | null; label: s
       setIsLoading(true);
       void (async () => {
         try {
-          const response = await authFetch(safeSource, {
+          const response = await fetch(safeSource, {
             cache: "no-store",
             signal: controller.signal,
             headers: { Accept: "video/*" },
@@ -672,7 +673,6 @@ export default function LogDetailModal({
         resolvedLog.snapshot_path,
         resolvedLog.snapshot_image,
         resolvedLog.snapshot_image_url,
-        resolvedLog.thumbnail_url,
       );
 
       return [
@@ -681,7 +681,7 @@ export default function LogDetailModal({
           label: "تصویر رویداد",
           description: "فریم ثبت‌شده در لحظه تشخیص حریق یا دود",
           src: snapshot,
-          thumbnail: resolveImage(resolvedLog.thumbnail_url, snapshot),
+          thumbnail: snapshot,
           icon: <AlertTriangle size={20} />,
         },
       ];
@@ -864,7 +864,9 @@ export default function LogDetailModal({
         ? hazardLabel
         : logTypeLabel(record.log_type);
   const detectionCanonical =
-    kind === "fire_smoke" ? record.time : record.detection_time;
+    kind === "fire_smoke"
+      ? cleanText(record.detection_time) || cleanText(record.time)
+      : record.detection_time;
   const detectionJalali =
     cleanText(record.detection_time_jalali) ||
     formatPreferredLocalDateTime(record.detection_time_local, detectionCanonical);
@@ -1138,8 +1140,8 @@ export default function LogDetailModal({
               subtitle: "دوربین یا فایل ورودی و زمان ثبت رویداد",
               items: [
                 { label: "منبع", value: cameraName, direction: "ltr", emphasize: true },
-                { label: "زمان رویداد", value: formatDateValue(record.time), direction: "ltr" },
-                { label: "زمان محلی مرورگر", value: formatBrowserLocalDateTime(record.time, { placeholder: "---" }), direction: "ltr" },
+                { label: "زمان رویداد", value: formatDateValue(detectionCanonical), direction: "ltr" },
+                { label: "زمان محلی مرورگر", value: formatBrowserLocalDateTime(detectionCanonical, { placeholder: "---" }), direction: "ltr" },
               ],
             },
             {

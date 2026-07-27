@@ -5,6 +5,13 @@ export function cameraLogValue(camera: Pick<CameraOption, "id">): string {
   return String(camera.id);
 }
 
+/** Backend log APIs store the runtime source key, not the numeric camera row ID. */
+export function cameraLogSourceKey(
+  camera: Pick<CameraOption, "source_id" | "source_uri">,
+): string {
+  return camera.source_id.trim() || camera.source_uri.trim();
+}
+
 /**
  * Resolves both new numeric log values and legacy source-URI values.
  * Legacy values can be ambiguous when multiple records share one URI, so the
@@ -24,7 +31,9 @@ export function resolveCameraRecordId(
     if (numericMatch) return numericMatch.id;
   }
 
-  return cameras.find((camera) => camera.source_id === normalized)?.id ?? null;
+  return cameras.find(
+    (camera) => camera.source_id === normalized || camera.source_uri === normalized,
+  )?.id ?? null;
 }
 
 /** Lookup supports numeric IDs for new logs and source URIs for legacy logs. */
@@ -33,6 +42,7 @@ export function buildCameraLogLookup(cameras: CameraOption[]): Map<string, Camer
   cameras.forEach((camera) => {
     lookup.set(cameraLogValue(camera), camera);
     if (!lookup.has(camera.source_id)) lookup.set(camera.source_id, camera);
+    if (!lookup.has(camera.source_uri)) lookup.set(camera.source_uri, camera);
   });
   return lookup;
 }

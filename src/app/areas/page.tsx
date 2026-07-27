@@ -20,8 +20,8 @@ import { canDeleteRooms, canManageRooms } from "../utils/permissions";
 import {
   type Point,
   type RoomCreateRequest,
+  type RoomPutRequest,
   type RoomResponse,
-  type RoomUpdateRequest,
   type SectionResponse,
   parseRoomResponse,
   parseSectionResponse,
@@ -486,7 +486,7 @@ export default function AreaManagementPage() {
 
   const submitRoom = async (formData: RoomFormData) => {
     if (!canWrite) throw new Error("برای ثبت یا ویرایش اماکن به نقش مدیر نیاز دارید.");
-    if (!formData.camera_id) {
+    if (modalMode === "create" && !formData.camera_id) {
       throw new Error("دوربین اماکن مشخص نیست.");
     }
     setSubmitting(true);
@@ -497,7 +497,7 @@ export default function AreaManagementPage() {
       if (modalMode === "create") {
         const payload: RoomCreateRequest = {
           room_name: formData.name,
-          camera_id: formData.camera_id,
+          camera_id: formData.camera_id!,
           description: formData.description,
           polygon_points: parsePolygonPoints(polygonJson),
         };
@@ -509,11 +509,12 @@ export default function AreaManagementPage() {
         if (!response.ok) throw await readApiResponseError(response, "خطا در ایجاد اماکن");
         await alertSuccess("اماکن با موفقیت ایجاد شد", "ثبت موفق");
       } else if (editingRoom) {
-        const payload: RoomUpdateRequest = {
+        const payload: RoomPutRequest = {
           room_name: formData.name,
-          camera_id: formData.camera_id,
           description: formData.description,
-          polygon_points: parsePolygonPoints(polygonJson),
+          ...(pendingPoints.length >= 3
+            ? { polygon_points: parsePolygonPoints(serializePolygon(pendingPoints)) }
+            : {}),
         };
         const response = await authFetch(URLs.fastapi.roomById(editingRoom.id), {
           method: "PUT",

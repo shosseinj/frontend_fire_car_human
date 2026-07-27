@@ -29,6 +29,7 @@ import {
 } from "../utils/permissions";
 import {
   type RoomCreateRequest,
+  type RoomPutRequest,
   type RoomResponse,
   type RoomUpdateRequest,
   type SectionResponse,
@@ -82,16 +83,10 @@ export default function RoomsPage() {
       const roomPage = parsePaginatedResponse(roomPayload, parseRoomResponse);
       setTotalRooms(roomPage.total);
       setRooms(
-        roomPage.items.map((room) => {
-          const savedPolygon = typeof window !== "undefined"
-            ? window.localStorage.getItem(`room-polygon-draft:${room.id}`)
-            : null;
-          return {
-            ...room,
-            polygon_json: savedPolygon ?? room.polygon_json,
-            section_name: room.section_id ? names.get(room.section_id) ?? null : null,
-          };
-        }),
+        roomPage.items.map((room) => ({
+          ...room,
+          section_name: room.section_id ? names.get(room.section_id) ?? null : null,
+        })),
       );
     } catch (error) {
       setRooms([]);
@@ -137,7 +132,7 @@ export default function RoomsPage() {
         // Room update intentionally contains only fields exposed by edit mode.
         // Camera and polygon are managed outside this form and must not leak
         // from the existing room object into the update request.
-        const payload: RoomUpdateRequest = {
+        const payload: RoomPutRequest = {
           room_name: formData.name,
           description: formData.description,
         };
@@ -158,32 +153,27 @@ export default function RoomsPage() {
   };
 
   const saveRoomPolygon = async (payload: RoomPolygonSavePayload) => {
-    const room = rooms.find((item) => item.id === payload.room_id);
-    if (!room?.camera_id) {
-      toastError("این مکان camera_id معتبر ندارد و قابل ذخیره نیست.", "خطا");
-      return;
-    }
-
     setPolygonSaving(true);
     try {
       const updatePayload: RoomUpdateRequest = {
-        room_name: room.name,
-        camera_id: room.camera_id,
-        description: room.description,
         polygon_points: payload.polygon_points,
       };
       const response = await authFetch(URLs.fastapi.roomById(payload.room_id), {
-        method: "PUT",
+        method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(updatePayload),
       });
       if (!response.ok) {
         throw await readApiResponseError(response, "خطا در ذخیره مختصات چندضلعی");
       }
-      const polygonJson = JSON.stringify(payload.polygon_points);
+
+      const updatedRoom = parseRoomResponse(await response.json());
+      if (!updatedRoom) {
+        throw new Error("پاسخ ذخیره چندضلعی از سرور معتبر نیست.");
+      }
       setRooms((current) => current.map((item) =>
-        item.id === payload.room_id
-          ? { ...item, polygon_json: polygonJson, updated_at_utc: payload.updated_at }
+        item.id === updatedRoom.id
+          ? { ...item, ...updatedRoom, section_name: item.section_name }
           : item,
       ));
       setPolygonRoom(null);

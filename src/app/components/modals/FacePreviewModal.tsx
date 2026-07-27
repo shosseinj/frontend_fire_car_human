@@ -3,7 +3,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { safeMediaUrl } from "../../utils/safeMediaUrl";
+import { resolveMediaPath } from "../../utils/logMedia";
 import styles from "./AppModal.module.css";
 
 type FacePreviewModalProps = {
@@ -16,7 +16,7 @@ export default function FacePreviewModal({ imageUrl, personName, onClose }: Face
   const [mounted, setMounted] = useState(false);
   const [imageLoaded, setImageLoaded] = useState(false);
   const [imageError, setImageError] = useState(false);
-  const safeImageUrl = useMemo(() => safeMediaUrl(imageUrl), [imageUrl]);
+  const safeImageUrl = useMemo(() => resolveMediaPath(imageUrl), [imageUrl]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setMounted(true), 0);

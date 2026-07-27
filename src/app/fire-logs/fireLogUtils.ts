@@ -4,7 +4,7 @@ import { gregorianToJalali } from "../utils/dateUtils";
 export const FIRE_HAZARD_LABELS: Record<FireLogHazardType, string> = {
   fire: "حریق",
   smoke: "دود",
-  fire_and_smoke: "حریق و دود",
+  fire_smoke: "حریق و دود",
 };
 
 export const FIRE_SEVERITY_LABELS: Record<FireLogSeverity, string> = {

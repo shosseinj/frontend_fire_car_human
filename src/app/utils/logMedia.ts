@@ -73,12 +73,28 @@ export const base64ToDataUrl = (value?: string | null, mimeType = "image/jpeg"):
   return isSafeImageDataUrl(dataUrl) ? dataUrl : null;
 };
 
+const protectedMediaProxyUrl = (target: URL): string =>
+  `/api/protected-media?url=${encodeURIComponent(`${target.pathname}${target.search}`)}`;
+
 export const resolveMediaPath = (value?: string | null): string | null => {
   if (!value) return null;
   const clean = String(value).trim();
   if (!clean || INVALID_MEDIA_VALUES.has(clean.toLowerCase())) return null;
   if (looksLikeLocalFileSystemPath(clean)) return null;
-  return safeMediaUrl(clean, { fallbackBaseUrl: URLs.fastapi.base });
+  if (clean.startsWith("data:") || clean.startsWith("blob:")) {
+    return safeMediaUrl(clean);
+  }
+  if (clean.startsWith("/api/protected-media?")) return clean;
+
+  const safe = safeMediaUrl(clean, { fallbackBaseUrl: URLs.fastapi.base });
+  if (!safe) return null;
+  try {
+    const target = new URL(safe);
+    const backend = new URL(URLs.fastapi.base);
+    return target.origin === backend.origin ? protectedMediaProxyUrl(target) : safe;
+  } catch {
+    return null;
+  }
 };
 
 export const logFaceUrl = (log: LogMediaLike): string | null => {
@@ -92,7 +108,7 @@ export const logFaceUrl = (log: LogMediaLike): string | null => {
     resolveMediaPath(log.face_image_path);
   if (explicit) return explicit;
   const id = getLogId(log);
-  return id ? `${URLs.fastapi.logs}/${id}/face` : null;
+  return id ? resolveMediaPath(`${URLs.fastapi.logs}/${id}/face`) : null;
 };
 
 export const resolveDetectedFaceImage = logFaceUrl;
@@ -108,7 +124,7 @@ export const logBodyUrl = (log: LogMediaLike): string | null => {
     resolveMediaPath(log.body_image_path);
   if (explicit) return explicit;
   const id = getLogId(log);
-  return id ? `${URLs.fastapi.logs}/${id}/body` : null;
+  return id ? resolveMediaPath(`${URLs.fastapi.logs}/${id}/body`) : null;
 };
 
 export const resolveBodyImage = logBodyUrl;
@@ -117,7 +133,7 @@ export const logVideoUrl = (log: LogMediaLike): string | null => {
   const explicit = resolveMediaPath(log.video_url) || resolveMediaPath(log.video_path);
   if (explicit) return explicit;
   const id = getLogId(log);
-  return id ? `${URLs.fastapi.logs}/${id}/video` : null;
+  return id ? resolveMediaPath(`${URLs.fastapi.logs}/${id}/video`) : null;
 };
 
 export const logUnknownFacesUrl = (log: LogMediaLike): string | null => {
@@ -127,7 +143,7 @@ export const logUnknownFacesUrl = (log: LogMediaLike): string | null => {
     resolveMediaPath(log.face_video_url);
   if (explicit) return explicit;
   const id = getLogId(log);
-  return id ? `${URLs.fastapi.logs}/${id}/face-video` : null;
+  return id ? resolveMediaPath(`${URLs.fastapi.logs}/${id}/face-video`) : null;
 };
 
 export const logSnapshotUrl = (log: LogMediaLike): string | null => {
@@ -143,7 +159,7 @@ export const logSnapshotUrl = (log: LogMediaLike): string | null => {
     resolveMediaPath(log.image_path);
   if (explicit) return explicit;
   const id = getLogId(log);
-  return id ? `${URLs.fastapi.logs}/${id}/snapshot` : null;
+  return id ? resolveMediaPath(`${URLs.fastapi.logs}/${id}/snapshot`) : null;
 };
 
 export const resolveSnapshotImage = logSnapshotUrl;
@@ -174,6 +190,6 @@ export const logFaceVideoUrl = (log: LogMediaLike): string | null => {
   const explicit = resolveMediaPath(log.face_video_url);
   if (explicit) return explicit;
   const id = getLogId(log);
-  return id ? `${URLs.fastapi.logs}/${id}/face-video` : null;
+  return id ? resolveMediaPath(`${URLs.fastapi.logs}/${id}/face-video`) : null;
 };
 

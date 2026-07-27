@@ -6,7 +6,7 @@ import AGGridTable from "../ui/AGGridTable";
 import { useTheme } from "../../providers/ThemeProvider";
 import { authFetch } from "@/app/providers/AuthProvider";
 import { URLs } from "../../config/urls";
-import { logFaceUrl } from "../../utils/logMedia";
+import { logFaceUrl, logVideoUrl } from "../../utils/logMedia";
 import { compareDateTimeValues, formatBrowserLocalDateTime } from "../../utils/dateUtils";
 
 const LogDetailModal = dynamic(() => import("../modals/LogDetailModal"), {
@@ -206,9 +206,7 @@ const VideoModal = ({ logId, onClose, theme }: { logId: number; onClose: () => v
     };
   }, [logId]);
 
-  const getDownloadUrl = () => {
-    return `${URLs.fastapi.api}/logs/${logId}/video`;
-  };
+  const getDownloadUrl = () => logVideoUrl({ id: logId });
 
   return (
     <div
@@ -288,7 +286,7 @@ const VideoModal = ({ logId, onClose, theme }: { logId: number; onClose: () => v
             <p>خطا: {error}</p>
             <p style={{ fontSize: "var(--app-font-size-sm)", marginTop: "8px", color: "white" }}>برای مشاهده ویدئو، روی دکمه دانلود کلیک کنید</p>
             <a
-              href={getDownloadUrl()}
+              href={getDownloadUrl() ?? undefined}
               download={`video_${logId}.mp4`}
               style={{
                 display: "inline-block",

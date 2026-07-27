@@ -3,7 +3,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { safeMediaUrl } from "../../utils/safeMediaUrl";
+import { resolveMediaPath } from "../../utils/logMedia";
 import styles from "./AppModal.module.css";
 
 type ClipPreviewModalProps = {
@@ -17,7 +17,7 @@ export default function ClipPreviewModal({ videoUrl, personName, onClose }: Clip
   const [videoError, setVideoError] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const safeVideoUrl = useMemo(
-    () => safeMediaUrl(videoUrl, { allowImageData: false, allowBlob: true, allowExternalHttp: true }),
+    () => resolveMediaPath(videoUrl),
     [videoUrl],
   );
 

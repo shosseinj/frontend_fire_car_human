@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CameraOption } from "../types/vehicleManagement";
-import { buildCameraLogLookup, cameraLogValue, resolveCameraRecordId } from "./cameraLogSelection";
+import { buildCameraLogLookup, cameraLogSourceKey, cameraLogValue, resolveCameraRecordId } from "./cameraLogSelection";
 
 const cameras: CameraOption[] = [
   { id: 4, source_uri: "rtsp://same", source_id: "rtsp://same", camera_name: "دوربین 10" },
@@ -15,9 +15,10 @@ describe("camera log selection identity", () => {
     expect(new Set(cameras.map(cameraLogValue)).size).toBe(4);
   });
 
-  it("resolves numeric IDs exactly", () => {
+  it("resolves numeric IDs exactly while submitting the backend source key", () => {
     expect(resolveCameraRecordId(cameras, "3")).toBe(3);
     expect(resolveCameraRecordId(cameras, "1")).toBe(1);
+    expect(cameraLogSourceKey(cameras[2])).toBe("rtsp://other");
   });
 
   it("keeps legacy source URI lookup compatible", () => {

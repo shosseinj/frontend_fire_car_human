@@ -66,6 +66,8 @@ export interface RoomResponse {
   camera_id: number | null;
   section_id: number | null;
   name: string;
+  room_number: string | null;
+  room_type: string | null;
   description: string | null;
   polygon_json: string | null;
   is_active: boolean;
@@ -76,15 +78,25 @@ export interface RoomResponse {
 export interface RoomCreateRequest {
   room_name: string;
   camera_id: number;
+  room_number?: string | null;
+  room_type?: string | null;
   description?: string | null;
+  is_active?: boolean;
   polygon_points?: number[][] | null;
 }
 
+/** Strict PATCH /rooms/{id} contract. Camera and room name are immutable here. */
 export interface RoomUpdateRequest {
-  room_name?: string;
-  camera_id?: number;
+  room_number?: string | null;
+  room_type?: string | null;
   description?: string | null;
+  is_active?: boolean;
   polygon_points?: number[][] | null;
+}
+
+/** Legacy PUT contract kept by the backend for editing the room name. */
+export interface RoomPutRequest extends RoomUpdateRequest {
+  room_name?: string;
 }
 
 export interface PersonnelRoomAccessRecord {
@@ -174,6 +186,8 @@ export const parseRoomResponse = (value: unknown): RoomResponse | null => {
     camera_id: integerOrNull(value.camera_id),
     section_id: integerOrNull(value.section_id),
     name,
+    room_number: stringOrNull(value.room_number),
+    room_type: stringOrNull(value.room_type),
     description: stringOrNull(value.description),
     polygon_json: polygon,
     is_active: booleanOrDefault(value.is_active),

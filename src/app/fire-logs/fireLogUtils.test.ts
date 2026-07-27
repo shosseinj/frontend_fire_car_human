@@ -11,7 +11,7 @@ import {
 
 describe("fire log utilities", () => {
   it("keeps backend enum values mapped to Persian labels", () => {
-    expect(FIRE_HAZARD_LABELS.fire_and_smoke).toBe("حریق و دود");
+    expect(FIRE_HAZARD_LABELS.fire_smoke).toBe("حریق و دود");
     expect(FIRE_SEVERITY_LABELS.high).toBe("زیاد");
   });
 

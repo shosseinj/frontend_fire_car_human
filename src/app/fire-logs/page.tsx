@@ -16,7 +16,8 @@ import { useAuth } from "../providers/AuthProvider";
 import { useTheme } from "../providers/ThemeProvider";
 import { alertSuccess, showAppAlert, toastApiError, toastError, toastSuccess } from "../utils/alerts";
 import { adminOnlyMessage, canCreateFireLogs, canManageFireLogs, superuserOnlyMessage } from "../utils/permissions";
-import { buildCameraLogLookup, resolveCameraRecordId } from "../utils/cameraLogSelection";
+import { resolveMediaPath } from "../utils/logMedia";
+import { buildCameraLogLookup, cameraLogSourceKey, resolveCameraRecordId } from "../utils/cameraLogSelection";
 import { FIRE_HAZARD_LABELS, FIRE_SEVERITY_LABELS, formatFireLogDate, formatFireLogDateTime, formatFireLogTime, jalaliLocalToTimezoneIso, normalizeFireLogMediaUrl, parseFireLogConfidence, toJalaliDateValue, toTehranTimeValue } from "./fireLogUtils";
 
 const LogDetailModal = dynamic(() => import("../components/modals/LogDetailModal"), { ssr: false });
@@ -163,8 +164,7 @@ export default function FireLogsPage() {
       previewWindow.opener = null;
       previewWindow.document.title = label;
       previewWindow.document.body.dir = "rtl";
-      previewWindow.document.body.style.cssText =
-        "margin:0;min-height:100vh;display:grid;place-items:center;background:#0f172a;color:#fff;font-family:sans-serif";
+      previewWindow.document.body.style.cssText = "margin:0;min-height:100vh;display:grid;place-items:center;background:#0f172a;color:#fff;font-family:sans-serif";
       previewWindow.document.body.textContent = `در حال دریافت ${label}…`;
     }
 
@@ -272,9 +272,16 @@ export default function FireLogsPage() {
         },
       },
       {
-        field: "confidence",
-        headerName: "اطمینان",
-        minWidth: 105,
+        field: "fire_confidence",
+        headerName: "اطمینان حریق",
+        minWidth: 115,
+        fieldType: "number",
+        valueFormatter: ({ value }) => (typeof value === "number" ? `${(value * 100).toLocaleString("fa-IR", { maximumFractionDigits: 1 })}٪` : "—"),
+      },
+      {
+        field: "smoke_confidence",
+        headerName: "اطمینان دود",
+        minWidth: 115,
         fieldType: "number",
         valueFormatter: ({ value }) => (typeof value === "number" ? `${(value * 100).toLocaleString("fa-IR", { maximumFractionDigits: 1 })}٪` : "—"),
       },
@@ -316,12 +323,32 @@ export default function FireLogsPage() {
       return;
     }
 
+    const selectedCamera = cameras.find((camera) => camera.id === selectedCameraId) ?? null;
+    if (!selectedCamera) {
+      toastError("دوربین انتخاب‌شده در فهرست منابع فعال پیدا نشد.", "اطلاعات نامعتبر");
+      return;
+    }
+
     const form = new FormData(event.currentTarget);
-    let confidence: number | null;
+    let fire_confidence: number | null = null;
+    let smoke_confidence: number | null = null;
     try {
-      confidence = parseFireLogConfidence(String(form.get("confidence") ?? ""));
+      if (hazardType !== "smoke") {
+        fire_confidence = parseFireLogConfidence(String(form.get("fire_confidence") ?? ""));
+      }
+      if (hazardType !== "fire") {
+        smoke_confidence = parseFireLogConfidence(String(form.get("smoke_confidence") ?? ""));
+      }
     } catch (error) {
       toastError(error instanceof Error ? error.message : "میزان اطمینان معتبر نیست.", "مقدار نامعتبر");
+      return;
+    }
+    if (hazardType !== "smoke" && fire_confidence === null) {
+      toastError("میزان اطمینان حریق الزامی است.", "اطلاعات ناقص");
+      return;
+    }
+    if (hazardType !== "fire" && smoke_confidence === null) {
+      toastError("میزان اطمینان دود الزامی است.", "اطلاعات ناقص");
       return;
     }
 
@@ -335,13 +362,13 @@ export default function FireLogsPage() {
 
     const payload: FireLogPayload = {
       detection_time: detectionIso,
-      camera_id: String(selectedCameraId),
+      camera_id: cameraLogSourceKey(selectedCamera),
       hazard_type: hazardType,
       severity,
-      confidence,
+      fire_confidence,
+      smoke_confidence,
       snapshot_url: normalizeFireLogMediaUrl(form.get("snapshot_url")),
       video_url: normalizeFireLogMediaUrl(form.get("video_url")),
-      thumbnail_url: normalizeFireLogMediaUrl(form.get("thumbnail_url")),
     };
 
     setSubmitting(true);
@@ -427,68 +454,64 @@ export default function FireLogsPage() {
         </section>
       </div>
 
-
-      {selectedLogDetail && (
-        <LogDetailModal
-          isOpen
-          log={selectedLogDetail}
-          logKind="fire_smoke"
-          onClose={() => setSelectedLogDetail(null)}
-          title="جزئیات کامل لاگ حریق و دود"
-        />
-      )}
+      {selectedLogDetail && <LogDetailModal isOpen log={selectedLogDetail} logKind="fire_smoke" onClose={() => setSelectedLogDetail(null)} title="جزئیات کامل لاگ حریق و دود" />}
 
       {modalOpen && (
         <ManagementModal
-        key={editing?.id ?? "create"}
-        open
-        title={editing ? "ویرایش لاگ حریق و دود" : "ثبت لاگ حریق و دود"}
-        description={editing ? "اطلاعات رویداد انتخاب‌شده را اصلاح کنید." : "رویداد تشخیص را با تاریخ و ساعت محلی ثبت کنید."}
-        submitLabel={editing ? "ذخیره تغییرات" : "ثبت رویداد"}
-        submitting={submitting}
-        onClose={() => !submitting && setModalOpen(false)}
-        onSubmit={handleSubmit}
-        wide
-      >
-        <div className={`${styles.formGrid} ${styles.formGridThree}`}>
-          <div className={styles.field}>
-            <label className={styles.required}>تاریخ تشخیص</label>
-            <PersianDatePicker value={detectionDate} onChange={setDetectionDate} placeholder="انتخاب تاریخ" />
+          key={editing?.id ?? "create"}
+          open
+          title={editing ? "ویرایش لاگ حریق و دود" : "ثبت لاگ حریق و دود"}
+          description={editing ? "اطلاعات رویداد انتخاب‌شده را اصلاح کنید." : "رویداد تشخیص را با تاریخ و ساعت محلی ثبت کنید."}
+          submitLabel={editing ? "ذخیره تغییرات" : "ثبت رویداد"}
+          submitting={submitting}
+          onClose={() => !submitting && setModalOpen(false)}
+          onSubmit={handleSubmit}
+          wide
+        >
+          <div className={`${styles.formGrid} ${styles.formGridThree}`}>
+            <div className={styles.field}>
+              <label className={styles.required}>تاریخ تشخیص</label>
+              <PersianDatePicker value={detectionDate} onChange={setDetectionDate} placeholder="انتخاب تاریخ" />
+            </div>
+            <div className={styles.field}>
+              <label className={styles.required}>ساعت تشخیص</label>
+              <input type="time" value={detectionTime} onChange={(event) => setDetectionTime(event.target.value)} required />
+            </div>
+            <div className={styles.field}>
+              <label className={styles.required}>دوربین</label>
+              <ComboBox<number> options={cameras.map((camera) => ({ value: camera.id, label: getCameraLabel(camera) }))} value={selectedCameraId} onChange={setSelectedCameraId} placeholder="انتخاب دوربین" required ariaLabel="دوربین" />
+            </div>
+            <div className={styles.field}>
+              <label className={styles.required}>نوع خطر</label>
+              <ComboBox<FireLogHazardType> options={hazardOptions} value={hazardType} onChange={setHazardType} searchable={false} ariaLabel="نوع خطر" />
+            </div>
+            <div className={styles.field}>
+              <label className={styles.required}>شدت خطر</label>
+              <ComboBox<FireLogSeverity> options={severityOptions} value={severity} onChange={setSeverity} searchable={false} ariaLabel="شدت خطر" />
+            </div>
+            {hazardType !== "smoke" && (
+              <div className={styles.field}>
+                <label className={styles.required}>میزان اطمینان حریق</label>
+                <input name="fire_confidence" type="number" min={0} max={1} step="0.01" defaultValue={editing?.fire_confidence ?? ""} placeholder="0.87" required />
+                <small>عدد بین صفر و یک؛ در جدول به درصد نمایش داده می‌شود.</small>
+              </div>
+            )}
+            {hazardType !== "fire" && (
+              <div className={styles.field}>
+                <label className={styles.required}>میزان اطمینان دود</label>
+                <input name="smoke_confidence" type="number" min={0} max={1} step="0.01" defaultValue={editing?.smoke_confidence ?? ""} placeholder="0.87" required />
+                <small>عدد بین صفر و یک؛ در جدول به درصد نمایش داده می‌شود.</small>
+              </div>
+            )}
+            <div className={styles.field}>
+              <label>آدرس تصویر لحظه‌ای</label>
+              <input name="snapshot_url" maxLength={512} defaultValue={editing?.snapshot_url ?? ""} dir="ltr" placeholder="/media/fire/snapshot.jpg" />
+            </div>
+            <div className={`${styles.field} ${styles.fieldFull}`}>
+              <label>آدرس ویدیو</label>
+              <input name="video_url" maxLength={512} defaultValue={editing?.video_url ?? ""} dir="ltr" placeholder="/media/fire/event.mp4" />
+            </div>
           </div>
-          <div className={styles.field}>
-            <label className={styles.required}>ساعت تشخیص</label>
-            <input type="time" value={detectionTime} onChange={(event) => setDetectionTime(event.target.value)} required />
-          </div>
-          <div className={styles.field}>
-            <label className={styles.required}>دوربین</label>
-            <ComboBox<number> options={cameras.map((camera) => ({ value: camera.id, label: getCameraLabel(camera) }))} value={selectedCameraId} onChange={setSelectedCameraId} placeholder="انتخاب دوربین" required ariaLabel="دوربین" />
-          </div>
-          <div className={styles.field}>
-            <label className={styles.required}>نوع خطر</label>
-            <ComboBox<FireLogHazardType> options={hazardOptions} value={hazardType} onChange={setHazardType} searchable={false} ariaLabel="نوع خطر" />
-          </div>
-          <div className={styles.field}>
-            <label className={styles.required}>شدت خطر</label>
-            <ComboBox<FireLogSeverity> options={severityOptions} value={severity} onChange={setSeverity} searchable={false} ariaLabel="شدت خطر" />
-          </div>
-          <div className={styles.field}>
-            <label>میزان اطمینان</label>
-            <input name="confidence" type="number" min={0} max={1} step="0.01" defaultValue={editing?.confidence ?? ""} placeholder="0.87" />
-            <small>عدد بین صفر و یک؛ در جدول به درصد نمایش داده می‌شود.</small>
-          </div>
-          <div className={styles.field}>
-            <label>آدرس تصویر لحظه‌ای</label>
-            <input name="snapshot_url" maxLength={512} defaultValue={editing?.snapshot_url ?? ""} dir="ltr" placeholder="/media/fire/snapshot.jpg" />
-          </div>
-          <div className={styles.field}>
-            <label>آدرس تصویر بندانگشتی</label>
-            <input name="thumbnail_url" maxLength={512} defaultValue={editing?.thumbnail_url ?? ""} dir="ltr" placeholder="/media/fire/thumb.jpg" />
-          </div>
-          <div className={`${styles.field} ${styles.fieldFull}`}>
-            <label>آدرس ویدیو</label>
-            <input name="video_url" maxLength={512} defaultValue={editing?.video_url ?? ""} dir="ltr" placeholder="/media/fire/event.mp4" />
-          </div>
-        </div>
         </ManagementModal>
       )}
     </Layout>

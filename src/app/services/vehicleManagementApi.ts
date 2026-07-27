@@ -41,6 +41,15 @@ async function requestMediaBlob(
 const asRecord = (value: unknown): Record<string, unknown> =>
   value && typeof value === "object" ? (value as Record<string, unknown>) : {};
 
+const nullableString = (value: unknown): string | null =>
+  typeof value === "string" && value.trim() ? value : null;
+
+const nullableNumber = (value: unknown): number | null => {
+  if (value === null || value === undefined || value === "") return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+};
+
 const normalizeCarPlate = (value: CarPlate): CarPlate => {
   const record = asRecord(value);
   const createdAt = (record.created_at_utc ?? record.created_at ?? null) as string | null;
@@ -76,31 +85,63 @@ const normalizeFireLog = (value: unknown): FireLog => {
   const record = asRecord(value);
   const fireCount = Number(record.fire_count ?? 0);
   const smokeCount = Number(record.smoke_count ?? 0);
-  const hazardType =
-    typeof record.hazard_type === "string"
-      ? record.hazard_type
-      : fireCount > 0 && smokeCount > 0
-        ? "fire_and_smoke"
+  const rawHazard = String(record.hazard_type ?? "").trim();
+  const hazardType: FireLog["hazard_type"] =
+    rawHazard === "fire" || rawHazard === "smoke" || rawHazard === "fire_smoke"
+      ? rawHazard
+      : rawHazard === "fire_and_smoke" || (fireCount > 0 && smokeCount > 0)
+        ? "fire_smoke"
         : smokeCount > 0
           ? "smoke"
           : "fire";
-  const confidence =
-    record.confidence == null
-      ? Math.max(Number(record.fire_confidence ?? 0), Number(record.smoke_confidence ?? 0)) || null
-      : Number(record.confidence);
+  const fireConfidence = nullableNumber(record.fire_confidence);
+  const smokeConfidence = nullableNumber(record.smoke_confidence);
+  const confidence = nullableNumber(record.confidence) ??
+    (fireConfidence === null && smokeConfidence === null
+      ? null
+      : Math.max(fireConfidence ?? 0, smokeConfidence ?? 0));
+  const detectionTime = String(record.detection_time ?? record.time ?? "");
   return {
     ...(record as unknown as FireLog),
     id: Number(record.id),
     camera_id: String(record.camera_id ?? record.camera ?? ""),
-    detection_time: String(record.detection_time ?? record.time ?? ""),
-    hazard_type: hazardType as FireLog["hazard_type"],
+    detection_time: detectionTime,
+    hazard_type: hazardType,
     severity: String(record.severity ?? "medium") as FireLog["severity"],
+    fire_confidence: fireConfidence,
+    smoke_confidence: smokeConfidence,
     confidence,
-    snapshot_url: (record.snapshot_url as string | null | undefined) ?? null,
-    video_url: (record.video_url as string | null | undefined) ?? null,
-    thumbnail_url: (record.thumbnail_url as string | null | undefined) ?? null,
-    created_at: String(record.created_at ?? record.time ?? ""),
-    updated_at: String(record.updated_at ?? record.time ?? ""),
+    snapshot_url: nullableString(record.snapshot_url),
+    video_url: nullableString(record.video_url),
+    created_at: String(record.created_at ?? detectionTime),
+    updated_at: String(record.updated_at ?? record.created_at ?? detectionTime),
+  };
+};
+
+const normalizePlateLog = (value: unknown): PlateLog => {
+  const record = asRecord(value);
+  const detectionTime = String(record.detection_time ?? "");
+  return {
+    ...(record as unknown as PlateLog),
+    id: Number(record.id),
+    plate_id: nullableNumber(record.plate_id),
+    plate_full_number: String(record.plate_full_number ?? ""),
+    raw_plate_text: nullableString(record.raw_plate_text),
+    detection_time: detectionTime,
+    camera_id: String(record.camera_id ?? ""),
+    confidence: nullableNumber(record.confidence),
+    direction: String(record.direction ?? "unknown") as PlateLog["direction"],
+    source_type: String(record.source_type ?? "camera") as PlateLog["source_type"],
+    snapshot_path: nullableString(record.snapshot_path),
+    video_url: nullableString(record.video_url),
+    plate_crop_path: nullableString(record.plate_crop_path),
+    notes: nullableString(record.notes),
+    is_verified: Boolean(record.is_verified),
+    created_by_user_id: nullableNumber(record.created_by_user_id),
+    verified_by_user_id: nullableNumber(record.verified_by_user_id),
+    verified_at: nullableString(record.verified_at),
+    created_at: String(record.created_at ?? detectionTime),
+    updated_at: String(record.updated_at ?? record.created_at ?? detectionTime),
   };
 };
 
@@ -151,20 +192,20 @@ export const plateLogsApi = {
       { signal },
       "خطا در دریافت لاگ‌های پلاک",
     );
-    return normalizeApiList<PlateLog>(payload, ["items"]);
+    return normalizeApiList<unknown>(payload, ["items"]).map(normalizePlateLog);
   },
-  create: (payload: PlateLogPayload) =>
-    request<PlateLog>(
+  create: async (payload: PlateLogPayload) =>
+    normalizePlateLog(await request<unknown>(
       `${URLs.fastapi.plateLogs}/`,
       { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) },
       "خطا در ثبت لاگ پلاک",
-    ),
-  update: (id: number, payload: Partial<PlateLogPayload> & { is_verified?: boolean }) =>
-    request<PlateLog>(
+    )),
+  update: async (id: number, payload: Partial<PlateLogPayload> & { is_verified?: boolean }) =>
+    normalizePlateLog(await request<unknown>(
       URLs.fastapi.plateLogById(id),
       { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) },
       "خطا در ویرایش لاگ پلاک",
-    ),
+    )),
   remove: (id: number) =>
     request<{ message: string }>(URLs.fastapi.plateLogById(id), { method: "DELETE" }, "خطا در حذف لاگ پلاک"),
 };

@@ -15,8 +15,8 @@ import { useAuth } from "../providers/AuthProvider";
 import { useTheme } from "../providers/ThemeProvider";
 import { adminOnlyMessage, canCreatePlateLogs, canManagePlateLogs, superuserOnlyMessage } from "../utils/permissions";
 import { alertSuccess, showAppAlert, toastApiError, toastError, toastSuccess } from "../utils/alerts";
-import { safeMediaUrl } from "../utils/safeMediaUrl";
-import { buildCameraLogLookup, resolveCameraRecordId } from "../utils/cameraLogSelection";
+import { resolveMediaPath } from "../utils/logMedia";
+import { buildCameraLogLookup, cameraLogSourceKey, resolveCameraRecordId } from "../utils/cameraLogSelection";
 
 const LogDetailModal = dynamic(() => import("../components/modals/LogDetailModal"), { ssr: false });
 const ManagementModal = dynamic(() => import("../components/management/ManagementModal"), { ssr: false });
@@ -177,11 +177,11 @@ export default function PlateLogsPage() {
     [canManage],
   );
 
-  const mediaRenderer = useCallback((value?: string | null) => {
-    const url = safeMediaUrl(value);
+  const mediaRenderer = useCallback((value?: string | null, title = "مشاهده رسانه") => {
+    const url = resolveMediaPath(value);
     if (!url) return <span>—</span>;
     return (
-      <a className={styles.mediaLink} href={url} target="_blank" rel="noreferrer" title="مشاهده تصویر">
+      <a className={styles.mediaLink} href={url} target="_blank" rel="noreferrer" title={title} aria-label={title}>
         <ExternalLink size={17} />
       </a>
     );
@@ -254,7 +254,15 @@ export default function PlateLogsPage() {
         width: 110,
         sortable: false,
         filter: false,
-        cellRenderer: ({ value }) => mediaRenderer(String(value || "")),
+        cellRenderer: ({ value }) => mediaRenderer(String(value || ""), "مشاهده برش پلاک"),
+      },
+      {
+        field: "video_url",
+        headerName: "ویدیو",
+        width: 95,
+        sortable: false,
+        filter: false,
+        cellRenderer: ({ value }) => mediaRenderer(String(value || ""), "مشاهده ویدیو"),
       },
       { field: "notes", headerName: "یادداشت", minWidth: 180, tooltipField: "notes", valueFormatter: ({ value }) => String(value || "—") },
       {
@@ -309,17 +317,28 @@ export default function PlateLogsPage() {
       toastError("انتخاب دوربین الزامی است.", "اطلاعات ناقص");
       return;
     }
+    const selectedCamera = cameras.find((camera) => camera.id === selectedCameraId) ?? null;
+    if (!selectedCamera) {
+      toastError("دوربین انتخاب‌شده در فهرست منابع فعال پیدا نشد.", "اطلاعات نامعتبر");
+      return;
+    }
+    const confidence = confidenceRaw ? Number(confidenceRaw) : null;
+    if (confidence !== null && (!Number.isFinite(confidence) || confidence < 0 || confidence > 1)) {
+      toastError("میزان اطمینان باید عددی بین صفر و یک باشد.", "مقدار نامعتبر");
+      return;
+    }
 
     const payload: PlateLogPayload = {
       plate_id: plateId && Number.isFinite(plateId) ? plateId : null,
       plate_full_number: plateNumber.trim(),
       raw_plate_text: read("raw_plate_text") || null,
       detection_time: fromTehranDateTimeLocal(detectionLocal),
-      camera_id: String(selectedCameraId),
-      confidence: confidenceRaw ? Number(confidenceRaw) : null,
+      camera_id: cameraLogSourceKey(selectedCamera),
+      confidence,
       direction: read("direction") as PlateLogDirection,
       source_type: (editing?.source_type ?? read("source_type")) as PlateLogSourceType,
       snapshot_path: read("snapshot_path") || null,
+      video_url: read("video_url") || null,
       plate_crop_path: read("plate_crop_path") || null,
       notes: read("notes") || null,
     };
@@ -336,6 +355,7 @@ export default function PlateLogsPage() {
           confidence: payload.confidence,
           direction: payload.direction,
           snapshot_path: payload.snapshot_path,
+          video_url: payload.video_url,
           plate_crop_path: payload.plate_crop_path,
           notes: payload.notes,
           is_verified: data.get("is_verified") === "on",
@@ -501,6 +521,10 @@ export default function PlateLogsPage() {
             <div className={styles.field}>
               <label>مسیر تصویر برش پلاک</label>
               <input name="plate_crop_path" maxLength={512} defaultValue={editing?.plate_crop_path ?? ""} dir="ltr" />
+            </div>
+            <div className={styles.field}>
+              <label>مسیر ویدیو</label>
+              <input name="video_url" maxLength={512} defaultValue={editing?.video_url ?? ""} dir="ltr" />
             </div>
             <div className={`${styles.field} ${styles.fieldFull}`}>
               <label>یادداشت</label>

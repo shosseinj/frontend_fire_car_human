@@ -35,32 +35,8 @@ export type ModelExportJob = {
 };
 
 export type PlateFormat = "standard" | "motorcycle" | "diplomatic" | "temporary" | "free_zone" | "historical";
-export type PlateUsageType =
-  | "personal"
-  | "taxi"
-  | "public_transport"
-  | "government"
-  | "police"
-  | "military"
-  | "diplomatic"
-  | "temporary"
-  | "free_zone"
-  | "historical"
-  | "agricultural"
-  | "other";
-export type VehicleType =
-  | "sedan"
-  | "hatchback"
-  | "suv"
-  | "pickup"
-  | "van"
-  | "minibus"
-  | "bus"
-  | "truck"
-  | "motorcycle"
-  | "agricultural"
-  | "construction"
-  | "other";
+export type PlateUsageType = "personal" | "taxi" | "public_transport" | "government" | "police" | "military" | "diplomatic" | "temporary" | "free_zone" | "historical" | "agricultural" | "other";
+export type VehicleType = "sedan" | "hatchback" | "suv" | "pickup" | "van" | "minibus" | "bus" | "truck" | "motorcycle" | "agricultural" | "construction" | "other";
 
 export type CarPlatePayload = {
   left_digits: string;
@@ -131,7 +107,7 @@ export type CameraOption = {
   name?: string | null;
 };
 
-export type FireLogHazardType = "fire" | "smoke" | "fire_and_smoke";
+export type FireLogHazardType = "fire" | "smoke" | "fire_smoke";
 export type FireLogSeverity = "low" | "medium" | "high";
 
 export type FireLogPayload = {
@@ -139,10 +115,10 @@ export type FireLogPayload = {
   camera_id: string;
   hazard_type: FireLogHazardType;
   severity: FireLogSeverity;
-  confidence: number | null;
+  fire_confidence: number | null;
+  smoke_confidence: number | null;
   snapshot_url: string | null;
   video_url: string | null;
-  thumbnail_url: string | null;
 };
 
 export type FireLog = FireLogPayload & {
@@ -152,9 +128,9 @@ export type FireLog = FireLogPayload & {
   incident_id?: string | null;
   fire_count?: number;
   smoke_count?: number;
-  fire_confidence?: number;
-  smoke_confidence?: number;
   window_seconds?: number;
+  details?: Record<string, unknown>;
+  confidence?: number | null;
   created_at: string;
   updated_at: string;
 };
