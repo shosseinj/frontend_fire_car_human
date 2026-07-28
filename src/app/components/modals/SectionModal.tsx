@@ -20,6 +20,7 @@ interface SectionModalProps {
     id?: number;
     name?: string;
     building_id?: number | null;
+    floor?: string | null;
     description?: string | null;
   } | null;
   lockedBuildingId?: number | null;
@@ -37,6 +38,7 @@ export default function SectionModal({
   const [formData, setFormData] = useState({
     name: "",
     building_id: 0,
+    floor: "",
     description: "",
   });
   const [loading, setLoading] = useState(false);
@@ -64,6 +66,7 @@ export default function SectionModal({
     setFormData({
       name: mode === "edit" ? initialData?.name ?? "" : "",
       building_id: isBuildingLocked ? Number(lockedBuildingId) : initialData?.building_id ?? 0,
+      floor: mode === "edit" ? initialData?.floor ?? "" : "",
       description: mode === "edit" ? initialData?.description ?? "" : "",
     });
   }, [initialData, isBuildingLocked, isOpen, lockedBuildingId, mode]);
@@ -82,6 +85,7 @@ export default function SectionModal({
       payload.set("name", name);
       const buildingId = isBuildingLocked ? Number(lockedBuildingId) : formData.building_id;
       payload.set("building_id", buildingId ? String(buildingId) : "");
+      payload.set("floor", formData.floor.trim());
       payload.set("description", formData.description.trim());
       await onSubmit(payload);
     } catch (error) {
@@ -146,6 +150,19 @@ export default function SectionModal({
                     🔒 این بخش فقط برای ساختمان «{lockedBuildingName}» ایجاد می‌شود.
                   </p>
                 )}
+              </div>
+
+              <div className={styles.field}>
+                <label className={styles.label} htmlFor="section-floor">طبقه</label>
+                <input
+                  id="section-floor"
+                  className={styles.input}
+                  value={formData.floor}
+                  onChange={(event) => setFormData((current) => ({ ...current, floor: event.target.value }))}
+                  maxLength={50}
+                  placeholder="مثلاً طبقه همکف یا ۲"
+                  disabled={loading}
+                />
               </div>
 
               <div className={styles.field}>

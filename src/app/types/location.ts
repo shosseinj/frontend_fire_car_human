@@ -37,6 +37,7 @@ export interface SectionResponse {
   id: number;
   building_id: number | null;
   name: string;
+  floor: string | null;
   description: string | null;
   is_active: boolean;
   created_at_utc: string;
@@ -46,6 +47,7 @@ export interface SectionResponse {
 export interface SectionCreateRequest {
   section_name: string;
   building_id: number;
+  floor?: string | null;
   description?: string | null;
   is_active?: boolean;
 }
@@ -53,6 +55,7 @@ export interface SectionCreateRequest {
 export interface SectionUpdateRequest {
   section_name?: string;
   building_id?: number | null;
+  floor?: string | null;
   description?: string | null;
   is_active?: boolean;
 }
@@ -158,6 +161,7 @@ export const parseSectionResponse = (value: unknown): SectionResponse | null => 
     id: value.id as number,
     building_id: integerOrNull(value.building_id),
     name,
+    floor: stringOrNull(value.floor),
     description: stringOrNull(value.description),
     is_active: booleanOrDefault(value.is_active),
     created_at_utc: createdAt,

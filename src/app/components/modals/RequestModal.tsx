@@ -664,7 +664,6 @@ export default function RequestModal({ isOpen, onClose, onSubmit, mode = "create
     ? "rgba(134,239,172,0.82)"
     : "rgba(21,128,61,0.52)";
 
-  const activeModeColor = isDaily ? dailyColor : hourlyColor;
   const activeModeBackground = isDaily
     ? dailyBackground
     : hourlyBackground;
@@ -675,9 +674,9 @@ export default function RequestModal({ isOpen, onClose, onSubmit, mode = "create
       <section className={`${styles.modalCard} ${styles.modalLarge} ${styles.requestModalCard} app-modal-card`} onClick={(event) => event.stopPropagation()}>
         <header className={`${styles.header} ${styles.requestModalHeader}`}>
           <div className={styles.headerCopy}>
-            <span className={styles.eyebrow}>{mode === "create" ? "درخواست جدید" : "مدیریت درخواست"}</span>
+            <span className={styles.eyebrow}>{mode === "create" ? "درخواست جدید" : "ویرایش درخواست"}</span>
             <h2 id="request-modal-title" className={styles.title}>
-              {mode === "create" ? "ثبت درخواست کارکنان" : "بررسی درخواست کارکنان"}
+              {mode === "create" ? "ثبت درخواست کارکنان" : "ویرایش درخواست کارکنان"}
             </h2>
             <p className={styles.subtitle}>{mode === "create" ? "مدت درخواست بر اساس شیفت، روزهای کاری و تعطیلات توسط سرور محاسبه می‌شود." : "فقط وضعیت، یادداشت مدیر و دلیل رد قابل تغییر است."}</p>
           </div>
@@ -777,27 +776,6 @@ export default function RequestModal({ isOpen, onClose, onSubmit, mode = "create
                       </button>
                     </div>
 
-                    <div
-                      role="status"
-                      aria-live="polite"
-                      style={{
-                        display: "inline-flex",
-                        alignItems: "center",
-                        width: "fit-content",
-                        marginTop: "10px",
-                        padding: "6px 12px",
-                        border: `1px solid ${activeModeBorder}`,
-                        borderRadius: "999px",
-                        background: activeModeBackground,
-                        color: activeModeColor,
-                        fontSize: "var(--app-font-size-xs)",
-                        fontWeight: 900,
-                      }}
-                    >
-                      {isDaily
-                        ? "حالت فعال: درخواست روزانه"
-                        : "حالت فعال: درخواست ساعتی"}
-                    </div>
                   </div>
                 </section>
 

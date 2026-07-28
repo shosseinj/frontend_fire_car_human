@@ -1,10 +1,10 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback } from "react";
 import dynamic from "next/dynamic";
 import Layout from "../components/layout/Layout";
 import AGGridTable from "../components/ui/ag-grid-table";
-import { TableActionButton } from "../components/ui/TableActionButton";
+import { TableActionButton, TableActionGroup } from "../components/ui/TableActionButton";
 import { AGGridColumn } from "../components/ui/ag-grid-table/types";
 import { URLs } from "../config/urls";
 import { useTheme } from "../providers/ThemeProvider";
@@ -125,7 +125,6 @@ export default function PersonnelRequestsPage() {
   const isDark = theme === "dark";
 
   const [requests, setRequests] = useState<PersonnelRequest[]>([]);
-  const requestsById = useMemo(() => new Map(requests.map((request: PersonnelRequest) => [request.id, request] as const)), [requests]);
   const [loading, setLoading] = useState(true);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -310,8 +309,7 @@ export default function PersonnelRequestsPage() {
   // ============================================================
   // Columns Definition with AGGridColumn & JSX
   // ============================================================
-  const columns = useMemo<AGGridColumn<PersonnelRequest>[]>(
-    () => [
+  const columns: AGGridColumn<PersonnelRequest>[] = [
       {
         field: "id",
         headerName: "شناسه",
@@ -512,121 +510,94 @@ export default function PersonnelRequestsPage() {
         valueFormatter: (params) => formatRequestDateTime(params.value),
       },
       {
-        field: "id",
+        field: "actions",
         headerName: "عملیات",
-        width: 250,
+        width: 220,
+        minWidth: 220,
+        maxWidth: 220,
         filter: false,
         sortable: false,
         pinned: "left",
+        hide: false,
         cellRenderer: (params: any) => {
           const req = params.data as PersonnelRequest;
           if (!req) return null;
           const isWaiting = req.status === "waiting";
 
           return (
-            <div
-              style={{
-                display: "flex",
-                gap: "6px",
-                alignItems: "center",
-                justifyContent: "center",
-                height: "100%",
-              }}
-            >
-              {isWaiting ? (
+            <TableActionGroup>
+              <TableActionButton
+                action="edit"
+                label="ویرایش"
+                title="ویرایش درخواست"
+                aria-label="ویرایش درخواست"
+                onClick={() => openEditModal(req)}
+              />
+              {isWaiting && (
                 <>
-                  <TableActionButton action="edit" className="edit-btn" data-id={req.id} />
                   <button
-                    className="approve-btn"
-                    data-id={req.id}
+                    type="button"
+                    onClick={(event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      void handleApproveRequest(req);
+                    }}
+                    aria-label="تأیید درخواست"
+                    title="تأیید درخواست"
+                    data-grid-action="true"
                     style={{
+                      width: 32,
+                      height: 32,
+                      display: "grid",
+                      placeItems: "center",
                       background: "rgba(16, 185, 129, 0.1)",
-                      border: "none",
-                      borderRadius: "4px",
-                      padding: "4px 8px",
+                      border: "1px solid rgba(16, 185, 129, 0.28)",
+                      borderRadius: "8px",
                       color: "#10b981",
                       cursor: "pointer",
                       fontFamily: "var(--app-font-family)",
                       fontSize: "var(--app-font-size-sm)",
                     }}
                   >
-                    ✅
+                    ✓
                   </button>
                   <button
-                    className="reject-btn"
-                    data-id={req.id}
+                    type="button"
+                    onClick={(event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      void handleRejectRequest(req);
+                    }}
+                    aria-label="رد درخواست"
+                    title="رد درخواست"
+                    data-grid-action="true"
                     style={{
+                      width: 32,
+                      height: 32,
+                      display: "grid",
+                      placeItems: "center",
                       background: "rgba(245, 158, 11, 0.1)",
-                      border: "none",
-                      borderRadius: "4px",
-                      padding: "4px 8px",
+                      border: "1px solid rgba(245, 158, 11, 0.28)",
+                      borderRadius: "8px",
                       color: "#f59e0b",
                       cursor: "pointer",
                       fontFamily: "var(--app-font-family)",
                       fontSize: "var(--app-font-size-sm)",
                     }}
                   >
-                    ❌
+                    ✕
                   </button>
-                  <TableActionButton action="delete" className="delete-btn" data-id={req.id} />
                 </>
-              ) : (
-                <button
-                  className="view-btn"
-                  data-id={req.id}
-                  style={{
-                    background: "rgba(var(--accent-rgb), 0.1)",
-                    border: "none",
-                    borderRadius: "4px",
-                    padding: "4px 8px",
-                    color: "var(--accent)",
-                    cursor: "pointer",
-                    fontFamily: "var(--app-font-family)",
-                    fontSize: "var(--app-font-size-sm)",
-                  }}
-                >
-                  👁️ مشاهده
-                </button>
               )}
-            </div>
+              <TableActionButton
+                action="delete"
+                onClick={() => void handleDeleteRequest(req)}
+              />
+            </TableActionGroup>
           );
         },
       },
-    ],
-    [],
-  );
-
-  // ============================================================
-  // Grid click handlers
-  // ============================================================
-  useEffect(() => {
-    const handleGridClick = (e: MouseEvent) => {
-      const target = e.target as HTMLElement;
-      const btn = target.closest("button") as HTMLElement;
-      if (!btn) return;
-
-      const reqId = btn.getAttribute("data-id");
-      if (!reqId) return;
-      const req = requestsById.get(Number(reqId));
-      if (!req) return;
-
-      if (
-        btn.classList.contains("edit-btn") ||
-        btn.classList.contains("view-btn")
-      ) {
-        openEditModal(req);
-      } else if (btn.classList.contains("delete-btn")) {
-        handleDeleteRequest(req);
-      } else if (btn.classList.contains("approve-btn")) {
-        handleApproveRequest(req);
-      } else if (btn.classList.contains("reject-btn")) {
-        handleRejectRequest(req);
-      }
-    };
-
-    document.addEventListener("click", handleGridClick);
-    return () => document.removeEventListener("click", handleGridClick);
-  }, [requestsById]);
+  ];
 
   // ============================================================
   // Styles
@@ -820,7 +791,7 @@ export default function PersonnelRequestsPage() {
               headerHeight={34}
               className="flex-1 min-h-0"
               onRefresh={fetchRequests}
-              storageKey="requests-table"
+              storageKey="personnel-requests-table-v3"
               autoPersistColumnState={true}
               autoRestoreColumnState={true}
               themeMode={isDark ? "dark" : "light"}

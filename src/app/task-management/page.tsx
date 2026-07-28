@@ -18,7 +18,7 @@ import TaskCard from "./components/TaskCard";
 import TaskConfigModal from "./components/TaskConfigModal";
 import {
   createProcessingSourceTaskConfig,
-  deleteProcessingTaskConfig,
+  deleteProcessingSource,
   fetchTaskManagementWorkspace,
   updateProcessingSourceTaskConfig,
 } from "./lib/taskManagementApi";
@@ -120,8 +120,8 @@ export default function TaskManagementPage() {
       return;
     }
     const confirmed = await confirmApp(
-      "وظایف پردازشی این منبع پاک می‌شوند، اما خود منبع و دوربین/ویدئو باقی می‌مانند. ادامه می‌دهید؟",
-      "پاک‌کردن تنظیمات پردازشی",
+      "رکورد source این کارت به‌طور کامل حذف می‌شود. خود دوربین یا ویدئو حذف نخواهد شد و بعداً می‌توان دوباره برای آن source ساخت. ادامه می‌دهید؟",
+      "حذف منبع پردازشی",
     );
     if (!confirmed) return;
 
@@ -133,8 +133,8 @@ export default function TaskManagementPage() {
 
     setIsSaving(true);
     try {
-      const updatedSource = await deleteProcessingTaskConfig(taskSource);
-      setSources((current) => replaceSource(current, updatedSource));
+      await deleteProcessingSource(taskSource);
+      setSources((current) => current.filter((source) => source.id !== taskSource.id));
       setSelectedTaskIds((current) => {
         const next = new Set(current);
         next.delete(task.id);
@@ -142,9 +142,9 @@ export default function TaskManagementPage() {
       });
       setEditingTask(null);
       await loadSources();
-      toastSuccess("تنظیمات پردازشی منبع پاک شد.", "به‌روزرسانی موفق");
+      toastSuccess("رکورد source با موفقیت حذف شد.", "حذف موفق");
     } catch (error) {
-      toastApiError(error, "خطا در پاک‌کردن تنظیمات پردازشی");
+      toastApiError(error, "خطا در حذف منبع پردازشی");
     } finally {
       setIsSaving(false);
     }
@@ -166,8 +166,8 @@ export default function TaskManagementPage() {
   const removeSelectedTasks = async () => {
     if (selectedTasks.length === 0) return;
     const confirmed = await confirmApp(
-      `تنظیمات پردازشی ${selectedTasks.length.toLocaleString("fa-IR")} منبع پاک شود؟ خود منابع حذف نخواهند شد.`,
-      "پاک‌کردن گروهی پردازش‌ها",
+      `${selectedTasks.length.toLocaleString("fa-IR")} رکورد source به‌طور کامل حذف شود؟ دوربین‌ها و ویدئوهای اصلی باقی می‌مانند.`,
+      "حذف گروهی منابع",
     );
     if (!confirmed) return;
 
@@ -179,26 +179,29 @@ export default function TaskManagementPage() {
     setIsSaving(true);
     try {
       const results = await Promise.allSettled(
-        selectedSources.map((source) => deleteProcessingTaskConfig(source)),
+        selectedSources.map((source) => deleteProcessingSource(source)),
       );
-      const updatedSources = results.flatMap((result) =>
-        result.status === "fulfilled" ? [result.value] : [],
+      const deletedSourceIds = new Set(
+        results.flatMap((result, index) =>
+          result.status === "fulfilled" ? [selectedSources[index]?.id] : [],
+        ).filter((id): id is string => Boolean(id)),
       );
-      setSources((current) => updatedSources.reduce(replaceSource, current));
+      setSources((current) => current.filter((source) => !deletedSourceIds.has(source.id)));
       setSelectedTaskIds(new Set());
       await loadSources();
 
-      const failedCount = results.length - updatedSources.length;
+      const deletedCount = deletedSourceIds.size;
+      const failedCount = results.length - deletedCount;
       if (failedCount > 0) {
         toastWarning(
-          `${updatedSources.length.toLocaleString("fa-IR")} منبع به‌روزرسانی شد و ${failedCount.toLocaleString("fa-IR")} مورد ناموفق بود.`,
+          `${deletedCount.toLocaleString("fa-IR")} منبع حذف شد و ${failedCount.toLocaleString("fa-IR")} مورد ناموفق بود.`,
           "عملیات ناقص",
         );
       } else {
-        toastSuccess("تنظیمات پردازشی منابع انتخاب‌شده پاک شد.", "به‌روزرسانی موفق");
+        toastSuccess("منابع انتخاب‌شده با موفقیت حذف شدند.", "حذف موفق");
       }
     } catch (error) {
-      toastApiError(error, "خطا در پاک‌کردن گروهی پردازش‌ها");
+      toastApiError(error, "خطا در حذف گروهی منابع");
     } finally {
       setIsSaving(false);
     }
@@ -315,7 +318,7 @@ export default function TaskManagementPage() {
                   <X size={17} /> لغو انتخاب
                 </button>
                 <button type="button" className={styles.bulkDeleteButton} onClick={() => void removeSelectedTasks()} disabled={isSaving}>
-                  <Trash2 size={17} /> {isSaving ? "در حال به‌روزرسانی..." : "پاک‌کردن پردازش‌ها"}
+                  <Trash2 size={17} /> {isSaving ? "در حال حذف..." : "حذف منابع"}
                 </button>
               </div>
             </section>

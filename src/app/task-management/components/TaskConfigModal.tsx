@@ -519,7 +519,7 @@ export default function TaskConfigModal({
         </div>
 
         <footer className={styles.modalFooter}>
-          {onDelete && <button type="button" className={styles.dangerButton} onClick={() => void onDelete()} disabled={isSaving}><Trash2 size={17} /> پاک‌کردن پردازش‌ها</button>}
+          {onDelete && <button type="button" className={styles.dangerButton} onClick={() => void onDelete()} disabled={isSaving}><Trash2 size={17} /> حذف source</button>}
           <span className={styles.footerSpacer} />
           <button type="button" className={styles.secondaryButton} onClick={onClose} disabled={isSaving}>انصراف</button>
           <button type="button" className={styles.primaryButton} onClick={() => void submit()} disabled={isSaving || !draft.sourceType || !draft.sourceId}>

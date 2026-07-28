@@ -6270,33 +6270,35 @@
 }
 
 /* Functional migration supplements retained on top of the ai_front(21) visual system. */
-/* Compact request form: daily/hourly fields remain visible without modal scrolling. */
+/* Compact request form: normal dialog height with all fields visible on desktop. */
 .requestModalCard {
   width: min(980px, 100%);
-  max-height: min(92vh, 780px);
+  height: auto;
+  max-height: min(84dvh, 760px);
 }
 
 .requestModalHeader {
-  padding: 16px 22px;
-  gap: 14px;
+  padding: 13px 20px;
+  gap: 12px;
 }
 
 .requestModalBody {
+  flex: 0 1 auto;
   overflow: visible;
-  padding: 14px 22px;
+  padding: 12px 20px;
 }
 
 .requestModalForm {
   display: grid;
-  gap: 12px;
+  gap: 9px;
   min-height: 0;
 }
 
 .requestSectionCard {
-  padding: 14px;
-  border-radius: 16px;
+  padding: 11px 13px;
+  border-radius: 15px;
   display: grid;
-  gap: 12px;
+  gap: 9px;
 }
 
 .requestModeSelector {
@@ -6389,7 +6391,7 @@
 }
 
 .requestModalFooter {
-  padding: 13px 22px;
+  padding: 10px 20px;
 }
 
 @media (max-width: 820px) {
@@ -7893,4 +7895,173 @@
 
 .cameraInlineToggle input:disabled + span {
   opacity: .55;
+}
+
+/* Desktop create dialogs: use the viewport first and keep forms compact enough to avoid card-level scrolling. */
+@media (min-width: 721px) {
+  .overlay {
+    padding: 6px;
+  }
+
+  .modalCard,
+  .modal {
+    width: min(1180px, calc(100vw - 12px));
+    max-height: calc(100dvh - 12px);
+    border-radius: 20px;
+  }
+
+  .modalSmall {
+    width: min(720px, calc(100vw - 12px));
+  }
+
+  .modalMedium {
+    width: min(980px, calc(100vw - 12px));
+  }
+
+  .modalLarge {
+    width: min(1240px, calc(100vw - 12px));
+  }
+
+  .modalExtraLarge,
+  .modalFullscreen {
+    width: min(1540px, calc(100vw - 12px));
+  }
+
+  .header,
+  .headerInner {
+    padding: 14px 18px;
+  }
+
+  .body {
+    padding: 14px 18px;
+    gap: 10px;
+    scroll-padding: 14px;
+  }
+
+  .form {
+    padding: 14px 18px 0;
+    gap: 10px;
+  }
+
+  .footer {
+    padding: 10px 18px;
+  }
+
+  .form > .footer,
+  .body > .footer {
+    margin-inline: -18px;
+  }
+
+  .section,
+  .sectionCard,
+  .panel,
+  .summaryCard,
+  .summarySection,
+  .optionsCard,
+  .helpCard,
+  .infoCard,
+  .progressCard,
+  .fileCard,
+  .pointsCard,
+  .selectionSection,
+  .emptySelectCard,
+  .personCard,
+  .identityCard,
+  .pathSection,
+  .mediaAvailability,
+  .fileDetails,
+  .topGrid,
+  .detailGroup {
+    padding: 12px 14px;
+  }
+
+  .body,
+  .form,
+  .fieldsList,
+  .sideStack,
+  .contentGrid {
+    gap: 10px;
+  }
+
+  .input,
+  .textarea,
+  .searchInput,
+  .rangeInput {
+    min-height: 38px;
+    padding: 7px 11px;
+  }
+
+  .textarea {
+    min-height: 62px;
+  }
+
+  .requestModalCard {
+    width: min(980px, calc(100vw - 32px));
+    height: auto;
+    max-height: min(84dvh, 760px);
+  }
+
+  .requestModalHeader {
+    padding: 12px 18px;
+  }
+
+  .requestModalBody {
+    min-height: 0;
+    flex: 0 1 auto;
+    overflow: visible;
+    padding: 10px 18px;
+  }
+
+  .requestModalForm {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .requestModalForm > .requestSectionCard,
+  .requestModalForm > .requestSectionCard:only-child {
+    grid-column: 1;
+    width: 100%;
+  }
+
+  .requestSectionCard {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  .requestModalFooter {
+    padding: 10px 18px;
+  }
+
+  .cameraModal {
+    width: min(1480px, calc(100vw - 12px));
+    height: calc(100dvh - 12px);
+    max-height: calc(100dvh - 12px);
+  }
+
+  .cameraModal .cameraTabViewport {
+    overflow: hidden;
+  }
+
+  .cameraModal .cameraTabPanel,
+  .cameraAiPanel {
+    overflow: hidden !important;
+  }
+
+  .staticVideoModal {
+    width: min(980px, calc(100vw - 12px));
+    max-height: calc(100dvh - 12px);
+  }
+}
+
+@media (min-width: 721px) and (max-height: 700px) {
+  .body,
+  .form,
+  .requestModalBody,
+  .cameraModal .cameraTabViewport,
+  .cameraModal .cameraTabPanel,
+  .cameraAiPanel {
+    overflow: auto !important;
+  }
 }

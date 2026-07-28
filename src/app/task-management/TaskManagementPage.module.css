@@ -1778,3 +1778,90 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Keep the whole task-create dialog visible on normal desktop viewports. */
+@media (min-width: 1100px) and (min-height: 760px) {
+  .modalOverlay {
+    padding: 6px;
+  }
+
+  .modalCard {
+    width: calc(100vw - 12px);
+    height: calc(100dvh - 12px);
+    max-height: calc(100dvh - 12px);
+  }
+
+  .modalHeader {
+    padding: 12px 18px;
+  }
+
+  .modalHeader p {
+    display: none;
+  }
+
+  .modalBody {
+    overflow: hidden;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    gap: 10px;
+    padding: 10px 18px 12px;
+  }
+
+  .modalSection,
+  .sourceSetupSection {
+    padding: 12px 14px;
+  }
+
+  .sectionHeading {
+    margin-bottom: 8px;
+  }
+
+  .sourceSetupGrid {
+    grid-template-columns: minmax(240px, 0.28fr) minmax(0, 1fr);
+  }
+
+  .sourceTypePanel,
+  .sourcePickerPanel {
+    padding: 10px;
+  }
+
+  .sourceTypeCard {
+    min-height: 56px;
+    padding: 8px 10px;
+  }
+
+  .sourceList {
+    max-height: 142px;
+  }
+
+  .sourceOption {
+    min-height: 48px;
+    padding: 6px 8px;
+  }
+
+  .modalBody > .modalSection:nth-of-type(2) {
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .processGrid {
+    gap: 8px;
+  }
+
+  .processOption {
+    min-height: 58px;
+    padding: 8px 10px;
+  }
+
+  .processDetailsGrid {
+    gap: 8px;
+  }
+
+  .processDetailCard {
+    padding: 10px;
+  }
+
+  .modalFooter {
+    padding: 10px 18px;
+  }
+}

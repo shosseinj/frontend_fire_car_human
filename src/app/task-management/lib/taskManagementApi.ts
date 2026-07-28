@@ -584,21 +584,14 @@ export const createProcessingSourceTaskConfig = async (
   return created;
 };
 
-/** Remove only the task configuration. The source row remains visible as a source card. */
-export const deleteProcessingTaskConfig = async (
+/** Delete the source row itself through DELETE /api/v1/sources/{id}. */
+export const deleteProcessingSource = async (
   source: ProcessingSource,
-): Promise<ProcessingSource> => {
-  const currentOverrides = isRecord(source.metadata._settings_overrides)
-    ? source.metadata._settings_overrides
-    : {};
-
-  return patchProcessingSource(source, {
-    tasks: [],
-    metadata: {
-      ...source.metadata,
-      task_managed: false,
-      task_title: "",
-      _settings_overrides: currentOverrides,
-    },
+): Promise<void> => {
+  const sourceApiId = requireSourceApiId(source);
+  const response = await authFetch(URLs.fastapi.sourceById(sourceApiId), {
+    method: "DELETE",
   });
+  if (response.ok) return;
+  await readJson(response, "خطا در حذف منبع پردازشی");
 };

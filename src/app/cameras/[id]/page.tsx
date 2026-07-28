@@ -98,23 +98,6 @@ function ClockIcon({ size = 18, className }: IconProps) {
   );
 }
 
-function PencilIcon({ size = 18, className }: IconProps) {
-  return (
-    <svg aria-hidden="true" className={className} fill="none" height={size} viewBox="0 0 24 24" width={size}>
-      <path d="m14.7 5.3 4 4M5 19l3.6-.8L19 7.8a2.12 2.12 0 0 0-3-3L5.8 15.2 5 19Z" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" />
-    </svg>
-  );
-}
-
-function TrashIcon({ size = 18, className }: IconProps) {
-  return (
-    <svg aria-hidden="true" className={className} fill="none" height={size} viewBox="0 0 24 24" width={size}>
-      <path d="M4 7h16M9 3h6l1 4H8l1-4Z" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" />
-      <path d="m7 7 1 14h8l1-14M10 11v6m4-6v6" stroke="currentColor" strokeLinecap="round" strokeWidth="1.8" />
-    </svg>
-  );
-}
-
 export default function CameraDetailsPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
@@ -344,17 +327,6 @@ export default function CameraDetailsPage() {
                   </div>
                 </div>
               </section>
-
-              <div className="action-bar">
-                <button className="btn btn--primary" type="button">
-                  <PencilIcon size={18} />
-                  <span>ویرایش اطلاعات</span>
-                </button>
-                <button aria-label="حذف دوربین" className="btn btn--danger" type="button">
-                  <TrashIcon size={18} />
-                  <span>حذف</span>
-                </button>
-              </div>
             </aside>
           </main>
         )}

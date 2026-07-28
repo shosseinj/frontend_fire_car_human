@@ -123,6 +123,7 @@ function SectionsPageContent() {
     const payload: SectionCreateRequest = {
       section_name: String(formData.get("name") ?? "").trim(),
       building_id: parsedBuildingId,
+      floor: nullableTrimmed(formData.get("floor")),
       description: nullableTrimmed(formData.get("description")),
     };
     const response = await authFetch(`${URLs.fastapi.sections}/`, {
@@ -143,6 +144,7 @@ function SectionsPageContent() {
     const payload: SectionUpdateRequest = {
       section_name: String(formData.get("name") ?? "").trim(),
       building_id: buildingId ? Number(buildingId) : null,
+      floor: nullableTrimmed(formData.get("floor")),
       description: nullableTrimmed(formData.get("description")),
     };
     const response = await authFetch(URLs.fastapi.sectionById(editingSection.id), {
@@ -181,6 +183,12 @@ function SectionsPageContent() {
         field: "building_name",
         headerName: "ساختمان",
         minWidth: 180,
+        valueFormatter: (params) => formatNullableText(params.value),
+      },
+      {
+        field: "floor",
+        headerName: "طبقه",
+        minWidth: 130,
         valueFormatter: (params) => formatNullableText(params.value),
       },
       {
@@ -441,6 +449,7 @@ function SectionsPageContent() {
                 id: editingSection.id,
                 name: editingSection.name,
                 building_id: editingSection.building_id,
+                floor: editingSection.floor,
                 description: editingSection.description,
               }
             : buildingFilter

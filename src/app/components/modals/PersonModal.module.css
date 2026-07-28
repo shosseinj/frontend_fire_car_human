@@ -871,3 +871,45 @@
     display: none;
   }
 }
+
+/* Desktop personnel dialogs use the available viewport and denser spacing. */
+@media (min-width: 721px) {
+  .modalShell {
+    width: min(1480px, calc(100vw - 12px));
+    max-height: calc(100dvh - 12px);
+  }
+
+  .compactShell {
+    width: min(1120px, calc(100vw - 12px));
+  }
+
+  .content,
+  .formContent {
+    padding: 12px 16px;
+    gap: 10px;
+  }
+
+  .sectionStack,
+  .section {
+    gap: 10px;
+  }
+
+  .section {
+    padding: 12px 14px;
+  }
+
+  .fieldGrid {
+    gap: 9px 12px;
+  }
+
+  .tabs {
+    margin: 10px 16px 0;
+  }
+}
+
+@media (min-width: 721px) and (max-height: 700px) {
+  .content,
+  .formContent {
+    overflow-y: auto;
+  }
+}
