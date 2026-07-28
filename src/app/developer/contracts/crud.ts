@@ -496,3 +496,26 @@ export const runWithConcurrency = async <T, R>(
   await Promise.all(runners);
   return results;
 };
+
+/**
+ * Runs mutating CRUD audits serially before read-only smoke checks.
+ *
+ * CRUD modules may resolve dependencies from live list endpoints. Running them
+ * concurrently can make one temporary audit record become another module's
+ * dependency (for example, a temporary section attached to a temporary
+ * building), causing valid backend delete guards to be reported as failures.
+ */
+export const runSafeAuditQueue = async <T, R>(
+  mutationTasks: T[],
+  readOnlyTasks: T[],
+  readOnlyConcurrency: number,
+  worker: (item: T) => Promise<R>,
+): Promise<R[]> => {
+  const mutationResults = await runWithConcurrency(mutationTasks, 1, worker);
+  const readOnlyResults = await runWithConcurrency(
+    readOnlyTasks,
+    readOnlyConcurrency,
+    worker,
+  );
+  return [...mutationResults, ...readOnlyResults];
+};

@@ -39,7 +39,11 @@ import {
 } from "../contracts/audit";
 import { createDeveloperGridDataVersion } from "../utils";
 import { normalizeAuditRowsForGrid } from "../contracts/auditGrid";
-import { runCrudModule, runWithConcurrency, type ContractRequestExecutor } from "../contracts/crud";
+import {
+  runCrudModule,
+  runSafeAuditQueue,
+  type ContractRequestExecutor,
+} from "../contracts/crud";
 import { frontendContractRegistry } from "../contracts/registry";
 import {
   buildBackendAuditModules,
@@ -612,37 +616,57 @@ export default function ContractAuditWorkspace({ endpoints, isDark, apiReady }: 
       if (scope !== "contract-only") {
         const executor = makeExecutor();
         const crudModules = selectedContracts.filter((module: FrontendModuleContract) => module.crud.mode !== "contract-only" || scope === "full");
-        const runtimeTasks: Array<
+        type RuntimeTask =
           | { kind: "crud"; module: (typeof crudModules)[number] }
-          | { kind: "smoke"; module: BackendAuditModule }
-        > = [
-          ...crudModules.map((module: FrontendModuleContract) => ({ kind: "crud" as const, module })),
-          ...selectedBackendModules.map((module: BackendAuditModule) => ({ kind: "smoke" as const, module })),
-        ];
+          | { kind: "smoke"; module: BackendAuditModule };
+        const crudTasks: RuntimeTask[] = crudModules.map(
+          (module: FrontendModuleContract) => ({ kind: "crud", module }),
+        );
+        const smokeTasks: RuntimeTask[] = selectedBackendModules.map(
+          (module: BackendAuditModule) => ({ kind: "smoke", module }),
+        );
+        const runtimeTaskCount = crudTasks.length + smokeTasks.length;
         let completed = 0;
         const base = scope === "safe-crud-only" ? 10 : 38;
 
-        await runWithConcurrency(runtimeTasks, Number(concurrency), async (task) => {
-          if (controller.signal.aborted) return;
-          setActiveModule(task.module.title);
-          if (task.kind === "crud") {
-            await runCrudModule(task.module, executor, controller.signal, {
-              onPhase: (nextPhase) => setPhase(nextPhase),
-              onIssue: (issue) => {
-                accumulated = [...accumulated, issue];
-                setIssues((current: AuditIssue[]) => [...current, issue]);
-              },
-            });
-          } else {
-            setPhase("crud-read");
-            await runBackendModuleSmoke(task.module, controller.signal, (issue) => {
-              accumulated = [...accumulated, issue];
-              setIssues((current: AuditIssue[]) => [...current, issue]);
-            });
-          }
-          completed += 1;
-          setProgress(Math.min(92, base + Math.round((completed / Math.max(1, runtimeTasks.length)) * (92 - base))));
-        });
+        await runSafeAuditQueue(
+          crudTasks,
+          smokeTasks,
+          Number(concurrency),
+          async (task) => {
+            if (controller.signal.aborted) return;
+            setActiveModule(task.module.title);
+            if (task.kind === "crud") {
+              await runCrudModule(task.module, executor, controller.signal, {
+                onPhase: (nextPhase) => setPhase(nextPhase),
+                onIssue: (issue) => {
+                  accumulated = [...accumulated, issue];
+                  setIssues((current: AuditIssue[]) => [...current, issue]);
+                },
+              });
+            } else {
+              setPhase("crud-read");
+              await runBackendModuleSmoke(
+                task.module,
+                controller.signal,
+                (issue) => {
+                  accumulated = [...accumulated, issue];
+                  setIssues((current: AuditIssue[]) => [...current, issue]);
+                },
+              );
+            }
+            completed += 1;
+            setProgress(
+              Math.min(
+                92,
+                base +
+                  Math.round(
+                    (completed / Math.max(1, runtimeTaskCount)) * (92 - base),
+                  ),
+              ),
+            );
+          },
+        );
       }
 
       setPhase("report");

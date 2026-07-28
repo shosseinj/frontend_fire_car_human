@@ -3,6 +3,7 @@ import type { JsonValue } from "../types";
 import {
   normalizeCollection,
   runCrudModule,
+  runSafeAuditQueue,
   type ContractHttpResult,
   type ContractRequestExecutor,
 } from "./crud";
@@ -40,6 +41,32 @@ const moduleContract: FrontendModuleContract = {
 };
 
 describe("safe CRUD runner", () => {
+  it("serializes mutating CRUD tasks before concurrent smoke checks", async () => {
+    const events: string[] = [];
+
+    await runSafeAuditQueue(
+      ["building-crud", "section-crud"],
+      ["locations-smoke", "camera-smoke"],
+      2,
+      async (task) => {
+        events.push(`start:${task}`);
+        await Promise.resolve();
+        events.push(`end:${task}`);
+        return task;
+      },
+    );
+
+    expect(events.indexOf("end:building-crud")).toBeLessThan(
+      events.indexOf("start:section-crud"),
+    );
+    expect(events.indexOf("end:section-crud")).toBeLessThan(
+      events.indexOf("start:locations-smoke"),
+    );
+    expect(events.indexOf("end:section-crud")).toBeLessThan(
+      events.indexOf("start:camera-smoke"),
+    );
+  });
+
   it("normalizes common list wrappers", () => {
     expect(normalizeCollection([{ id: 1 }])).toHaveLength(1);
     expect(normalizeCollection({ items: [{ id: 1 }] })).toHaveLength(1);

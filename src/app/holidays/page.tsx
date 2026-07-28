@@ -5,6 +5,9 @@ import Layout from "../components/layout/Layout";
 import styles from "./HolidaysPage.module.css";
 import modalStyles from "../components/modals/AppModal.module.css";
 import ComboBox from "../components/ui/ComboBox";
+import AGGridTable from "../components/ui/ag-grid-table";
+import type { AGGridColumn } from "../components/ui/ag-grid-table/types";
+import HolidayExcelImportModal from "./HolidayExcelImportModal";
 import { authFetch, useAuth } from "../providers/AuthProvider";
 import { URLs } from "../config/urls";
 import { alertSuccess, confirmApp, toastApiError, toastError } from "../utils/alerts";
@@ -49,6 +52,20 @@ type PersianMonthMeta = {
 type HolidayDetailState = {
   date: string;
   holidays: Holiday[];
+};
+
+type HolidayGridRow = {
+  id: number;
+  displayDate: string;
+  name: string;
+  description: string;
+  holidayType: string;
+  holidayTypeLabel: string;
+  everyYear: boolean;
+  isActive: boolean;
+  month: number;
+  day: number;
+  source: Holiday;
 };
 
 type StableCheckboxProps = {
@@ -166,12 +183,12 @@ export default function HolidaysPage() {
   const [loading, setLoading] = useState(true);
   const [filterType, setFilterType] = useState<HolidayType | "all">("all");
   const [showInactive, setShowInactive] = useState(false);
-  const [searchTerm, setSearchTerm] = useState("");
   const [managementMonth, setManagementMonth] = useState<"all" | string>("all");
   const [modalOpen, setModalOpen] = useState(false);
   const [detailModal, setDetailModal] = useState<HolidayDetailState | null>(null);
   const [form, setForm] = useState<HolidayFormState>(emptyForm());
   const [saving, setSaving] = useState(false);
+  const [importModalOpen, setImportModalOpen] = useState(false);
 
   const fetchHolidays = useCallback(async () => {
     setLoading(true);
@@ -240,28 +257,36 @@ export default function HolidaysPage() {
     [viewYear],
   );
 
-  const managementHolidays = useMemo(() => {
-    const normalizedSearch = searchTerm.trim().toLocaleLowerCase("fa-IR");
-
-    return holidays
+  const managementHolidays = useMemo<HolidayGridRow[]>(() =>
+    holidays
       .map((holiday) => {
         const originalDate = toJalaliDateString(holiday.date);
         const { year, month, day } = parseJalaliDate(originalDate);
         const appearsInYear = holiday.every_year || year === viewYear;
         const displayDate = holiday.every_year ? formatJalaliDate(viewYear, month, day) : originalDate;
-        return { holiday, year, month, day, displayDate, appearsInYear };
+        return { holiday, month, day, displayDate, appearsInYear };
       })
-      .filter(({ holiday, month, appearsInYear }) => {
-        if (!appearsInYear) return false;
-        if (managementMonth !== "all" && month !== Number(managementMonth)) return false;
-        if (!normalizedSearch) return true;
-        return [holiday.name, holiday.description ?? "", holidayTypeLabels[holiday.holiday_type] ?? holiday.holiday_type]
-          .join(" ")
-          .toLocaleLowerCase("fa-IR")
-          .includes(normalizedSearch);
-      })
-      .sort((left, right) => left.month - right.month || left.day - right.day || left.holiday.name.localeCompare(right.holiday.name, "fa"));
-  }, [holidays, managementMonth, searchTerm, viewYear]);
+      .filter(({ month, appearsInYear }) =>
+        appearsInYear && (managementMonth === "all" || month === Number(managementMonth)),
+      )
+      .map(({ holiday, month, day, displayDate }) => ({
+        id: holiday.id,
+        displayDate,
+        name: holiday.name,
+        description: holiday.description ?? "",
+        holidayType: holiday.holiday_type,
+        holidayTypeLabel: holidayTypeLabels[holiday.holiday_type] ?? holiday.holiday_type,
+        everyYear: holiday.every_year,
+        isActive: holiday.is_active,
+        month,
+        day,
+        source: holiday,
+      }))
+      .sort((left, right) =>
+        left.month - right.month || left.day - right.day || left.name.localeCompare(right.name, "fa"),
+      ),
+    [holidays, managementMonth, viewYear],
+  );
 
   const selectedMonthHolidayCount = holidayDateMeta.byMonth.get(selectedMonth)?.length ?? 0;
   const activeHolidayCount = holidays.filter((holiday) => holiday.is_active).length;
@@ -397,6 +422,78 @@ export default function HolidaysPage() {
     });
   };
 
+  const holidayColumns: AGGridColumn<HolidayGridRow>[] = [
+    {
+      field: "displayDate",
+      headerName: "تاریخ",
+      fieldType: "jalaliDate",
+      filter: "jalaliDate",
+      minWidth: 145,
+      cellRenderer: (params) => params.data ? <span className={styles.tableDate} dir="ltr">{params.data.displayDate}</span> : null,
+    },
+    {
+      field: "name",
+      headerName: "عنوان",
+      minWidth: 210,
+      flex: 1,
+      cellRenderer: (params) => params.data ? (
+        <div className={styles.tableTitleCell}>
+          <strong>{params.data.name}</strong>
+          {params.data.description && <small title={params.data.description}>{params.data.description}</small>}
+        </div>
+      ) : null,
+    },
+    {
+      field: "holidayTypeLabel",
+      headerName: "نوع",
+      fieldType: "enum",
+      minWidth: 125,
+      cellRenderer: (params) => params.data ? (
+        <span className={styles.typeBadge} data-type={params.data.holidayType}>{params.data.holidayTypeLabel}</span>
+      ) : null,
+    },
+    {
+      field: "everyYear",
+      headerName: "تکرار",
+      fieldType: "boolean",
+      minWidth: 110,
+      valueFormatter: (params) => params.value ? "سالانه" : "یک‌بار",
+      cellRenderer: (params) => params.data?.everyYear
+        ? <span className={styles.statusPill}>سالانه</span>
+        : <span className={styles.mutedText}>یک‌بار</span>,
+    },
+    {
+      field: "isActive",
+      headerName: "وضعیت",
+      fieldType: "boolean",
+      minWidth: 110,
+      valueFormatter: (params) => params.value ? "فعال" : "غیرفعال",
+      cellRenderer: (params) => params.data ? (
+        <span className={cx(styles.statusBadge, params.data.isActive ? styles.statusBadgeActive : styles.statusBadgeInactive)}>
+          {params.data.isActive ? "فعال" : "غیرفعال"}
+        </span>
+      ) : null,
+    },
+    {
+      field: "actions",
+      headerName: "عملیات",
+      sortable: false,
+      filter: false,
+      minWidth: 190,
+      pinned: "left",
+      cellRenderer: (params) => params.data ? (
+        <div className={styles.tableActions}>
+          {canWrite ? (
+            <>
+              <button type="button" className={cx("app-secondary-action", styles.compactAction)} onClick={() => openEditModal(params.data!.source, params.data!.displayDate)}>ویرایش</button>
+              <button type="button" className={cx("app-secondary-action", styles.compactAction, styles.dangerAction)} onClick={() => void deleteHoliday(params.data!.source)}>حذف</button>
+            </>
+          ) : <span className={styles.mutedText}>فقط مشاهده</span>}
+        </div>
+      ) : null,
+    },
+  ];
+
   return (
     <Layout title="تعطیلی‌ها" subtitle="تقویم روزهای غیرکاری و تعطیلی‌های سازمان" showHeader showFooter>
       <main className={cx("app-page-full", styles.page)} dir="rtl">
@@ -426,6 +523,11 @@ export default function HolidaysPage() {
                   <button type="button" className="app-secondary-action" onClick={() => changeYear(1)} aria-label="سال بعد">
                     سال بعد
                   </button>
+                  {canWrite && (
+                    <button type="button" className={cx("app-primary-action", styles.yearImportButton)} onClick={() => setImportModalOpen(true)}>
+                      ورود از اکسل
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
@@ -583,89 +685,70 @@ export default function HolidaysPage() {
               <span className={cx(styles.infoPill, styles.focusPill)}>{formatNumber(managementHolidays.length)} نتیجه</span>
             </header>
 
-            <div className={styles.managementFilters}>
-              <label className={styles.fieldLabel}>
-                جستجو
-                <input
-                  className="app-field"
-                  value={searchTerm}
-                  onChange={(event) => setSearchTerm(event.target.value)}
-                  placeholder="نام، توضیحات یا نوع تعطیلی"
-                />
-              </label>
-              <label className={styles.fieldLabel}>
-                ماه
-                <ComboBox
-                  options={monthFilterOptions}
-                  value={managementMonth}
-                  onChange={(value) => setManagementMonth(value)}
-                  placeholder="همه ماه‌ها"
-                />
-              </label>
-              <div className={styles.managementHint}>
-                <strong>{formatNumber(viewYear)}</strong>
-                <span>تعطیلی‌های سالانه نیز در تاریخ متناظر همین سال نمایش داده می‌شوند.</span>
-              </div>
+            <div className={styles.managementGrid}>
+              <AGGridTable<HolidayGridRow>
+                data={managementHolidays}
+                dataVersion={`${viewYear}-${managementMonth}-${holidays.length}`}
+                columns={holidayColumns}
+                title=""
+                loading={loading}
+                lang="fa"
+                showGridWhenEmpty
+                minGridHeight={430}
+                withPagination
+                pageSize={20}
+                pageSizeOptions={[10, 20, 50, 100]}
+                withSearch
+                withExcelExport
+                withCsvExport
+                withRefresh
+                withColumnFit
+                withSidebar
+                withGrouping
+                withSelection={false}
+                withStats={false}
+                withPivot={false}
+                showLayoutControls={false}
+                withSavedViews={false}
+                rowHeight={46}
+                headerHeight={38}
+                className="w-full"
+                onRefresh={fetchHolidays}
+                storageKey="holidays-management-table-v1"
+                autoPersistColumnState={false}
+                autoRestoreColumnState={false}
+                themeMode="system"
+                visualDensity="compact"
+                designVariant="minimal"
+                getRowId={(row) => row.id}
+                customActions={
+                  <div className={styles.gridMonthFilter}>
+                    <span>ماه</span>
+                    <ComboBox
+                      options={monthFilterOptions}
+                      value={managementMonth}
+                      onChange={(value) => setManagementMonth(value)}
+                      placeholder="همه ماه‌ها"
+                    />
+                  </div>
+                }
+                emptyState={
+                  <div className={cx("app-empty-state", styles.managementEmpty)}>
+                    <div className={styles.emptyIcon}>☼</div>
+                    <p className={styles.emptyTitle}>تعطیلی مطابق فیلتر ماه پیدا نشد</p>
+                    <p className={styles.emptyText}>ماه دیگری را انتخاب کنید یا از روی تقویم یک تعطیلی جدید بسازید.</p>
+                  </div>
+                }
+              />
             </div>
-
-            {loading ? (
-              <div className={styles.managementLoading}>
-                {Array.from({ length: 5 }).map((_, index) => (
-                  <div key={index} className={cx("app-skeleton", styles.managementLoadingRow)} />
-                ))}
-              </div>
-            ) : managementHolidays.length ? (
-              <div className={styles.managementTableWrap}>
-                <table className={styles.managementTable}>
-                  <thead>
-                    <tr>
-                      <th>تاریخ</th>
-                      <th>عنوان</th>
-                      <th>نوع</th>
-                      <th>تکرار</th>
-                      <th>وضعیت</th>
-                      <th>عملیات</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {managementHolidays.map(({ holiday, displayDate }) => (
-                      <tr key={holiday.id}>
-                        <td data-label="تاریخ"><span className={styles.tableDate} dir="ltr">{displayDate}</span></td>
-                        <td data-label="عنوان">
-                          <div className={styles.tableTitleCell}>
-                            <strong>{holiday.name}</strong>
-                            {holiday.description && <small title={holiday.description}>{holiday.description}</small>}
-                          </div>
-                        </td>
-                        <td data-label="نوع"><span className={styles.typeBadge} data-type={holiday.holiday_type}>{holidayTypeLabels[holiday.holiday_type] ?? holiday.holiday_type}</span></td>
-                        <td data-label="تکرار">{holiday.every_year ? <span className={styles.statusPill}>سالانه</span> : <span className={styles.mutedText}>یک‌بار</span>}</td>
-                        <td data-label="وضعیت"><span className={cx(styles.statusBadge, holiday.is_active ? styles.statusBadgeActive : styles.statusBadgeInactive)}>{holiday.is_active ? "فعال" : "غیرفعال"}</span></td>
-                        <td data-label="عملیات">
-                          <div className={styles.tableActions}>
-                            {canWrite ? (
-                              <>
-                                <button type="button" className={cx("app-secondary-action", styles.compactAction)} onClick={() => openEditModal(holiday, displayDate)}>ویرایش</button>
-                                <button type="button" className={cx("app-secondary-action", styles.compactAction, styles.dangerAction)} onClick={() => deleteHoliday(holiday)}>حذف</button>
-                              </>
-                            ) : (
-                              <span className={styles.mutedText}>فقط مشاهده</span>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <div className={cx("app-empty-state", styles.managementEmpty)}>
-                <div className={styles.emptyIcon}>☼</div>
-                <p className={styles.emptyTitle}>تعطیلی مطابق فیلترها پیدا نشد</p>
-                <p className={styles.emptyText}>فیلتر ماه یا عبارت جستجو را تغییر دهید، یا از روی تقویم یک تعطیلی جدید بسازید.</p>
-              </div>
-            )}
           </article>
         </section>
+
+        <HolidayExcelImportModal
+          open={importModalOpen}
+          onClose={() => setImportModalOpen(false)}
+          onImported={fetchHolidays}
+        />
 
         {modalOpen && (
           <div
