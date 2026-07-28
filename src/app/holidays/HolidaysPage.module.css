@@ -1550,6 +1550,9 @@
 
 .managementGrid {
   min-width: 0;
+  min-height: 520px;
+  display: flex;
+  flex-direction: column;
   padding: 0 28px 28px;
 }
 

@@ -9,6 +9,7 @@ import AGGridTable from "../components/ui/ag-grid-table";
 import type { AGGridColumn } from "../components/ui/ag-grid-table/types";
 import HolidayExcelImportModal from "./HolidayExcelImportModal";
 import { authFetch, useAuth } from "../providers/AuthProvider";
+import { useTheme } from "../providers/ThemeProvider";
 import { URLs } from "../config/urls";
 import { alertSuccess, confirmApp, toastApiError, toastError } from "../utils/alerts";
 import { adminOnlyMessage, canManageHolidays, readOnlyRoleMessage } from "../utils/permissions";
@@ -172,6 +173,8 @@ function StableCheckbox({ checked, label, description, ariaLabel, compact, onCha
 
 export default function HolidaysPage() {
   const { user } = useAuth();
+  const { theme } = useTheme();
+  const isDark = theme === "dark";
   const canWrite = canManageHolidays(user);
   const today = useMemo(() => getCurrentJalaliDate(), []);
   const todayDate = useMemo(() => formatJalaliDate(today.year, today.month, today.day), [today]);
@@ -286,6 +289,17 @@ export default function HolidaysPage() {
         left.month - right.month || left.day - right.day || left.name.localeCompare(right.name, "fa"),
       ),
     [holidays, managementMonth, viewYear],
+  );
+
+  const tableDataVersion = useMemo(
+    () =>
+      managementHolidays
+        .map(
+          (row) =>
+            `${row.id}:${row.source.updated_at ?? row.source.created_at ?? row.displayDate}:${row.isActive ? 1 : 0}`,
+        )
+        .join("|"),
+    [managementHolidays],
   );
 
   const selectedMonthHolidayCount = holidayDateMeta.byMonth.get(selectedMonth)?.length ?? 0;
@@ -687,8 +701,9 @@ export default function HolidaysPage() {
 
             <div className={styles.managementGrid}>
               <AGGridTable<HolidayGridRow>
+                key={`holidays-grid-${tableDataVersion || `${viewYear}-${managementMonth}-empty`}`}
                 data={managementHolidays}
-                dataVersion={`${viewYear}-${managementMonth}-${holidays.length}`}
+                dataVersion={tableDataVersion}
                 columns={holidayColumns}
                 title=""
                 loading={loading}
@@ -712,12 +727,12 @@ export default function HolidaysPage() {
                 withSavedViews={false}
                 rowHeight={46}
                 headerHeight={38}
-                className="w-full"
+                className="w-full flex-1 min-h-0"
                 onRefresh={fetchHolidays}
                 storageKey="holidays-management-table-v1"
                 autoPersistColumnState={false}
                 autoRestoreColumnState={false}
-                themeMode="system"
+                themeMode={isDark ? "dark" : "light"}
                 visualDensity="compact"
                 designVariant="minimal"
                 getRowId={(row) => row.id}
