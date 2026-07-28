@@ -1545,7 +1545,7 @@ select:focus {
     border-radius: 14px;
     border: 1px solid var(--card-border);
     padding: 9px 12px;
-    background: rgba(var(--accent-rgb), 0.045);
+    background: var(--surface-secondary);
     color: var(--text-secondary);
     transition: border-color 160ms ease, background 160ms ease, color 160ms ease;
   }
@@ -1553,7 +1553,7 @@ select:focus {
   .app-tab:hover,
   .app-tab-active {
     border-color: rgba(var(--accent-rgb), 0.42);
-    background: rgba(var(--accent-rgb), 0.12);
+    background: color-mix(in srgb, var(--surface-secondary-strong) 74%, var(--accent) 26%);
     color: var(--text-primary);
   }
 
@@ -1579,7 +1579,7 @@ select:focus {
     font-size: var(--app-font-size-sm);
     font-weight: 900;
     color: var(--accent);
-    background: rgba(var(--accent-rgb), 0.12);
+    background: color-mix(in srgb, var(--surface-secondary) 76%, var(--accent) 24%);
   }
 
 
@@ -1598,20 +1598,20 @@ select:focus {
 
   .app-soft-surface {
     @apply rounded-2xl border;
-    background: linear-gradient(135deg, rgba(var(--accent-rgb), 0.08), rgba(var(--accent-rgb), 0.025));
-    border-color: rgba(var(--accent-rgb), 0.16);
+    background: linear-gradient(135deg, var(--surface-secondary-strong), var(--surface-secondary));
+    border-color: var(--surface-border);
   }
 
   .app-empty-state {
     @apply flex min-h-[180px] flex-col items-center justify-center rounded-2xl border p-8 text-center;
-    background: rgba(var(--accent-rgb), 0.035);
-    border-color: var(--card-border);
+    background: var(--surface-muted);
+    border-color: var(--surface-border);
     color: var(--text-secondary);
   }
 
   .app-skeleton {
     @apply relative overflow-hidden rounded-xl;
-    background: rgba(var(--accent-rgb), 0.08);
+    background: var(--surface-secondary-strong);
   }
 
   .app-skeleton::after {
@@ -4630,10 +4630,15 @@ html.dark .theme-pro,
   --link-color: #4a5cff;
   --link-hover: #2a3fd8;
   --background-solid: #f0f2f8;
+  --surface-secondary: #e8ecf3;
+  --surface-secondary-strong: #dce2ec;
+  --surface-muted: #f4f6fa;
+  --surface-interactive: #e3e8f1;
+  --surface-border: #cbd3df;
   --navbar-bg: #e4e8f0;
   --navbar-border: #c8cde0;
-  --input-bg: #f8f9fc;
-  --input-border: #c8cde0;
+  --input-bg: var(--surface-secondary);
+  --input-border: var(--surface-border);
   --card-shadow: 0 8px 18px rgba(31, 36, 48, 0.12);
   --card-shadow-hover: 0 14px 30px rgba(31, 36, 48, 0.17);
 }
@@ -4648,14 +4653,19 @@ html.dark .theme-pro,
   --text-primary: #1f2430;
   --text-secondary: #4b5565;
   --text-tertiary: #687386;
+  --surface-secondary: #e8ecf3;
+  --surface-secondary-strong: #dce2ec;
+  --surface-muted: #f4f6fa;
+  --surface-interactive: #e3e8f1;
+  --surface-border: #cbd3df;
   --navbar-bg: #e4e8f0;
   --navbar-border: #c8cde0;
-  --input-bg: #f8f9fc;
-  --input-border: #c8cde0;
+  --input-bg: var(--surface-secondary);
+  --input-border: var(--surface-border);
   --link-color: #4a5cff;
   --link-hover: #2a3fd8;
   --accent-glow: rgba(var(--accent-rgb), 0.2);
-  --hover-bg: var(--primary-surface);
+  --hover-bg: var(--surface-interactive);
   --card-shadow: 0 6px 18px rgba(31, 36, 48, 0.12);
   --card-shadow-hover: 0 14px 32px rgba(31, 36, 48, 0.18);
 }
@@ -4664,8 +4674,13 @@ html.dark .theme-pro,
   --background: linear-gradient(135deg, #181b21 0%, #111318 100%);
   --background-solid: #14161b;
   --surface-elevated: #242832;
-  --surface-hover: #2a2f3a;
-  --border-strong: #454c5a;
+  --surface-secondary: #282d37;
+  --surface-secondary-strong: #323946;
+  --surface-muted: #232730;
+  --surface-interactive: #2d333f;
+  --surface-border: #49515f;
+  --surface-hover: var(--surface-interactive);
+  --border-strong: var(--surface-border);
   --foreground: #f4f6fa;
   --body-text-color: #f4f6fa;
   --card-bg: #1d2027;
@@ -4675,12 +4690,12 @@ html.dark .theme-pro,
   --text-tertiary: #8f98a8;
   --navbar-bg: #111318;
   --navbar-border: #303641;
-  --input-bg: #191c22;
-  --input-border: #3a404c;
+  --input-bg: var(--surface-secondary);
+  --input-border: var(--surface-border);
   --link-color: color-mix(in srgb, var(--primary-color) 72%, #ffffff 28%);
   --link-hover: color-mix(in srgb, var(--primary-color) 54%, #ffffff 46%);
   --accent-glow: rgba(var(--accent-rgb), 0.22);
-  --hover-bg: var(--primary-surface);
+  --hover-bg: var(--surface-interactive);
   --card-shadow: 0 12px 30px rgba(5, 7, 10, 0.42);
   --card-shadow-hover: 0 18px 42px rgba(5, 7, 10, 0.54), 0 0 18px rgba(var(--accent-rgb), 0.06);
 }

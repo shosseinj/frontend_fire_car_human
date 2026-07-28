@@ -7,12 +7,7 @@ import modalStyles from "../components/modals/AppModal.module.css";
 import ComboBox from "../components/ui/ComboBox";
 import { authFetch, useAuth } from "../providers/AuthProvider";
 import { URLs } from "../config/urls";
-import {
-  alertSuccess,
-  confirmApp,
-  toastApiError,
-  toastError,
-} from "../utils/alerts";
+import { alertSuccess, confirmApp, toastApiError, toastError } from "../utils/alerts";
 import { adminOnlyMessage, canManageHolidays, readOnlyRoleMessage } from "../utils/permissions";
 import {
   formatJalaliDate,
@@ -34,14 +29,11 @@ type Holiday = {
   is_active: boolean;
   created_at?: string;
   updated_at?: string;
-  created_by_username?: string | null;
-  updated_by_username?: string | null;
 };
 
 type HolidayFormState = {
   id?: number;
   name: string;
-  date: string;
   holiday_type: HolidayType;
   description: string;
   every_year: boolean;
@@ -64,6 +56,7 @@ type StableCheckboxProps = {
   label: string;
   description?: string;
   ariaLabel?: string;
+  compact?: boolean;
   onChange: (checked: boolean) => void;
 };
 
@@ -81,9 +74,13 @@ const holidayTypeOptions: { value: HolidayType; label: string }[] = [
   { value: "other", label: "سایر" },
 ];
 
+const monthFilterOptions = [
+  { value: "all", label: "همه ماه‌ها" },
+  ...persianMonths.map((name, index) => ({ value: String(index + 1), label: name })),
+];
+
 const monthLengths = [31, 31, 31, 31, 31, 31, 30, 30, 30, 30, 30, 29];
 const persianWeekDays = ["ش", "ی", "د", "س", "چ", "پ", "ج"];
-
 
 const persianMonthMeta: PersianMonthMeta[] = persianMonths.map((name, index) => {
   const monthNumber = index + 1;
@@ -95,9 +92,7 @@ const persianMonthMeta: PersianMonthMeta[] = persianMonths.map((name, index) => 
 });
 
 const pad = (value: number) => String(value).padStart(2, "0");
-
 const formatNumber = (value: number) => value.toLocaleString("fa-IR");
-
 const cx = (...classes: Array<string | false | null | undefined>) => classes.filter(Boolean).join(" ");
 
 const toGregorianDateString = (jalaliDate: string) => {
@@ -129,16 +124,15 @@ const getJalaliMonthStartOffset = (year: number, month: number) => {
   return (dayOfWeek + 1) % 7;
 };
 
-const emptyForm = (date: string): HolidayFormState => ({
+const emptyForm = (): HolidayFormState => ({
   name: "",
-  date,
   holiday_type: "national",
   description: "",
   every_year: false,
   is_active: true,
 });
 
-function StableCheckbox({ checked, label, description, ariaLabel, onChange }: StableCheckboxProps) {
+function StableCheckbox({ checked, label, description, ariaLabel, compact, onChange }: StableCheckboxProps) {
   return (
     <button
       type="button"
@@ -146,7 +140,7 @@ function StableCheckbox({ checked, label, description, ariaLabel, onChange }: St
       aria-checked={checked}
       aria-label={ariaLabel ?? label}
       onClick={() => onChange(!checked)}
-      className={cx(styles.switchButton, checked && styles.switchChecked)}
+      className={cx(styles.switchButton, compact && styles.switchButtonCompact, checked && styles.switchChecked)}
     >
       <span className={styles.switchCopy}>
         <span>{label}</span>
@@ -159,12 +153,12 @@ function StableCheckbox({ checked, label, description, ariaLabel, onChange }: St
   );
 }
 
-
 export default function HolidaysPage() {
   const { user } = useAuth();
   const canWrite = canManageHolidays(user);
   const today = useMemo(() => getCurrentJalaliDate(), []);
   const todayDate = useMemo(() => formatJalaliDate(today.year, today.month, today.day), [today]);
+
   const [viewYear, setViewYear] = useState(today.year);
   const [selectedMonth, setSelectedMonth] = useState(today.month);
   const [selectedDate, setSelectedDate] = useState(todayDate);
@@ -172,9 +166,11 @@ export default function HolidaysPage() {
   const [loading, setLoading] = useState(true);
   const [filterType, setFilterType] = useState<HolidayType | "all">("all");
   const [showInactive, setShowInactive] = useState(false);
+  const [searchTerm, setSearchTerm] = useState("");
+  const [managementMonth, setManagementMonth] = useState<"all" | string>("all");
   const [modalOpen, setModalOpen] = useState(false);
   const [detailModal, setDetailModal] = useState<HolidayDetailState | null>(null);
-  const [form, setForm] = useState<HolidayFormState>(emptyForm(todayDate));
+  const [form, setForm] = useState<HolidayFormState>(emptyForm());
   const [saving, setSaving] = useState(false);
 
   const fetchHolidays = useCallback(async () => {
@@ -196,9 +192,7 @@ export default function HolidaysPage() {
   }, [filterType, showInactive]);
 
   useEffect(() => {
-    const timeoutId = window.setTimeout(() => {
-      void fetchHolidays();
-    }, 0);
+    const timeoutId = window.setTimeout(() => void fetchHolidays(), 0);
     return () => window.clearTimeout(timeoutId);
   }, [fetchHolidays]);
 
@@ -221,13 +215,11 @@ export default function HolidaysPage() {
       const originalJalaliDate = toJalaliDateString(holiday.date);
       const { year, month, day } = parseJalaliDate(originalJalaliDate);
       const displayYear = holiday.every_year ? viewYear : year;
-
       if (displayYear !== viewYear) return;
 
       const jalaliDate = formatJalaliDate(displayYear, month, day);
       const dateList = byDate.get(jalaliDate) ?? [];
       const monthList = byMonth.get(month) ?? [];
-
       dateList.push(holiday);
       monthList.push(holiday);
       byDate.set(jalaliDate, dateList);
@@ -248,35 +240,64 @@ export default function HolidaysPage() {
     [viewYear],
   );
 
+  const managementHolidays = useMemo(() => {
+    const normalizedSearch = searchTerm.trim().toLocaleLowerCase("fa-IR");
+
+    return holidays
+      .map((holiday) => {
+        const originalDate = toJalaliDateString(holiday.date);
+        const { year, month, day } = parseJalaliDate(originalDate);
+        const appearsInYear = holiday.every_year || year === viewYear;
+        const displayDate = holiday.every_year ? formatJalaliDate(viewYear, month, day) : originalDate;
+        return { holiday, year, month, day, displayDate, appearsInYear };
+      })
+      .filter(({ holiday, month, appearsInYear }) => {
+        if (!appearsInYear) return false;
+        if (managementMonth !== "all" && month !== Number(managementMonth)) return false;
+        if (!normalizedSearch) return true;
+        return [holiday.name, holiday.description ?? "", holidayTypeLabels[holiday.holiday_type] ?? holiday.holiday_type]
+          .join(" ")
+          .toLocaleLowerCase("fa-IR")
+          .includes(normalizedSearch);
+      })
+      .sort((left, right) => left.month - right.month || left.day - right.day || left.holiday.name.localeCompare(right.holiday.name, "fa"));
+  }, [holidays, managementMonth, searchTerm, viewYear]);
+
   const selectedMonthHolidayCount = holidayDateMeta.byMonth.get(selectedMonth)?.length ?? 0;
   const activeHolidayCount = holidays.filter((holiday) => holiday.is_active).length;
   const annualHolidayCount = holidays.filter((holiday) => holiday.every_year).length;
   const selectedMonthName = persianMonths[selectedMonth - 1];
 
-  const openCreateModal = (month: number, day: number) => {
+  const openCreateForDate = (date: string) => {
     if (!canWrite) {
       toastError(adminOnlyMessage, "دسترسی محدود");
       return;
     }
-
-    const date = formatJalaliDate(viewYear, month, day);
+    const { month } = parseJalaliDate(date);
     setSelectedMonth(month);
     setSelectedDate(date);
-    setForm(emptyForm(date));
+    setDetailModal(null);
+    setForm(emptyForm());
     setModalOpen(true);
   };
 
-  const openHolidayDetails = (event: MouseEvent<HTMLButtonElement>, month: number, day: number, dayHolidays: Holiday[]) => {
+  const openCreateModal = (month: number, day: number) => openCreateForDate(formatJalaliDate(viewYear, month, day));
+
+  const openDayDetails = (month: number, day: number, dayHolidays: Holiday[]) => {
     if (!dayHolidays.length) return;
-    event.preventDefault();
-    event.stopPropagation();
     const date = formatJalaliDate(viewYear, month, day);
     setSelectedMonth(month);
     setSelectedDate(date);
     setDetailModal({ date, holidays: dayHolidays });
   };
 
-  const openEditModal = (holiday: Holiday) => {
+  const openHolidayDetails = (event: MouseEvent<HTMLButtonElement>, month: number, day: number, dayHolidays: Holiday[]) => {
+    event.preventDefault();
+    event.stopPropagation();
+    openDayDetails(month, day, dayHolidays);
+  };
+
+  const openEditModal = (holiday: Holiday, occurrenceDate?: string) => {
     if (!canWrite) {
       toastError(adminOnlyMessage, "دسترسی محدود");
       return;
@@ -285,12 +306,11 @@ export default function HolidaysPage() {
     const jalaliDate = toJalaliDateString(holiday.date);
     const { month } = parseJalaliDate(jalaliDate);
     setSelectedMonth(month);
-    setSelectedDate(jalaliDate);
+    setSelectedDate(occurrenceDate ?? jalaliDate);
     setDetailModal(null);
     setForm({
       id: holiday.id,
       name: holiday.name ?? "",
-      date: jalaliDate,
       holiday_type: (holiday.holiday_type || "national") as HolidayType,
       description: holiday.description ?? "",
       every_year: Boolean(holiday.every_year),
@@ -308,10 +328,6 @@ export default function HolidaysPage() {
       toastError("نام تعطیلی باید حداقل ۲ کاراکتر باشد", "خطای اعتبارسنجی");
       return false;
     }
-    if (!/^\d{4}\/\d{2}\/\d{2}$/.test(form.date)) {
-      toastError("تاریخ باید با فرمت ۱۴۰۳/۰۱/۰۱ وارد شود", "خطای اعتبارسنجی");
-      return false;
-    }
     return true;
   };
 
@@ -321,16 +337,22 @@ export default function HolidaysPage() {
       return;
     }
     if (!validateForm() || saving) return;
+
     setSaving(true);
     try {
-      const payload = {
+      const editablePayload = {
         name: form.name.trim(),
-        date: toGregorianDateString(form.date),
         holiday_type: form.holiday_type,
         description: form.description.trim() || null,
         every_year: form.every_year,
         is_active: form.is_active,
       };
+      const payload = form.id
+        ? editablePayload
+        : {
+            ...editablePayload,
+            date: toGregorianDateString(selectedDate),
+          };
       const url = form.id ? `${URLs.fastapi.holidays}/${form.id}` : `${URLs.fastapi.holidays}/`;
       const response = await authFetch(url, {
         method: form.id ? "PATCH" : "POST",
@@ -379,258 +401,270 @@ export default function HolidaysPage() {
     <Layout title="تعطیلی‌ها" subtitle="تقویم روزهای غیرکاری و تعطیلی‌های سازمان" showHeader showFooter>
       <main className={cx("app-page-full", styles.page)} dir="rtl">
         <section className={styles.shell}>
-          <div className={styles.contentColumn}>
-            <article className={cx("app-card", styles.heroCard)}>
-              <div className={styles.heroHeader}>
-                <div className={styles.heroInner}>
-                  <div className={styles.heroCopy}>
-                    <div className={styles.eyebrow}>
-                      <span className={styles.eyebrowDot} />
-                      تقویم شمسی سازمان
-                    </div>
-                    <div>
-                      <h1 className={styles.heroTitle}>تقویم سالانه تعطیلی‌ها</h1>
-                      <p className={styles.heroText}>
-                        همه ماه‌ها همیشه همراه با روزهایشان نمایش داده می‌شوند. روی روز برای ثبت تعطیلی کلیک کنید و روی روز تعطیل راست‌کلیک کنید تا جزئیات همان تاریخ باز شود.
-                      </p>
-                      {!canWrite && <p className={styles.heroText}>{readOnlyRoleMessage}</p>}
-                    </div>
+          <article className={cx("app-card", styles.heroCard)}>
+            <div className={styles.heroHeader}>
+              <div className={styles.heroInner}>
+                <div className={styles.heroCopy}>
+                  <div className={styles.eyebrow}>
+                    <span className={styles.eyebrowDot} />
+                    تقویم شمسی سازمان
                   </div>
-
-                  <div className={styles.yearControls}>
-                    <button type="button" className="app-secondary-action" onClick={() => changeYear(-1)} aria-label="سال قبل">
-                      سال قبل
-                    </button>
-                    <div className={styles.yearPill}>{formatNumber(viewYear)}</div>
-                    <button type="button" className="app-secondary-action" onClick={() => changeYear(1)} aria-label="سال بعد">
-                      سال بعد
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              <div className={styles.body}>
-                <div className={styles.statsGrid}>
-                  <div className={styles.statCard}>
-                    <span className={styles.statLabel}>تعطیلی‌های فعال</span>
-                    <strong className={styles.statValue}>{formatNumber(activeHolidayCount)}</strong>
-                  </div>
-                  <div className={styles.statCard}>
-                    <span className={styles.statLabel}>تعطیلی‌های ماه انتخابی</span>
-                    <strong className={styles.statValue}>{formatNumber(selectedMonthHolidayCount)}</strong>
-                    <small className={styles.statHint}>{selectedMonthName}</small>
-                  </div>
-                  <div className={styles.statCard}>
-                    <span className={styles.statLabel}>تکرارشونده سالانه</span>
-                    <strong className={styles.statValue}>{formatNumber(annualHolidayCount)}</strong>
-                  </div>
-                  <div className={styles.statCard}>
-                    <span className={styles.statLabel}>تاریخ در فوکوس</span>
-                    <strong className={styles.statValue} dir="ltr">{selectedDate}</strong>
-                  </div>
-                </div>
-
-                <div className={styles.helpPanel}>
-                  <div className={styles.helpInner}>
-                    <div>
-                      <h2 className={styles.helpTitle}>راهنمای تعامل با تقویم</h2>
-                      <p className={styles.helpText}>روزهای هر ماه همیشه قابل مشاهده‌اند؛ کلیک برای ثبت تعطیلی و راست‌کلیک روی روز تعطیل برای مشاهده جزئیات است.</p>
-                    </div>
-                    <div className={styles.legendList}>
-                      <span className={cx(styles.legendPill, styles.legendPillHoliday)}>روز تعطیل</span>
-                      <span className={styles.legendPill}>روز عادی</span>
-                      <span className={styles.legendPill}>امروز / فوکوس</span>
-                    </div>
-                  </div>
-                </div>
-
-                {loading ? (
-                  <div className={styles.skeletonGrid}>
-                    {Array.from({ length: 6 }).map((_, index) => (
-                      <div key={index} className={cx("app-skeleton", styles.skeletonCard)} />
-                    ))}
-                  </div>
-                ) : (
-                  <div className={styles.monthGrid}>
-                    {monthDays.map((month) => {
-                      const monthHolidays = holidayDateMeta.byMonth.get(month.id) ?? [];
-                      const isFocusedMonth = selectedMonth === month.id;
-                      const isCurrentMonth = today.year === viewYear && today.month === month.id;
-
-                      return (
-                        <article key={month.id} className={cx(styles.monthCard, isFocusedMonth && styles.monthCardFocused)}>
-                          <span className={styles.monthHalo} />
-
-                          <header className={styles.monthHeader}>
-                            <div className={styles.monthHeaderRow}>
-                              <div className={styles.monthInfo}>
-                                <span className={styles.monthIndex}>ماه {formatNumber(month.id)}</span>
-                                <h2 className={styles.monthTitle}>{month.name}</h2>
-                                <p className={styles.monthCaption}>
-                                  {formatNumber(month.actualDays)} روز معتبر در سال {formatNumber(viewYear)}
-                                </p>
-                              </div>
-                              <div className={styles.monthMeta}>
-                                <span className={styles.metaPill}>{month.canonicalDays}</span>
-                                <span className={cx(styles.metaPill, styles.metaPillMuted)}>{formatNumber(monthHolidays.length)} تعطیلی</span>
-                              </div>
-                            </div>
-                          </header>
-
-                          <div className={styles.calendarSurface} aria-label={`تقویم ماه ${month.name}`}>
-                            <div className={styles.weekdayGrid}>
-                              {persianWeekDays.map((weekDay) => (
-                                <span key={`${month.id}-${weekDay}`} className={styles.weekday}>
-                                  {weekDay}
-                                </span>
-                              ))}
-                            </div>
-
-                            <div className={styles.daysGrid}>
-                              {Array.from({ length: month.startOffset }).map((_, index) => (
-                                <span key={`${month.id}-blank-${index}`} className={styles.blankDay} aria-hidden="true" />
-                              ))}
-                              {month.days.map((day) => {
-                                const jalaliDate = formatJalaliDate(viewYear, month.id, day);
-                                const dayHolidays = holidayDateMeta.byDate.get(jalaliDate) ?? [];
-                                const isHoliday = dayHolidays.length > 0;
-                                const isSelectedDate = selectedDate === jalaliDate;
-                                const isToday = todayDate === jalaliDate;
-
-                                return (
-                                  <button
-                                    key={jalaliDate}
-                                    type="button"
-                                    onClick={() => openCreateModal(month.id, day)}
-                                    onContextMenu={(event) => openHolidayDetails(event, month.id, day, dayHolidays)}
-                                    className={cx(
-                                      styles.dayButton,
-                                      isHoliday && styles.holidayDay,
-                                      isSelectedDate && styles.selectedDay,
-                                      isToday && styles.todayDay,
-                                    )}
-                                    aria-label={
-                                      isHoliday
-                                        ? `روز ${formatNumber(day)} ${month.name}، ${formatNumber(dayHolidays.length)} تعطیلی. برای جزئیات راست‌کلیک کنید.`
-                                        : `ثبت تعطیلی برای روز ${formatNumber(day)} ${month.name}`
-                                    }
-                                    title={isHoliday ? dayHolidays.map((holiday) => holiday.name).join("، ") : canWrite ? "ثبت تعطیلی" : readOnlyRoleMessage}
-                                  >
-                                    <span>{formatNumber(day)}</span>
-                                    {isHoliday && <span className={styles.holidayDot} />}
-                                    {dayHolidays.length > 1 && <span className={styles.countBadge}>{formatNumber(dayHolidays.length)}</span>}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </div>
-
-                          <footer className={styles.monthFooter}>
-                            {isCurrentMonth && <span className={cx(styles.statusPill, styles.currentPill)}>ماه جاری</span>}
-                            {isFocusedMonth && <span className={cx(styles.statusPill, styles.focusPill)}>در فوکوس</span>}
-                            {monthHolidays.length > 0 ? (
-                              <span className={styles.statusPill}>{formatNumber(monthHolidays.length)} مناسبت ثبت‌شده</span>
-                            ) : (
-                              <span className={cx(styles.statusPill, styles.emptyPill)}>بدون تعطیلی</span>
-                            )}
-                          </footer>
-                        </article>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            </article>
-          </div>
-
-          <aside className={styles.sideRail}>
-            <article className={cx("app-card", styles.panelCard)}>
-              <header className={styles.sideHeader}>
-                <h2 className={styles.sideTitle}>فیلتر و وضعیت</h2>
-                <p className={styles.sideText}>فهرست بر اساس API موجود فیلتر می‌شود.</p>
-              </header>
-
-              <div className={styles.formStack}>
-                <label className={styles.fieldLabel}>
-                  نوع تعطیلی
-                  <ComboBox
-                    options={[{ value: "all", label: "همه نوع‌ها" }, ...holidayTypeOptions]}
-                    value={filterType}
-                    onChange={(value) => setFilterType(value as HolidayType | "all")}
-                    placeholder="نوع تعطیلی"
-                  />
-                </label>
-
-                <StableCheckbox
-                  checked={showInactive}
-                  onChange={setShowInactive}
-                  ariaLabel="نمایش تعطیلی‌های غیرفعال"
-                  label="نمایش غیرفعال‌ها"
-                  description="حذف در بک‌اند به‌صورت غیرفعال‌سازی است."
-                />
-              </div>
-            </article>
-
-            <article className={cx("app-card", styles.holidayListCard)}>
-              <header className={styles.sideHeader}>
-                <div className={styles.sideHeaderRow}>
                   <div>
-                    <h2 className={styles.sideTitle}>تعطیلی‌های ثبت‌شده</h2>
-                    <p className={styles.sideText}>ویرایش و حذف بدون تغییر در جریان داده فعلی.</p>
+                    <h1 className={styles.heroTitle}>تقویم سالانه تعطیلی‌ها</h1>
+                    <p className={styles.heroText}>
+                      روی روز عادی برای ثبت تعطیلی کلیک کنید. روزهای تعطیل با کلیک یا راست‌کلیک، پنل حرفه‌ای مدیریت همان تاریخ را باز می‌کنند.
+                    </p>
+                    {!canWrite && <p className={styles.heroText}>{readOnlyRoleMessage}</p>}
                   </div>
-                  <span className={cx(styles.infoPill, styles.focusPill)}>{formatNumber(holidays.length)} مورد</span>
                 </div>
-              </header>
 
-              <div className={styles.holidayListScroll}>
-                {loading ? (
-                  <div className={styles.loadingGrid}>
-                    {Array.from({ length: 6 }).map((_, index) => (
-                      <div key={index} className={cx("app-skeleton", styles.loadingItem)} />
-                    ))}
-                  </div>
-                ) : holidays.length ? (
-                  <div className={styles.holidayList}>
-                    {holidays.map((holiday) => (
-                      <article key={holiday.id} className={styles.holidayItem}>
-                        <div className={styles.holidayItemHeader}>
-                          <div className={styles.holidayItemInfo}>
-                            <h3 className={styles.holidayItemTitle}>{holiday.name}</h3>
-                            <p className={styles.holidayMeta}>
-                              {toJalaliDateString(holiday.date)} • {holidayTypeLabels[holiday.holiday_type] ?? holiday.holiday_type}
-                            </p>
-                          </div>
-                          <span className={cx(styles.statusBadge, holiday.is_active ? styles.statusBadgeActive : styles.statusBadgeInactive)}>
-                            {holiday.is_active ? "فعال" : "غیرفعال"}
-                          </span>
-                        </div>
-                        {holiday.description && <p className={styles.holidayDescription}>{holiday.description}</p>}
-                        <div className={styles.holidayItemActions}>
-                          {holiday.every_year && <span className={styles.statusPill}>تکرار سالانه</span>}
-                          {canWrite && (
-                            <>
-                              <button type="button" className={cx("app-secondary-action", styles.compactAction)} onClick={() => openEditModal(holiday)}>
-                                ویرایش
-                              </button>
-                              <button type="button" className={cx("app-secondary-action", styles.compactAction, styles.dangerAction)} onClick={() => deleteHoliday(holiday)}>
-                                حذف
-                              </button>
-                            </>
-                          )}
-                        </div>
-                      </article>
-                    ))}
-                  </div>
-                ) : (
-                  <div className={cx("app-empty-state", styles.emptyPanel)}>
-                    <div className={styles.emptyIcon}>☼</div>
-                    <p className={styles.emptyTitle}>تعطیلی ثبت نشده است</p>
-                    <p className={styles.emptyText}>روی یکی از روزهای تقویم برای ثبت تعطیلی کلیک کنید.</p>
-                  </div>
-                )}
+                <div className={styles.yearControls}>
+                  <button type="button" className="app-secondary-action" onClick={() => changeYear(-1)} aria-label="سال قبل">
+                    سال قبل
+                  </button>
+                  <div className={styles.yearPill}>{formatNumber(viewYear)}</div>
+                  <button type="button" className="app-secondary-action" onClick={() => changeYear(1)} aria-label="سال بعد">
+                    سال بعد
+                  </button>
+                </div>
               </div>
-            </article>
-          </aside>
+            </div>
+
+            <div className={styles.body}>
+              <div className={styles.statsGrid}>
+                <div className={styles.statCard}>
+                  <span className={styles.statLabel}>تعطیلی‌های فعال</span>
+                  <strong className={styles.statValue}>{formatNumber(activeHolidayCount)}</strong>
+                </div>
+                <div className={styles.statCard}>
+                  <span className={styles.statLabel}>تعطیلی‌های ماه انتخابی</span>
+                  <strong className={styles.statValue}>{formatNumber(selectedMonthHolidayCount)}</strong>
+                  <small className={styles.statHint}>{selectedMonthName}</small>
+                </div>
+                <div className={styles.statCard}>
+                  <span className={styles.statLabel}>تکرارشونده سالانه</span>
+                  <strong className={styles.statValue}>{formatNumber(annualHolidayCount)}</strong>
+                </div>
+                <div className={styles.statCard}>
+                  <span className={styles.statLabel}>تاریخ در فوکوس</span>
+                  <strong className={styles.statValue} dir="ltr">{selectedDate}</strong>
+                </div>
+              </div>
+
+              <div className={styles.calendarToolbar}>
+                <div className={styles.toolbarCopy}>
+                  <h2 className={styles.helpTitle}>فیلتر تقویم</h2>
+                  <p className={styles.helpText}>فیلترها هم تقویم و هم جدول مدیریت پایین صفحه را به‌روز می‌کنند.</p>
+                </div>
+                <div className={styles.toolbarControls}>
+                  <div className={styles.compactField}>
+                    <span>نوع تعطیلی</span>
+                    <ComboBox
+                      options={[{ value: "all", label: "همه نوع‌ها" }, ...holidayTypeOptions]}
+                      value={filterType}
+                      onChange={(value) => setFilterType(value as HolidayType | "all")}
+                      placeholder="نوع تعطیلی"
+                    />
+                  </div>
+                  <StableCheckbox
+                    checked={showInactive}
+                    onChange={setShowInactive}
+                    ariaLabel="نمایش تعطیلی‌های غیرفعال"
+                    label="نمایش غیرفعال‌ها"
+                    compact
+                  />
+                </div>
+              </div>
+
+              {loading ? (
+                <div className={styles.skeletonGrid}>
+                  {Array.from({ length: 6 }).map((_, index) => (
+                    <div key={index} className={cx("app-skeleton", styles.skeletonCard)} />
+                  ))}
+                </div>
+              ) : (
+                <div className={styles.monthGrid}>
+                  {monthDays.map((month) => {
+                    const monthHolidays = holidayDateMeta.byMonth.get(month.id) ?? [];
+                    const isFocusedMonth = selectedMonth === month.id;
+                    const isCurrentMonth = today.year === viewYear && today.month === month.id;
+
+                    return (
+                      <article key={month.id} className={cx(styles.monthCard, isFocusedMonth && styles.monthCardFocused)}>
+                        <span className={styles.monthHalo} />
+                        <header className={styles.monthHeader}>
+                          <div className={styles.monthHeaderRow}>
+                            <div className={styles.monthInfo}>
+                              <span className={styles.monthIndex}>ماه {formatNumber(month.id)}</span>
+                              <h2 className={styles.monthTitle}>{month.name}</h2>
+                              <p className={styles.monthCaption}>
+                                {formatNumber(month.actualDays)} روز معتبر در سال {formatNumber(viewYear)}
+                              </p>
+                            </div>
+                            <div className={styles.monthMeta}>
+                              <span className={styles.metaPill}>{month.canonicalDays}</span>
+                              <span className={cx(styles.metaPill, styles.metaPillMuted)}>{formatNumber(monthHolidays.length)} تعطیلی</span>
+                            </div>
+                          </div>
+                        </header>
+
+                        <div className={styles.calendarSurface} aria-label={`تقویم ماه ${month.name}`}>
+                          <div className={styles.weekdayGrid}>
+                            {persianWeekDays.map((weekDay) => (
+                              <span key={`${month.id}-${weekDay}`} className={styles.weekday}>
+                                {weekDay}
+                              </span>
+                            ))}
+                          </div>
+
+                          <div className={styles.daysGrid}>
+                            {Array.from({ length: month.startOffset }).map((_, index) => (
+                              <span key={`${month.id}-blank-${index}`} className={styles.blankDay} aria-hidden="true" />
+                            ))}
+                            {month.days.map((day) => {
+                              const jalaliDate = formatJalaliDate(viewYear, month.id, day);
+                              const dayHolidays = holidayDateMeta.byDate.get(jalaliDate) ?? [];
+                              const isHoliday = dayHolidays.length > 0;
+                              const isSelectedDate = selectedDate === jalaliDate;
+                              const isToday = todayDate === jalaliDate;
+
+                              return (
+                                <button
+                                  key={jalaliDate}
+                                  type="button"
+                                  onClick={() => (isHoliday ? openDayDetails(month.id, day, dayHolidays) : openCreateModal(month.id, day))}
+                                  onContextMenu={(event) => openHolidayDetails(event, month.id, day, dayHolidays)}
+                                  className={cx(
+                                    styles.dayButton,
+                                    isHoliday && styles.holidayDay,
+                                    isSelectedDate && styles.selectedDay,
+                                    isToday && styles.todayDay,
+                                  )}
+                                  aria-label={
+                                    isHoliday
+                                      ? `روز ${formatNumber(day)} ${month.name}، ${formatNumber(dayHolidays.length)} تعطیلی. برای مدیریت کلیک کنید.`
+                                      : `ثبت تعطیلی برای روز ${formatNumber(day)} ${month.name}`
+                                  }
+                                  title={isHoliday ? "مشاهده و مدیریت تعطیلی‌های این روز" : canWrite ? "ثبت تعطیلی" : readOnlyRoleMessage}
+                                >
+                                  <span>{formatNumber(day)}</span>
+                                  {isHoliday && <span className={styles.holidayDot} />}
+                                  {dayHolidays.length > 1 && <span className={styles.countBadge}>{formatNumber(dayHolidays.length)}</span>}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        <footer className={styles.monthFooter}>
+                          {isCurrentMonth && <span className={cx(styles.statusPill, styles.currentPill)}>ماه جاری</span>}
+                          {isFocusedMonth && <span className={cx(styles.statusPill, styles.focusPill)}>در فوکوس</span>}
+                          {monthHolidays.length > 0 ? (
+                            <span className={styles.statusPill}>{formatNumber(monthHolidays.length)} مناسبت ثبت‌شده</span>
+                          ) : (
+                            <span className={cx(styles.statusPill, styles.emptyPill)}>بدون تعطیلی</span>
+                          )}
+                        </footer>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </article>
+
+          <article className={cx("app-card", styles.managementCard)}>
+            <header className={styles.managementHeader}>
+              <div>
+                <span className={styles.managementEyebrow}>مدیریت متمرکز</span>
+                <h2 className={styles.managementTitle}>تعطیلی‌های سال {formatNumber(viewYear)}</h2>
+                <p className={styles.managementText}>جستجو، ویرایش و حذف در یک جدول عریض؛ بدون پیمایش در کارت‌های یک ستون باریک.</p>
+              </div>
+              <span className={cx(styles.infoPill, styles.focusPill)}>{formatNumber(managementHolidays.length)} نتیجه</span>
+            </header>
+
+            <div className={styles.managementFilters}>
+              <label className={styles.fieldLabel}>
+                جستجو
+                <input
+                  className="app-field"
+                  value={searchTerm}
+                  onChange={(event) => setSearchTerm(event.target.value)}
+                  placeholder="نام، توضیحات یا نوع تعطیلی"
+                />
+              </label>
+              <label className={styles.fieldLabel}>
+                ماه
+                <ComboBox
+                  options={monthFilterOptions}
+                  value={managementMonth}
+                  onChange={(value) => setManagementMonth(value)}
+                  placeholder="همه ماه‌ها"
+                />
+              </label>
+              <div className={styles.managementHint}>
+                <strong>{formatNumber(viewYear)}</strong>
+                <span>تعطیلی‌های سالانه نیز در تاریخ متناظر همین سال نمایش داده می‌شوند.</span>
+              </div>
+            </div>
+
+            {loading ? (
+              <div className={styles.managementLoading}>
+                {Array.from({ length: 5 }).map((_, index) => (
+                  <div key={index} className={cx("app-skeleton", styles.managementLoadingRow)} />
+                ))}
+              </div>
+            ) : managementHolidays.length ? (
+              <div className={styles.managementTableWrap}>
+                <table className={styles.managementTable}>
+                  <thead>
+                    <tr>
+                      <th>تاریخ</th>
+                      <th>عنوان</th>
+                      <th>نوع</th>
+                      <th>تکرار</th>
+                      <th>وضعیت</th>
+                      <th>عملیات</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {managementHolidays.map(({ holiday, displayDate }) => (
+                      <tr key={holiday.id}>
+                        <td data-label="تاریخ"><span className={styles.tableDate} dir="ltr">{displayDate}</span></td>
+                        <td data-label="عنوان">
+                          <div className={styles.tableTitleCell}>
+                            <strong>{holiday.name}</strong>
+                            {holiday.description && <small title={holiday.description}>{holiday.description}</small>}
+                          </div>
+                        </td>
+                        <td data-label="نوع"><span className={styles.typeBadge} data-type={holiday.holiday_type}>{holidayTypeLabels[holiday.holiday_type] ?? holiday.holiday_type}</span></td>
+                        <td data-label="تکرار">{holiday.every_year ? <span className={styles.statusPill}>سالانه</span> : <span className={styles.mutedText}>یک‌بار</span>}</td>
+                        <td data-label="وضعیت"><span className={cx(styles.statusBadge, holiday.is_active ? styles.statusBadgeActive : styles.statusBadgeInactive)}>{holiday.is_active ? "فعال" : "غیرفعال"}</span></td>
+                        <td data-label="عملیات">
+                          <div className={styles.tableActions}>
+                            {canWrite ? (
+                              <>
+                                <button type="button" className={cx("app-secondary-action", styles.compactAction)} onClick={() => openEditModal(holiday, displayDate)}>ویرایش</button>
+                                <button type="button" className={cx("app-secondary-action", styles.compactAction, styles.dangerAction)} onClick={() => deleteHoliday(holiday)}>حذف</button>
+                              </>
+                            ) : (
+                              <span className={styles.mutedText}>فقط مشاهده</span>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className={cx("app-empty-state", styles.managementEmpty)}>
+                <div className={styles.emptyIcon}>☼</div>
+                <p className={styles.emptyTitle}>تعطیلی مطابق فیلترها پیدا نشد</p>
+                <p className={styles.emptyText}>فیلتر ماه یا عبارت جستجو را تغییر دهید، یا از روی تقویم یک تعطیلی جدید بسازید.</p>
+              </div>
+            )}
+          </article>
         </section>
 
         {modalOpen && (
@@ -647,33 +681,26 @@ export default function HolidaysPage() {
                   <div className={modalStyles.headerCopy}>
                     <span className={styles.modalBadge}>{form.id ? "ویرایش" : "ثبت جدید"}</span>
                     <h2 className={modalStyles.title}>{form.id ? "ویرایش تعطیلی" : "ثبت تعطیلی جدید"}</h2>
-                    <p className={modalStyles.subtitle}>تاریخ انتخابی: <span dir="ltr">{form.date}</span></p>
+                    <p className={modalStyles.subtitle}>تاریخ از روز انتخاب‌شده در تقویم گرفته می‌شود و در فرم قابل تغییر نیست.</p>
                   </div>
-                  <button type="button" className={modalStyles.closeButton} onClick={() => setModalOpen(false)} aria-label="بستن">
-                    ×
-                  </button>
+                  <button type="button" className={modalStyles.closeButton} onClick={() => setModalOpen(false)} aria-label="بستن">×</button>
                 </div>
               </header>
 
               <main className={`${modalStyles.body} ${styles.holidayModalBody}`}>
-                <div className={styles.modalFormGrid}>
-                  <label className={styles.fieldLabel}>
-                    نام تعطیلی
-                    <input className="app-field" value={form.name} onChange={(event) => setForm((prev) => ({ ...prev, name: event.target.value }))} placeholder="مثلاً تعطیلی رسمی" />
-                  </label>
+                <div className={styles.selectedDateBanner}>
+                  <div>
+                    <span>تاریخ انتخابی</span>
+                    <strong dir="ltr">{selectedDate}</strong>
+                  </div>
+                  <span className={styles.selectedDateMonth}>{persianMonths[parseJalaliDate(selectedDate).month - 1]}</span>
+                </div>
 
+                <div className={styles.modalFormGrid}>
                   <div className={styles.modalTwoCols}>
                     <label className={styles.fieldLabel}>
-                      تاریخ شمسی
-                      <input
-                        className="app-field"
-                        value={form.date}
-                        onChange={(event) => setForm((prev) => ({ ...prev, date: event.target.value }))}
-                        placeholder="1403/01/01"
-                        dir="ltr"
-                        readOnly={!form.id}
-                      />
-                      {!form.id && <small className={styles.fieldHint}>برای ثبت، تاریخ از روز انتخاب‌شده در تقویم گرفته می‌شود.</small>}
+                      نام تعطیلی
+                      <input className="app-field" value={form.name} onChange={(event) => setForm((prev) => ({ ...prev, name: event.target.value }))} placeholder="مثلاً تعطیلی رسمی" autoFocus />
                     </label>
                     <label className={styles.fieldLabel}>
                       نوع تعطیلی
@@ -683,33 +710,19 @@ export default function HolidaysPage() {
 
                   <label className={styles.fieldLabel}>
                     توضیحات
-                    <textarea className="app-field min-h-28 resize-y" value={form.description} onChange={(event) => setForm((prev) => ({ ...prev, description: event.target.value }))} placeholder="توضیحات اختیاری" />
+                    <textarea className={cx("app-field", styles.descriptionField)} value={form.description} onChange={(event) => setForm((prev) => ({ ...prev, description: event.target.value }))} placeholder="توضیحات اختیاری" />
                   </label>
 
                   <div className={styles.checkboxGrid}>
-                    <StableCheckbox
-                      checked={form.every_year}
-                      onChange={(checked) => setForm((prev) => ({ ...prev, every_year: checked }))}
-                      label="تکرار هر سال"
-                      ariaLabel="تکرار تعطیلی در هر سال"
-                    />
-                    <StableCheckbox
-                      checked={form.is_active}
-                      onChange={(checked) => setForm((prev) => ({ ...prev, is_active: checked }))}
-                      label="فعال"
-                      ariaLabel="فعال بودن تعطیلی"
-                    />
+                    <StableCheckbox checked={form.every_year} onChange={(checked) => setForm((prev) => ({ ...prev, every_year: checked }))} label="تکرار هر سال" ariaLabel="تکرار تعطیلی در هر سال" />
+                    <StableCheckbox checked={form.is_active} onChange={(checked) => setForm((prev) => ({ ...prev, is_active: checked }))} label="فعال" ariaLabel="فعال بودن تعطیلی" />
                   </div>
                 </div>
               </main>
 
               <footer className={`${modalStyles.footer} ${styles.holidayModalFooter}`}>
-                <button type="button" className="app-secondary-action" onClick={() => setModalOpen(false)}>
-                  انصراف
-                </button>
-                <button type="button" className="app-primary-action" onClick={saveHoliday} disabled={saving || !canWrite}>
-                  {saving ? "در حال ذخیره..." : "ذخیره"}
-                </button>
+                <button type="button" className="app-secondary-action" onClick={() => setModalOpen(false)}>انصراف</button>
+                <button type="button" className="app-primary-action" onClick={saveHoliday} disabled={saving || !canWrite}>{saving ? "در حال ذخیره..." : "ذخیره"}</button>
               </footer>
             </div>
           </div>
@@ -720,63 +733,65 @@ export default function HolidaysPage() {
             className={modalStyles.overlay}
             role="dialog"
             aria-modal="true"
-            aria-label="جزئیات تعطیلی"
+            aria-label="مدیریت تعطیلی‌های تاریخ"
             onMouseDown={(event) => event.target === event.currentTarget && setDetailModal(null)}
           >
             <div className={cx("app-modal-card", modalStyles.modalCard, styles.holidayModalCard, styles.detailModalCard)}>
-              <header className={modalStyles.header}>
+              <header className={cx(modalStyles.header, styles.detailHero)}>
                 <div className={styles.modalHeaderRow}>
-                  <div className={modalStyles.headerCopy}>
-                    <span className={cx(styles.modalBadge, styles.modalBadgeSoft)}>جزئیات تاریخ</span>
-                    <h2 className={modalStyles.title}>تعطیلی‌های {detailModal.date}</h2>
-                    <p className={modalStyles.subtitle}>{formatNumber(detailModal.holidays.length)} تعطیلی برای این تاریخ ثبت شده است.</p>
+                  <div className={styles.detailHeroCopy}>
+                    <span className={cx(styles.modalBadge, styles.modalBadgeSoft)}>مدیریت روز</span>
+                    <div className={styles.detailDateRow}>
+                      <h2 className={modalStyles.title}>تعطیلی‌های این تاریخ</h2>
+                      <strong className={styles.detailDate} dir="ltr">{detailModal.date}</strong>
+                    </div>
+                    <p className={modalStyles.subtitle}>{formatNumber(detailModal.holidays.length)} مورد ثبت شده؛ از همین پنجره ویرایش، حذف یا مورد جدید اضافه کنید.</p>
                   </div>
-                  <button type="button" className={modalStyles.closeButton} onClick={() => setDetailModal(null)} aria-label="بستن">
-                    ×
-                  </button>
+                  <button type="button" className={modalStyles.closeButton} onClick={() => setDetailModal(null)} aria-label="بستن">×</button>
                 </div>
               </header>
 
               <main className={`${modalStyles.body} ${styles.holidayModalBody}`}>
+                <div className={styles.detailSummary}>
+                  <div><span>تعداد</span><strong>{formatNumber(detailModal.holidays.length)}</strong></div>
+                  <div><span>فعال</span><strong>{formatNumber(detailModal.holidays.filter((holiday) => holiday.is_active).length)}</strong></div>
+                  <div><span>سالانه</span><strong>{formatNumber(detailModal.holidays.filter((holiday) => holiday.every_year).length)}</strong></div>
+                </div>
+
                 <div className={styles.detailList}>
                   {detailModal.holidays.map((holiday) => (
-                    <article key={holiday.id} className={styles.detailItem}>
-                      <div className={styles.detailItemHeader}>
-                        <div className={styles.detailItemInfo}>
-                          <h3 className={styles.detailItemTitle}>{holiday.name}</h3>
-                          <p className={styles.detailMeta}>
-                            تاریخ اصلی: <span dir="ltr">{toJalaliDateString(holiday.date)}</span> • نوع: {holidayTypeLabels[holiday.holiday_type] ?? holiday.holiday_type}
-                          </p>
+                    <article key={holiday.id} className={styles.detailItem} data-type={holiday.holiday_type}>
+                      <span className={styles.detailAccent} aria-hidden="true" />
+                      <div className={styles.detailItemMain}>
+                        <div className={styles.detailItemHeader}>
+                          <div className={styles.detailItemInfo}>
+                            <div className={styles.detailTitleRow}>
+                              <span className={styles.typeBadge} data-type={holiday.holiday_type}>{holidayTypeLabels[holiday.holiday_type] ?? holiday.holiday_type}</span>
+                              <h3 className={styles.detailItemTitle}>{holiday.name}</h3>
+                            </div>
+                            <p className={styles.detailMeta}>تاریخ اصلی: <span dir="ltr">{toJalaliDateString(holiday.date)}</span></p>
+                          </div>
+                          <div className={styles.detailTags}>
+                            <span className={cx(styles.statusBadge, holiday.is_active ? styles.statusBadgeActive : styles.statusBadgeInactive)}>{holiday.is_active ? "فعال" : "غیرفعال"}</span>
+                            {holiday.every_year && <span className={styles.statusPill}>تکرار سالانه</span>}
+                          </div>
                         </div>
-                        <div className={styles.detailTags}>
-                          <span className={cx(styles.statusBadge, holiday.is_active ? styles.statusBadgeActive : styles.statusBadgeInactive)}>
-                            {holiday.is_active ? "فعال" : "غیرفعال"}
-                          </span>
-                          {holiday.every_year && <span className={styles.statusPill}>تکرار سالانه</span>}
-                        </div>
+                        {holiday.description && <p className={styles.detailDescription}>{holiday.description}</p>}
+                        {canWrite && (
+                          <div className={styles.detailActions}>
+                            <button type="button" className={cx("app-secondary-action", styles.compactAction)} onClick={() => openEditModal(holiday, detailModal.date)}>ویرایش</button>
+                            <button type="button" className={cx("app-secondary-action", styles.compactAction, styles.dangerAction)} onClick={() => deleteHoliday(holiday)}>حذف</button>
+                          </div>
+                        )}
                       </div>
-
-                      {holiday.description && <p className={styles.detailDescription}>{holiday.description}</p>}
-
-                      {canWrite && (
-                        <div className={styles.detailActions}>
-                          <button type="button" className={cx("app-secondary-action", styles.compactAction)} onClick={() => openEditModal(holiday)}>
-                            ویرایش
-                          </button>
-                          <button type="button" className={cx("app-secondary-action", styles.compactAction, styles.dangerAction)} onClick={() => deleteHoliday(holiday)}>
-                            حذف
-                          </button>
-                        </div>
-                      )}
                     </article>
                   ))}
                 </div>
               </main>
 
-              <footer className={`${modalStyles.footer} ${styles.holidayModalFooter}`}>
-                <button type="button" className="app-secondary-action" onClick={() => setDetailModal(null)}>
-                  بستن
-                </button>
+              <footer className={`${modalStyles.footer} ${styles.detailModalFooter}`}>
+                <button type="button" className="app-secondary-action" onClick={() => setDetailModal(null)}>بستن</button>
+                {canWrite && <button type="button" className="app-primary-action" onClick={() => openCreateForDate(detailModal.date)}>افزودن تعطیلی برای این روز</button>}
               </footer>
             </div>
           </div>

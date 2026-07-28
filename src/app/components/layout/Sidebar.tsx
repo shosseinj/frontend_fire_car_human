@@ -30,37 +30,25 @@ type NavGroup = {
   subItems?: SubMenuItem[];
 };
 
-const AG_GRID_ROUTES = new Set([
-  "/attendance-reports",
-  "/logs-table",
-  "/users",
-  "/buildings",
-  "/section",
-  "/cameras",
-  "/fire-logs",
-  "/car-plates",
-  "/plate-logs",
-  "/model-exports",
-  "/rooms",
-]);
+const AG_GRID_ROUTES = new Set(["/attendance-reports", "/logs-table", "/users", "/buildings", "/section", "/cameras", "/fire-logs", "/car-plates", "/plate-logs", "/model-exports", "/rooms"]);
 
 let attendanceWarmupStarted = false;
 let attendanceDataWarmupPromise: Promise<unknown> | null = null;
 
 const canPrefetchAttendanceData = (): boolean => {
   if (typeof navigator === "undefined") return false;
-  const connection = (navigator as Navigator & {
-    connection?: { saveData?: boolean; effectiveType?: string };
-  }).connection;
+  const connection = (
+    navigator as Navigator & {
+      connection?: { saveData?: boolean; effectiveType?: string };
+    }
+  ).connection;
   if (connection?.saveData) return false;
   return connection?.effectiveType !== "slow-2g" && connection?.effectiveType !== "2g";
 };
 
 const warmupAttendanceData = (): Promise<unknown> => {
   if (attendanceDataWarmupPromise) return attendanceDataWarmupPromise;
-  attendanceDataWarmupPromise = import(
-    "../../attendance-reports/services/checkInReports"
-  )
+  attendanceDataWarmupPromise = import("../../attendance-reports/services/checkInReports")
     .then(({ prefetchDefaultCheckInReports }) => prefetchDefaultCheckInReports())
     .catch((error) => {
       attendanceDataWarmupPromise = null;
@@ -91,9 +79,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
   const { logout, user } = useAuth();
   const isDark = theme === "dark";
 
-  const [expandedMenus, setExpandedMenus] = useState<Record<string, boolean>>(
-    {},
-  );
+  const [expandedMenus, setExpandedMenus] = useState<Record<string, boolean>>({});
   const [menuSearch, setMenuSearch] = useState("");
 
   const navGroups: NavGroup[] = useMemo(
@@ -134,16 +120,12 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
       { path: "/visual-map", label: "نقشه بصری", icon: "◎" },
       { path: "/attendance-reports", label: "حضور و غیاب", icon: "◷" },
       { path: "/holidays", label: "تعطیلی‌ها", icon: "☼" },
-      { path: "/general-settings", label: "تنظیمات عمومی", icon: "⚙" },
       { path: "/developer", label: "مرکز توسعه‌دهندگان", icon: "⌘", requiredRole: "admin" },
     ],
     [],
   );
 
-  const visibleNavGroups = useMemo(
-    () => navGroups.filter((group) => !group.requiredRole || hasRoleAtLeast(user?.role, group.requiredRole)),
-    [navGroups, user?.role],
-  );
+  const visibleNavGroups = useMemo(() => navGroups.filter((group) => !group.requiredRole || hasRoleAtLeast(user?.role, group.requiredRole)), [navGroups, user?.role]);
 
   const filteredNavGroups = useMemo(() => {
     const query = normalizeMenuSearch(menuSearch);
@@ -153,9 +135,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
       const groupMatches = normalizeMenuSearch(group.label).includes(query);
       if (groupMatches) return [group];
       if (!group.subItems) return [];
-      const matchingSubItems = group.subItems.filter((item) =>
-        normalizeMenuSearch(item.label).includes(query),
-      );
+      const matchingSubItems = group.subItems.filter((item) => normalizeMenuSearch(item.label).includes(query));
       return matchingSubItems.length ? [{ ...group, subItems: matchingSubItems }] : [];
     });
   }, [menuSearch, visibleNavGroups]);
@@ -164,9 +144,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
 
   const isPathActive = (path?: string) => {
     if (!path) return false;
-    return (
-      pathname === path || (path !== "/" && pathname?.startsWith(`${path}/`))
-    );
+    return pathname === path || (path !== "/" && pathname?.startsWith(`${path}/`));
   };
 
   const isGroupActive = (group: NavGroup): boolean => {
@@ -219,11 +197,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
   );
 
   useEffect(() => {
-    if (
-      attendanceWarmupStarted ||
-      pathname === "/attendance-reports" ||
-      !user
-    ) {
+    if (attendanceWarmupStarted || pathname === "/attendance-reports" || !user) {
       return;
     }
 
@@ -259,123 +233,39 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
 
   return (
     <>
-      <div
-        className={`sidebar-overlay ${isOpen ? "sidebar-overlay--open" : ""}`}
-        onClick={onClose}
-        aria-hidden={!isOpen}
-      />
+      <div className={`sidebar-overlay ${isOpen ? "sidebar-overlay--open" : ""}`} onClick={onClose} aria-hidden={!isOpen} />
 
-      <aside
-        id="main-sidebar"
-        className={`ai-sidebar ${isOpen ? "ai-sidebar--open" : ""}`}
-        dir="rtl"
-        aria-label="منوی اصلی سامانه"
-      >
+      <aside id="main-sidebar" className={`ai-sidebar ${isOpen ? "ai-sidebar--open" : ""}`} dir="rtl" aria-label="منوی اصلی سامانه">
         <div className="ai-sidebar__frame-glow" />
 
         {isOpen && (
           <div className="hex-circuit" aria-hidden="true">
-            <svg
-              className="hex-circuit__svg"
-              viewBox="0 0 160 900"
-              preserveAspectRatio="none"
-            >
+            <svg className="hex-circuit__svg" viewBox="0 0 160 900" preserveAspectRatio="none">
               <defs>
                 <linearGradient id="circuitGlow" x1="0" y1="0" x2="0" y2="1">
-                  <stop
-                    offset="0%"
-                    stopColor="rgb(var(--accent-rgb, 99, 102, 241))"
-                    stopOpacity="0"
-                  />
-                  <stop
-                    offset="18%"
-                    stopColor="rgb(var(--accent-rgb, 99, 102, 241))"
-                    stopOpacity="0.64"
-                  />
-                  <stop
-                    offset="50%"
-                    stopColor="rgb(var(--accent-rgb, 99, 102, 241))"
-                    stopOpacity="0.28"
-                  />
-                  <stop
-                    offset="82%"
-                    stopColor="rgb(var(--accent-rgb, 99, 102, 241))"
-                    stopOpacity="0.7"
-                  />
-                  <stop
-                    offset="100%"
-                    stopColor="rgb(var(--accent-rgb, 99, 102, 241))"
-                    stopOpacity="0"
-                  />
+                  <stop offset="0%" stopColor="rgb(var(--accent-rgb, 99, 102, 241))" stopOpacity="0" />
+                  <stop offset="18%" stopColor="rgb(var(--accent-rgb, 99, 102, 241))" stopOpacity="0.64" />
+                  <stop offset="50%" stopColor="rgb(var(--accent-rgb, 99, 102, 241))" stopOpacity="0.28" />
+                  <stop offset="82%" stopColor="rgb(var(--accent-rgb, 99, 102, 241))" stopOpacity="0.7" />
+                  <stop offset="100%" stopColor="rgb(var(--accent-rgb, 99, 102, 241))" stopOpacity="0" />
                 </linearGradient>
               </defs>
 
-              <path
-                className="circuit-line circuit-line--main"
-                d="M42 12 L42 88 L74 116 L74 205 L38 238 L38 328 L84 372 L84 458 L50 494 L50 594 L94 638 L94 724 L58 762 L58 888"
-              />
-              <path
-                className="circuit-line circuit-line--secondary"
-                d="M88 56 L122 92 L122 148 L100 172 L100 254 L132 286 L132 358 L108 384 L108 470 L136 506 L136 572 L112 602 L112 692 L138 724 L138 802"
-              />
-              <path
-                className="circuit-line circuit-line--thin"
-                d="M18 170 L42 170 M74 205 L118 205 M38 328 L104 328 M50 594 L122 594 M58 762 L132 762"
-              />
+              <path className="circuit-line circuit-line--main" d="M42 12 L42 88 L74 116 L74 205 L38 238 L38 328 L84 372 L84 458 L50 494 L50 594 L94 638 L94 724 L58 762 L58 888" />
+              <path className="circuit-line circuit-line--secondary" d="M88 56 L122 92 L122 148 L100 172 L100 254 L132 286 L132 358 L108 384 L108 470 L136 506 L136 572 L112 602 L112 692 L138 724 L138 802" />
+              <path className="circuit-line circuit-line--thin" d="M18 170 L42 170 M74 205 L118 205 M38 328 L104 328 M50 594 L122 594 M58 762 L132 762" />
 
-              <path
-                className="hex-shape hex-shape--one"
-                d="M42 88 L68 103 L68 133 L42 148 L16 133 L16 103 Z"
-              />
-              <path
-                className="hex-shape hex-shape--two"
-                d="M74 205 L101 221 L101 252 L74 268 L47 252 L47 221 Z"
-              />
-              <path
-                className="hex-shape hex-shape--three"
-                d="M84 458 L112 474 L112 506 L84 522 L56 506 L56 474 Z"
-              />
-              <path
-                className="hex-shape hex-shape--four"
-                d="M94 638 L120 653 L120 683 L94 698 L68 683 L68 653 Z"
-              />
+              <path className="hex-shape hex-shape--one" d="M42 88 L68 103 L68 133 L42 148 L16 133 L16 103 Z" />
+              <path className="hex-shape hex-shape--two" d="M74 205 L101 221 L101 252 L74 268 L47 252 L47 221 Z" />
+              <path className="hex-shape hex-shape--three" d="M84 458 L112 474 L112 506 L84 522 L56 506 L56 474 Z" />
+              <path className="hex-shape hex-shape--four" d="M94 638 L120 653 L120 683 L94 698 L68 683 L68 653 Z" />
 
-              <circle
-                className="circuit-node circuit-node--one"
-                cx="42"
-                cy="88"
-                r="4"
-              />
-              <circle
-                className="circuit-node circuit-node--two"
-                cx="74"
-                cy="205"
-                r="4"
-              />
-              <circle
-                className="circuit-node circuit-node--three"
-                cx="38"
-                cy="328"
-                r="4"
-              />
-              <circle
-                className="circuit-node circuit-node--four"
-                cx="84"
-                cy="458"
-                r="4"
-              />
-              <circle
-                className="circuit-node circuit-node--five"
-                cx="94"
-                cy="638"
-                r="4"
-              />
-              <circle
-                className="circuit-node circuit-node--six"
-                cx="58"
-                cy="762"
-                r="4"
-              />
+              <circle className="circuit-node circuit-node--one" cx="42" cy="88" r="4" />
+              <circle className="circuit-node circuit-node--two" cx="74" cy="205" r="4" />
+              <circle className="circuit-node circuit-node--three" cx="38" cy="328" r="4" />
+              <circle className="circuit-node circuit-node--four" cx="84" cy="458" r="4" />
+              <circle className="circuit-node circuit-node--five" cx="94" cy="638" r="4" />
+              <circle className="circuit-node circuit-node--six" cx="58" cy="762" r="4" />
             </svg>
           </div>
         )}
@@ -389,11 +279,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
             </div>
           </div>
 
-          <button
-            className="ai-sidebar__close"
-            onClick={onClose}
-            aria-label="بستن منو"
-          >
+          <button className="ai-sidebar__close" onClick={onClose} aria-label="بستن منو">
             ×
           </button>
         </header>
@@ -401,15 +287,14 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
         <div className="ai-menu-title">منوی اصلی</div>
 
         <div className="ai-menu-search">
-          <span className="ai-menu-search__icon" aria-hidden="true">⌕</span>
-          <input
-            value={menuSearch}
-            onChange={(event) => setMenuSearch(event.target.value)}
-            placeholder="جستجو در منو..."
-            aria-label="جستجو در منوی کناری"
-          />
+          <span className="ai-menu-search__icon" aria-hidden="true">
+            ⌕
+          </span>
+          <input value={menuSearch} onChange={(event) => setMenuSearch(event.target.value)} placeholder="جستجو در منو..." aria-label="جستجو در منوی کناری" />
           {menuSearch && (
-            <button type="button" onClick={() => setMenuSearch("")} aria-label="پاک‌کردن جستجو">×</button>
+            <button type="button" onClick={() => setMenuSearch("")} aria-label="پاک‌کردن جستجو">
+              ×
+            </button>
           )}
         </div>
 
@@ -430,9 +315,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
                 >
                   <span className="ai-nav-item__beam" />
                   <span className="ai-nav-item__label">{group.label}</span>
-                  {group.badge && (
-                    <span className="ai-nav-item__badge">{group.badge}</span>
-                  )}
+                  {group.badge && <span className="ai-nav-item__badge">{group.badge}</span>}
                   <span className="ai-nav-item__icon">{group.icon}</span>
                 </button>
               );
@@ -442,16 +325,8 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
               const expanded = isGroupExpanded(group);
 
               return (
-                <div
-                  key={group.label}
-                  className={`ai-nav-group ${expanded ? "ai-nav-group--open" : ""}`}
-                >
-                  <button
-                    type="button"
-                    className={`ai-nav-item ai-nav-item--group ${groupActive ? "ai-nav-item--active" : ""}`}
-                    onClick={() => toggleMenu(group.label)}
-                    aria-expanded={expanded}
-                  >
+                <div key={group.label} className={`ai-nav-group ${expanded ? "ai-nav-group--open" : ""}`}>
+                  <button type="button" className={`ai-nav-item ai-nav-item--group ${groupActive ? "ai-nav-item--active" : ""}`} onClick={() => toggleMenu(group.label)} aria-expanded={expanded}>
                     <span className="ai-nav-item__beam" />
                     <span className="ai-nav-item__label">{group.label}</span>
                     <span className="ai-nav-item__chevron">⌄</span>
@@ -474,12 +349,8 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
                             onFocus={() => prefetchPath(subItem.path)}
                           >
                             <span className="ai-subitem__dot" />
-                            <span className="ai-subitem__label">
-                              {subItem.label}
-                            </span>
-                            <span className="ai-subitem__icon">
-                              {subItem.icon}
-                            </span>
+                            <span className="ai-subitem__label">{subItem.label}</span>
+                            <span className="ai-subitem__icon">{subItem.icon}</span>
                           </button>
                         );
                       })}
@@ -491,19 +362,11 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
 
             return null;
           })}
-          {filteredNavGroups.length === 0 && (
-            <div className="ai-menu-search__empty">هیچ صفحه‌ای با این عبارت پیدا نشد.</div>
-          )}
+          {filteredNavGroups.length === 0 && <div className="ai-menu-search__empty">هیچ صفحه‌ای با این عبارت پیدا نشد.</div>}
         </nav>
 
         <footer className="ai-sidebar__footer">
-          <button
-            type="button"
-            className="ai-footer-link"
-            onClick={() => handleNavigation("/general-settings")}
-            onMouseEnter={() => prefetchPath("/general-settings")}
-            onFocus={() => prefetchPath("/general-settings")}
-          >
+          <button type="button" className="ai-footer-link" onClick={() => handleNavigation("/general-settings")} onMouseEnter={() => prefetchPath("/general-settings")} onFocus={() => prefetchPath("/general-settings")}>
             <span>⚙</span>
             <span>تنظیمات سیستم</span>
           </button>
@@ -520,13 +383,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
           position: fixed;
           inset: 0;
           z-index: 999;
-          background:
-            radial-gradient(
-              circle at 78% 18%,
-              rgba(var(--accent-rgb, 99, 102, 241), 0.18),
-              transparent 34%
-            ),
-            rgba(8, 10, 14, 0.68);
+          background: radial-gradient(circle at 78% 18%, rgba(var(--accent-rgb, 99, 102, 241), 0.18), transparent 34%), rgba(8, 10, 14, 0.68);
           backdrop-filter: blur(0);
           opacity: 0;
           visibility: hidden;
@@ -554,14 +411,10 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
           overflow: hidden;
           color: var(--text-primary);
           border-radius: 26px;
-          background: ${isDark
-            ? "linear-gradient(180deg, var(--navbar-bg) 0%, var(--background-solid) 100%)"
-            : "linear-gradient(180deg, #E4E8F0 0%, #F0F2F8 100%)"};
+          background: ${isDark ? "linear-gradient(180deg, var(--navbar-bg) 0%, var(--background-solid) 100%)" : "linear-gradient(180deg, #E4E8F0 0%, #F0F2F8 100%)"};
           border: 1px solid ${isDark ? "var(--navbar-border)" : "#C8CDE0"};
           box-shadow:
-            ${isDark
-              ? "-24px 0 72px rgba(5,7,10,0.6), 0 0 22px rgba(var(--accent-rgb, 74, 108, 247), 0.07)"
-              : "-20px 0 58px rgba(31,36,48,0.2)"},
+            ${isDark ? "-24px 0 72px rgba(5,7,10,0.6), 0 0 22px rgba(var(--accent-rgb, 74, 108, 247), 0.07)" : "-20px 0 58px rgba(31,36,48,0.2)"},
             inset 0 1px 0 rgba(255, 255, 255, ${isDark ? "0.06" : "0.5"});
           transition: right 320ms cubic-bezier(0.22, 1, 0.36, 1);
           isolation: isolate;
@@ -577,13 +430,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
           z-index: -5;
           pointer-events: none;
           border-radius: inherit;
-          background: linear-gradient(
-            180deg,
-            rgba(var(--accent-rgb, 99, 102, 241), 0.12),
-            transparent 24%,
-            transparent 76%,
-            rgba(var(--accent-rgb, 99, 102, 241), 0.1)
-          );
+          background: linear-gradient(180deg, rgba(var(--accent-rgb, 99, 102, 241), 0.12), transparent 24%, transparent 76%, rgba(var(--accent-rgb, 99, 102, 241), 0.1));
         }
 
         .hex-circuit {
@@ -594,12 +441,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
           min-width: 150px;
           pointer-events: none;
           opacity: ${isDark ? "0.9" : "0.72"};
-          mask-image: linear-gradient(
-            to right,
-            black 0%,
-            black 62%,
-            transparent 100%
-          );
+          mask-image: linear-gradient(to right, black 0%, black 62%, transparent 100%);
         }
 
         .hex-circuit__svg {
@@ -617,9 +459,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
           stroke-width: 1.3;
           stroke-linecap: round;
           stroke-linejoin: round;
-          filter: drop-shadow(
-            0 0 7px rgba(var(--accent-rgb, 99, 102, 241), 0.55)
-          );
+          filter: drop-shadow(0 0 7px rgba(var(--accent-rgb, 99, 102, 241), 0.55));
           opacity: 0.42;
           stroke-dasharray: 10 14;
           animation: circuitPulse 4.8s ease-in-out infinite;
@@ -662,9 +502,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
 
         .circuit-node {
           fill: rgb(var(--accent-rgb, 99, 102, 241));
-          filter: drop-shadow(
-            0 0 10px rgba(var(--accent-rgb, 99, 102, 241), 0.9)
-          );
+          filter: drop-shadow(0 0 10px rgba(var(--accent-rgb, 99, 102, 241), 0.9));
           opacity: 0.38;
           animation: nodeBlink 3.6s ease-in-out infinite;
         }
@@ -828,12 +666,12 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
           border: 1px solid ${isDark ? "rgba(255,255,255,.13)" : "rgba(15,23,42,.12)"};
           border-radius: 14px;
           background: ${isDark ? "rgba(255,255,255,.055)" : "rgba(255,255,255,.58)"};
-          box-shadow: inset 0 1px 0 rgba(255,255,255,.05);
+          box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
         }
 
         .ai-menu-search:focus-within {
-          border-color: rgba(var(--accent-rgb, 99, 102, 241), .62);
-          box-shadow: 0 0 0 3px rgba(var(--accent-rgb, 99, 102, 241), .12);
+          border-color: rgba(var(--accent-rgb, 99, 102, 241), 0.62);
+          box-shadow: 0 0 0 3px rgba(var(--accent-rgb, 99, 102, 241), 0.12);
         }
 
         .ai-menu-search input {
@@ -844,17 +682,22 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
           background: transparent;
           color: var(--text-primary);
           font: inherit;
-          font-size: .86rem;
+          font-size: 0.86rem;
         }
 
-        .ai-menu-search input::placeholder { color: var(--text-secondary); }
-        .ai-menu-search__icon { color: var(--accent); font-size: 1.25rem; }
+        .ai-menu-search input::placeholder {
+          color: var(--text-secondary);
+        }
+        .ai-menu-search__icon {
+          color: var(--accent);
+          font-size: 1.25rem;
+        }
         .ai-menu-search button {
           width: 26px;
           height: 26px;
           border: 0;
           border-radius: 8px;
-          background: rgba(var(--accent-rgb, 99, 102, 241), .1);
+          background: rgba(var(--accent-rgb, 99, 102, 241), 0.1);
           color: var(--text-secondary);
           cursor: pointer;
           font-size: 1.05rem;
@@ -862,11 +705,11 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
         .ai-menu-search__empty {
           margin: 18px 8px;
           padding: 18px 12px;
-          border: 1px dashed rgba(var(--accent-rgb, 99, 102, 241), .28);
+          border: 1px dashed rgba(var(--accent-rgb, 99, 102, 241), 0.28);
           border-radius: 14px;
           color: var(--text-secondary);
           text-align: center;
-          font-size: .82rem;
+          font-size: 0.82rem;
           line-height: 1.8;
         }
 
@@ -879,8 +722,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
           overflow-x: hidden;
           padding: 0 18px 14px;
           scrollbar-width: thin;
-          scrollbar-color: rgba(var(--accent-rgb, 99, 102, 241), 0.28)
-            transparent;
+          scrollbar-color: rgba(var(--accent-rgb, 99, 102, 241), 0.28) transparent;
         }
 
         .ai-nav::-webkit-scrollbar {
@@ -934,11 +776,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
 
         .ai-nav-item--active {
           color: ${isDark ? "#ffffff" : "var(--accent)"};
-          background: linear-gradient(
-            90deg,
-            rgba(var(--accent-rgb, 99, 102, 241), 0.02),
-            rgba(var(--accent-rgb, 99, 102, 241), 0.2)
-          );
+          background: linear-gradient(90deg, rgba(var(--accent-rgb, 99, 102, 241), 0.02), rgba(var(--accent-rgb, 99, 102, 241), 0.2));
           box-shadow:
             inset -4px 0 0 var(--accent),
             0 14px 30px rgba(var(--accent-rgb, 99, 102, 241), 0.12);
@@ -949,12 +787,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
           inset: 0;
           pointer-events: none;
           opacity: 0;
-          background: linear-gradient(
-            90deg,
-            transparent,
-            rgba(var(--accent-rgb, 99, 102, 241), 0.17),
-            transparent
-          );
+          background: linear-gradient(90deg, transparent, rgba(var(--accent-rgb, 99, 102, 241), 0.17), transparent);
           transition: opacity 160ms ease;
         }
 
@@ -1119,11 +952,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
           z-index: 2;
           padding: 14px 20px 22px;
           border-top: 1px solid rgba(var(--accent-rgb, 99, 102, 241), 0.1);
-          background: linear-gradient(
-            180deg,
-            transparent,
-            rgba(2, 6, 23, ${isDark ? "0.16" : "0.04"})
-          );
+          background: linear-gradient(180deg, transparent, rgba(2, 6, 23, ${isDark ? "0.16" : "0.04"}));
         }
 
         .ai-footer-link,

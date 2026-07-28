@@ -7,10 +7,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import ThemeToggle from "../ui/ThemeToggle";
-import {
-  clearAuthStorage,
-  useAuth,
-} from "../../providers/AuthProvider";
+import { clearAuthStorage, useAuth } from "../../providers/AuthProvider";
 import { roleLabel } from "../../utils/permissions";
 import { safeProfileImageUrl } from "../../utils/safeMediaUrl";
 
@@ -25,16 +22,7 @@ type HeaderProps = {
   isMenuOpen?: boolean;
 };
 
-type HeaderIconName =
-  | "user"
-  | "settings"
-  | "sliders"
-  | "calendar"
-  | "help"
-  | "logout"
-  | "chevron"
-  | "arrow"
-  | "shield";
+type HeaderIconName = "user" | "settings" | "sliders" | "calendar" | "help" | "logout" | "chevron" | "arrow" | "shield";
 
 type HeaderMenuItem =
   | {
@@ -54,11 +42,7 @@ type HeaderIconProps = {
   className?: string;
 };
 
-function HeaderIcon({
-  name,
-  size = 19,
-  className,
-}: HeaderIconProps) {
+function HeaderIcon({ name, size = 19, className }: HeaderIconProps) {
   const commonProps = {
     width: size,
     height: size,
@@ -109,13 +93,7 @@ function HeaderIcon({
     case "calendar":
       return (
         <svg {...commonProps}>
-          <rect
-            x="3"
-            y="5"
-            width="18"
-            height="16"
-            rx="2"
-          />
+          <rect x="3" y="5" width="18" height="16" rx="2" />
 
           <path d="M16 3v4" />
           <path d="M8 3v4" />
@@ -176,80 +154,41 @@ function HeaderIcon({
   }
 }
 
-const Header: React.FC<HeaderProps> = ({
-  title,
-  subtitle,
-  className = "",
-  showThemeToggle = true,
-  showBackButton = false,
-  children,
-  onMenuClick,
-  isMenuOpen = false,
-}) => {
+const Header: React.FC<HeaderProps> = ({ title, subtitle, className = "", showThemeToggle = true, showBackButton = false, children, onMenuClick, isMenuOpen = false }) => {
   const router = useRouter();
   const { user, logout } = useAuth();
 
-  const [showUserMenu, setShowUserMenu] =
-    useState(false);
+  const [showUserMenu, setShowUserMenu] = useState(false);
 
-  const userMenuRef =
-    useRef<HTMLDivElement>(null);
+  const userMenuRef = useRef<HTMLDivElement>(null);
 
-  const profileImageUrl = safeProfileImageUrl(
-    user?.profilePicture,
-  );
+  const profileImageUrl = safeProfileImageUrl(user?.profilePicture);
 
-  const displayName =
-    user?.full_name ||
-    user?.username ||
-    "کاربر";
+  const displayName = user?.full_name || user?.username || "کاربر";
 
-  const usernameInitial =
-    user?.username?.charAt(0).toUpperCase() ||
-    "U";
+  const usernameInitial = user?.username?.charAt(0).toUpperCase() || "U";
 
   useEffect(() => {
-    const handleClickOutside = (
-      event: MouseEvent,
-    ) => {
-      if (
-        userMenuRef.current &&
-        !userMenuRef.current.contains(
-          event.target as Node,
-        )
-      ) {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(event.target as Node)) {
         setShowUserMenu(false);
       }
     };
 
-    const handleEscape = (
-      event: KeyboardEvent,
-    ) => {
+    const handleEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setShowUserMenu(false);
       }
     };
 
-    document.addEventListener(
-      "mousedown",
-      handleClickOutside,
-    );
+    document.addEventListener("mousedown", handleClickOutside);
 
-    document.addEventListener(
-      "keydown",
-      handleEscape,
-    );
+    document.addEventListener("keydown", handleEscape);
 
     return () => {
-      document.removeEventListener(
-        "mousedown",
-        handleClickOutside,
-      );
+      document.removeEventListener("mousedown", handleClickOutside);
 
-      document.removeEventListener(
-        "keydown",
-        handleEscape,
-      );
+      document.removeEventListener("keydown", handleEscape);
     };
   }, []);
 
@@ -271,18 +210,17 @@ const Header: React.FC<HeaderProps> = ({
       icon: "user",
       action: () => navigateTo("/profile"),
     },
-    {
-      type: "item",
-      label: "تنظیمات",
-      icon: "settings",
-      action: () => navigateTo("/settings"),
-    },
+    // {
+    //   type: "item",
+    //   label: "تنظیمات",
+    //   icon: "settings",
+    //   action: () => navigateTo("/settings"),
+    // },
     {
       type: "item",
       label: "تنظیمات عمومی",
       icon: "sliders",
-      action: () =>
-        navigateTo("/general-settings"),
+      action: () => navigateTo("/general-settings"),
     },
     {
       type: "item",
@@ -309,38 +247,19 @@ const Header: React.FC<HeaderProps> = ({
   ];
 
   return (
-    <header
-      className={`app-header site-header ${className}`}
-      dir="rtl"
-    >
-      <span
-        className="site-header__glow site-header__glow--first"
-        aria-hidden="true"
-      />
+    <header className={`app-header site-header ${className}`} dir="rtl">
+      <span className="site-header__glow site-header__glow--first" aria-hidden="true" />
 
-      <span
-        className="site-header__glow site-header__glow--second"
-        aria-hidden="true"
-      />
+      <span className="site-header__glow site-header__glow--second" aria-hidden="true" />
 
-      <span
-        className="site-header__top-line"
-        aria-hidden="true"
-      />
+      <span className="site-header__top-line" aria-hidden="true" />
 
       <div className="site-header__inner">
         <div className="site-header__left">
           {showBackButton && (
-            <button
-              type="button"
-              onClick={() => router.push("/")}
-              className="site-header__back-button"
-            >
+            <button type="button" onClick={() => router.push("/")} className="site-header__back-button">
               <span className="site-header__back-icon">
-                <HeaderIcon
-                  name="arrow"
-                  size={17}
-                />
+                <HeaderIcon name="arrow" size={17} />
               </span>
 
               <span className="site-header__back-content">
@@ -362,127 +281,61 @@ const Header: React.FC<HeaderProps> = ({
               setShowUserMenu(false);
               onMenuClick?.();
             }}
-            className={`site-header__menu-button ${
-              isMenuOpen
-                ? "site-header__menu-button--open"
-                : ""
-            }`}
-            aria-label={
-              isMenuOpen
-                ? "بستن منو"
-                : "باز کردن منو"
-            }
+            className={`site-header__menu-button ${isMenuOpen ? "site-header__menu-button--open" : ""}`}
+            aria-label={isMenuOpen ? "بستن منو" : "باز کردن منو"}
             aria-expanded={isMenuOpen}
             aria-controls="main-sidebar"
           >
             <span className="site-header__menu-glow" />
 
             {[0, 1, 2].map((line) => (
-              <span
-                key={line}
-                className="site-header__menu-line"
-              />
+              <span key={line} className="site-header__menu-line" />
             ))}
           </button>
 
           {/* دکمه حساب کاربری کنار دکمه سایدبار */}
           {user && (
-            <div
-              ref={userMenuRef}
-              className="site-header__user-wrapper"
-            >
+            <div ref={userMenuRef} className="site-header__user-wrapper">
               <button
                 type="button"
-                onClick={() =>
-                  setShowUserMenu(
-                    (currentValue) =>
-                      !currentValue,
-                  )
-                }
-                className={`site-header__profile-button ${
-                  showUserMenu
-                    ? "site-header__profile-button--open"
-                    : ""
-                }`}
+                onClick={() => setShowUserMenu((currentValue) => !currentValue)}
+                className={`site-header__profile-button ${showUserMenu ? "site-header__profile-button--open" : ""}`}
                 aria-label="باز کردن منوی حساب کاربری"
                 aria-haspopup="menu"
                 aria-expanded={showUserMenu}
               >
                 <span className="site-header__avatar">
-                  {profileImageUrl ? (
-                    <img
-                      src={profileImageUrl}
-                      decoding="async"
-                      alt={displayName}
-                      className="site-header__avatar-image"
-                    />
-                  ) : (
-                    <span>{usernameInitial}</span>
-                  )}
+                  {profileImageUrl ? <img src={profileImageUrl} decoding="async" alt={displayName} className="site-header__avatar-image" /> : <span>{usernameInitial}</span>}
 
-                  <span
-                    className="site-header__online-status"
-                    title="آنلاین"
-                  />
+                  <span className="site-header__online-status" title="آنلاین" />
                 </span>
 
                 <span className="site-header__profile-content">
                   <strong>{displayName}</strong>
 
-                  <small>
-                    {roleLabel(user.role)}
-                  </small>
+                  <small>{roleLabel(user.role)}</small>
                 </span>
 
-                <span
-                  className={`site-header__profile-chevron ${
-                    showUserMenu
-                      ? "site-header__profile-chevron--open"
-                      : ""
-                  }`}
-                >
-                  <HeaderIcon
-                    name="chevron"
-                    size={16}
-                  />
+                <span className={`site-header__profile-chevron ${showUserMenu ? "site-header__profile-chevron--open" : ""}`}>
+                  <HeaderIcon name="chevron" size={16} />
                 </span>
               </button>
 
               {showUserMenu && (
-                <div
-                  className="site-user-dropdown"
-                  role="menu"
-                  aria-label="منوی حساب کاربری"
-                >
+                <div className="site-user-dropdown" role="menu" aria-label="منوی حساب کاربری">
                   <div className="site-user-dropdown__accent" />
 
                   <div className="site-user-dropdown__header">
-                    <span className="site-user-dropdown__avatar">
-                      {profileImageUrl ? (
-                        <img
-                          src={profileImageUrl}
-                          decoding="async"
-                          alt={displayName}
-                          className="site-header__avatar-image"
-                        />
-                      ) : (
-                        <span>{usernameInitial}</span>
-                      )}
-                    </span>
+                    <span className="site-user-dropdown__avatar">{profileImageUrl ? <img src={profileImageUrl} decoding="async" alt={displayName} className="site-header__avatar-image" /> : <span>{usernameInitial}</span>}</span>
 
                     <div className="site-user-dropdown__identity">
                       <strong>{displayName}</strong>
 
-                      <span>
-                        @{user.username || "user"}
-                      </span>
+                      <span>@{user.username || "user"}</span>
                     </div>
 
                     <span className="site-user-dropdown__verified">
-                      <HeaderIcon
-                        name="shield"
-                        size={15}
-                      />
+                      <HeaderIcon name="shield" size={15} />
                     </span>
                   </div>
 
@@ -491,59 +344,27 @@ const Header: React.FC<HeaderProps> = ({
 
                     <span>سطح دسترسی</span>
 
-                    <strong>
-                      {roleLabel(user.role)}
-                    </strong>
+                    <strong>{roleLabel(user.role)}</strong>
                   </div>
 
                   <div className="site-user-dropdown__menu">
-                    {menuItems.map(
-                      (item, index) => {
-                        if (
-                          item.type ===
-                          "divider"
-                        ) {
-                          return (
-                            <div
-                              key={`divider-${index}`}
-                              className="site-user-dropdown__divider"
-                              role="separator"
-                            />
-                          );
-                        }
+                    {menuItems.map((item, index) => {
+                      if (item.type === "divider") {
+                        return <div key={`divider-${index}`} className="site-user-dropdown__divider" role="separator" />;
+                      }
 
-                        return (
-                          <button
-                            key={item.label}
-                            type="button"
-                            onClick={item.action}
-                            className={`site-user-dropdown__item ${
-                              item.danger
-                                ? "site-user-dropdown__item--danger"
-                                : ""
-                            }`}
-                            role="menuitem"
-                          >
-                            <span className="site-user-dropdown__item-icon">
-                              <HeaderIcon
-                                name={item.icon}
-                                size={18}
-                              />
-                            </span>
+                      return (
+                        <button key={item.label} type="button" onClick={item.action} className={`site-user-dropdown__item ${item.danger ? "site-user-dropdown__item--danger" : ""}`} role="menuitem">
+                          <span className="site-user-dropdown__item-icon">
+                            <HeaderIcon name={item.icon} size={18} />
+                          </span>
 
-                            <span className="site-user-dropdown__item-label">
-                              {item.label}
-                            </span>
+                          <span className="site-user-dropdown__item-label">{item.label}</span>
 
-                            {!item.danger && (
-                              <span className="site-user-dropdown__item-arrow">
-                                ‹
-                              </span>
-                            )}
-                          </button>
-                        );
-                      },
-                    )}
+                          {!item.danger && <span className="site-user-dropdown__item-arrow">‹</span>}
+                        </button>
+                      );
+                    })}
                   </div>
 
                   <div className="site-user-dropdown__footer">
@@ -559,25 +380,13 @@ const Header: React.FC<HeaderProps> = ({
         </div>
 
         <div className="site-header__center">
-          
+          <h1 className="site-header__title">{title}</h1>
 
-          <h1 className="site-header__title">
-            {title}
-          </h1>
-
-          {subtitle && (
-            <p className="site-header__subtitle">
-              {subtitle}
-            </p>
-          )}
+          {subtitle && <p className="site-header__subtitle">{subtitle}</p>}
         </div>
       </div>
 
-      {children && (
-        <div className="site-header__children">
-          {children}
-        </div>
-      )}
+      {children && <div className="site-header__children">{children}</div>}
     </header>
   );
 };

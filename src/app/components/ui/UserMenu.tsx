@@ -50,7 +50,6 @@ const UserMenu: React.FC<UserMenuProps> = ({ onLogout }) => {
   const router = useRouter();
   const menuItems: MenuItem[] = [
     { label: "پروفایل", icon: "👤", action: () => router.push("/profile") },
-    { label: "تنظیمات", icon: "⚙️", action: () => router.push("/settings") },
     { label: "راهنما", icon: "❓", action: () => router.push("/help") },
     { divider: true },
     { label: "خروج", icon: "🚪", action: onLogout, danger: true },
