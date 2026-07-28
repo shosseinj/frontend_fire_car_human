@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
+import type { JsonValue } from "../types";
 import {
   normalizeCollection,
   runCrudModule,
   type ContractHttpResult,
   type ContractRequestExecutor,
 } from "./crud";
+import { frontendContractRegistry } from "./registry";
 import type { FrontendModuleContract } from "./types";
 
 const moduleContract: FrontendModuleContract = {
@@ -145,5 +147,61 @@ describe("safe CRUD runner", () => {
           issue.phase === "cleanup-finally" && issue.result === "passed",
       ),
     ).toBe(true);
+  });
+  it("resolves camera_id before room creation and never sends section_id", async () => {
+    const rooms = frontendContractRegistry.find(
+      (module) => module.key === "rooms",
+    );
+    expect(rooms).toBeDefined();
+    if (!rooms) return;
+
+    let record: Record<string, JsonValue> | null = null;
+    let createBody: Record<string, JsonValue> | undefined;
+    const executor: ContractRequestExecutor = vi.fn(async (endpoint, options) => {
+      if (endpoint.method === "GET" && endpoint.path === "/api/v1/cams") {
+        return {
+          status: 200,
+          body: { items: [{ id: 42 }], total: 1, skip: 0, limit: 1000 },
+          durationMs: 1,
+        };
+      }
+      if (endpoint.method === "POST" && endpoint.path === "/rooms/") {
+        createBody = options.body;
+        record = {
+          id: 5,
+          ...(options.body ?? {}),
+          section_id: 3,
+          is_active: true,
+        };
+        return { status: 201, body: record, durationMs: 1 };
+      }
+      if (endpoint.method === "PUT" && endpoint.path === "/rooms/5") {
+        record = { ...(record ?? { id: 5 }), ...(options.body ?? {}) };
+        return { status: 200, body: record, durationMs: 1 };
+      }
+      if (endpoint.method === "DELETE" && endpoint.path === "/rooms/5") {
+        record = null;
+        return { status: 204, body: null, durationMs: 1 };
+      }
+      if (endpoint.method === "GET" && endpoint.path === "/rooms/5") {
+        return record
+          ? { status: 200, body: record, durationMs: 1 }
+          : { status: 404, body: null, durationMs: 1 };
+      }
+      if (endpoint.method === "GET" && endpoint.path === "/rooms/") {
+        return { status: 200, body: record ? [record] : [], durationMs: 1 };
+      }
+      return { status: 500, body: null, durationMs: 1 };
+    });
+
+    const issues = await runCrudModule(
+      rooms,
+      executor,
+      new AbortController().signal,
+    );
+
+    expect(createBody).toMatchObject({ camera_id: 42 });
+    expect(createBody).not.toHaveProperty("section_id");
+    expect(issues.filter((issue) => issue.result === "failed")).toEqual([]);
   });
 });

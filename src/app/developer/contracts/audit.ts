@@ -10,8 +10,16 @@ import type {
   FrontendSurface,
 } from "./types";
 
+const canonicalEndpointPath = (path: string) =>
+  path
+    .trim()
+    .replace(/\/{2,}/g, "/")
+    // OpenAPI path-parameter names are implementation details. The frontend
+    // may call `{id}` while FastAPI publishes `{cam_id}` for the same route.
+    .replace(/\{[^}]+\}/g, "{param}");
+
 const endpointKey = (method: string, path: string) =>
-  `${method.toUpperCase()}::${path}`;
+  `${method.toUpperCase()}::${canonicalEndpointPath(path)}`;
 const fieldKey = (field: FrontendFieldDefinition) =>
   field.backendField ?? field.field;
 
@@ -397,14 +405,42 @@ const compareRequestSchema = (
   return issues;
 };
 
+const collectionItemSchema = (
+  snapshot: BackendContractSnapshot,
+  schema: BackendContractSnapshot["schemas"][string],
+) => {
+  for (const fieldName of ["items", "data", "results", "records"]) {
+    const field = schema.fields[fieldName];
+    if (
+      !field ||
+      field.type !== "array" ||
+      !field.items ||
+      typeof field.items !== "object"
+    )
+      continue;
+    const itemSchemaName =
+      "schema" in field.items && typeof field.items.schema === "string"
+        ? field.items.schema
+        : undefined;
+    if (itemSchemaName && snapshot.schemas[itemSchemaName]) {
+      return snapshot.schemas[itemSchemaName];
+    }
+  }
+  return schema;
+};
+
 const compareResponseSchema = (
   module: FrontendModuleContract,
   snapshot: BackendContractSnapshot,
 ): AuditIssue[] => {
   const endpoint = module.endpoints.list ?? module.endpoints.detail;
   if (!endpoint?.schema) return [];
-  const schema = snapshot.schemas[endpoint.schema];
-  if (!schema) return [];
+  const declaredSchema = snapshot.schemas[endpoint.schema];
+  if (!declaredSchema) return [];
+  // Paginated/list wrappers describe transport metadata. Frontend row mapping
+  // and table coverage must be compared with the item model, not with fields
+  // such as items/total/skip/limit on the envelope itself.
+  const schema = collectionItemSchema(snapshot, declaredSchema);
   const table = getFieldMap(module, "table");
   const detail = getFieldMap(module, "detailView");
   const mapping = getFieldMap(module, "responseMapping");
@@ -493,7 +529,7 @@ const compareResponseSchema = (
           result: "failed",
           message: likelyField
             ? `فیلد پاسخ frontend «${name}» احتمالاً mapping اشتباه فیلد backend «${likelyField}» است.`
-            : `frontend فیلد پاسخ «${name}» را انتظار دارد اما در schema «${endpoint.schema}» نیست.`,
+            : `frontend فیلد پاسخ «${name}» را انتظار دارد اما در schema «${schema.name}» نیست.`,
           suggestion: likelyField
             ? `backendField را روی «${likelyField}» تنظیم یا mapper پاسخ را اصلاح کنید.`
             : "بررسی کنید فیلد computed/runtime است یا type frontend قدیمی شده است.",

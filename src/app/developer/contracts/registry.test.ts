@@ -35,23 +35,35 @@ describe("contract registry", () => {
   });
 
   it("contains the current camera fields in the generated backend snapshot", () => {
-    expect("camera_id" in backendContractSnapshot.schemas.CameraCreate.fields).toBe(false);
-    expect(backendContractSnapshot.schemas.CameraCreate.fields.source_uri).toBeDefined();
-    expect(backendContractSnapshot.schemas.CameraCreate.fields.source_type).toBeDefined();
-    expect("tasks" in backendContractSnapshot.schemas.CameraCreate.fields).toBe(false);
+    const fields = backendContractSnapshot.schemas.CamCreate.fields;
+    expect(Object.keys(fields)).toEqual([
+      "camera_name",
+      "camera_number",
+      "width",
+      "high",
+      "source_type",
+      "section_id",
+      "url",
+    ]);
+    expect("camera_id" in fields).toBe(false);
+    expect("source_uri" in fields).toBe(false);
+    expect("tasks" in fields).toBe(false);
   });
-  it("registers the current camera contract without legacy camera fields", () => {
+  it("registers the current camera CRUD contract without legacy source fields", () => {
     const cameras = frontendContractRegistry.find((module) => module.key === "cameras");
     expect(cameras).toBeDefined();
+    expect(cameras?.endpoints.detail?.path).toBe("/api/v1/cams/{cam_id}");
+    expect(cameras?.endpoints.update?.path).toBe("/api/v1/cams/{cam_id}");
+    expect(cameras?.endpoints.delete?.path).toBe("/api/v1/cams/{cam_id}");
 
     for (const surface of ["table", "createForm", "createPayload", "responseMapping"] as const) {
       const fields = new Set(cameras?.fields[surface].map((field) => field.field));
       expect(fields.has("camera_id")).toBe(false);
-      expect(fields.has("id")).toBe(surface === "table" || surface === "responseMapping");
-      expect(fields.has("name")).toBe(true);
-      expect(fields.has("source_uri")).toBe(true);
-      expect(fields.has("camera_url")).toBe(false);
+      expect(fields.has("camera_name")).toBe(true);
+      expect(fields.has("url")).toBe(true);
+      expect(fields.has("source_uri")).toBe(false);
       expect(fields.has("confirmation_threshold")).toBe(false);
+      expect(fields.has("id")).toBe(surface === "responseMapping");
     }
   });
 
@@ -63,6 +75,8 @@ describe("contract registry", () => {
     expect(staticVideos?.endpoints.create?.method).toBe("POST");
     expect(staticVideos?.endpoints.update?.method).toBe("PATCH");
     expect(staticVideos?.endpoints.delete?.method).toBe("DELETE");
+    const createName = staticVideos?.fields.createPayload.find((field) => field.field === "name");
+    expect(createName?.source).toBe("query parameter");
     expect(URLs.fastapi.staticVideos).toContain("/api/v1/static-videos");
   });
 
@@ -239,7 +253,49 @@ describe("contract registry", () => {
     }
     expect(cameraIdMapping?.type).toBe("integer");
     expect(backendContractSnapshot.schemas.RoomResponse.fields.camera_id.type).toBe("integer");
+
+    const createPayload = new Set(rooms?.fields.createPayload.map((field) => field.field));
+    const updatePayload = new Set(rooms?.fields.updatePayload.map((field) => field.field));
+    expect(createPayload.has("camera_id")).toBe(true);
+    expect(createPayload.has("section_id")).toBe(false);
+    expect(updatePayload.has("section_id")).toBe(false);
+    expect(rooms?.endpoints.update?.schema).toBe("LegacyRoomUpdate");
+    expect(
+      backendContractSnapshot.schemas.LegacyRoomUpdate.fields.room_name,
+    ).toBeDefined();
+    expect(
+      "camera_id" in backendContractSnapshot.schemas.LegacyRoomUpdate.fields,
+    ).toBe(false);
+    expect(rooms?.relations?.[0]?.idField).toBe("camera_id");
+    expect(rooms?.crud.resolveDependencies?.[0]?.key).toBe("camera_id");
   });
+  it("treats optional server audit metadata as intentional non-UI fields", () => {
+    const cameras = frontendContractRegistry.find((module) => module.key === "cameras");
+    const holidays = frontendContractRegistry.find((module) => module.key === "holidays");
+
+    for (const field of [
+      "created_at_jalali",
+      "updated_at_jalali",
+      "created_by",
+      "updated_by",
+    ]) {
+      expect(
+        cameras?.ignoredBackendFields.some(
+          (item) =>
+            item.field === field &&
+            item.ignoreFor.includes("responseMapping") &&
+            item.ignoreFor.includes("table"),
+        ),
+      ).toBe(true);
+    }
+
+    const holidayResponseFields = new Set(
+      holidays?.fields.responseMapping.map((field) => field.field),
+    );
+    expect(holidayResponseFields.has("created_by_username")).toBe(false);
+    expect(holidayResponseFields.has("updated_by_username")).toBe(false);
+  });
+
   it("shows request duration and audit timestamps in the personnel request table", () => {
     const requests = frontendContractRegistry.find(
       (module) => module.key === "personnel-requests",

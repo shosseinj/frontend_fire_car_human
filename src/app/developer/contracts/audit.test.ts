@@ -56,7 +56,7 @@ const field = (
   ...options,
 });
 
-const endpoint = (method: "GET" | "POST", path: string): DeveloperEndpoint => ({
+const endpoint = (method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", path: string): DeveloperEndpoint => ({
   app_key: "test",
   app_title: "Test",
   method,
@@ -66,7 +66,7 @@ const endpoint = (method: "GET" | "POST", path: string): DeveloperEndpoint => ({
   deprecated: false,
   auth_required: true,
   parameters: { path: [], query: [], header: [], cookie: [] },
-  request_body_required: method === "POST",
+  request_body_required: ["POST", "PUT", "PATCH"].includes(method),
   request_schema: null,
   response_schema: null,
   sample_request_body: null,
@@ -91,6 +91,73 @@ const moduleContract = (
 });
 
 describe("frontend/backend contract audit", () => {
+  it("treats path-parameter names as equivalent route templates", () => {
+    const contract = moduleContract(surfaces());
+    contract.endpoints.detail = { method: "GET", path: "/api/v1/test/{id}", schema: "Response" };
+    contract.endpoints.update = { method: "PATCH", path: "/api/v1/test/{id}", schema: "Create" };
+    contract.endpoints.delete = { method: "DELETE", path: "/api/v1/test/{id}" };
+
+    const issues = auditFrontendContracts(
+      [contract],
+      backend({}),
+      [
+        endpoint("GET", "/api/v1/test/"),
+        endpoint("POST", "/api/v1/test/"),
+        endpoint("GET", "/api/v1/test/{record_id}"),
+        endpoint("PATCH", "/api/v1/test/{record_id}"),
+        endpoint("DELETE", "/api/v1/test/{record_id}"),
+      ],
+    );
+
+    expect(issues.filter((issue) => issue.category === "endpoint-mismatch")).toEqual([]);
+  });
+
+  it("audits collection item schemas instead of pagination envelope fields", () => {
+    const snapshot: BackendContractSnapshot = {
+      generatedAt: "2026-07-28T00:00:00Z",
+      source: "test",
+      enums: {},
+      schemas: {
+        Item: {
+          name: "Item",
+          bases: [],
+          fields: { id: field("id", { type: "integer", required: true }) },
+        },
+        ItemListResponse: {
+          name: "ItemListResponse",
+          bases: [],
+          fields: {
+            items: field("items", {
+              type: "array",
+              required: true,
+              items: { type: "object", schema: "Item", nullable: false },
+            }),
+            total: field("total", { type: "integer", required: true }),
+            skip: field("skip", { type: "integer", required: true }),
+            limit: field("limit", { type: "integer", required: true }),
+          },
+        },
+      },
+    };
+    const contract = moduleContract(surfaces({
+      table: [{ field: "id", type: "integer" }],
+      responseMapping: [{ field: "id", type: "integer" }],
+    }));
+    contract.endpoints.list = { method: "GET", path: "/api/v1/test/", schema: "ItemListResponse" };
+    contract.endpoints.create = undefined;
+
+    const issues = auditFrontendContracts(
+      [contract],
+      snapshot,
+      [endpoint("GET", "/api/v1/test/")],
+    );
+
+    expect(issues.filter((issue) =>
+      issue.result === "failed" && ["items", "total", "skip", "limit"].includes(issue.field ?? ""),
+    )).toEqual([]);
+    expect(issues.filter((issue) => issue.field === "id" && issue.result === "failed")).toEqual([]);
+  });
+
   it("finds an optional backend field missing from every frontend surface", () => {
     const issues = auditFrontendContracts(
       [moduleContract(surfaces())],

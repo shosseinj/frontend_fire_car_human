@@ -20,9 +20,14 @@ const moduleFields = (partial: Partial<Record<FrontendSurface, FrontendFieldDefi
   ...partial,
 });
 
-const serverGeneratedFormIgnores = ["id", "created_at", "updated_at", "created_by", "updated_by", "created_by_username", "updated_by_username"].flatMap((field) => [
-  ignored(field, ["createForm", "editForm", "createPayload", "updatePayload"], "مقدار توسط سرور تولید یا مدیریت می‌شود."),
-]);
+const serverGeneratedFormIgnores = [
+  ...["id", "created_at", "updated_at", "created_by", "updated_by", "created_by_username", "updated_by_username"].flatMap((field) => [
+    ignored(field, ["createForm", "editForm", "createPayload", "updatePayload"], "مقدار توسط سرور تولید یا مدیریت می‌شود."),
+  ]),
+  ...["created_at_jalali", "updated_at_jalali", "created_by", "updated_by", "last_login_jalali"].flatMap((field) => [
+    ignored(field, ["responseMapping", "table", "detailView"], "متادیتای اختیاری audit توسط backend تولید می‌شود و صفحه فعلی به آن وابسته نیست."),
+  ]),
+];
 
 export const frontendContractRegistry: FrontendModuleContract[] = [
   {
@@ -400,7 +405,7 @@ export const frontendContractRegistry: FrontendModuleContract[] = [
       list: { method: "GET", path: "/rooms/", schema: "RoomResponse" },
       detail: { method: "GET", path: "/rooms/{room_id}", schema: "RoomResponse" },
       create: { method: "POST", path: "/rooms/", schema: "RoomCreate" },
-      update: { method: "PUT", path: "/rooms/{room_id}", schema: "RoomUpdate" },
+      update: { method: "PUT", path: "/rooms/{room_id}", schema: "LegacyRoomUpdate" },
       delete: { method: "DELETE", path: "/rooms/{room_id}" },
     },
     fields: moduleFields({
@@ -415,25 +420,28 @@ export const frontendContractRegistry: FrontendModuleContract[] = [
       ],
       createForm: [
         f("room_name", "string", { required: true }),
-        f("section_id", "integer", { nullable: true, clearable: true, input: "select" }),
+        f("camera_id", "integer", { required: true, input: "select" }),
+        f("section_id", "integer", {
+          nullable: true,
+          input: "hidden",
+          note: "فقط برای نمایش و از دوربین انتخاب‌شده مشتق می‌شود.",
+        }),
         f("description", "string", { nullable: true }),
         f("polygon_points", "array", { nullable: true, input: "json" }),
       ],
       editForm: [
         f("room_name", "string", { nullable: true }),
-        f("section_id", "integer", { nullable: true, clearable: true, input: "select" }),
         f("description", "string", { nullable: true }),
         f("polygon_points", "array", { nullable: true, input: "json" }),
       ],
       createPayload: [
         f("room_name", "string"),
-        f("section_id", "integer", { nullable: true }),
+        f("camera_id", "integer"),
         f("description", "string", { nullable: true }),
         f("polygon_points", "array", { nullable: true }),
       ],
       updatePayload: [
         f("room_name", "string", { nullable: true }),
-        f("section_id", "integer", { nullable: true }),
         f("description", "string", { nullable: true }),
         f("polygon_points", "array", { nullable: true }),
       ],
@@ -445,31 +453,59 @@ export const frontendContractRegistry: FrontendModuleContract[] = [
         f("description", "string", { nullable: true }),
         f("is_active", "boolean"),
         f("camera_id", "integer", { nullable: true }),
+        f("section_id", "integer", { nullable: true }),
         f("polygon_points", "array", { nullable: true }),
         f("created_at", "string"),
         f("updated_at", "string", { nullable: true }),
       ],
     }),
     ignoredBackendFields: [
+      ...serverGeneratedFormIgnores,
       ignored("room_number", ["createForm", "editForm", "createPayload", "updatePayload", "table", "detailView"], "صفحه فعلی نام اتاق را مدیریت می‌کند و شماره اتاق را نمایش نمی‌دهد."),
       ignored("room_type", ["createForm", "editForm", "createPayload", "updatePayload", "table", "detailView"], "صفحه فعلی نوع اتاق را مدیریت نمی‌کند."),
-      ignored("camera_id", ["createForm", "editForm", "createPayload", "updatePayload", "table", "detailView"], "اتصال دوربین از جریان دوربین/نقشه مدیریت می‌شود."),
-      ignored("section_id", ["responseMapping", "table", "detailView"], "backend در RoomResponse فعلی section_id را برنمی‌گرداند؛ فرم آن را فقط در درخواست ارسال می‌کند."),
+      ignored("is_active", ["createForm", "editForm", "createPayload", "updatePayload"], "صفحه فعلی از مقدار پیش‌فرض backend استفاده می‌کند و کنترل وضعیت جداگانه ندارد."),
+      ignored("camera_id", ["editForm", "updatePayload", "table", "detailView"], "دوربین هنگام ایجاد الزامی است و backend آن را در ویرایش اتاق تغییرناپذیر نگه می‌دارد."),
+      ignored("section_id", ["createPayload", "updatePayload"], "بخش از camera_id در backend مشتق می‌شود و نباید در payload اتاق ارسال شود."),
+      ignored("section_id", ["table", "detailView"], "صفحه نام بخش مشتق‌شده را نمایش می‌دهد و شناسه خام را ستون جداگانه نمی‌کند."),
     ],
     relations: [
       {
-        idField: "section_id",
-        labelField: "section_name",
-        optionsEndpoint: "/sections/",
+        idField: "camera_id",
+        labelField: "camera_name",
+        optionsEndpoint: "/api/v1/cams",
         idType: "integer",
-        clearable: true,
+        createField: "camera_id",
+        updateField: null,
+        clearable: false,
       },
     ],
     crud: {
       mode: "create-update-cleanup",
       idField: "id",
-      createBody: ({ prefix, suffix }) => ({
+      resolveDependencies: [
+        {
+          key: "camera_id",
+          endpoint: { method: "GET", path: "/api/v1/cams" },
+          pick: (body) => {
+            const items = Array.isArray(body)
+              ? body
+              : body &&
+                  typeof body === "object" &&
+                  Array.isArray((body as Record<string, unknown>).items)
+                ? ((body as Record<string, unknown>).items as unknown[])
+                : [];
+            const first = items[0];
+            if (!first || typeof first !== "object") return undefined;
+            const id = (first as Record<string, unknown>).id;
+            return typeof id === "number" || typeof id === "string" ? id : undefined;
+          },
+          required: true,
+          reason: "ایجاد اتاق در backend به camera_id معتبر نیاز دارد.",
+        },
+      ],
+      createBody: ({ prefix, suffix, resolved }) => ({
         room_name: `${prefix}room_${suffix}`,
+        camera_id: resolved.camera_id ?? null,
         description: "اتاق موقت تست قرارداد",
         polygon_points: null,
       }),
@@ -482,10 +518,10 @@ export const frontendContractRegistry: FrontendModuleContract[] = [
     route: "/cameras",
     endpoints: {
       list: { method: "GET", path: "/api/v1/cams", schema: "CamListResponse" },
-      detail: { method: "GET", path: "/api/v1/cams/{id}", schema: "CamResponse" },
+      detail: { method: "GET", path: "/api/v1/cams/{cam_id}", schema: "CamResponse" },
       create: { method: "POST", path: "/api/v1/cams", schema: "CamCreate" },
-      update: { method: "PATCH", path: "/api/v1/cams/{id}", schema: "CamUpdate" },
-      delete: { method: "DELETE", path: "/api/v1/cams/{id}" },
+      update: { method: "PATCH", path: "/api/v1/cams/{cam_id}", schema: "CamUpdate" },
+      delete: { method: "DELETE", path: "/api/v1/cams/{cam_id}" },
     },
     fields: moduleFields({
       table: [
@@ -561,6 +597,7 @@ export const frontendContractRegistry: FrontendModuleContract[] = [
     }),
     ignoredBackendFields: [
       ...serverGeneratedFormIgnores,
+      ignored("id", ["table", "detailView"], "شناسه برای مسیر جزئیات و عملیات ردیف استفاده می‌شود و ستون نمایشی مستقلی ندارد."),
     ],
     crud: {
       mode: "contract-only",
@@ -598,7 +635,14 @@ export const frontendContractRegistry: FrontendModuleContract[] = [
         f("name", "string", { nullable: true }),
         f("file", "unknown", { nullable: true, input: "file" }),
       ],
-      createPayload: [f("file", "unknown", { required: true, input: "file" })],
+      createPayload: [
+        f("name", "string", {
+          nullable: true,
+          source: "query parameter",
+          note: "نام در query string ارسال می‌شود؛ فایل در multipart body است.",
+        }),
+        f("file", "unknown", { required: true, input: "file" }),
+      ],
       updatePayload: [
         f("name", "string", { nullable: true }),
         f("file", "unknown", { nullable: true, input: "file" }),
@@ -814,8 +858,6 @@ export const frontendContractRegistry: FrontendModuleContract[] = [
         f("is_active", "boolean"),
         f("created_at", "datetime"),
         f("updated_at", "datetime"),
-        f("created_by_username", "string", { nullable: true }),
-        f("updated_by_username", "string", { nullable: true }),
       ],
       createForm: [
         f("name", "string", { required: true }),
@@ -854,16 +896,12 @@ export const frontendContractRegistry: FrontendModuleContract[] = [
         f("is_active", "boolean"),
         f("created_at", "datetime"),
         f("updated_at", "datetime"),
-        f("created_by", "integer", { nullable: true }),
-        f("updated_by", "integer", { nullable: true }),
-        f("created_by_username", "string", { nullable: true }),
-        f("updated_by_username", "string", { nullable: true }),
       ],
     }),
     ignoredBackendFields: [
       ...serverGeneratedFormIgnores,
-      ignored("created_by", ["table", "detailView"], "شناسه داخلی ایجادکننده نمایش داده نمی‌شود و نام کاربری قابل‌خواندن نمایش داده می‌شود."),
-      ignored("updated_by", ["table", "detailView"], "شناسه داخلی ویرایش‌کننده نمایش داده نمی‌شود و نام کاربری قابل‌خواندن نمایش داده می‌شود."),
+      ignored("created_by", ["responseMapping", "table", "detailView"], "متادیتای audit در صفحه تعطیلات استفاده نمی‌شود."),
+      ignored("updated_by", ["responseMapping", "table", "detailView"], "متادیتای audit در صفحه تعطیلات استفاده نمی‌شود."),
     ],
     crud: {
       mode: "create-update-cleanup",
