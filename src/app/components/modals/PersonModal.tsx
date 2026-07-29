@@ -4,12 +4,13 @@
 "use client";
 
 import React, { useState, useEffect, useRef, useCallback } from "react";
-import { toastError } from "../../utils/alerts";
+import { toastApiError, toastError } from "../../utils/alerts";
 import ComboBox from "../ui/ComboBox";
 import { URLs, buildUrl } from "../../config/urls";
 import { authFetch } from "@/app/providers/AuthProvider";
 import { parseSectionResponse, type SectionResponse } from "../../types/location";
 import { parsePaginatedResponse } from "../../utils/locationApi";
+import { readApiResponseError } from "../../utils/apiError";
 import {
   PERSONNEL_APPEND_IMAGE_FIELD,
   PERSONNEL_CREATE_IMAGE_FIELD,
@@ -835,8 +836,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
       });
 
       if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.detail || "خطا در افزودن تصاویر");
+        throw await readApiResponseError(response, "خطا در افزودن تصاویر");
       }
 
       const result = await response.json();
@@ -852,11 +852,8 @@ const PersonModal: React.FC<PersonModalProps> = ({
       onClose();
     } catch (err) {
       console.error("Error adding images:", err);
-      toastError(
-        err instanceof Error ? err.message : "خطا در افزودن تصاویر",
-        "خطا",
-      );
-      setError(err instanceof Error ? err.message : "خطا در افزودن تصاویر");
+      toastApiError(err, "خطا در افزودن تصاویر چهره");
+      setError("");
     } finally {
       setIsAddImagesOnlySubmitting(false);
     }
@@ -1044,8 +1041,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
         });
 
         if (!response.ok) {
-          const errorData = await response.json().catch(() => ({}));
-          throw new Error(errorData.detail || "خطا در افزودن تصاویر");
+          throw await readApiResponseError(response, "خطا در افزودن تصاویر");
         }
 
         const result = await response.json();
@@ -1063,11 +1059,8 @@ const PersonModal: React.FC<PersonModalProps> = ({
       }
     } catch (err) {
       console.error(err);
-      toastError(
-        err instanceof Error ? err.message : "خطا در ارسال فرم",
-        "خطا",
-      );
-      setError(err instanceof Error ? err.message : "خطا در ارسال فرم");
+      toastApiError(err, "خطا در ثبت اطلاعات پرسنل");
+      setError("");
     } finally {
       setIsSubmitting(false);
     }
@@ -1136,8 +1129,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
       });
 
       if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.detail || "خطا در ثبت اطلاعات");
+        throw await readApiResponseError(response, "خطا در ثبت اطلاعات");
       }
 
       const result = await response.json();
@@ -1152,10 +1144,10 @@ const PersonModal: React.FC<PersonModalProps> = ({
       await onSubmit(resultFormData);
       resetWizard();
       onClose();
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err);
-      toastError(err.message || "خطا در ارسال فرم", "خطا");
-      setError(err.message || "خطا در ارسال فرم");
+      toastApiError(err, "خطا در ثبت تصاویر پرسنل");
+      setError("");
     } finally {
       setIsSubmitting(false);
     }

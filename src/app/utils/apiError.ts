@@ -53,11 +53,13 @@ function uniqueMessages(messages: string[]): string[] {
 
 function issueFromRecord(value: Record<string, unknown>): ApiValidationIssue | null {
   const message =
-    typeof value.message === "string"
-      ? value.message
-      : typeof value.msg === "string"
-        ? value.msg
-        : undefined;
+    typeof value.failure_message === "string"
+      ? value.failure_message
+      : typeof value.message === "string"
+        ? value.message
+        : typeof value.msg === "string"
+          ? value.msg
+          : undefined;
   if (!message || !isUsefulMessage(message)) return null;
 
   const loc = Array.isArray(value.loc)
@@ -95,7 +97,14 @@ export function collectApiValidationIssues(value: unknown): ApiValidationIssue[]
     const direct = issueFromRecord(candidate);
     if (direct) issues.push(direct);
 
-    for (const key of ["detail", "errors", "error", "message"]) {
+    for (const key of [
+      "detail",
+      "errors",
+      "error",
+      "message",
+      "results",
+      "failures",
+    ]) {
       const nested: unknown = candidate[key];
       if (nested !== undefined && nested !== candidate) visit(nested, false);
     }

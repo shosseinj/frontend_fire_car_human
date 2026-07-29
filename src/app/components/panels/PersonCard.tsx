@@ -8,31 +8,16 @@ import { useTheme } from "../../providers/ThemeProvider";
 import { humanLogBodyUrl, humanLogFaceUrl, humanLogSnapshotUrl, LogMediaLike, withMediaVersion } from "../../utils/logMedia";
 import type { LogCategory } from "../../utils/logConfidence";
 import type { DetectionPerson } from "../hooks/useDetections";
-import { isJalaliDateTimeValue, jalaliToGregorian, parseDateTimeValue } from "../../utils/dateUtils";
+import { isJalaliDateTimeValue, parseDateTimeValue } from "../../utils/dateUtils";
 
-const WEBSOCKET_JALALI_TIME_ZONE = "Asia/Tehran";
 const JALALI_DATE_TIME_PARTS_PATTERN =
-  /^(1[2-5]\d{2})[/-](\d{1,2})[/-](\d{1,2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?$/;
+  /^(1[2-5]\d{2})[/-](\d{1,2})[/-](\d{1,2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/;
 const PERSON_CARD_IMAGE_TIMEOUT_MS = 4_500;
 const PERSON_CARD_IMAGE_MAX_RETRIES = 1;
 
-const timezonePartsFormatter = new Intl.DateTimeFormat("en-US", {
-  timeZone: WEBSOCKET_JALALI_TIME_ZONE,
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-  second: "2-digit",
-  hourCycle: "h23",
-});
 const jalaliLocalDateFormatter = new Intl.DateTimeFormat(
   "fa-IR-u-ca-persian-nu-latn",
   { year: "numeric", month: "2-digit", day: "2-digit" },
-);
-const jalaliUtcDateFormatter = new Intl.DateTimeFormat(
-  "fa-IR-u-ca-persian-nu-latn",
-  { year: "numeric", month: "2-digit", day: "2-digit", timeZone: "UTC" },
 );
 const localTimeFormatter = new Intl.DateTimeFormat("fa-IR-u-nu-latn", {
   hour: "2-digit",
@@ -40,112 +25,53 @@ const localTimeFormatter = new Intl.DateTimeFormat("fa-IR-u-nu-latn", {
   second: "2-digit",
   hourCycle: "h23",
 });
-const utcTimeFormatter = new Intl.DateTimeFormat("fa-IR-u-nu-latn", {
-  hour: "2-digit",
-  minute: "2-digit",
-  second: "2-digit",
-  hourCycle: "h23",
-  timeZone: "UTC",
-});
 
-const getTimeZoneOffsetMilliseconds = (date: Date, timeZone: string): number | null => {
-  try {
-    const parts = timeZone === WEBSOCKET_JALALI_TIME_ZONE
-      ? timezonePartsFormatter.formatToParts(date)
-      : new Intl.DateTimeFormat("en-US", {
-          timeZone,
-          year: "numeric",
-          month: "2-digit",
-          day: "2-digit",
-          hour: "2-digit",
-          minute: "2-digit",
-          second: "2-digit",
-          hourCycle: "h23",
-        }).formatToParts(date);
+const PERSIAN_AND_ARABIC_DIGITS = "۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩";
+const LATIN_DIGITS = "01234567890123456789";
 
-    const values: Partial<Record<Intl.DateTimeFormatPartTypes, number>> = {};
-    parts.forEach((part) => {
-      if (part.type !== "literal") values[part.type] = Number(part.value);
-    });
-
-    const { year, month, day, hour, minute, second } = values;
-    if (
-      year === undefined ||
-      month === undefined ||
-      day === undefined ||
-      hour === undefined ||
-      minute === undefined ||
-      second === undefined
-    ) {
-      return null;
-    }
-
-    const equivalentUtc = Date.UTC(year, month - 1, day, hour, minute, second);
-    const roundedTimestamp = Math.floor(date.getTime() / 1000) * 1000;
-    return equivalentUtc - roundedTimestamp;
-  } catch {
-    return null;
-  }
-};
-
-const parseWebSocketJalaliDateTime = (value: string): Date | null => {
-  const match = value.match(JALALI_DATE_TIME_PARTS_PATTERN);
-  if (!match) return null;
-
-  const [, jalaliYear, jalaliMonth, jalaliDay, hour, minute, second = "0"] = match;
-  const [gregorianYear, gregorianMonth, gregorianDay] = jalaliToGregorian(
-    Number(jalaliYear),
-    Number(jalaliMonth),
-    Number(jalaliDay),
+const toLatinDigits = (value: string): string =>
+  value.replace(/[۰-۹٠-٩]/g, (digit) =>
+    LATIN_DIGITS[PERSIAN_AND_ARABIC_DIGITS.indexOf(digit)] ?? digit,
   );
 
-  const wallClockTimestamp = Date.UTC(
-    gregorianYear,
-    gregorianMonth - 1,
-    gregorianDay,
-    Number(hour),
-    Number(minute),
-    Number(second),
-  );
-
-  // Resolve the named backend timezone dynamically instead of hard-coding +03:30.
-  // The second pass handles timezone-offset transitions safely.
-  let instantTimestamp = wallClockTimestamp;
-  for (let pass = 0; pass < 2; pass += 1) {
-    const offset = getTimeZoneOffsetMilliseconds(
-      new Date(instantTimestamp),
-      WEBSOCKET_JALALI_TIME_ZONE,
-    );
-    if (offset === null) return null;
-    instantTimestamp = wallClockTimestamp - offset;
-  }
-
-  const parsed = new Date(instantTimestamp);
-  return Number.isNaN(parsed.getTime()) ? null : parsed;
-};
+const padTwoDigits = (value: string | undefined): string =>
+  String(Number(value ?? 0)).padStart(2, "0");
 
 const getLocalDetectionDateTime = (timeValue: string) => {
   const rawValue = timeValue?.trim();
   if (!rawValue) return { date: "", time: "" };
 
-  const isJalaliValue = isJalaliDateTimeValue(rawValue);
-  const parsedDate = isJalaliValue
-    ? parseWebSocketJalaliDateTime(rawValue)
-    : parseDateTimeValue(rawValue);
+  const normalizedValue = toLatinDigits(rawValue);
 
-  if (!parsedDate) {
-    if (isJalaliValue) {
-      const [date = "", time = ""] = rawValue.replace("T", " ").split(/\s+/, 2);
-      return { date, time };
+  // Detection-log responses already expose detection_time as a Jalali Tehran
+  // wall-clock value. Never parse it as an absolute Date: doing so applies a
+  // timezone conversion again and shifts the displayed hour.
+  if (isJalaliDateTimeValue(normalizedValue)) {
+    const match = normalizedValue.match(JALALI_DATE_TIME_PARTS_PATTERN);
+    if (match) {
+      const [, year, month, day, hour, minute, second] = match;
+      return {
+        date: `${year}/${padTwoDigits(month)}/${padTwoDigits(day)}`,
+        time: hour === undefined
+          ? ""
+          : `${padTwoDigits(hour)}:${padTwoDigits(minute)}${
+              second === undefined ? "" : `:${padTwoDigits(second)}`
+            }`,
+      };
     }
-    return { date: "", time: "" };
+
+    const [date = "", time = ""] = normalizedValue
+      .replace("T", " ")
+      .split(/\s+/, 2);
+    return { date: date.replace(/-/g, "/"), time };
   }
 
+  const parsedDate = parseDateTimeValue(rawValue);
+  if (!parsedDate) return { date: "", time: "" };
+
   return {
-    date: (isJalaliValue ? jalaliUtcDateFormatter : jalaliLocalDateFormatter)
-      .format(parsedDate),
-    time: (isJalaliValue ? utcTimeFormatter : localTimeFormatter)
-      .format(parsedDate),
+    date: jalaliLocalDateFormatter.format(parsedDate),
+    time: localTimeFormatter.format(parsedDate),
   };
 };
 
@@ -309,6 +235,20 @@ const PersonCard: React.FC<PersonCardProps> = ({
   const localDetectionDateTime = useMemo(
     () => getLocalDetectionDateTime(person.detection_time),
     [person.detection_time],
+  );
+
+  // Person cards intentionally omit camera and section metadata. Show only the
+  // broader room/building location when the backend provides one.
+  const locationMetadata = person as DetectionPerson & {
+    room_name?: string | null;
+    building_name?: string | null;
+  };
+  const visibleLocation = useMemo(
+    () =>
+      locationMetadata.room_name?.trim() ||
+      locationMetadata.building_name?.trim() ||
+      "",
+    [locationMetadata.building_name, locationMetadata.room_name],
   );
 
   const openPersonPage = () => {
@@ -636,26 +576,28 @@ const PersonCard: React.FC<PersonCardProps> = ({
             width: "100%",
           }}
         >
-          {/* Area Badge */}
-          <span
-            style={{
-              fontSize: "var(--app-font-size-2xs)",
-              color: "var(--accent)",
-              fontWeight: "700",
-              background: "var(--hover-bg)",
-              padding: `${4 * scale}px ${8 * scale}px`,
-              borderRadius: `${20 * scale}px`,
-              border: "1px solid rgba(var(--accent-rgb), 0.2)",
-              maxWidth: "100%",
-              minWidth: 0,
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
-            }}
-            title={person.area}
-          >
-            {person.area}
-          </span>
+          {/* Camera and section data are intentionally hidden on person cards. */}
+          {visibleLocation && (
+            <span
+              style={{
+                fontSize: "var(--app-font-size-2xs)",
+                color: "var(--accent)",
+                fontWeight: "700",
+                background: "var(--hover-bg)",
+                padding: `${4 * scale}px ${8 * scale}px`,
+                borderRadius: `${20 * scale}px`,
+                border: "1px solid rgba(var(--accent-rgb), 0.2)",
+                maxWidth: "100%",
+                minWidth: 0,
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
+              }}
+              title={visibleLocation}
+            >
+              {visibleLocation}
+            </span>
+          )}
 
           {/* Time Display - Jalali local value or browser-local conversion */}
           <div
