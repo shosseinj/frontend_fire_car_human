@@ -27,6 +27,42 @@ export function buildLogCategoryUpdatePayload(
   return { person: normalizedNationalCode };
 }
 
+export type BuildOptimisticDetectionPatchOptions = {
+  fallback: Detection;
+  classification: Exclude<LogConfidenceGroup, "unsure">;
+  nationalCode?: string | null;
+  personnelId?: number | null;
+  fullName?: string;
+};
+
+export function buildOptimisticDetectionPatch(
+  options: BuildOptimisticDetectionPatchOptions,
+): Partial<Detection> {
+  if (options.classification === "unknown") {
+    return {
+      person: "unknown",
+      full_name: undefined,
+      personnel_id: null,
+      confidence: 0,
+      classification: "unknown",
+      access_granted: false,
+    };
+  }
+
+  const nationalCode = options.nationalCode?.trim();
+  if (!nationalCode) {
+    throw new Error("برای انتقال به بخش شناخته‌شده انتخاب پرسنل الزامی است.");
+  }
+
+  return {
+    person: nationalCode,
+    full_name: options.fullName?.trim() || options.fallback.full_name,
+    personnel_id: options.personnelId ?? null,
+    confidence: 1,
+    classification: "known",
+  };
+}
+
 export type BuildDetectionPatchOptions = {
   fallback: Detection;
   classification: LogConfidenceGroup;
@@ -62,13 +98,17 @@ export function buildDetectionPatchFromLogResponse(
   const responsePerson = nullableString(response.person);
   const responseConfidence = nullableNumber(response.confidence);
   const responseFullName = nullableString(response.full_name);
+  const responsePersonnelId = nullableNumber(response.personnel_id);
   const updatedAtUtc = nullableString(response.updated_at_utc);
   const updatedAt = nullableString(response.updated_at);
-  const refImageId = nullableNumber(response.ref_img_id);
+  const responseRefImageId = response.ref_img_id;
   const mutationVersion =
     updatedAtUtc ??
     updatedAt ??
-    refImageId ??
+    (typeof responseRefImageId === "string" ||
+    (typeof responseRefImageId === "number" && Number.isFinite(responseRefImageId))
+      ? responseRefImageId
+      : null) ??
     options.mutationCompletedAt ??
     Date.now();
 
@@ -76,11 +116,12 @@ export function buildDetectionPatchFromLogResponse(
     person: responsePerson ?? fallback.person,
     confidence: responseConfidence ?? fallback.confidence,
     classification: options.classification,
-    personnel_id: options.personnelId ?? null,
-    // WebSocket images are composed from the face crop and current reference image.
-    // The PATCH response does not contain that composed payload, so discard the old
-    // base64 immediately and let the backend refresh message replace it.
-    face_image_base64: null,
+    personnel_id:
+      responsePersonnelId !== undefined
+        ? responsePersonnelId
+        : options.personnelId ?? fallback.personnel_id ?? null,
+    // Keep the currently visible image until the matching WebSocket refresh supplies
+    // the newly composed face/reference thumbnail.
     media_version: mutationVersion,
   };
 
@@ -97,8 +138,10 @@ export function buildDetectionPatchFromLogResponse(
   if (roomName?.trim()) patch.area = roomName;
   else if (cameraName?.trim()) patch.area = cameraName;
 
-  const detectionTimeJalali = nullableString(response.detection_time_jalali);
-  if (detectionTimeJalali?.trim()) patch.detection_time = detectionTimeJalali;
+  const detectionTime =
+    nullableString(response.detection_time) ??
+    nullableString(response.detection_time_jalali);
+  if (detectionTime?.trim()) patch.detection_time = detectionTime;
 
   const stringFields: Array<keyof Detection> = [
     "face_image_url",
@@ -106,9 +149,10 @@ export function buildDetectionPatchFromLogResponse(
     "body_image_url",
     "body_thumbnail",
     "snapshot_image_url",
-    "snapshot_thumbnail",
     "video_url",
+    "video_status",
     "face_video_url",
+    "face_video_status",
     "unknown_faces_url",
     "unknown_faces_path",
     "room_name",
@@ -124,6 +168,7 @@ export function buildDetectionPatchFromLogResponse(
     "updated_at_utc",
     "updated_at_local",
     "updated_at_jalali",
+    "media_finalized_at",
   ];
 
   stringFields.forEach((field) => {
@@ -134,18 +179,35 @@ export function buildDetectionPatchFromLogResponse(
     }
   });
 
-  const numberFields: Array<keyof Detection> = ["ref_img_id", "room_id"];
-  numberFields.forEach((field) => {
+  if (hasOwn(response, "ref_img_id")) {
+    const value = response.ref_img_id;
+    if (
+      value === null ||
+      typeof value === "string" ||
+      (typeof value === "number" && Number.isFinite(value))
+    ) {
+      patch.ref_img_id = value;
+    }
+  }
+
+  const numericIdFields: Array<"room_id" | "section_id" | "building_id"> = [
+    "room_id",
+    "section_id",
+    "building_id",
+  ];
+  numericIdFields.forEach((field) => {
     if (!hasOwn(response, field)) return;
     const value = nullableNumber(response[field]);
-    if (value !== undefined) {
-      (patch as Record<string, unknown>)[field] = value;
-    }
+    if (value !== undefined) patch[field] = value;
   });
 
   if (hasOwn(response, "camera_id")) {
     const cameraId = response.camera_id;
-    if (cameraId === null || typeof cameraId === "string" || typeof cameraId === "number") {
+    if (
+      cameraId === null ||
+      typeof cameraId === "string" ||
+      (typeof cameraId === "number" && Number.isFinite(cameraId))
+    ) {
       patch.camera_id = cameraId;
     }
   }
@@ -153,6 +215,10 @@ export function buildDetectionPatchFromLogResponse(
   if (hasOwn(response, "access_granted")) {
     const value = nullableBoolean(response.access_granted);
     if (value !== undefined) patch.access_granted = value;
+  }
+  if (hasOwn(response, "counts_for_attendance")) {
+    const value = nullableBoolean(response.counts_for_attendance);
+    if (value !== undefined) patch.counts_for_attendance = value;
   }
 
   return patch;
@@ -168,6 +234,7 @@ export async function updateLogPerson(
       "Content-Type": "application/json",
     },
     body: JSON.stringify(payload),
+    cache: "no-store",
   });
 
   if (!response.ok) {

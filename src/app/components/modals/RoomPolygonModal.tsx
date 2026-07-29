@@ -9,6 +9,13 @@ import styles from "./RoomPolygonModal.module.css";
 
 const pointDistance = (left: Point, right: Point) => Math.hypot(left.x - right.x, left.y - right.y);
 
+const snapToFrameEdge = (value: number, maximum: number): number => {
+  const threshold = Math.max(4, maximum * 0.0125);
+  if (value <= threshold) return 0;
+  if (value >= maximum - threshold) return maximum;
+  return value;
+};
+
 export type RoomPolygonSavePayload = {
   room_id: number;
   polygon_points: number[][] | null;
@@ -56,10 +63,9 @@ export default function RoomPolygonModal({ room, cameras, saving, onClose, onSav
     const objectUrl = URL.createObjectURL(frame.blob);
     const image = new Image();
     image.onload = () => {
+      // Keep polygon coordinates tied to the camera frame dimensions. The
+      // streamed preview may be downscaled and must not shrink saved points.
       imageRef.current = image;
-      if (image.naturalWidth && image.naturalHeight) {
-        setFrameSize({ width: image.naturalWidth, height: image.naturalHeight });
-      }
       URL.revokeObjectURL(objectUrl);
     };
     image.onerror = () => URL.revokeObjectURL(objectUrl);
@@ -127,9 +133,11 @@ export default function RoomPolygonModal({ room, cameras, saving, onClose, onSav
   const eventPoint = (event: PointerEvent<HTMLCanvasElement>): Point => {
     const canvas = event.currentTarget;
     const rect = canvas.getBoundingClientRect();
+    const rawX = Math.max(0, Math.min(canvas.width, (event.clientX - rect.left) * (canvas.width / rect.width)));
+    const rawY = Math.max(0, Math.min(canvas.height, (event.clientY - rect.top) * (canvas.height / rect.height)));
     return {
-      x: Math.max(0, Math.min(canvas.width, (event.clientX - rect.left) * (canvas.width / rect.width))),
-      y: Math.max(0, Math.min(canvas.height, (event.clientY - rect.top) * (canvas.height / rect.height))),
+      x: snapToFrameEdge(rawX, canvas.width),
+      y: snapToFrameEdge(rawY, canvas.height),
     };
   };
 

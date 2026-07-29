@@ -38,6 +38,13 @@ const CreateAreaRoomModal = dynamic(
 
 const COLORS = ["#ef4444", "#8b5cf6", "#10b981", "#f59e0b", "#06b6d4", "#ec4899"];
 
+const snapToFrameEdge = (value: number, maximum: number): number => {
+  const threshold = Math.max(4, maximum * 0.0125);
+  if (value <= threshold) return 0;
+  if (value >= maximum - threshold) return maximum;
+  return value;
+};
+
 /**
  * Compatibility shape for projects whose shared SourceVideoRecord type has not
  * yet added the optional location/playability fields returned by newer APIs.
@@ -322,14 +329,10 @@ export default function AreaManagementPage() {
     const image = new Image();
     image.onload = () => {
       if (active) {
+        // The WebSocket preview can be downscaled (for example 320×320) even
+        // when the source processing frame is 640×640. Polygon coordinates
+        // must stay in the source frame coordinate space, not preview pixels.
         imageRef.current = image;
-        if (image.naturalWidth > 0 && image.naturalHeight > 0) {
-          setFrameDimensions((current) =>
-            current.width === image.naturalWidth && current.height === image.naturalHeight
-              ? current
-              : { width: image.naturalWidth, height: image.naturalHeight },
-          );
-        }
       }
       scheduleDrawRef.current();
       URL.revokeObjectURL(url);
@@ -348,16 +351,21 @@ export default function AreaManagementPage() {
     const context = canvas.getContext("2d");
     if (!context) return;
 
+    const coordinateWidth = Math.max(16, Math.trunc(frameDimensions.width));
+    const coordinateHeight = Math.max(16, Math.trunc(frameDimensions.height));
+    if (canvas.width !== coordinateWidth || canvas.height !== coordinateHeight) {
+      canvas.width = coordinateWidth;
+      canvas.height = coordinateHeight;
+    }
+
     const image = imageRef.current;
     if (image?.naturalWidth && image?.naturalHeight) {
-      if (canvas.width !== image.naturalWidth || canvas.height !== image.naturalHeight) {
-        canvas.width = image.naturalWidth;
-        canvas.height = image.naturalHeight;
-      }
+      // Stretch the transport preview over the real source coordinate space.
+      // Click conversion then returns 0..frame_width / 0..frame_height.
       context.drawImage(image, 0, 0, canvas.width, canvas.height);
     } else {
-      const placeholderWidth = Math.max(16, Math.trunc(frameDimensions.width));
-      const placeholderHeight = Math.max(16, Math.trunc(frameDimensions.height));
+      const placeholderWidth = coordinateWidth;
+      const placeholderHeight = coordinateHeight;
       if (canvas.width !== placeholderWidth || canvas.height !== placeholderHeight) {
         canvas.width = placeholderWidth;
         canvas.height = placeholderHeight;
@@ -458,9 +466,11 @@ export default function AreaManagementPage() {
       return;
     }
     const rect = canvas.getBoundingClientRect();
+    const rawX = Math.max(0, Math.min(canvas.width, (event.clientX - rect.left) * (canvas.width / rect.width)));
+    const rawY = Math.max(0, Math.min(canvas.height, (event.clientY - rect.top) * (canvas.height / rect.height)));
     const point = {
-      x: Math.max(0, Math.min(canvas.width, (event.clientX - rect.left) * (canvas.width / rect.width))),
-      y: Math.max(0, Math.min(canvas.height, (event.clientY - rect.top) * (canvas.height / rect.height))),
+      x: snapToFrameEdge(rawX, canvas.width),
+      y: snapToFrameEdge(rawY, canvas.height),
     };
     setCurrentPoints((current) => [...current, point]);
   };

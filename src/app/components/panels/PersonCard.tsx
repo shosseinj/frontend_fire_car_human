@@ -2,17 +2,19 @@
 
 "use client";
 
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTheme } from "../../providers/ThemeProvider";
-import { logBodyUrl, logFaceUrl, logSnapshotUrl, LogMediaLike, withMediaVersion } from "../../utils/logMedia";
+import { humanLogBodyUrl, humanLogFaceUrl, humanLogSnapshotUrl, LogMediaLike, withMediaVersion } from "../../utils/logMedia";
 import type { LogCategory } from "../../utils/logConfidence";
+import type { DetectionPerson } from "../hooks/useDetections";
 import { isJalaliDateTimeValue, jalaliToGregorian, parseDateTimeValue } from "../../utils/dateUtils";
 
 const WEBSOCKET_JALALI_TIME_ZONE = "Asia/Tehran";
 const JALALI_DATE_TIME_PARTS_PATTERN =
   /^(1[2-5]\d{2})[/-](\d{1,2})[/-](\d{1,2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?$/;
-const PERSON_CARD_IMAGE_TIMEOUT_MS = 12_000;
+const PERSON_CARD_IMAGE_TIMEOUT_MS = 4_500;
+const PERSON_CARD_IMAGE_MAX_RETRIES = 1;
 
 const timezonePartsFormatter = new Intl.DateTimeFormat("en-US", {
   timeZone: WEBSOCKET_JALALI_TIME_ZONE,
@@ -148,48 +150,13 @@ const getLocalDetectionDateTime = (timeValue: string) => {
 };
 
 type PersonCardProps = {
-  person: {
-    id: number;
-    person: string;
-    personnel_id?: number | null;
-    full_name?: string;
-    area?: string;
-    confidence: number;
-    detection_time: string;
-    type: "guest" | "employee";
-    face_image_url?: string;
-    face_image_path?: string | null;
-    face_thumbnail?: string | null;
-    body_image_url?: string | null;
-    body_image_path?: string | null;
-    body_thumbnail?: string | null;
-    full_frame_url?: string | null;
-    full_frame_path?: string | null;
-    image_url?: string | null;
-    image_path?: string | null;
-    video_url?: string | null;
-    video_path?: string | null;
-    unknown_faces_url?: string | null;
-    unknown_faces_path?: string | null;
-    access_granted?: boolean | null;
-    room_id?: number | null;
-    room_name?: string | null;
-    camera_name?: string | null;
-    section_name?: string | null;
-    building_name?: string | null;
-    log_type?: string | null;
-    ref_img_id?: number | null;
-    updated_at?: string | null;
-    updated_at_utc?: string | null;
-    media_version?: string | number | null;
-    logId?: number;
-  };
+  person: DetectionPerson;
   isLatest?: boolean;
   isHovered?: boolean;
   onClick?: (personName: string, logId?: number, personnelId?: number) => void;
   onShowImage?: (imageUrl: string, personName: string) => void;
   onShowVideo?: (videoUrl: string, personName: string) => void;
-  onShowDetails?: (person: PersonCardProps["person"]) => void;
+  onShowDetails?: (person: DetectionPerson) => void;
   imageWidth?: number;
   scale?: number;
   layout?: "vertical" | "horizontal";
@@ -216,44 +183,104 @@ const PersonCard: React.FC<PersonCardProps> = ({
     loaded: false,
     error: false,
   });
+  const [imageRetryAttempt, setImageRetryAttempt] = useState(0);
   const [localHovered, setLocalHovered] = useState(false);
 
   const hovered = isHovered || localHovered;
   const isHorizontalLayout = layout === "horizontal";
   const cardHeight = `clamp(${116 * scale}px, ${9 * scale}rem, ${210 * scale}px)`;
   const media = person as LogMediaLike;
-  const faceImageUrl = logFaceUrl(media) || "";
-  const bodyImageUrl = logBodyUrl(media) || "";
-  const snapshotImageUrl = logSnapshotUrl(media) || "";
-  // Every dashboard category uses the detected face first. Unknown cards
-  // fall back to a top-cropped body image only when the face is unavailable.
+  const bodyImageUrl = humanLogBodyUrl(media) || "";
+  const faceImageUrl = humanLogFaceUrl(media) || "";
+  const snapshotImageUrl = humanLogSnapshotUrl(media) || "";
+  // Recent-detection payloads use body_image_base64 (and some deployments use
+  // body_image_64). Person cards must show that body frame before any face or
+  // snapshot fallback, without synthesizing media endpoints that may return 404.
   const imageCandidates = useMemo(
     () => Array.from(
-      new Set([faceImageUrl, bodyImageUrl, snapshotImageUrl].filter(Boolean)),
+      new Set([bodyImageUrl, faceImageUrl, snapshotImageUrl].filter(Boolean)),
     ),
     [bodyImageUrl, faceImageUrl, snapshotImageUrl],
   );
   const [imageCandidateIndex, setImageCandidateIndex] = useState(0);
+  const imageSetKey = useMemo(
+    () =>
+      [
+        person.id,
+        category ?? "",
+        person.media_version ?? person.updated_at_utc ?? person.updated_at ?? person.ref_img_id ?? "",
+        ...imageCandidates,
+      ].join("\u0001"),
+    [
+      category,
+      imageCandidates,
+      person.id,
+      person.media_version,
+      person.ref_img_id,
+      person.updated_at,
+      person.updated_at_utc,
+    ],
+  );
+  const previousImageSetKeyRef = useRef(imageSetKey);
 
-  useEffect(() => {
+  // Do not reset image state in a passive mount effect. Cached and data-URL images
+  // can load before that effect runs, which used to clear the successful onLoad
+  // result and leave the card spinner visible forever.
+  useLayoutEffect(() => {
+    if (previousImageSetKeyRef.current === imageSetKey) return;
+    previousImageSetKeyRef.current = imageSetKey;
     setImageCandidateIndex(0);
+    setImageRetryAttempt(0);
     setImageStatus({ url: "", loaded: false, error: false });
-  }, [person.id, category, faceImageUrl, bodyImageUrl, snapshotImageUrl]);
+  }, [imageSetKey]);
 
   const rawDisplayImageUrl = imageCandidates[imageCandidateIndex] || "";
   const selectedBodyThumbnail = Boolean(
     rawDisplayImageUrl && bodyImageUrl && rawDisplayImageUrl === bodyImageUrl,
   );
-  const displayImageUrl = withMediaVersion(
+  const versionedDisplayImageUrl = withMediaVersion(
     rawDisplayImageUrl,
     person.media_version ?? person.updated_at_utc ?? person.updated_at ?? person.ref_img_id,
   );
+  const displayImageUrl = useMemo(() => {
+    if (!versionedDisplayImageUrl) return versionedDisplayImageUrl;
+    if (
+      versionedDisplayImageUrl.startsWith("data:") ||
+      versionedDisplayImageUrl.startsWith("blob:")
+    ) {
+      return versionedDisplayImageUrl;
+    }
+
+    let requestUrl = versionedDisplayImageUrl;
+    if (requestUrl.startsWith("/api/protected-media?")) {
+      const separator = requestUrl.includes("?") ? "&" : "?";
+      requestUrl = `${requestUrl}${separator}person_card=1`;
+    }
+    if (imageRetryAttempt > 0) {
+      const separator = requestUrl.includes("?") ? "&" : "?";
+      requestUrl = `${requestUrl}${separator}card_retry=${imageRetryAttempt}`;
+    }
+    return requestUrl;
+  }, [imageRetryAttempt, versionedDisplayImageUrl]);
   const imageLoaded = imageStatus.url === displayImageUrl && imageStatus.loaded;
   const imageError = imageStatus.url === displayImageUrl && imageStatus.error;
 
   const handleImageFailure = useCallback(() => {
+    const canRetryCurrentCandidate =
+      Boolean(versionedDisplayImageUrl) &&
+      !versionedDisplayImageUrl.startsWith("data:") &&
+      !versionedDisplayImageUrl.startsWith("blob:") &&
+      imageRetryAttempt < PERSON_CARD_IMAGE_MAX_RETRIES;
+
+    if (canRetryCurrentCandidate) {
+      setImageStatus({ url: "", loaded: false, error: false });
+      setImageRetryAttempt((currentAttempt) => currentAttempt + 1);
+      return;
+    }
+
     if (imageCandidateIndex + 1 < imageCandidates.length) {
       setImageStatus({ url: "", loaded: false, error: false });
+      setImageRetryAttempt(0);
       setImageCandidateIndex((currentIndex) =>
         currentIndex === imageCandidateIndex ? currentIndex + 1 : currentIndex,
       );
@@ -261,7 +288,13 @@ const PersonCard: React.FC<PersonCardProps> = ({
     }
 
     setImageStatus({ url: displayImageUrl, loaded: false, error: true });
-  }, [displayImageUrl, imageCandidateIndex, imageCandidates.length]);
+  }, [
+    displayImageUrl,
+    imageCandidateIndex,
+    imageCandidates.length,
+    imageRetryAttempt,
+    versionedDisplayImageUrl,
+  ]);
 
   useEffect(() => {
     if (!displayImageUrl || imageLoaded || imageError) return;
@@ -401,11 +434,8 @@ const PersonCard: React.FC<PersonCardProps> = ({
               key={displayImageUrl}
               src={displayImageUrl}
               alt={displayName}
-              loading={
-                displayImageUrl.startsWith("data:") || displayImageUrl.startsWith("blob:")
-                  ? "eager"
-                  : "lazy"
-              }
+              loading="eager"
+              fetchPriority={isLatest ? "high" : "auto"}
               decoding="async"
               style={{
                 width: "100%",

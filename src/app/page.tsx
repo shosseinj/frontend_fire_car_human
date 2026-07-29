@@ -6,7 +6,12 @@ import PersonPanel from "./components/panels/PersonPanel";
 import VideoPlayer from "./components/video/VideoPlayer";
 import Layout from "./components/layout/Layout";
 import { useDetections, type DetectionPerson } from "./components/hooks/useDetections";
-import { updateDetectionInStore, type Detection } from "./components/hooks/useVideoStream";
+import {
+  beginDetectionStoreMutation,
+  completeDetectionStoreMutation,
+  rollbackDetectionStoreMutation,
+  type Detection,
+} from "./components/hooks/useVideoStream";
 import { useEffectiveConfidenceThresholds } from "./components/hooks/useEffectiveConfidenceThresholds";
 import CameraSelector from "./components/ui/CameraSelector";
 import ComboBox from "./components/ui/ComboBox";
@@ -17,6 +22,7 @@ import { formatConfidenceThreshold, type LogCategory } from "./utils/logConfiden
 import {
   buildDetectionPatchFromLogResponse,
   buildLogCategoryUpdatePayload,
+  buildOptimisticDetectionPatch,
   updateLogPerson,
 } from "./utils/logReclassification";
 import { matchLogPersonToPersonnel } from "./utils/logPersonSelection";
@@ -221,24 +227,36 @@ export default function Home() {
 
     if (moveBusyId !== null) return;
     setMoveBusyId(person.id);
+    const classification = target === "left" ? "known" : "unknown";
+    const selectedFullName = target === "left"
+      ? `${selectedPerson?.fname || ""} ${selectedPerson?.lname || ""}`.trim()
+      : undefined;
+    const retainedPersonnelId = target === "left"
+      ? (selectedPerson?.id ?? null)
+      : null;
+    const fallback = person as Detection;
+    const mutationToken = beginDetectionStoreMutation(
+      person.id,
+      buildOptimisticDetectionPatch({
+        fallback,
+        classification,
+        nationalCode: selectedPerson?.national_code,
+        personnelId: retainedPersonnelId,
+        fullName: selectedFullName,
+      }),
+    );
+
     try {
-      const classification = target === "left" ? "known" : "unknown";
       const payload = buildLogCategoryUpdatePayload(
         classification,
         selectedPerson?.national_code,
       );
       const updated = await updateLogPerson(person.id, payload);
-      const selectedFullName = target === "left"
-        ? `${selectedPerson?.fname || ""} ${selectedPerson?.lname || ""}`.trim()
-        : undefined;
-      const retainedPersonnelId = target === "left"
-        ? (selectedPerson?.id ?? null)
-        : null;
 
-      updateDetectionInStore(
-        person.id,
+      completeDetectionStoreMutation(
+        mutationToken,
         buildDetectionPatchFromLogResponse(updated, {
-          fallback: person as Detection,
+          fallback,
           classification,
           personnelId: retainedPersonnelId,
           fullNameFallback: selectedFullName,
@@ -253,6 +271,7 @@ export default function Home() {
       setPendingKnownLog(null);
       setSelectedPersonnelId(0);
     } catch (error) {
+      rollbackDetectionStoreMutation(mutationToken);
       console.error("Dashboard log move failed:", error);
       toastError(error instanceof Error ? error.message : "انتقال لاگ انجام نشد.", "خطا در انتقال");
     } finally {

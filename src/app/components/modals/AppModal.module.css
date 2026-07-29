@@ -7055,10 +7055,11 @@
   max-height: 230px;
 }
 
-/* Static videos use their own modal instead of the camera modal resource tabs. */
+/* Static videos share the camera source/AI workspace with two optional tabs. */
 .staticVideoModal {
-  width: min(680px, calc(100vw - 28px));
-  max-height: min(88dvh, 720px);
+  width: min(1040px, calc(100vw - 28px));
+  height: min(86dvh, 740px);
+  max-height: min(86dvh, 740px);
 }
 
 .staticVideoModal > .header {
@@ -7066,14 +7067,21 @@
 }
 
 .staticVideoForm {
-  padding: 16px 20px 0 !important;
-  gap: 14px !important;
+  padding: 0 !important;
+  gap: 0 !important;
   overflow: hidden;
 }
 
 .staticVideoPanel {
   margin: 0;
   padding: 18px;
+}
+
+.staticVideoDetailsPanel {
+  justify-content: flex-start;
+  overflow-y: auto !important;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable;
 }
 
 .staticVideoModal .cameraFieldGrid {
@@ -7137,6 +7145,10 @@
 /* Camera modal advanced tabs: compact AI/source settings and mock automation. */
 .cameraModal .cameraTabs {
   grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.staticVideoModal .cameraTabs {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .cameraAiPanel,
@@ -7212,7 +7224,11 @@
   border: 1px solid var(--modal-field-border);
   border-radius: 999px;
   background: var(--modal-border);
-  transition: background 150ms ease, border-color 150ms ease, box-shadow 150ms ease, opacity 150ms ease;
+  transition:
+    background 150ms ease,
+    border-color 150ms ease,
+    box-shadow 150ms ease,
+    opacity 150ms ease;
 }
 
 .cameraAiMasterToggle > i b,
@@ -7269,7 +7285,10 @@
   color: var(--text-primary);
   background: color-mix(in srgb, var(--modal-field-bg) 88%, transparent);
   cursor: pointer;
-  transition: border-color 150ms ease, background 150ms ease, transform 150ms ease;
+  transition:
+    border-color 150ms ease,
+    background 150ms ease,
+    transform 150ms ease;
 }
 
 .cameraAiProcessOption:hover {
@@ -7322,7 +7341,11 @@
   border-radius: 9px;
   color: transparent;
   background: color-mix(in srgb, var(--modal-field-bg) 94%, transparent);
-  transition: border-color 150ms ease, background 150ms ease, color 150ms ease, transform 150ms ease;
+  transition:
+    border-color 150ms ease,
+    background 150ms ease,
+    color 150ms ease,
+    transform 150ms ease;
 }
 
 .cameraAiProcessOption[data-active="true"] .cameraAiProcessCheck {
@@ -7499,7 +7522,9 @@
   border-radius: 9px;
   background: color-mix(in srgb, var(--modal-field-bg) 90%, transparent);
   cursor: pointer;
-  transition: border-color 150ms ease, background 150ms ease;
+  transition:
+    border-color 150ms ease,
+    background 150ms ease;
 }
 
 .cameraAiDrawOption:hover {
@@ -7533,7 +7558,14 @@
   gap: 10px 12px;
   align-items: end;
 }
-.cameraScheduleMaster { grid-column: 1 / -1; min-height: 42px; padding: 9px 12px; border: 1px solid var(--modal-border); border-radius: 12px; background: color-mix(in srgb, var(--modal-field-bg) 88%, transparent); }
+.cameraScheduleMaster {
+  grid-column: 1 / -1;
+  min-height: 42px;
+  padding: 9px 12px;
+  border: 1px solid var(--modal-border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--modal-field-bg) 88%, transparent);
+}
 
 .cameraWeekdays {
   display: grid;
@@ -7551,8 +7583,8 @@
   font-weight: 850;
 }
 .cameraWeekdays .cameraWeekdayActive {
-  border-color: rgba(var(--accent-rgb), .58);
-  background: rgba(var(--accent-rgb), .14);
+  border-color: rgba(var(--accent-rgb), 0.58);
+  background: rgba(var(--accent-rgb), 0.14);
   color: var(--accent);
 }
 
@@ -7564,7 +7596,7 @@
   border: 1px dashed var(--modal-border);
   border-radius: 12px;
   color: var(--text-secondary);
-  font-size: .72rem;
+  font-size: 0.72rem;
 }
 .cameraMockPayload code {
   display: block;
@@ -7575,10 +7607,19 @@
 }
 
 @media (max-width: 920px) {
-  .cameraModal .cameraTabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .cameraAiPanel, .cameraSchedulePanel { overflow: auto; }
-  .cameraAiDetailsGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .cameraAiDetailBody { grid-template-columns: 1fr; }
+  .cameraModal .cameraTabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .cameraAiPanel,
+  .cameraSchedulePanel {
+    overflow: auto;
+  }
+  .cameraAiDetailsGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .cameraAiDetailBody {
+    grid-template-columns: 1fr;
+  }
   .cameraAiSettingsGroup + .cameraAiSettingsGroup {
     padding-inline-start: 0;
     padding-top: 14px;
@@ -7588,10 +7629,21 @@
 }
 
 @media (max-width: 720px) {
-  .cameraAiProcessGrid, .cameraAiDetailsGrid, .cameraScheduleGrid { grid-template-columns: 1fr; }
-  .cameraAiDetailCard { min-height: 0; }
-  .cameraAiToolbar { align-items: stretch; flex-direction: column; }
-  .cameraScheduleMaster { grid-column: auto; }
+  .cameraAiProcessGrid,
+  .cameraAiDetailsGrid,
+  .cameraScheduleGrid {
+    grid-template-columns: 1fr;
+  }
+  .cameraAiDetailCard {
+    min-height: 0;
+  }
+  .cameraAiToolbar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .cameraScheduleMaster {
+    grid-column: auto;
+  }
 }
 
 /* Personnel import: prominent centered tabs and one-viewport result summary. */
@@ -7725,10 +7777,18 @@
   line-height: 1;
 }
 
-.importResultStat[data-tone="success"] strong { color: #10b981; }
-.importResultStat[data-tone="error"] strong { color: #ef4444; }
-.importResultStat[data-tone="warning"] strong { color: #d97706; }
-.importResultStat[data-tone="skipped"] strong { color: #64748b; }
+.importResultStat[data-tone="success"] strong {
+  color: #10b981;
+}
+.importResultStat[data-tone="error"] strong {
+  color: #ef4444;
+}
+.importResultStat[data-tone="warning"] strong {
+  color: #d97706;
+}
+.importResultStat[data-tone="skipped"] strong {
+  color: #64748b;
+}
 
 .importResultErrors {
   min-height: 0;
@@ -7881,7 +7941,7 @@
   justify-items: center;
   gap: 3px;
   color: var(--text-secondary);
-  font-size: .68rem;
+  font-size: 0.68rem;
   font-weight: 800;
   cursor: pointer;
 }
@@ -7894,7 +7954,7 @@
 }
 
 .cameraInlineToggle input:disabled + span {
-  opacity: .55;
+  opacity: 0.55;
 }
 
 /* Desktop create dialogs: use the viewport first and keep forms compact enough to avoid card-level scrolling. */
@@ -8036,8 +8096,8 @@
 
   .cameraModal {
     width: min(1480px, calc(100vw - 12px));
-    height: calc(100dvh - 12px);
-    max-height: calc(100dvh - 12px);
+    height: calc(100dvh - 300px);
+    max-height: calc(100dvh - 300px);
   }
 
   .cameraModal .cameraTabViewport {
@@ -8050,8 +8110,21 @@
   }
 
   .staticVideoModal {
-    width: min(980px, calc(100vw - 12px));
-    max-height: calc(100dvh - 12px);
+    width: min(1480px, calc(100vw - 12px));
+    height: min(84dvh, 1000px);
+    max-height: min(84dvh, 1000px);
+  }
+}
+
+@media (min-width: 1100px) {
+  .staticVideoModal .cameraAiDetailsGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: start;
+    gap: 10px;
+  }
+
+  .staticVideoModal .cameraAiDetailCard {
+    min-height: 0;
   }
 }
 

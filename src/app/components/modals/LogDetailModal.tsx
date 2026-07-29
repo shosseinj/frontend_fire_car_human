@@ -21,7 +21,6 @@ import {
   Copy,
   Database,
   ExternalLink,
-  FileImage,
   Fingerprint,
   ImageIcon,
   LoaderCircle,
@@ -39,17 +38,15 @@ import { URLs } from "../../config/urls";
 import { authFetch } from "../../providers/AuthProvider";
 import {
   getLogId,
-  logBodyUrl,
-  logFaceUrl,
-  logReferenceUrl,
-  logFaceVideoUrl,
-  logSnapshotUrl,
-  logUnknownFacesUrl,
-  logVideoUrl,
+  humanLogBodyUrl,
+  humanLogEventVideo,
+  humanLogFaceUrl,
+  humanLogFaceVideo,
+  humanLogSnapshotUrl,
+  type HumanLogMediaStatus,
   type LogMediaLike,
   resolveMediaPath,
 } from "../../utils/logMedia";
-import { safeMediaUrl } from "../../utils/safeMediaUrl";
 import styles from "./AppModal.module.css";
 import { formatBrowserLocalDateTime, formatDateTimeLiteral } from "../../utils/dateUtils";
 
@@ -67,7 +64,7 @@ type LogDetailModalProps = {
 type LogDetailRecord = LogMediaLike & Record<string, unknown>;
 type DetailTab = "media" | "details";
 type MediaKind = "images" | "videos";
-type ImageKey = "face" | "body" | "snapshot" | "reference" | "unknown" | "plate";
+type ImageKey = "face" | "body" | "snapshot" | "plate";
 type VideoKey = "event" | "face";
 
 type ImageMediaItem = {
@@ -84,6 +81,7 @@ type VideoMediaItem = {
   label: string;
   description: string;
   src: string | null;
+  status: HumanLogMediaStatus;
 };
 
 type DetailItem = {
@@ -278,6 +276,23 @@ const hasUsableMediaValue = (value: unknown): boolean => {
   return Boolean(cleaned);
 };
 
+const HUMAN_CANONICAL_MEDIA_FIELDS = new Set([
+  "face_image_url",
+  "face_thumbnail",
+  "body_image_64",
+  "body_image_base64",
+  "body_image_url",
+  "body_thumbnail",
+  "snapshot_image_url",
+  "video_url",
+  "video_status",
+  "face_video_url",
+  "face_video_status",
+  "unknown_faces_url",
+  "unknown_faces_path",
+  "media_finalized_at",
+]);
+
 const DETECTED_FACE_FIELDS = new Set([
   "face_image_base64",
   "face_image",
@@ -294,10 +309,21 @@ const hasExplicitDetectedFace = (record: LogDetailRecord): boolean =>
 const mergeLogDetails = (
   base: LogDetailRecord,
   payload: Record<string, unknown>,
+  kind: LogDetailKind,
 ): LogDetailRecord => {
   const merged: LogDetailRecord = { ...base };
   const preserveDashboardFace = hasExplicitDetectedFace(base);
   for (const [key, value] of Object.entries(payload)) {
+    if (
+      kind === "face" &&
+      HUMAN_CANONICAL_MEDIA_FIELDS.has(key)
+    ) {
+      if (preserveDashboardFace && DETECTED_FACE_FIELDS.has(key)) continue;
+      // For human logs, the detail response is authoritative even when a media
+      // field is null. This removes optimistic/fallback URLs for missing files.
+      merged[key] = value;
+      continue;
+    }
     if (MEDIA_FIELD_PATTERN.test(key) && !hasUsableMediaValue(value)) continue;
     if (preserveDashboardFace && DETECTED_FACE_FIELDS.has(key)) continue;
     merged[key] = value;
@@ -376,76 +402,58 @@ function LoadingWorkspace() {
   );
 }
 
-function AuthenticatedVideo({ source, label }: { source: string | null; label: string }) {
-  const [blobUrl, setBlobUrl] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
+const mediaErrorMessage = (video: HTMLVideoElement): string => {
+  const code = video.error?.code;
+  if (code === 3 || code === 4) {
+    return "فایل از سرور دریافت شد، اما کدک ویدیو توسط مرورگر پشتیبانی نمی‌شود. ویدیوهای backend باید با H.264/AVC داخل MP4 تولید شوند؛ فایل‌های MP4 با کدک mp4v در Chrome قابل پخش نیستند.";
+  }
+  if (code === 2) {
+    return "ارتباط با سرور هنگام پخش ویدیو قطع شد. دوباره تلاش کنید.";
+  }
+  if (code === 1) {
+    return "پخش ویدیو متوقف شد.";
+  }
+  return "مرورگر نتوانست ویدیوی دریافت‌شده را پخش کند.";
+};
+
+function AuthenticatedVideo({
+  source,
+  label,
+  status,
+}: {
+  source: string | null;
+  label: string;
+  status: HumanLogMediaStatus;
+}) {
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
 
-  const safeSource = useMemo(
-    () => source?.startsWith("/api/protected-media?")
-      ? source
-      : safeMediaUrl(source, {
-          allowImageData: false,
-          allowBlob: true,
-          allowExternalHttp: true,
-        }),
-    [source],
-  );
+  // Human log media helpers already convert backend URLs such as
+  // /api/v1/logs/{id}/video to the same-origin protected-media route. Giving
+  // that URL directly to <video> lets the browser issue normal Range requests
+  // instead of downloading the complete file into a Blob first.
+  const playbackUrl = useMemo(() => {
+    const resolved = resolveMediaPath(source);
+    if (!resolved) return null;
+    const separator = resolved.includes("?") ? "&" : "?";
+    return `${resolved}${separator}playback=${reloadKey}`;
+  }, [reloadKey, source]);
 
   useEffect(() => {
-    const controller = new AbortController();
-    let createdUrl: string | null = null;
+    setError(null);
+  }, [playbackUrl, status]);
 
-    const startTimer = window.setTimeout(() => {
-      setBlobUrl(null);
-      setError(null);
+  if (status === "writing") {
+    return (
+      <div className={styles.logDetailVideoLoading} role="status">
+        <LoaderCircle className={styles.logDetailSpin} size={30} aria-hidden="true" />
+        <strong>ویدیو در حال آماده‌سازی است</strong>
+        <span>{label} هنوز توسط سرور نهایی نشده است. پس از آماده‌شدن دوباره تلاش کنید.</span>
+      </div>
+    );
+  }
 
-      if (!safeSource) {
-        setIsLoading(false);
-        return;
-      }
-
-      if (safeSource.startsWith("blob:")) {
-        setBlobUrl(safeSource);
-        setIsLoading(false);
-        return;
-      }
-
-      setIsLoading(true);
-      void (async () => {
-        try {
-          const response = await fetch(safeSource, {
-            cache: "no-store",
-            signal: controller.signal,
-            headers: { Accept: "video/*" },
-          });
-          if (!response.ok) throw new Error(await extractApiError(response));
-          const blob = await response.blob();
-          if (!blob.size) throw new Error("فایل ویدیو خالی است.");
-          createdUrl = URL.createObjectURL(blob);
-          if (!controller.signal.aborted) setBlobUrl(createdUrl);
-        } catch (requestError) {
-          if (controller.signal.aborted) return;
-          setError(
-            requestError instanceof Error
-              ? requestError.message
-              : "ویدیو از سرور دریافت نشد.",
-          );
-        } finally {
-          if (!controller.signal.aborted) setIsLoading(false);
-        }
-      })();
-    }, 0);
-
-    return () => {
-      window.clearTimeout(startTimer);
-      controller.abort();
-      if (createdUrl) URL.revokeObjectURL(createdUrl);
-    };
-  }, [safeSource, reloadKey]);
-
-  if (!safeSource) {
+  if (status === "missing" || !playbackUrl) {
     return (
       <div className={styles.logDetailMediaEmpty}>
         <Video size={30} aria-hidden="true" />
@@ -455,23 +463,19 @@ function AuthenticatedVideo({ source, label }: { source: string | null; label: s
     );
   }
 
-  if (isLoading) {
-    return (
-      <div className={styles.logDetailVideoLoading} role="status">
-        <LoaderCircle className={styles.logDetailSpin} size={30} aria-hidden="true" />
-        <strong>در حال دریافت امن ویدیو…</strong>
-        <span>فایل با توکن احراز هویت بارگذاری می‌شود.</span>
-      </div>
-    );
-  }
-
-  if (error || !blobUrl) {
+  if (error) {
     return (
       <div className={styles.logDetailMediaError} role="alert">
         <AlertTriangle size={30} aria-hidden="true" />
         <strong>ویدیو قابل پخش نیست</strong>
-        <span>{error || "مرورگر نتوانست فایل ویدیو را آماده کند."}</span>
-        <button type="button" onClick={() => setReloadKey((value) => value + 1)}>
+        <span>{error}</span>
+        <button
+          type="button"
+          onClick={() => {
+            setError(null);
+            setReloadKey((value) => value + 1);
+          }}
+        >
           <RefreshCw size={16} aria-hidden="true" />
           تلاش مجدد
         </button>
@@ -481,12 +485,14 @@ function AuthenticatedVideo({ source, label }: { source: string | null; label: s
 
   return (
     <video
+      key={playbackUrl}
       className={styles.logDetailVideo}
-      src={blobUrl}
       controls
       playsInline
       preload="metadata"
+      onError={(event) => setError(mediaErrorMessage(event.currentTarget))}
     >
+      <source src={playbackUrl} type="video/mp4" />
       مرورگر شما از پخش ویدیو پشتیبانی نمی‌کند.
     </video>
   );
@@ -571,7 +577,7 @@ export default function LogDetailModal({
           }
 
           if (!controller.signal.aborted) {
-            setDetails(mergeLogDetails(sourceLog, payload));
+            setDetails(mergeLogDetails(sourceLog, payload, resolvedKind));
           }
         } catch (requestError) {
           if (controller.signal.aborted) return;
@@ -687,13 +693,13 @@ export default function LogDetailModal({
       ];
     }
 
-    const face = logFaceUrl(resolvedLog);
-    const body = logBodyUrl(resolvedLog);
-    const snapshot = logSnapshotUrl(resolvedLog);
-    const reference = logReferenceUrl(resolvedLog);
-    const unknown = logUnknownFacesUrl(resolvedLog);
+    const face = humanLogFaceUrl(resolvedLog);
+    const body = humanLogBodyUrl(resolvedLog);
+    const snapshot = humanLogSnapshotUrl(resolvedLog);
 
-    return [
+    // The human-log API advertises only these three image resources. In particular,
+    // `unknown_faces_path` is the face-focused video and must never enter <img>.
+    const items: ImageMediaItem[] = [
       {
         key: "face",
         label: "تصویر چهره",
@@ -715,32 +721,18 @@ export default function LogDetailModal({
         label: "فریم دوربین",
         description: "نمای کامل صحنه در زمان ثبت لاگ",
         src: snapshot,
-        thumbnail: resolveImage(resolvedLog.snapshot_thumbnail, snapshot),
+        thumbnail: snapshot,
         icon: <Camera size={20} />,
       },
-      {
-        key: "reference",
-        label: "تصویر مرجع",
-        description: "تصویر پرسنلی استفاده‌شده برای تطبیق",
-        src: reference,
-        thumbnail: reference,
-        icon: <Fingerprint size={20} />,
-      },
-      {
-        key: "unknown",
-        label: "چهره‌های ناشناس",
-        description: "رسانه تکمیلی چهره‌های ناشناس",
-        src: unknown,
-        thumbnail: unknown,
-        icon: <FileImage size={20} />,
-      },
     ];
+    return items;
   }, [resolvedKind, resolvedLog]);
 
   const videoItems = useMemo<VideoMediaItem[]>(() => {
     if (!resolvedLog) return [];
 
     if (resolvedKind !== "face") {
+      const source = resolveImage(resolvedLog.video_url, resolvedLog.video_path);
       return [
         {
           key: "event",
@@ -749,25 +741,29 @@ export default function LogDetailModal({
             resolvedKind === "plate"
               ? "کلیپ مربوط به زمان تشخیص پلاک"
               : "کلیپ مربوط به رویداد حریق یا دود",
-          src: resolveImage(resolvedLog.video_url, resolvedLog.video_path),
+          src: source,
+          status: source ? "ready" : "missing",
         },
       ];
     }
 
-    return [
+    const eventVideo = humanLogEventVideo(resolvedLog);
+    const faceVideo = humanLogFaceVideo(resolvedLog);
+    const items: VideoMediaItem[] = [
       {
         key: "event",
         label: "ویدیوی رویداد",
         description: "کلیپ کامل مربوط به زمان تشخیص",
-        src: logVideoUrl(resolvedLog),
+        ...eventVideo,
       },
       {
         key: "face",
         label: "ویدیوی چهره",
         description: "کلیپ متمرکز بر چهره تشخیص‌داده‌شده",
-        src: logFaceVideoUrl(resolvedLog),
+        ...faceVideo,
       },
     ];
+    return items;
   }, [resolvedKind, resolvedLog]);
 
   const availableImages = useMemo(
@@ -775,7 +771,7 @@ export default function LogDetailModal({
     [imageItems],
   );
   const availableVideos = useMemo(
-    () => videoItems.filter((item) => Boolean(item.src)),
+    () => videoItems.filter((item) => item.status !== "missing"),
     [videoItems],
   );
 
@@ -795,9 +791,10 @@ export default function LogDetailModal({
     imageItems.find((item) => item.key === activeImageKey) ||
     null;
   const activeVideo =
-    videoItems.find((item) => item.key === activeVideoKey && item.src) ||
+    videoItems.find(
+      (item) => item.key === activeVideoKey && item.status !== "missing",
+    ) ||
     availableVideos[0] ||
-    videoItems.find((item) => item.key === activeVideoKey) ||
     null;
 
   const handleCopyId = useCallback(async () => {
@@ -870,8 +867,7 @@ export default function LogDetailModal({
   const detectionJalali =
     cleanText(record.detection_time_jalali) ||
     formatPreferredLocalDateTime(record.detection_time_local, detectionCanonical);
-  const avatar =
-    kind === "face" ? resolveImage(record.face_thumbnail, record.face_image) : null;
+  const avatar = kind === "face" ? humanLogFaceUrl(record) : null;
   const isKnown = Boolean(
     readNumber(record, "personnel_id") ||
       cleanText(record.full_name) ||
@@ -1507,8 +1503,8 @@ export default function LogDetailModal({
                             <button
                               key={item.key}
                               type="button"
-                              onClick={() => item.src && setActiveVideoKey(item.key)}
-                              disabled={!item.src}
+                              onClick={() => item.status !== "missing" && setActiveVideoKey(item.key)}
+                              disabled={item.status === "missing"}
                               className={
                                 item.key === activeVideo?.key ? styles.logDetailVideoChoiceActive : undefined
                               }
@@ -1520,7 +1516,11 @@ export default function LogDetailModal({
                         </div>
                       </header>
                       <div className={styles.logDetailVideoStage}>
-                        <AuthenticatedVideo source={activeVideo?.src || null} label={activeVideo?.label || "ویدیو"} />
+                        <AuthenticatedVideo
+                          source={activeVideo?.src || null}
+                          label={activeVideo?.label || "ویدیو"}
+                          status={activeVideo?.status ?? "missing"}
+                        />
                       </div>
                     </div>
                   )}

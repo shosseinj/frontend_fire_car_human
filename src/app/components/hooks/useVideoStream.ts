@@ -7,18 +7,22 @@ import {
   type BroadcastFrame,
 } from "../../services/websocketManager";
 import {
+  beginDetectionMutation,
+  completeDetectionMutation,
   getDetectionSnapshot,
   mergeRecentDetections,
   replaceRecentDetections,
+  rollbackDetectionMutation,
   subscribeToDetections,
   updateDetectionAfterMutation,
   type Detection,
+  type DetectionMutationToken,
 } from "./detectionStore";
 import { normalizeDetectionPayloadList } from "./detectionPayload";
 import { buildUrl, URLs } from "../../config/urls";
 import { authFetch } from "../../providers/AuthProvider";
 
-export type { Detection } from "./detectionStore";
+export type { Detection, DetectionMutationToken } from "./detectionStore";
 
 export function updateDetectionInStore(
   logId: number,
@@ -26,6 +30,21 @@ export function updateDetectionInStore(
 ): void {
   updateDetectionAfterMutation(logId, patch);
 }
+
+export const beginDetectionStoreMutation = (
+  logId: number,
+  optimisticPatch: Partial<Detection>,
+): DetectionMutationToken | null =>
+  beginDetectionMutation(logId, optimisticPatch);
+
+export const completeDetectionStoreMutation = (
+  token: DetectionMutationToken | null,
+  authoritativePatch: Partial<Detection>,
+): boolean => completeDetectionMutation(token, authoritativePatch);
+
+export const rollbackDetectionStoreMutation = (
+  token: DetectionMutationToken | null,
+): boolean => rollbackDetectionMutation(token);
 
 export function useDetectionSubscriber() {
   const [detections, setDetections] = useState<Detection[]>(() => [
@@ -35,7 +54,7 @@ export function useDetectionSubscriber() {
   const [isConnected, setIsConnected] = useState(false);
   const [connectionError, setConnectionError] = useState<string | null>(null);
   const [restError, setRestError] = useState<string | null>(null);
-  const receivedRealtimeSnapshotRef = useRef(false);
+  const receivedRealtimeEventRef = useRef(false);
 
   const loadRecentDetections = useCallback(async (signal?: AbortSignal) => {
     try {
@@ -52,8 +71,9 @@ export function useDetectionSubscriber() {
         throw new Error(`دریافت لاگ‌ها با خطای ${response.status} مواجه شد.`);
       }
       const normalized = normalizeDetectionPayloadList(await response.json());
-      if (receivedRealtimeSnapshotRef.current) mergeRecentDetections(normalized);
-      else replaceRecentDetections(normalized);
+      // REST is bootstrap-only. Once any realtime event has arrived, an older HTTP
+      // response must not add stale cards or overwrite the WebSocket state.
+      if (!receivedRealtimeEventRef.current) replaceRecentDetections(normalized);
       setRestError(null);
       setIsLoading(false);
     } catch (error) {
@@ -73,11 +93,19 @@ export function useDetectionSubscriber() {
     // Do not merge a month of REST history into it, otherwise stale cards remain.
     const unsubscribeFromRecentDetections =
       dashboardDetectionsManager.subscribeToRecentDetections((event) => {
-        receivedRealtimeSnapshotRef.current = true;
+        receivedRealtimeEventRef.current = true;
         const normalized = normalizeDetectionPayloadList(event.detections);
-        replaceRecentDetections(normalized, {
-          mutationRefreshLogId: event.updated_log_id ?? null,
-        });
+        const isMutationRefresh =
+          event.reason === "log_updated" &&
+          typeof event.updated_log_id === "number";
+
+        if (isMutationRefresh) {
+          mergeRecentDetections(normalized, {
+            mutationRefreshLogId: event.updated_log_id,
+          });
+        } else {
+          replaceRecentDetections(normalized);
+        }
         setConnectionError(null);
         setIsLoading(false);
       });

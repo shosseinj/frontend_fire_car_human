@@ -210,7 +210,9 @@ export const parseBroadcastDetection = (
   const area = asNullableString(value.area);
   const detection: BroadcastDetectionSummary = {
     id,
-    person: fullName?.trim() || person?.trim() || "Unknown",
+    // Preserve the backend identity key. `full_name` is display-only and must not
+    // replace the national code / "unknown" marker used for reconciliation.
+    person: person?.trim() || "Unknown",
     area: area?.trim() || "",
     confidence,
     detection_time: detectionTime,

@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
-  addNewDetection,
+  beginDetectionMutation,
+  completeDetectionMutation,
   getDetectionSnapshot,
   mergeRecentDetections,
+  replaceRecentDetections,
   resetDetectionStoreForTests,
-  updateDetectionAfterMutation,
+  rollbackDetectionMutation,
   type Detection,
 } from "./detectionStore";
 
@@ -14,7 +16,7 @@ const detection = (overrides: Partial<Detection> = {}): Detection => ({
   full_name: "Person One",
   area: "Room A",
   confidence: 0.5,
-  detection_time: "1405/04/23 12:00:00",
+  detection_time: "2026-07-29T10:00:00Z",
   face_image_base64: "old-image",
   classification: "unsure",
   ...overrides,
@@ -23,60 +25,28 @@ const detection = (overrides: Partial<Detection> = {}): Detection => ({
 describe("detection store synchronization", () => {
   beforeEach(() => resetDetectionStoreForTests());
 
-  it("removes stale composed media immediately after an authoritative mutation", () => {
-    addNewDetection(detection());
+  it("replaces an authoritative full snapshot and removes absent rows", () => {
+    replaceRecentDetections([
+      detection({ id: 1, detection_time: "2026-07-29T09:00:00Z" }),
+      detection({ id: 2, detection_time: "2026-07-29T10:00:00Z" }),
+    ]);
+    replaceRecentDetections([
+      detection({ id: 3, detection_time: "2026-07-29T11:00:00Z" }),
+    ]);
 
-    updateDetectionAfterMutation(7, {
-      person: "person-2",
-      full_name: "Person Two",
-      confidence: 1,
-      classification: "known",
-      ref_img_id: 22,
-      face_image_base64: null,
-      face_image_url: "/api/v1/logs/7/face",
-      updated_at_utc: "2026-07-14T10:00:00Z",
-    });
-
-    expect(getDetectionSnapshot()).toHaveLength(1);
-    expect(getDetectionSnapshot()[0]).toMatchObject({
-      person: "person-2",
-      full_name: "Person Two",
-      classification: "known",
-      ref_img_id: 22,
-      face_image_base64: null,
-    });
+    expect(getDetectionSnapshot().map((item) => item.id)).toEqual([3]);
   });
 
-  it("rejects a delayed stale recent-detection row while a mutation refresh is pending", () => {
-    addNewDetection(detection());
-    updateDetectionAfterMutation(7, {
-      person: "person-2",
-      confidence: 1,
-      classification: "known",
-      face_image_base64: null,
-    });
-
-    mergeRecentDetections([detection({ face_image_base64: "stale-image" })]);
-
-    expect(getDetectionSnapshot()[0]).toMatchObject({
-      person: "person-2",
-      confidence: 1,
-      face_image_base64: null,
-    });
-  });
-
-  it("accepts the matching backend mutation refresh and replaces the image", () => {
-    addNewDetection(detection());
-    updateDetectionAfterMutation(7, {
-      person: "person-2",
-      confidence: 1,
-      classification: "known",
-      face_image_base64: null,
-    });
+  it("merges a log_updated event without removing unrelated cards", () => {
+    replaceRecentDetections([
+      detection({ id: 7 }),
+      detection({ id: 8, person: "person-8" }),
+    ]);
 
     mergeRecentDetections(
       [
         detection({
+          id: 7,
           person: "person-2",
           full_name: "Person Two",
           confidence: 1,
@@ -87,70 +57,191 @@ describe("detection store synchronization", () => {
       { mutationRefreshLogId: 7 },
     );
 
-    expect(getDetectionSnapshot()[0]).toMatchObject({
+    expect(getDetectionSnapshot()).toHaveLength(2);
+    expect(getDetectionSnapshot().find((item) => item.id === 7)).toMatchObject({
       person: "person-2",
-      full_name: "Person Two",
       classification: "known",
       face_image_base64: "fresh-person-2-image",
     });
+    expect(getDetectionSnapshot().find((item) => item.id === 8)?.person).toBe("person-8");
   });
 
-  it("preserves a refresh that arrives just before the PATCH response", () => {
-    addNewDetection(
+  it("deduplicates repeated rows by numeric log id", () => {
+    replaceRecentDetections([
+      detection({ id: 7, full_name: "Old" }),
+      detection({ id: 7, full_name: "Newest" }),
+    ]);
+    mergeRecentDetections(
+      [detection({ id: 7, full_name: "Realtime" })],
+      { mutationRefreshLogId: 7 },
+    );
+
+    expect(getDetectionSnapshot()).toHaveLength(1);
+    expect(getDetectionSnapshot()[0].full_name).toBe("Realtime");
+  });
+
+  it("moves a known card to unknown immediately and keeps one copy", () => {
+    replaceRecentDetections([
+      detection({ person: "001", confidence: 1, classification: "known" }),
+    ]);
+
+    const token = beginDetectionMutation(7, {
+      person: "unknown",
+      full_name: undefined,
+      personnel_id: null,
+      confidence: 0,
+      classification: "unknown",
+    });
+    completeDetectionMutation(token, {
+      person: "unknown",
+      full_name: undefined,
+      personnel_id: null,
+      confidence: 0,
+      classification: "unknown",
+    });
+
+    expect(getDetectionSnapshot()).toHaveLength(1);
+    expect(getDetectionSnapshot()[0]).toMatchObject({
+      person: "unknown",
+      confidence: 0,
+      classification: "unknown",
+      personnel_id: null,
+    });
+  });
+
+  it("moves an unknown card to known immediately and updates identity", () => {
+    replaceRecentDetections([
       detection({
-        person: "person-2",
-        confidence: 1,
-        face_image_base64: "already-refreshed-image",
+        person: "unknown",
+        full_name: undefined,
+        confidence: 0,
+        classification: "unknown",
       }),
-    );
+    ]);
 
-    updateDetectionAfterMutation(7, {
-      person: "person-2",
+    const token = beginDetectionMutation(7, {
+      person: "002",
+      full_name: "Person Two",
+      personnel_id: 2,
       confidence: 1,
-      face_image_base64: null,
-      updated_at_utc: "2026-07-14T10:00:00Z",
+      classification: "known",
+    });
+    completeDetectionMutation(token, {
+      person: "002",
+      full_name: "Person Two",
+      personnel_id: 2,
+      confidence: 1,
+      classification: "known",
+      ref_img_id: "22",
     });
 
-    expect(getDetectionSnapshot()[0].face_image_base64).toBe("already-refreshed-image");
+    expect(getDetectionSnapshot()).toHaveLength(1);
+    expect(getDetectionSnapshot()[0]).toMatchObject({
+      person: "002",
+      full_name: "Person Two",
+      personnel_id: 2,
+      confidence: 1,
+      classification: "known",
+      ref_img_id: "22",
+    });
   });
 
-  it("keeps the latest mutation when refresh messages arrive out of order", () => {
-    addNewDetection(detection());
-    updateDetectionAfterMutation(7, {
+  it("preserves a WebSocket image that arrives before PATCH completion", () => {
+    replaceRecentDetections([detection()]);
+    const token = beginDetectionMutation(7, {
       person: "person-2",
       confidence: 1,
-      face_image_base64: null,
+      classification: "known",
     });
-    updateDetectionAfterMutation(7, {
-      person: "person-3",
+
+    mergeRecentDetections(
+      [
+        detection({
+          person: "person-2",
+          confidence: 1,
+          classification: "known",
+          face_image_base64: "fresh-before-patch",
+        }),
+      ],
+      { mutationRefreshLogId: 7 },
+    );
+    completeDetectionMutation(token, {
+      person: "person-2",
       confidence: 1,
+      classification: "known",
       face_image_base64: null,
+      updated_at_utc: "2026-07-29T10:01:00Z",
+    });
+
+    expect(getDetectionSnapshot()[0].face_image_base64).toBe("fresh-before-patch");
+  });
+
+  it("accepts a matching WebSocket image that arrives after PATCH completion", () => {
+    replaceRecentDetections([detection()]);
+    const token = beginDetectionMutation(7, {
+      person: "person-2",
+      confidence: 1,
+      classification: "known",
+    });
+    completeDetectionMutation(token, {
+      person: "person-2",
+      confidence: 1,
+      classification: "known",
+      updated_at_utc: "2026-07-29T10:01:00Z",
     });
 
     mergeRecentDetections(
-      [detection({ person: "person-2", confidence: 1, face_image_base64: "person-2-image" })],
+      [
+        detection({
+          person: "person-2",
+          confidence: 1,
+          classification: "known",
+          face_image_base64: "fresh-after-patch",
+        }),
+      ],
       { mutationRefreshLogId: 7 },
     );
-    expect(getDetectionSnapshot()[0].person).toBe("person-3");
-    expect(getDetectionSnapshot()[0].face_image_base64).toBeNull();
 
-    mergeRecentDetections(
-      [detection({ person: "person-3", confidence: 1, face_image_base64: "person-3-image" })],
-      { mutationRefreshLogId: 7 },
-    );
-    expect(getDetectionSnapshot()[0]).toMatchObject({
-      person: "person-3",
-      face_image_base64: "person-3-image",
+    expect(getDetectionSnapshot()[0].face_image_base64).toBe("fresh-after-patch");
+  });
+
+  it("does not let a stale full snapshot revert a completed local mutation", () => {
+    replaceRecentDetections([detection()]);
+    const token = beginDetectionMutation(7, {
+      person: "person-2",
+      confidence: 1,
+      classification: "known",
+    });
+    completeDetectionMutation(token, {
+      person: "person-2",
+      confidence: 1,
+      classification: "known",
     });
 
-    // Another socket can deliver the older refresh after the matching refresh.
-    mergeRecentDetections(
-      [detection({ person: "person-2", confidence: 1, face_image_base64: "late-person-2-image" })],
-      { mutationRefreshLogId: 7 },
-    );
+    replaceRecentDetections([detection({ person: "person-1", confidence: 0.5 })]);
+
     expect(getDetectionSnapshot()[0]).toMatchObject({
-      person: "person-3",
-      face_image_base64: "person-3-image",
+      person: "person-2",
+      confidence: 1,
+      classification: "known",
+    });
+  });
+
+  it("rolls an optimistic move back when PATCH fails", () => {
+    replaceRecentDetections([detection()]);
+    const token = beginDetectionMutation(7, {
+      person: "person-2",
+      confidence: 1,
+      classification: "known",
+    });
+
+    rollbackDetectionMutation(token);
+
+    expect(getDetectionSnapshot()[0]).toMatchObject({
+      person: "person-1",
+      confidence: 0.5,
+      classification: "unsure",
+      face_image_base64: "old-image",
     });
   });
 });

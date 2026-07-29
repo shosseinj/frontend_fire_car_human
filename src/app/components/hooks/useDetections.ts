@@ -2,7 +2,10 @@
 
 import { useMemo } from "react";
 import { useDetectionSubscriber } from "./useVideoStream";
-import { logBodyUrl, logFaceUrl, logUnknownFacesUrl, logVideoUrl } from "../../utils/logMedia";
+import {
+  humanLogBodyUrl,
+  humanLogFaceUrl,
+} from "../../utils/logMedia";
 import { compareDateTimeValues } from "../../utils/dateUtils";
 import {
   confidenceGroupToCategory,
@@ -12,6 +15,7 @@ import {
   type LogCategory,
   type LogConfidenceGroup,
 } from "../../utils/logConfidence";
+import type { Detection } from "./detectionStore";
 
 export type DetectionPerson = {
   id: number;
@@ -23,39 +27,37 @@ export type DetectionPerson = {
   detection_time: string;
   type: "guest" | "employee";
   face_image_url: string;
-  face_image_path?: string | null;
   face_thumbnail?: string | null;
   body_image_url?: string | null;
-  body_image_path?: string | null;
   body_thumbnail?: string | null;
-  full_frame_url?: string | null;
-  full_frame_path?: string | null;
-  image_url?: string | null;
-  image_path?: string | null;
+  snapshot_image_url?: string | null;
   video_url?: string | null;
-  video_path?: string | null;
+  video_status?: string | null;
+  face_video_url?: string | null;
+  face_video_status?: string | null;
   unknown_faces_url?: string | null;
   unknown_faces_path?: string | null;
   access_granted?: boolean | null;
+  counts_for_attendance?: boolean | null;
   room_id?: number | null;
   room_name?: string | null;
   camera_name?: string | null;
   camera_id?: number | string | null;
+  section_id?: number | null;
   section_name?: string | null;
+  building_id?: number | null;
   building_name?: string | null;
   log_type?: string | null;
-  ref_img_id?: number | null;
+  ref_img_id?: number | string | null;
   updated_at?: string | null;
   updated_at_utc?: string | null;
   media_version?: string | number | null;
+  image_kind?: string | null;
   logId?: number;
   side: LogCategory;
 };
 
-type RawDetection = Partial<DetectionPerson> & {
-  id?: number;
-  face_image_base64?: string | null;
-  body_image_base64?: string | null;
+type RawDetection = Detection & {
   classification?: LogConfidenceGroup;
 };
 
@@ -64,23 +66,11 @@ type UseDetectionsOptions = {
   preferEffectiveThresholds?: boolean;
 };
 
-const base64ToImageUrl = (base64: string): string => {
-  if (!base64) return "";
-  if (base64.startsWith("http") || base64.startsWith("data:") || base64.startsWith("blob:")) {
-    return base64;
-  }
-  return `data:image/jpeg;base64,${base64}`;
-};
+const getFaceImage = (item: RawDetection): string =>
+  humanLogFaceUrl(item) || "";
 
-const getFaceImage = (item: RawDetection): string => {
-  if (item.face_image_base64) return base64ToImageUrl(item.face_image_base64);
-  return logFaceUrl(item) || "";
-};
-
-const getBodyImage = (item: RawDetection): string => {
-  if (item.body_image_base64) return base64ToImageUrl(item.body_image_base64);
-  return logBodyUrl(item) || "";
-};
+const getBodyImage = (item: RawDetection): string =>
+  humanLogBodyUrl(item) || "";
 
 const isValidSide = (value: unknown): value is LogCategory =>
   value === "left" || value === "middle" || value === "right";
@@ -111,66 +101,71 @@ export function useDetections(options: UseDetectionsOptions = {}) {
     const guests: DetectionPerson[] = [];
     const employees: DetectionPerson[] = [];
 
-    rawDetections.forEach((rawItem) => {
-      const item = rawItem as RawDetection;
+    rawDetections.forEach((item: RawDetection) => {
       if (!item?.id) return;
 
-      const personValue = item.full_name || item.person || "";
-      const normalizedPersonValue = personValue.trim();
-      const isUnknownPerson = item.classification === "unknown" ||
-        !normalizedPersonValue ||
-        normalizedPersonValue === "ناشناس" ||
-        normalizedPersonValue === "Unknown" ||
-        normalizedPersonValue.includes("Unknown");
+      const backendPerson = item.person?.trim() || "Unknown";
+      const displayName = item.full_name?.trim() || backendPerson;
+      const normalizedDisplayName = displayName.toLocaleLowerCase();
+      const isUnknownPerson =
+        item.classification === "unknown" ||
+        backendPerson.toLocaleLowerCase() === "unknown" ||
+        normalizedDisplayName === "ناشناس" ||
+        normalizedDisplayName.includes("unknown");
       const confidence = Number.isFinite(Number(item.confidence))
         ? Number(item.confidence)
         : 0;
 
       // The backend classification is authoritative because it is resolved with the
-      // effective per-camera thresholds. Older REST payloads do not include it, so
-      // retain the frontend threshold calculation as a compatibility fallback.
+      // effective per-camera thresholds. REST-only bootstrap data keeps the frontend
+      // threshold calculation as a compatibility fallback.
       const side: LogCategory = item.classification
         ? confidenceGroupToCategory(item.classification)
-        : isValidSide(item.side)
-          ? item.side
+        : isValidSide((item as unknown as { side?: unknown }).side)
+          ? (item as unknown as { side: LogCategory }).side
           : confidenceToCategory(confidence, thresholds);
 
       const mediaLike = { ...item, id: item.id, logId: item.id };
       const personData: DetectionPerson = {
         id: item.id,
-        person: normalizedPersonValue || "Unknown",
+        person: backendPerson,
         personnel_id: item.personnel_id ?? null,
         area: item.area || item.room_name || item.camera_name || "بدون ناحیه",
         full_name: item.full_name || undefined,
         confidence,
         detection_time: item.detection_time || "",
         face_image_url: getFaceImage(mediaLike),
-        face_image_path: item.face_image_path || null,
         face_thumbnail: item.face_thumbnail || null,
         body_image_url: getBodyImage(mediaLike),
-        body_image_path: item.body_image_path || null,
         body_thumbnail: item.body_thumbnail || null,
-        full_frame_url: item.full_frame_url || null,
-        full_frame_path: item.full_frame_path || null,
-        image_url: item.image_url || null,
-        image_path: item.image_path || null,
-        video_url: logVideoUrl(mediaLike),
-        video_path: item.video_path || null,
-        unknown_faces_url: logUnknownFacesUrl(mediaLike),
+        snapshot_image_url: item.snapshot_image_url || null,
+        video_url: item.video_url || null,
+        video_status: item.video_status || null,
+        face_video_url: item.face_video_url || null,
+        face_video_status: item.face_video_status || null,
+        unknown_faces_url: item.unknown_faces_url || null,
         unknown_faces_path: item.unknown_faces_path || null,
         access_granted: item.access_granted ?? null,
+        counts_for_attendance: item.counts_for_attendance ?? null,
         room_id: item.room_id ?? null,
         room_name: item.room_name || null,
         camera_name: item.camera_name || null,
         camera_id: item.camera_id ?? null,
+        section_id: item.section_id ?? null,
         section_name: item.section_name || null,
+        building_id: item.building_id ?? null,
         building_name: item.building_name || null,
         log_type: item.log_type || null,
         ref_img_id: item.ref_img_id ?? null,
         updated_at: item.updated_at ?? null,
         updated_at_utc: item.updated_at_utc ?? null,
+        image_kind: item.image_kind || null,
         media_version:
-          item.media_version ?? item.updated_at_utc ?? item.updated_at ?? item.ref_img_id ?? null,
+          item.media_version ??
+          item.updated_at_utc ??
+          item.updated_at ??
+          item.ref_img_id ??
+          null,
         type: isUnknownPerson ? "guest" : "employee",
         logId: item.id,
         side,

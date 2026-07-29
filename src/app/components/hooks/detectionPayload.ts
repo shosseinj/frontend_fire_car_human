@@ -86,8 +86,8 @@ export const normalizeDetectionPayload = (value: unknown): Detection | null => {
   const confidence = asNumber(value.confidence) ?? 0;
   if (id === null || !Number.isInteger(id) || id <= 0) return null;
 
+  const backendPerson = asString(value.person) || "Unknown";
   const fullName = asNullableString(value.full_name);
-  const person = asString(value.full_name) || asString(value.person) || "Unknown";
   const detectionTime =
     asString(value.detection_time) ||
     asString(value.detection_time_utc) ||
@@ -102,7 +102,9 @@ export const normalizeDetectionPayload = (value: unknown): Detection | null => {
 
   const detection: Detection = {
     id,
-    person,
+    // Keep the backend identity value separate from the human-readable name.
+    // Mutation reconciliation depends on the national code / "unknown" marker.
+    person: backendPerson,
     full_name: fullName ?? undefined,
     area,
     confidence,
@@ -111,24 +113,19 @@ export const normalizeDetectionPayload = (value: unknown): Detection | null => {
   const classification = normalizeClassification(value);
   if (classification) detection.classification = classification;
 
-  const stringFields: Array<keyof Detection> = [
+  const canonicalStringFields: Array<keyof Detection> = [
     "face_image_base64",
+    "body_image_64",
     "body_image_base64",
     "face_image_url",
-    "face_image_path",
     "face_thumbnail",
     "body_image_url",
-    "body_image_path",
     "body_thumbnail",
     "snapshot_image_url",
-    "snapshot_thumbnail",
-    "full_frame_url",
-    "full_frame_path",
-    "image_url",
-    "image_path",
     "video_url",
-    "video_path",
+    "video_status",
     "face_video_url",
+    "face_video_status",
     "unknown_faces_url",
     "unknown_faces_path",
     "room_name",
@@ -144,35 +141,29 @@ export const normalizeDetectionPayload = (value: unknown): Detection | null => {
     "updated_at_utc",
     "updated_at_local",
     "updated_at_jalali",
+    "media_finalized_at",
+    "image_kind",
   ];
-  stringFields.forEach((field) => copyNullableString(value, detection, field));
-
-  // The full REST response uses these aliases instead of the card-oriented names.
-  if (!detection.face_image_url) {
-    detection.face_image_url =
-      asNullableString(value.face_image) ??
-      asNullableString(value.face_thumbnail) ??
-      null;
-  }
-  if (!detection.body_image_url) {
-    detection.body_image_url =
-      asNullableString(value.body_image) ??
-      asNullableString(value.body_thumbnail) ??
-      null;
-  }
-  if (!detection.snapshot_image_url) {
-    detection.snapshot_image_url =
-      asNullableString(value.snapshot_image) ??
-      asNullableString(value.snapshot_thumbnail) ??
-      null;
-  }
+  canonicalStringFields.forEach((field) =>
+    copyNullableString(value, detection, field),
+  );
 
   const numberFields: Array<keyof Detection> = [
     "personnel_id",
     "room_id",
-    "ref_img_id",
+    "section_id",
+    "building_id",
   ];
   numberFields.forEach((field) => copyNullableNumber(value, detection, field));
+
+  if (value.ref_img_id === null) {
+    detection.ref_img_id = null;
+  } else if (
+    typeof value.ref_img_id === "string" ||
+    (typeof value.ref_img_id === "number" && Number.isFinite(value.ref_img_id))
+  ) {
+    detection.ref_img_id = value.ref_img_id;
+  }
 
   const cameraId = value.camera_id;
   if (

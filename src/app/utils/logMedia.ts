@@ -15,6 +15,7 @@ export type LogMediaLike = {
   body_image_path?: string | null;
   body_thumbnail?: string | null;
   body_image?: string | null;
+  body_image_64?: string | null;
   body_image_base64?: string | null;
   person_image?: string | null;
   person_image_url?: string | null;
@@ -38,7 +39,9 @@ export type LogMediaLike = {
   unknown_faces_path?: string | null;
   video_url?: string | null;
   video_path?: string | null;
+  video_status?: string | null;
   face_video_url?: string | null;
+  face_video_status?: string | null;
 };
 
 
@@ -115,6 +118,7 @@ export const resolveDetectedFaceImage = logFaceUrl;
 
 export const logBodyUrl = (log: LogMediaLike): string | null => {
   const explicit =
+    base64ToDataUrl(log.body_image_64) ||
     base64ToDataUrl(log.body_image_base64) ||
     resolveMediaPath(log.body_image) ||
     resolveMediaPath(log.person_image) ||
@@ -187,9 +191,91 @@ export const resolveDashboardThumbnail = (
 };
 
 export const logFaceVideoUrl = (log: LogMediaLike): string | null => {
-  const explicit = resolveMediaPath(log.face_video_url);
+  const explicit =
+    resolveMediaPath(log.face_video_url) ||
+    resolveMediaPath(log.unknown_faces_path) ||
+    resolveMediaPath(log.unknown_faces_url);
   if (explicit) return explicit;
   const id = getLogId(log);
   return id ? resolveMediaPath(`${URLs.fastapi.logs}/${id}/face-video`) : null;
+};
+
+export type HumanLogMediaStatus = "ready" | "writing" | "missing";
+
+export const normalizeHumanLogMediaStatus = (
+  value?: string | null,
+): HumanLogMediaStatus => {
+  const normalized = String(value ?? "").trim().toLowerCase();
+  if (normalized === "ready") return "ready";
+  if (normalized === "writing") return "writing";
+  return "missing";
+};
+
+const hasCanonicalValue = (...values: Array<string | null | undefined>) =>
+  values.some((value) => {
+    const clean = String(value ?? "").trim();
+    return Boolean(clean) && !INVALID_MEDIA_VALUES.has(clean.toLowerCase());
+  });
+
+/** Human-log images must be advertised by the current backend response. */
+export const humanLogFaceUrl = (log: LogMediaLike): string | null =>
+  hasCanonicalValue(
+    log.face_image_base64,
+    log.face_image_url,
+    log.face_thumbnail,
+  )
+    ? logFaceUrl({
+        id: log.id,
+        logId: log.logId,
+        face_image_base64: log.face_image_base64,
+        face_image_url: log.face_image_url,
+        face_thumbnail: log.face_thumbnail,
+      })
+    : null;
+
+export const humanLogBodyUrl = (log: LogMediaLike): string | null =>
+  hasCanonicalValue(
+    log.body_image_64,
+    log.body_image_base64,
+    log.body_image_url,
+    log.body_thumbnail,
+  )
+    ? logBodyUrl({
+        id: log.id,
+        logId: log.logId,
+        body_image_64: log.body_image_64,
+        body_image_base64: log.body_image_base64,
+        body_image_url: log.body_image_url,
+        body_thumbnail: log.body_thumbnail,
+      })
+    : null;
+
+export const humanLogSnapshotUrl = (log: LogMediaLike): string | null =>
+  hasCanonicalValue(log.snapshot_image_url)
+    ? logSnapshotUrl({
+        id: log.id,
+        logId: log.logId,
+        snapshot_image_url: log.snapshot_image_url,
+      })
+    : null;
+
+export const humanLogEventVideo = (
+  log: LogMediaLike,
+): { status: HumanLogMediaStatus; src: string | null } => {
+  const status = normalizeHumanLogMediaStatus(log.video_status);
+  return {
+    status,
+    src: status === "ready" ? logVideoUrl(log) : null,
+  };
+};
+
+export const humanLogFaceVideo = (
+  log: LogMediaLike,
+): { status: HumanLogMediaStatus; src: string | null } => {
+  const status = normalizeHumanLogMediaStatus(log.face_video_status);
+  return {
+    status,
+    src: status === "ready" ? logFaceVideoUrl(log) : null,
+  };
 };
 

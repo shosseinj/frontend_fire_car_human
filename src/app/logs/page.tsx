@@ -6,8 +6,11 @@ import PersonCard from "../components/panels/PersonCard";
 import { useDetections, type DetectionPerson } from "../components/hooks/useDetections";
 import { useEffectiveConfidenceThresholds } from "../components/hooks/useEffectiveConfidenceThresholds";
 import {
-  updateDetectionInStore,
+  beginDetectionStoreMutation,
+  completeDetectionStoreMutation,
+  rollbackDetectionStoreMutation,
   type Detection,
+  type DetectionMutationToken,
 } from "../components/hooks/useVideoStream";
 import { useTheme } from "../providers/ThemeProvider";
 import { useRouter } from "next/navigation";
@@ -18,6 +21,7 @@ import { alertInfo } from "../utils/alerts";
 import {
   buildDetectionPatchFromLogResponse,
   buildLogCategoryUpdatePayload,
+  buildOptimisticDetectionPatch,
   updateLogPerson,
 } from "../utils/logReclassification";
 import { formatConfidenceThreshold } from "../utils/logConfidence";
@@ -166,6 +170,7 @@ export default function LogsPage() {
     e.preventDefault();
     setIsDragging(false);
 
+    let mutationToken: DetectionMutationToken | null = null;
     try {
       const { person, category: sourceCategory } = parseDragPayload(
         e.dataTransfer.getData("text/plain"),
@@ -185,14 +190,23 @@ export default function LogsPage() {
         return;
       }
 
+      const fallback = person as Detection;
+      mutationToken = beginDetectionStoreMutation(
+        person.id,
+        buildOptimisticDetectionPatch({
+          fallback,
+          classification: "unknown",
+          personnelId: null,
+        }),
+      );
       const updated = await updateLogPerson(
         person.id,
         buildLogCategoryUpdatePayload("unknown"),
       );
-      updateDetectionInStore(
-        person.id,
+      completeDetectionStoreMutation(
+        mutationToken,
         buildDetectionPatchFromLogResponse(updated, {
-          fallback: person as Detection,
+          fallback,
           classification: "unknown",
           personnelId: null,
         }),
@@ -200,6 +214,7 @@ export default function LogsPage() {
       setDragError(null);
       setDraggedItem(null);
     } catch (error) {
+      rollbackDetectionStoreMutation(mutationToken);
       console.error("Drop error:", error);
       setDragError(
         error instanceof Error && error.message
@@ -645,6 +660,18 @@ export default function LogsPage() {
                   if (!selectedPerson) return;
 
                   setIsConfirmingDrop(true);
+                  const fallback = pendingDrop.person as Detection;
+                  const selectedFullName = `${selectedPerson.fname} ${selectedPerson.lname}`.trim();
+                  const mutationToken = beginDetectionStoreMutation(
+                    pendingDrop.person.id,
+                    buildOptimisticDetectionPatch({
+                      fallback,
+                      classification: "known",
+                      nationalCode: selectedPerson.national_code,
+                      personnelId: selectedPerson.id,
+                      fullName: selectedFullName,
+                    }),
+                  );
                   try {
                     const updated = await updateLogPerson(
                       pendingDrop.person.id,
@@ -653,17 +680,18 @@ export default function LogsPage() {
                         selectedPerson.national_code,
                       ),
                     );
-                    updateDetectionInStore(
-                      pendingDrop.person.id,
+                    completeDetectionStoreMutation(
+                      mutationToken,
                       buildDetectionPatchFromLogResponse(updated, {
-                        fallback: pendingDrop.person as Detection,
+                        fallback,
                         classification: "known",
                         personnelId: selectedPerson.id,
-                        fullNameFallback: `${selectedPerson.fname} ${selectedPerson.lname}`.trim(),
+                        fullNameFallback: selectedFullName,
                       }),
                     );
                     setDragError(null);
                   } catch (err) {
+                    rollbackDetectionStoreMutation(mutationToken);
                     console.error("Modal submit error:", err);
                     setDragError(
                       err instanceof Error && err.message
