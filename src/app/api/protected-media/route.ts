@@ -1,4 +1,11 @@
 import { type NextRequest, NextResponse } from "next/server";
+import { spawn } from "node:child_process";
+import { createHash, randomUUID } from "node:crypto";
+import { mkdir, readFile, rename, stat, unlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { extname, join } from "node:path";
+
+export const runtime = "nodejs";
 
 const trimTrailingSlash = (value: string) => value.replace(/\/+$/, "");
 const backendBase = trimTrailingSlash(
@@ -6,12 +13,155 @@ const backendBase = trimTrailingSlash(
 );
 const backendOrigin = new URL(backendBase).origin;
 const MEDIA_UPSTREAM_TIMEOUT_MS = 10_000;
+const VIDEO_UPSTREAM_TIMEOUT_MS = 30_000;
+const VIDEO_TRANSCODE_TIMEOUT_MS = 60_000;
+const MAX_VIDEO_TRANSCODE_BYTES = 128 * 1024 * 1024;
+const VIDEO_CACHE_DIR = join(tmpdir(), "frontend-browser-video-cache");
+const FFMPEG_BINARY =
+  process.env.FRONTEND_FFMPEG_PATH?.trim() ||
+  process.env.FFMPEG_PATH?.trim() ||
+  "ffmpeg";
 const allowedPathPrefixes = [
   "/api/v1/logs/",
   "/api/v1/fire-logs/",
   "/api/v1/plate-logs/",
   "/media/",
 ];
+
+type CommandResult = {
+  code: number | null;
+  stderr: string;
+};
+
+const removeFile = async (path: string) => {
+  try {
+    await unlink(path);
+  } catch {
+    // Best-effort cleanup for temporary conversion files.
+  }
+};
+
+const fileExists = async (path: string): Promise<boolean> => {
+  try {
+    return (await stat(path)).size > 0;
+  } catch {
+    return false;
+  }
+};
+
+const runCommand = (
+  command: string,
+  args: string[],
+  timeoutMs: number,
+): Promise<CommandResult> =>
+  new Promise((resolve, reject) => {
+    const child = spawn(command, args, {
+      windowsHide: true,
+      stdio: ["ignore", "ignore", "pipe"],
+    });
+    let stderr = "";
+    let settled = false;
+
+    const timeout = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      child.kill("SIGKILL");
+      reject(new Error("Video conversion timed out"));
+    }, timeoutMs);
+
+    child.stderr.on("data", (chunk: Buffer | string) => {
+      if (stderr.length >= 12_000) return;
+      stderr += String(chunk).slice(0, 12_000 - stderr.length);
+    });
+    child.once("error", (error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      reject(error);
+    });
+    child.once("close", (code) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      resolve({ code, stderr });
+    });
+  });
+
+const transcodeForBrowser = async (
+  input: Uint8Array,
+  target: URL,
+  sourceHeaders: Headers,
+): Promise<Uint8Array> => {
+  await mkdir(VIDEO_CACHE_DIR, { recursive: true });
+
+  const cacheIdentity = [
+    target.pathname,
+    target.search,
+    sourceHeaders.get("etag") || "",
+    sourceHeaders.get("last-modified") || "",
+    sourceHeaders.get("content-length") || String(input.byteLength),
+  ].join("|");
+  const cacheKey = createHash("sha256").update(cacheIdentity).digest("hex");
+  const cachedOutput = join(VIDEO_CACHE_DIR, `${cacheKey}.mp4`);
+  if (await fileExists(cachedOutput)) {
+    return new Uint8Array(await readFile(cachedOutput));
+  }
+
+  const sourceExtension = extname(target.pathname).toLowerCase();
+  const safeExtension = /^\.[a-z0-9]{1,5}$/.test(sourceExtension)
+    ? sourceExtension
+    : ".mp4";
+  const requestId = randomUUID();
+  const inputPath = join(VIDEO_CACHE_DIR, `${requestId}${safeExtension}`);
+  const temporaryOutput = join(VIDEO_CACHE_DIR, `${requestId}.converted.mp4`);
+
+  await writeFile(inputPath, input);
+  try {
+    const result = await runCommand(
+      FFMPEG_BINARY,
+      [
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-y",
+        "-i",
+        inputPath,
+        "-map",
+        "0:v:0",
+        "-vf",
+        "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "ultrafast",
+        "-crf",
+        "26",
+        "-pix_fmt",
+        "yuv420p",
+        "-movflags",
+        "+faststart",
+        "-an",
+        temporaryOutput,
+      ],
+      VIDEO_TRANSCODE_TIMEOUT_MS,
+    );
+
+    if (result.code !== 0 || !(await fileExists(temporaryOutput))) {
+      throw new Error(result.stderr || "ffmpeg could not convert the video");
+    }
+
+    try {
+      await rename(temporaryOutput, cachedOutput);
+    } catch {
+      // A concurrent request may have completed the same cache entry first.
+      if (!(await fileExists(cachedOutput))) throw new Error("Could not cache converted video");
+      await removeFile(temporaryOutput);
+    }
+    return new Uint8Array(await readFile(cachedOutput));
+  } finally {
+    await Promise.all([removeFile(inputPath), removeFile(temporaryOutput)]);
+  }
+};
 
 const resolveTarget = (rawTarget: string | null): URL | null => {
   if (!rawTarget) return null;
@@ -63,6 +213,83 @@ const copyResponseHeaders = (
   return headers;
 };
 
+const upstreamErrorResponse = async (response: Response) => {
+  const headers = copyResponseHeaders(response.headers, response.status, false);
+  return new NextResponse(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+};
+
+const browserCompatibleVideoResponse = async (
+  target: URL,
+  accessToken: string,
+) => {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), VIDEO_UPSTREAM_TIMEOUT_MS);
+  try {
+    const response = await fetch(target, {
+      method: "GET",
+      headers: {
+        Accept: "video/*,application/octet-stream;q=0.9,*/*;q=0.8",
+        Authorization: `Bearer ${accessToken}`,
+      },
+      cache: "no-store",
+      redirect: "manual",
+      signal: controller.signal,
+    });
+    if (!response.ok) return upstreamErrorResponse(response);
+
+    const declaredLength = Number(response.headers.get("content-length") || 0);
+    if (declaredLength > MAX_VIDEO_TRANSCODE_BYTES) {
+      return NextResponse.json(
+        { detail: "حجم ویدیو برای آماده‌سازی در مرورگر بیش از حد مجاز است." },
+        { status: 413 },
+      );
+    }
+
+    const input = new Uint8Array(await response.arrayBuffer());
+    if (!input.byteLength) {
+      return NextResponse.json({ detail: "فایل ویدیوی دریافتی خالی است." }, { status: 502 });
+    }
+    if (input.byteLength > MAX_VIDEO_TRANSCODE_BYTES) {
+      return NextResponse.json(
+        { detail: "حجم ویدیو برای آماده‌سازی در مرورگر بیش از حد مجاز است." },
+        { status: 413 },
+      );
+    }
+
+    const output = await transcodeForBrowser(input, target, response.headers);
+    return new NextResponse(output, {
+      status: 200,
+      headers: {
+        "Cache-Control": "private, max-age=3600, stale-while-revalidate=86400",
+        "Content-Disposition": 'inline; filename="detection-log-browser.mp4"',
+        "Content-Length": String(output.byteLength),
+        "Content-Type": "video/mp4",
+        "X-Content-Type-Options": "nosniff",
+        "X-Frontend-Video-Compatible": "1",
+        Vary: "Cookie, Accept",
+      },
+    });
+  } catch (error) {
+    const unavailable =
+      error instanceof Error &&
+      (error.message.includes("ENOENT") || error.message.includes("spawn"));
+    return NextResponse.json(
+      {
+        detail: unavailable
+          ? "ابزار تبدیل ویدیو در سرور فرانت‌اند در دسترس نیست. مسیر ffmpeg را در FRONTEND_FFMPEG_PATH تنظیم کنید."
+          : "آماده‌سازی نسخه سازگار ویدیو با خطا مواجه شد.",
+      },
+      { status: 502 },
+    );
+  } finally {
+    clearTimeout(timeoutId);
+  }
+};
+
 export async function GET(request: NextRequest) {
   const target = resolveTarget(request.nextUrl.searchParams.get("url"));
   if (!target) {
@@ -72,6 +299,10 @@ export async function GET(request: NextRequest) {
   const accessToken = request.cookies.get("auth-token")?.value;
   if (!accessToken) {
     return NextResponse.json({ detail: "Authentication required" }, { status: 401 });
+  }
+
+  if (request.nextUrl.searchParams.get("browser_video") === "1") {
+    return browserCompatibleVideoResponse(target, accessToken);
   }
 
   const headers = new Headers({

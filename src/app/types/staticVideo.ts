@@ -1,12 +1,48 @@
+export type StaticVideoProcessingStatus = "queued" | "processing" | "completed" | "failed";
+
 export interface StaticVideoResponse {
   source_uri: string;
   name: string;
   source_type: "static_video";
+  loop: boolean;
+  processing_status: StaticVideoProcessingStatus;
+  is_processed: boolean;
+  processing_error: string | null;
+  processing_started_at: string | null;
+  processing_completed_at: string | null;
+  processing_attempts: number;
   file_size_bytes?: number;
 }
 
+const STATIC_VIDEO_PROCESSING_STATUSES = new Set<StaticVideoProcessingStatus>([
+  "queued",
+  "processing",
+  "completed",
+  "failed",
+]);
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
+
+const readBoolean = (value: unknown, fallback = false): boolean => {
+  if (typeof value === "boolean") return value;
+  if (typeof value === "number") return value !== 0;
+  if (typeof value === "string") {
+    const normalized = value.trim().toLowerCase();
+    if (["true", "1", "yes", "on"].includes(normalized)) return true;
+    if (["false", "0", "no", "off"].includes(normalized)) return false;
+  }
+  return fallback;
+};
+
+const readNullableString = (value: unknown): string | null =>
+  typeof value === "string" && value.trim() ? value : null;
+
+const readProcessingStatus = (value: unknown): StaticVideoProcessingStatus =>
+  typeof value === "string"
+    && STATIC_VIDEO_PROCESSING_STATUSES.has(value as StaticVideoProcessingStatus)
+    ? value as StaticVideoProcessingStatus
+    : "queued";
 
 export const parseStaticVideoResponse = (value: unknown): StaticVideoResponse | null => {
   if (!isRecord(value)) return null;
@@ -18,10 +54,19 @@ export const parseStaticVideoResponse = (value: unknown): StaticVideoResponse | 
     return null;
   }
 
+  const attempts = Number(value.processing_attempts);
+
   return {
     source_uri: value.source_uri,
     name: value.name,
     source_type: "static_video",
+    loop: readBoolean(value.loop),
+    processing_status: readProcessingStatus(value.processing_status),
+    is_processed: readBoolean(value.is_processed),
+    processing_error: readNullableString(value.processing_error),
+    processing_started_at: readNullableString(value.processing_started_at),
+    processing_completed_at: readNullableString(value.processing_completed_at),
+    processing_attempts: Number.isFinite(attempts) && attempts >= 0 ? Math.trunc(attempts) : 0,
     ...(typeof value.file_size_bytes === "number"
       ? { file_size_bytes: value.file_size_bytes }
       : {}),

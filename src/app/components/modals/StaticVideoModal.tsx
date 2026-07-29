@@ -27,6 +27,7 @@ type StaticVideoTab = "details" | "ai";
 interface StaticVideoFormState {
   name: string;
   file: File | null;
+  loop: boolean;
 }
 
 export interface StaticVideoModalProps {
@@ -84,7 +85,7 @@ const DRAW_OPTIONS: Record<ProcessingType, Array<{ key: TaskDrawOptionKey; label
   ],
 };
 
-const emptyForm = (): StaticVideoFormState => ({ name: "", file: null });
+const emptyForm = (): StaticVideoFormState => ({ name: "", file: null, loop: false });
 
 const emptySourceOptions = (): CameraSourceOptions => ({
   ...DEFAULT_CAMERA_SOURCE_OPTIONS,
@@ -134,7 +135,7 @@ export default function StaticVideoModal({
     setActiveTab("details");
     setForm(
       mode === "edit" && staticVideo
-        ? { name: staticVideo.name, file: null }
+        ? { name: staticVideo.name, file: null, loop: staticVideo.loop }
         : emptyForm(),
     );
     setSourceOptions(sourceOptionsFromConfig(sourceConfig));
@@ -189,6 +190,7 @@ export default function StaticVideoModal({
       const payload = new FormData();
       payload.set("name", name);
       if (form.file) payload.set("file", form.file);
+      payload.set("loop", String(form.loop));
       payload.set("source_options", JSON.stringify(sourceOptions));
       await onSubmit(payload);
     } catch (error) {
@@ -318,6 +320,25 @@ export default function StaticVideoModal({
                         dir="ltr"
                       />
                     </label>
+
+                    {mode === "create" && (
+                      <div className={styles.cameraFieldFull}>
+                        <label className={styles.cameraInlineToggle}>
+                          <input
+                            type="checkbox"
+                            checked={form.loop}
+                            onChange={(event) =>
+                              setForm((current) => ({ ...current, loop: event.target.checked }))
+                            }
+                            disabled={loading}
+                          />
+                          <span>پس از پایان، ویدیو از ابتدا دوباره پخش شود</span>
+                        </label>
+                        <span className={styles.fieldHint}>
+                          این گزینه مقدار loop را برای پردازش پیوسته ویدیوی ثابت فعال می‌کند.
+                        </span>
+                      </div>
+                    )}
                   </div>
                 </div>
               </section>

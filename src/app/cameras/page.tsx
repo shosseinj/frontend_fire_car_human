@@ -37,7 +37,20 @@ const readNumber = (value: FormDataEntryValue | null, fallback: number): number 
   return Number.isFinite(numeric) ? numeric : fallback;
 };
 
-const sourceTypeLabel = (value: unknown): string => (value === "rtsp" ? "RTSP" : value === "usb" ? "USB" : value === "other" ? "سایر" : formatNullableText(value));
+const sourceTypeLabel = (value: unknown): string => (value === "rtsp" ? "RTSP" : value === "usb" ? "USB" : value === "static_video" ? "ویدیوی ثابت" : value === "other" ? "سایر" : formatNullableText(value));
+
+const staticVideoStatusLabel = (value: unknown): string => {
+  switch (value) {
+    case "queued": return "در صف پردازش";
+    case "processing": return "در حال پردازش";
+    case "completed": return "تکمیل‌شده";
+    case "failed": return "ناموفق";
+    default: return formatNullableText(value);
+  }
+};
+
+const yesNoLabel = (value: unknown): string =>
+  value === null || value === undefined ? "—" : value ? "بله" : "خیر";
 
 const parseFormJson = <T extends object,>(formData: FormData, key: string, fallback: T): T => {
   const raw = formData.get(key);
@@ -413,10 +426,14 @@ export default function CamerasPage() {
     const file = formData.get("file");
     if (!(file instanceof File)) throw new Error("فایل ویدیوی ثابت انتخاب نشده است");
     const name = String(formData.get("name") ?? "").trim();
+    const loop = formData.get("loop") === "true";
     const upload = new FormData();
     upload.set("file", file);
 
-    const response = await authFetch(buildUrl(URLs.fastapi.staticVideos, { name: name || undefined }), { method: "POST", body: upload });
+    const response = await authFetch(
+      buildUrl(URLs.fastapi.staticVideos, { name: name || undefined, loop }),
+      { method: "POST", body: upload },
+    );
     if (!response.ok) throw await readApiResponseError(response, "خطا در آپلود ویدیوی ثابت");
 
     const createdPayload: unknown = await response.json().catch(() => null);
@@ -741,6 +758,50 @@ export default function CamerasPage() {
         headerName: "نوع منبع",
         width: 140,
         valueFormatter: (params) => sourceTypeLabel(params.value),
+      },
+      {
+        field: "loop",
+        headerName: "پخش تکراری",
+        width: 125,
+        valueFormatter: (params) => yesNoLabel(params.value),
+      },
+      {
+        field: "processing_status",
+        headerName: "وضعیت پردازش",
+        minWidth: 155,
+        valueFormatter: (params) => staticVideoStatusLabel(params.value),
+      },
+      {
+        field: "is_processed",
+        headerName: "پردازش شده",
+        width: 135,
+        valueFormatter: (params) => yesNoLabel(params.value),
+      },
+      {
+        field: "processing_attempts",
+        headerName: "تعداد تلاش",
+        width: 125,
+        valueFormatter: (params) => Number(params.value ?? 0).toLocaleString("fa-IR"),
+      },
+      {
+        field: "processing_started_at",
+        headerName: "شروع پردازش",
+        minWidth: 190,
+        valueFormatter: (params) => formatLocalDateTime(params.value),
+      },
+      {
+        field: "processing_completed_at",
+        headerName: "پایان پردازش",
+        minWidth: 190,
+        valueFormatter: (params) => formatLocalDateTime(params.value),
+      },
+      {
+        field: "processing_error",
+        headerName: "خطای پردازش",
+        minWidth: 260,
+        flex: 1,
+        valueFormatter: (params) => formatNullableText(params.value),
+        tooltipValueGetter: (params) => String(params.value ?? ""),
       },
       {
         field: "actions",

@@ -405,7 +405,7 @@ function LoadingWorkspace() {
 const mediaErrorMessage = (video: HTMLVideoElement): string => {
   const code = video.error?.code;
   if (code === 3 || code === 4) {
-    return "فایل از سرور دریافت شد، اما کدک ویدیو توسط مرورگر پشتیبانی نمی‌شود. ویدیوهای backend باید با H.264/AVC داخل MP4 تولید شوند؛ فایل‌های MP4 با کدک mp4v در Chrome قابل پخش نیستند.";
+    return "نسخه سازگار ویدیو آماده شد، اما مرورگر هنوز نتوانست آن را پخش کند؛ ممکن است فایل اصلی ناقص یا آسیب‌دیده باشد.";
   }
   if (code === 2) {
     return "ارتباط با سرور هنگام پخش ویدیو قطع شد. دوباره تلاش کنید.";
@@ -414,6 +414,18 @@ const mediaErrorMessage = (video: HTMLVideoElement): string => {
     return "پخش ویدیو متوقف شد.";
   }
   return "مرورگر نتوانست ویدیوی دریافت‌شده را پخش کند.";
+};
+
+const extractVideoPlaybackError = async (response: Response): Promise<string> => {
+  const fallback = `آماده‌سازی ویدیو با خطا مواجه شد (${response.status}).`;
+  try {
+    const payload = (await response.json()) as { detail?: unknown; message?: unknown };
+    const detail = cleanText(payload.detail);
+    const message = cleanText(payload.message);
+    return detail || message || fallback;
+  } catch {
+    return fallback;
+  }
 };
 
 function AuthenticatedVideo({
@@ -427,6 +439,11 @@ function AuthenticatedVideo({
 }) {
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [compatibleUrl, setCompatibleUrl] = useState<string | null>(null);
+  const [isPreparingCompatibleVideo, setIsPreparingCompatibleVideo] = useState(false);
+  const conversionAbortRef = useRef<AbortController | null>(null);
+  const conversionInProgressRef = useRef(false);
+  const compatibleUrlRef = useRef<string | null>(null);
 
   // Human log media helpers already convert backend URLs such as
   // /api/v1/logs/{id}/video to the same-origin protected-media route. Giving
@@ -439,9 +456,85 @@ function AuthenticatedVideo({
     return `${resolved}${separator}playback=${reloadKey}`;
   }, [reloadKey, source]);
 
-  useEffect(() => {
+  const clearCompatibleVideo = useCallback(() => {
+    const current = compatibleUrlRef.current;
+    compatibleUrlRef.current = null;
+    if (current) URL.revokeObjectURL(current);
+    setCompatibleUrl(null);
+  }, []);
+
+  const prepareCompatibleVideo = useCallback(async () => {
+    if (!playbackUrl || conversionInProgressRef.current) return;
+
+    conversionAbortRef.current?.abort();
+    const controller = new AbortController();
+    conversionAbortRef.current = controller;
+    conversionInProgressRef.current = true;
+    setIsPreparingCompatibleVideo(true);
     setError(null);
-  }, [playbackUrl, status]);
+
+    try {
+      const requestUrl = new URL(playbackUrl, window.location.origin);
+      if (
+        requestUrl.origin !== window.location.origin ||
+        requestUrl.pathname !== "/api/protected-media" ||
+        !requestUrl.searchParams.has("url")
+      ) {
+        throw new Error("این ویدیو از مسیر محافظت‌شده سامانه دریافت نشده و امکان تبدیل خودکار آن وجود ندارد.");
+      }
+      requestUrl.searchParams.set("browser_video", "1");
+      const response = await fetch(`${requestUrl.pathname}${requestUrl.search}`, {
+        cache: "no-store",
+        credentials: "same-origin",
+        signal: controller.signal,
+        headers: { Accept: "video/mp4,video/*;q=0.9,*/*;q=0.8" },
+      });
+      if (!response.ok) throw new Error(await extractVideoPlaybackError(response));
+
+      const blob = await response.blob();
+      if (!blob.size) throw new Error("فایل ویدیوی آماده‌شده خالی است.");
+      if (controller.signal.aborted) return;
+
+      const objectUrl = URL.createObjectURL(
+        blob.type === "video/mp4" ? blob : new Blob([blob], { type: "video/mp4" }),
+      );
+      clearCompatibleVideo();
+      compatibleUrlRef.current = objectUrl;
+      setCompatibleUrl(objectUrl);
+    } catch (requestError) {
+      if (controller.signal.aborted) return;
+      setError(
+        requestError instanceof Error
+          ? requestError.message
+          : "آماده‌سازی نسخه سازگار ویدیو با خطا مواجه شد.",
+      );
+    } finally {
+      if (conversionAbortRef.current === controller) {
+        conversionAbortRef.current = null;
+      }
+      conversionInProgressRef.current = false;
+      if (!controller.signal.aborted) setIsPreparingCompatibleVideo(false);
+    }
+  }, [clearCompatibleVideo, playbackUrl]);
+
+  useEffect(() => {
+    conversionAbortRef.current?.abort();
+    conversionAbortRef.current = null;
+    conversionInProgressRef.current = false;
+    clearCompatibleVideo();
+    setIsPreparingCompatibleVideo(false);
+    setError(null);
+  }, [clearCompatibleVideo, playbackUrl, status]);
+
+  useEffect(
+    () => () => {
+      conversionAbortRef.current?.abort();
+      const current = compatibleUrlRef.current;
+      compatibleUrlRef.current = null;
+      if (current) URL.revokeObjectURL(current);
+    },
+    [],
+  );
 
   if (status === "writing") {
     return (
@@ -463,6 +556,16 @@ function AuthenticatedVideo({
     );
   }
 
+  if (isPreparingCompatibleVideo) {
+    return (
+      <div className={styles.logDetailVideoLoading} role="status" aria-live="polite">
+        <LoaderCircle className={styles.logDetailSpin} size={30} aria-hidden="true" />
+        <strong>در حال آماده‌سازی ویدیو برای مرورگر</strong>
+        <span>نسخه اصلی دریافت شده و فقط یک‌بار به فرمت قابل پخش تبدیل می‌شود.</span>
+      </div>
+    );
+  }
+
   if (error) {
     return (
       <div className={styles.logDetailMediaError} role="alert">
@@ -472,6 +575,11 @@ function AuthenticatedVideo({
         <button
           type="button"
           onClick={() => {
+            conversionAbortRef.current?.abort();
+            conversionAbortRef.current = null;
+            conversionInProgressRef.current = false;
+            clearCompatibleVideo();
+            setIsPreparingCompatibleVideo(false);
             setError(null);
             setReloadKey((value) => value + 1);
           }}
@@ -485,14 +593,20 @@ function AuthenticatedVideo({
 
   return (
     <video
-      key={playbackUrl}
+      key={compatibleUrl || playbackUrl}
       className={styles.logDetailVideo}
       controls
       playsInline
       preload="metadata"
-      onError={(event) => setError(mediaErrorMessage(event.currentTarget))}
+      src={compatibleUrl || playbackUrl}
+      onError={(event) => {
+        if (!compatibleUrl) {
+          void prepareCompatibleVideo();
+          return;
+        }
+        setError(mediaErrorMessage(event.currentTarget));
+      }}
     >
-      <source src={playbackUrl} type="video/mp4" />
       مرورگر شما از پخش ویدیو پشتیبانی نمی‌کند.
     </video>
   );
