@@ -774,14 +774,12 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
 
   const sortedData = useMemo(
     () =>
-      [...(rawData ?? [])]
-        .filter((row) => includeNonWorkdays || row.is_workday)
-        .sort(
-          (first, second) =>
-            jalaliSortValue(second.date_jalali) -
-            jalaliSortValue(first.date_jalali),
-        ),
-    [includeNonWorkdays, rawData],
+      [...(rawData ?? [])].sort(
+        (first, second) =>
+          jalaliSortValue(second.date_jalali) -
+          jalaliSortValue(first.date_jalali),
+      ),
+    [rawData],
   );
 
   const syncFilteredRowCount = useCallback((api: GridApi<DailySummary>) => {
