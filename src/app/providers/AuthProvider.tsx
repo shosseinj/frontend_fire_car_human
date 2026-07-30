@@ -122,16 +122,34 @@ const requestFreshAccessToken = async (): Promise<string> => {
   return refreshPromise;
 };
 
+const buildAuthenticatedHeaders = (
+  options: RequestInit,
+  token: string | null,
+): Headers => {
+  const headers = new Headers(options.headers);
+
+  // Never set Content-Type manually for FormData. The browser must generate
+  // multipart/form-data together with its boundary; keeping application/json
+  // here makes FastAPI reject UploadFile/Form fields with HTTP 422.
+  const hasFormDataBody =
+    typeof FormData !== "undefined" && options.body instanceof FormData;
+  if (hasFormDataBody) {
+    headers.delete("Content-Type");
+  }
+
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+  return headers;
+};
+
 const executeAuthenticatedRequest = async (
   url: string,
   options: RequestInit,
   retryCount: number,
 ): Promise<Response> => {
-  const headers = new Headers(options.headers);
   const token = typeof window !== "undefined"
     ? window.localStorage.getItem("access_token")
     : null;
-  if (token) headers.set("Authorization", `Bearer ${token}`);
+  const headers = buildAuthenticatedHeaders(options, token);
 
   let response = await fetch(url, { ...options, headers });
   if (response.status !== 401 || retryCount >= 2 || typeof window === "undefined") {
@@ -140,8 +158,7 @@ const executeAuthenticatedRequest = async (
 
   try {
     const newToken = await requestFreshAccessToken();
-    const retryHeaders = new Headers(options.headers);
-    retryHeaders.set("Authorization", `Bearer ${newToken}`);
+    const retryHeaders = buildAuthenticatedHeaders(options, newToken);
     response = await fetch(url, { ...options, headers: retryHeaders });
     return response;
   } catch (error) {

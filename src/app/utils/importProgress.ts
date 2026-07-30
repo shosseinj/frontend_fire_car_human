@@ -1,5 +1,12 @@
 export type ImportProgressStatus =
-  "pending" | "running" | "completed" | "failed" | "cancelled" | "expired";
+  | "queued"
+  | "pending"
+  | "running"
+  | "completed"
+  | "completed_with_errors"
+  | "failed"
+  | "cancelled"
+  | "expired";
 
 export type ImportProgressPhase =
   | "pending"
@@ -10,6 +17,7 @@ export type ImportProgressPhase =
   | "processing_images"
   | "finalizing"
   | "completed"
+  | "completed_with_errors"
   | "failed"
   | string;
 
@@ -31,19 +39,23 @@ export type ImportProgressRecord = {
   skippedItems: number;
   isTerminal: boolean;
   error: string | null;
+  result: Record<string, unknown> | null;
 };
 
 const TERMINAL_STATUSES = new Set<ImportProgressStatus>([
   "completed",
+  "completed_with_errors",
   "failed",
   "cancelled",
   "expired",
 ]);
 
 const VALID_STATUSES = new Set<ImportProgressStatus>([
+  "queued",
   "pending",
   "running",
   "completed",
+  "completed_with_errors",
   "failed",
   "cancelled",
   "expired",
@@ -53,13 +65,24 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function firstDefined(
+  source: Record<string, unknown>,
+  keys: readonly string[],
+): unknown {
+  for (const key of keys) {
+    if (source[key] !== undefined && source[key] !== null) return source[key];
+  }
+  return undefined;
+}
+
 function asString(value: unknown, fallback = ""): string {
-  return typeof value === "string" ? value : fallback;
+  if (typeof value === "string") return value;
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  return fallback;
 }
 
 function asNullableString(value: unknown): string | null {
-  if (typeof value !== "string") return null;
-  const normalized = value.trim();
+  const normalized = asString(value).trim();
   return normalized ? normalized : null;
 }
 
@@ -81,37 +104,81 @@ function asStatus(value: unknown): ImportProgressStatus {
   return VALID_STATUSES.has(normalized) ? normalized : "running";
 }
 
+function inferPhase(
+  explicitPhase: unknown,
+  status: ImportProgressStatus,
+  importType: string,
+): ImportProgressPhase {
+  const phase = asString(explicitPhase).trim();
+  if (phase) return phase;
+  if (status === "queued" || status === "pending") return "pending";
+  if (status === "completed_with_errors") return "completed_with_errors";
+  if (status === "completed") return "completed";
+  if (status === "failed" || status === "cancelled" || status === "expired") {
+    return "failed";
+  }
+  return importType === "personnel_zip" ? "processing_images" : "processing_rows";
+}
+
+/**
+ * Normalize both the current FastAPI ImportProgressRecord contract and the
+ * older frontend contract. Current backend fields include:
+ * id, total_rows, imported_rows, skipped_rows, failed_rows,
+ * progress_percent, error_message and result.
+ */
 export function normalizeImportProgress(
   value: unknown,
 ): ImportProgressRecord | null {
   if (!isRecord(value)) return null;
 
-  const progressId = asString(value.progress_id).trim();
+  const progressId = asString(
+    firstDefined(value, ["id", "progress_id", "job_id"]),
+  ).trim();
   if (!progressId) return null;
 
   const status = asStatus(value.status);
-  const phase = asString(value.phase, status).trim() || status;
+  const importType = asString(value.import_type);
+  const totalItems = asCount(firstDefined(value, ["total_rows", "total_items"]));
+  const successfulItems = asCount(
+    firstDefined(value, ["imported_rows", "successful_items"]),
+  );
+  const skippedItems = asCount(
+    firstDefined(value, ["skipped_rows", "skipped_items"]),
+  );
+  const failedItems = asCount(
+    firstDefined(value, ["failed_rows", "failed_items"]),
+  );
+  const processedItems = asCount(
+    firstDefined(value, ["processed_rows", "processed_items"]),
+  ) || successfulItems + skippedItems + failedItems;
   const explicitTerminal =
     typeof value.is_terminal === "boolean" ? value.is_terminal : false;
+  const result = isRecord(value.result) ? value.result : null;
+  const resultMessage = result ? asString(result.message) : "";
 
   return {
-    version: asString(value.version, "1.0"),
+    version: asString(value.version, "2.0"),
     progressId,
-    importType: asString(value.import_type),
+    importType,
     sourceFilename: asNullableString(value.source_filename),
     status,
-    phase,
-    percent: asPercent(value.percent),
-    message: asString(value.message),
+    phase: inferPhase(value.phase, status, importType),
+    percent: asPercent(
+      firstDefined(value, ["progress_percent", "percent"]),
+    ),
+    message: asString(value.message, resultMessage),
     currentItem: asNullableString(value.current_item),
-    processedItems: asCount(value.processed_items),
-    totalItems: asCount(value.total_items),
-    successfulItems: asCount(value.successful_items),
-    failedItems: asCount(value.failed_items),
+    processedItems,
+    totalItems,
+    successfulItems,
+    failedItems,
     warningItems: asCount(value.warning_items),
-    skippedItems: asCount(value.skipped_items),
+    skippedItems,
     isTerminal: explicitTerminal || TERMINAL_STATUSES.has(status),
-    error: asNullableString(value.error),
+    error: asNullableString(
+      firstDefined(value, ["error_message", "error"]),
+    ),
+    result,
   };
 }
 
@@ -127,7 +194,7 @@ export function getImportProgressLabel(
 
   switch (progress.phase) {
     case "pending":
-      return "در انتظار شروع پردازش در سرور...";
+      return "فایل در صف پردازش سرور قرار دارد...";
     case "reading_file":
       return "در حال خواندن فایل در سرور...";
     case "validating_file":
@@ -142,6 +209,8 @@ export function getImportProgressLabel(
       return "در حال نهایی‌سازی نتیجه ورود اطلاعات...";
     case "completed":
       return "پردازش با موفقیت کامل شد.";
+    case "completed_with_errors":
+      return "پردازش کامل شد؛ بعضی موارد ناموفق بودند.";
     case "failed":
       return progress.error || "پردازش در سرور ناموفق بود.";
     default:

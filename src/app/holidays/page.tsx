@@ -763,6 +763,7 @@ export default function HolidaysPage() {
           open={importModalOpen}
           onClose={() => setImportModalOpen(false)}
           onImported={fetchHolidays}
+          initialYear={viewYear}
         />
 
         {modalOpen && (

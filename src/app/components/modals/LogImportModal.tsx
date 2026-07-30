@@ -372,6 +372,7 @@ export default function LogImportModal({
     );
   }
 
+  const isIndeterminateProcessing = lifecycle === "processing";
   const progressLabel =
     lifecycle === "uploading"
       ? `${Math.round(uploadProgress).toLocaleString("fa-IR")}% ارسال فایل`
@@ -504,14 +505,31 @@ export default function LogImportModal({
                 <strong>{progressLabel}</strong>
                 <span className={styles.progressLabel}>{progressMessage}</span>
               </div>
-              <div className={styles.progressTrack} aria-hidden="true">
+              <div
+                className={styles.progressTrack}
+                role="progressbar"
+                aria-label="وضعیت ورود لاگ‌ها"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={isIndeterminateProcessing ? undefined : Math.round(uploadProgress)}
+                aria-valuetext={isIndeterminateProcessing ? "در حال پردازش در سرور" : undefined}
+              >
                 <div
-                  className={styles.progressFill}
+                  className={`${styles.progressFill} ${
+                    isIndeterminateProcessing ? styles.progressFillIndeterminate : ""
+                  }`}
                   style={{
-                    width: `${Math.max(0, Math.min(100, uploadProgress))}%`,
+                    width: isIndeterminateProcessing
+                      ? undefined
+                      : `${Math.max(0, Math.min(100, uploadProgress))}%`,
                   }}
                 />
               </div>
+              {isIndeterminateProcessing ? (
+                <p className={styles.progressBackendNotice}>
+                  Backend ورود لاگ درصد ردیف‌به‌ردیف برنمی‌گرداند؛ نوار تا دریافت پاسخ نهایی به‌صورت نامعین نمایش داده می‌شود.
+                </p>
+              ) : null}
             </section>
           ) : null}
         </div>

@@ -5,7 +5,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTheme } from "../../providers/ThemeProvider";
-import { humanLogBodyUrl, humanLogFaceUrl, humanLogSnapshotUrl, LogMediaLike, withMediaVersion } from "../../utils/logMedia";
+import { base64ToDataUrl, humanLogBodyUrl, humanLogFaceUrl, humanLogSnapshotUrl, LogMediaLike, withMediaVersion } from "../../utils/logMedia";
 import type { LogCategory } from "../../utils/logConfidence";
 import type { DetectionPerson } from "../hooks/useDetections";
 import { isJalaliDateTimeValue, parseDateTimeValue } from "../../utils/dateUtils";
@@ -116,7 +116,12 @@ const PersonCard: React.FC<PersonCardProps> = ({
   const isHorizontalLayout = layout === "horizontal";
   const cardHeight = `clamp(${116 * scale}px, ${9 * scale}rem, ${210 * scale}px)`;
   const media = person as LogMediaLike;
-  const bodyImageUrl = humanLogBodyUrl(media) || "";
+  // body_image_64 is the canonical live body frame for person cards. Keep it
+  // ahead of every URL, thumbnail, face, and snapshot fallback.
+  const bodyImage64Url = base64ToDataUrl(person.body_image_64) || "";
+  const bodyImageBase64Url = base64ToDataUrl(person.body_image_base64) || "";
+  const bodyImageUrl =
+    bodyImage64Url || bodyImageBase64Url || humanLogBodyUrl(media) || "";
   const faceImageUrl = humanLogFaceUrl(media) || "";
   const snapshotImageUrl = humanLogSnapshotUrl(media) || "";
   // Recent-detection payloads use body_image_base64 (and some deployments use

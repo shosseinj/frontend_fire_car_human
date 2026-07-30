@@ -28,6 +28,15 @@ const loadFaceApiModule = (): Promise<FaceApiModule> => {
   return faceApiModulePromise;
 };
 
+const postMultipartForm = (url: string, formData: FormData) =>
+  authFetch(url, {
+    method: "POST",
+    // Do not add Content-Type here. authFetch also removes any inherited
+    // value so the browser can append the required multipart boundary.
+    headers: { Accept: "application/json" },
+    body: formData,
+  });
+
 type ImageSource = "upload" | "webcam";
 type DetectionStatus = "idle" | "recording" | "processing" | "done";
 
@@ -830,10 +839,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
 
       const url = `${URLs.fastapi.personnel}/${existingPersonId}/images`;
 
-      const response = await authFetch(url, {
-        method: "POST",
-        body: formData,
-      });
+      const response = await postMultipartForm(url, formData);
 
       if (!response.ok) {
         throw await readApiResponseError(response, "خطا در افزودن تصاویر");
@@ -1035,10 +1041,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
         formData.append("enable_cropping", needCropping ? "true" : "false");
         const url = `${URLs.fastapi.personnel}/${selectedPerson}/images`;
 
-        const response = await authFetch(url, {
-          method: "POST",
-          body: formData,
-        });
+        const response = await postMultipartForm(url, formData);
 
         if (!response.ok) {
           throw await readApiResponseError(response, "خطا در افزودن تصاویر");
@@ -1123,10 +1126,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
         formData.append("enable_cropping", "false");
       }
 
-      const response = await authFetch(url, {
-        method: "POST",
-        body: formData,
-      });
+      const response = await postMultipartForm(url, formData);
 
       if (!response.ok) {
         throw await readApiResponseError(response, "خطا در ثبت اطلاعات");

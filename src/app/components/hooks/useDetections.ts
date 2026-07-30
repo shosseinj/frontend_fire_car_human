@@ -28,6 +28,8 @@ export type DetectionPerson = {
   type: "guest" | "employee";
   face_image_url: string;
   face_thumbnail?: string | null;
+  body_image_64?: string | null;
+  body_image_base64?: string | null;
   body_image_url?: string | null;
   body_thumbnail?: string | null;
   snapshot_image_url?: string | null;
@@ -136,7 +138,12 @@ export function useDetections(options: UseDetectionsOptions = {}) {
         detection_time: item.detection_time || "",
         face_image_url: getFaceImage(mediaLike),
         face_thumbnail: item.face_thumbnail || null,
-        body_image_url: getBodyImage(mediaLike),
+        // Preserve the raw live-detection body payload. PersonCard uses
+        // body_image_64 as its first-priority image instead of relying on a
+        // derived body_image_url value that can lose the original field.
+        body_image_64: item.body_image_64 ?? null,
+        body_image_base64: item.body_image_base64 ?? null,
+        body_image_url: item.body_image_url || getBodyImage(mediaLike),
         body_thumbnail: item.body_thumbnail || null,
         snapshot_image_url: item.snapshot_image_url || null,
         video_url: item.video_url || null,

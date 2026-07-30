@@ -5,52 +5,68 @@ import {
 } from "./importProgress";
 
 describe("import progress normalization", () => {
-  it("normalizes the backend progress contract", () => {
+  it("normalizes the current FastAPI import-progress contract", () => {
     const progress = normalizeImportProgress({
-      version: "1.0",
-      progress_id: "dd5af28b-c5c4-4793-b708-89998ff32125",
-      import_type: "personnel_excel",
-      source_filename: "personnel.xlsx",
+      id: 27,
+      import_type: "personnel_zip",
+      source_filename: "personnel.zip",
+      total_rows: 10,
+      imported_rows: 3,
+      skipped_rows: 1,
+      failed_rows: 1,
+      processed_rows: 5,
+      progress_percent: 50,
       status: "running",
-      phase: "processing_rows",
-      percent: 53.5,
-      message: "Processing personnel row 5 of 10",
-      current_item: "row:6",
-      processed_items: 5,
-      total_items: 10,
-      successful_items: 3,
-      failed_items: 1,
-      warning_items: 1,
-      skipped_items: 1,
-      is_terminal: false,
-      error: null,
+      error_message: null,
+      result: null,
     });
 
     expect(progress).toEqual({
-      version: "1.0",
-      progressId: "dd5af28b-c5c4-4793-b708-89998ff32125",
-      importType: "personnel_excel",
-      sourceFilename: "personnel.xlsx",
+      version: "2.0",
+      progressId: "27",
+      importType: "personnel_zip",
+      sourceFilename: "personnel.zip",
       status: "running",
-      phase: "processing_rows",
-      percent: 53.5,
-      message: "Processing personnel row 5 of 10",
-      currentItem: "row:6",
+      phase: "processing_images",
+      percent: 50,
+      message: "",
+      currentItem: null,
       processedItems: 5,
       totalItems: 10,
       successfulItems: 3,
       failedItems: 1,
-      warningItems: 1,
+      warningItems: 0,
       skippedItems: 1,
       isTerminal: false,
       error: null,
+      result: null,
     });
     expect(getImportProgressLabel(progress)).toContain("۵ از ۱۰");
   });
 
-  it("clamps invalid numeric values and infers terminal state", () => {
+  it("supports completed_with_errors and the backend result payload", () => {
     const progress = normalizeImportProgress({
-      progress_id: "dd5af28b-c5c4-4793-b708-89998ff32125",
+      id: 28,
+      import_type: "personnel_zip",
+      total_rows: 4,
+      imported_rows: 2,
+      failed_rows: 2,
+      skipped_rows: 0,
+      status: "completed_with_errors",
+      progress_percent: 100,
+      result: { success: false, message: "دو تصویر ناموفق بود." },
+    });
+
+    expect(progress?.percent).toBe(100);
+    expect(progress?.processedItems).toBe(4);
+    expect(progress?.isTerminal).toBe(true);
+    expect(progress?.result?.message).toBe("دو تصویر ناموفق بود.");
+    expect(getImportProgressLabel(progress)).toContain("بعضی موارد");
+  });
+
+  it("keeps compatibility with the older frontend contract", () => {
+    const progress = normalizeImportProgress({
+      progress_id: "legacy-id",
       status: "completed",
       phase: "completed",
       percent: 140,
@@ -58,6 +74,7 @@ describe("import progress normalization", () => {
       total_items: "4",
     });
 
+    expect(progress?.progressId).toBe("legacy-id");
     expect(progress?.percent).toBe(100);
     expect(progress?.processedItems).toBe(0);
     expect(progress?.totalItems).toBe(4);
@@ -65,9 +82,7 @@ describe("import progress normalization", () => {
   });
 
   it("rejects responses without a progress id", () => {
-    expect(
-      normalizeImportProgress({ status: "running", percent: 30 }),
-    ).toBeNull();
+    expect(normalizeImportProgress({ status: "running", percent: 30 })).toBeNull();
     expect(normalizeImportProgress(null)).toBeNull();
   });
 });
