@@ -268,7 +268,7 @@ const FILTER_FIELD_LABELS: Record<string, string> = {
   middle_detections: "ترددهای میانی",
   last_detection: "آخرین تردد",
   first_last_span_time: "کارکرد خام",
-  net_worked_time: "کارکرد خالص",
+  net_worked_time: "کارکرد خالص مجاز",
   net_worked_time_with_overtime: "خالص با اضافه‌کاری",
   delay_minutes: "تأخیر",
   early_leave_minutes: "خروج زودهنگام",
@@ -1189,7 +1189,7 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
       clockColumn("last_detection", "آخرین تردد"),
 
       durationColumn("first_last_span_time", "کارکرد خام", "#0ea5e9"),
-      durationColumn("net_worked_time", "کارکرد خالص", "#16a34a"),
+      durationColumn("net_worked_time", "کارکرد خالص مجاز", "#16a34a"),
       durationColumn("net_worked_time_with_overtime", "خالص با اضافه‌کاری", "#7c3aed", 155),
       durationColumn("delay_minutes", "تأخیر", "#dc2626", 105),
       durationColumn("early_leave_minutes", "خروج زودهنگام", "#ea580c", 135),
