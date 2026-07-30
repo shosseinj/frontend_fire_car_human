@@ -235,7 +235,7 @@ export default function StaticVideoModal({
             <p className={styles.description}>
               {mode === "create"
                 ? "فایل ویدیو و در صورت نیاز پردازش‌های هوش مصنوعی آن را تنظیم کنید."
-                : "فایل، نام و تنظیمات source پردازشی این ویدیو را مدیریت کنید."}
+                : "نام، پخش تکراری و تنظیمات source پردازشی این ویدیو را مدیریت کنید."}
             </p>
           </div>
           <button type="button" className={styles.closeButton} onClick={onClose} aria-label="بستن">×</button>
@@ -243,7 +243,7 @@ export default function StaticVideoModal({
 
         <form className={`${styles.form} ${styles.cameraForm} ${styles.staticVideoForm}`} onSubmit={handleSubmit}>
           <div className={styles.cameraTabs} role="tablist" aria-label="بخش‌های فرم ویدیوی ثابت">
-            {tabButton("details", "🎬", "مشخصات و فایل")}
+            {tabButton("details", "🎬", mode === "create" ? "مشخصات و فایل" : "مشخصات")}
             {tabButton("ai", "🧠", "هوش مصنوعی")}
           </div>
 
@@ -253,7 +253,9 @@ export default function StaticVideoModal({
                 <div className={styles.sectionHeader}>
                   <h3 className={styles.sectionTitle}>مشخصات ویدیوی ثابت</h3>
                   <p className={styles.sectionDescription}>
-                    ابتدا فایل را انتخاب کنید. تنظیم source هوش مصنوعی در تب بعدی اختیاری است.
+                    {mode === "create"
+                      ? "ابتدا فایل را انتخاب کنید. تنظیم source هوش مصنوعی در تب بعدی اختیاری است."
+                      : "نام، وضعیت پخش تکراری و source هوش مصنوعی ویدیوی فعلی را ویرایش کنید."}
                   </p>
                 </div>
 
@@ -285,31 +287,28 @@ export default function StaticVideoModal({
                       </label>
                     )}
 
-                    <label className={`${styles.cameraFieldLabel} ${styles.cameraFieldFull}`}>
-                      <span>
-                        {mode === "edit" ? "فایل جایگزین" : "فایل ویدیو"}
-                        {mode === "create" && <span className={styles.required}> *</span>}
-                      </span>
-                      <input
-                        className={`${styles.input} ${styles.cameraFieldControl} ${styles.cameraFileInput}`}
-                        type="file"
-                        accept=".mp4,.avi,.mov,.mkv,.m4v,.webm,video/*"
-                        onChange={(event) =>
-                          setForm((current) => ({
-                            ...current,
-                            file: event.target.files?.[0] ?? null,
-                          }))
-                        }
-                        disabled={loading}
-                      />
-                      <span className={styles.fieldHint} dir="ltr">
-                        {form.file
-                          ? `${form.file.name} — ${(form.file.size / (1024 * 1024)).toFixed(2)} MB`
-                          : mode === "edit"
-                            ? "بدون تغییر فایل فعلی"
+                    {mode === "create" && (
+                      <label className={`${styles.cameraFieldLabel} ${styles.cameraFieldFull}`}>
+                        <span>فایل ویدیو <span className={styles.required}> *</span></span>
+                        <input
+                          className={`${styles.input} ${styles.cameraFieldControl} ${styles.cameraFileInput}`}
+                          type="file"
+                          accept=".mp4,.avi,.mov,.mkv,.m4v,.webm,video/*"
+                          onChange={(event) =>
+                            setForm((current) => ({
+                              ...current,
+                              file: event.target.files?.[0] ?? null,
+                            }))
+                          }
+                          disabled={loading}
+                        />
+                        <span className={styles.fieldHint} dir="ltr">
+                          {form.file
+                            ? `${form.file.name} — ${(form.file.size / (1024 * 1024)).toFixed(2)} MB`
                             : "No file selected"}
-                      </span>
-                    </label>
+                        </span>
+                      </label>
+                    )}
 
                     <label className={styles.cameraFieldLabel}>
                       <span>نوع منبع</span>
@@ -321,24 +320,22 @@ export default function StaticVideoModal({
                       />
                     </label>
 
-                    {mode === "create" && (
-                      <div className={styles.cameraFieldFull}>
-                        <label className={styles.cameraInlineToggle}>
-                          <input
-                            type="checkbox"
-                            checked={form.loop}
-                            onChange={(event) =>
-                              setForm((current) => ({ ...current, loop: event.target.checked }))
-                            }
-                            disabled={loading}
-                          />
-                          <span>پس از پایان، ویدیو از ابتدا دوباره پخش شود</span>
-                        </label>
-                        <span className={styles.fieldHint}>
-                          این گزینه مقدار loop را برای پردازش پیوسته ویدیوی ثابت فعال می‌کند.
-                        </span>
-                      </div>
-                    )}
+                    <div className={styles.cameraFieldFull}>
+                      <label className={styles.cameraInlineToggle}>
+                        <input
+                          type="checkbox"
+                          checked={form.loop}
+                          onChange={(event) =>
+                            setForm((current) => ({ ...current, loop: event.target.checked }))
+                          }
+                          disabled={loading}
+                        />
+                        <span>پس از پایان، ویدیو از ابتدا دوباره پخش شود</span>
+                      </label>
+                      <span className={styles.fieldHint}>
+                        این گزینه مقدار loop را برای پردازش پیوسته ویدیوی ثابت فعال می‌کند.
+                      </span>
+                    </div>
                   </div>
                 </div>
               </section>
@@ -355,7 +352,7 @@ export default function StaticVideoModal({
 
                 <div className={styles.cameraAiToolbar}>
                   <label className={styles.cameraAiMasterToggle}>
-                    <span>source پس از ایجاد فعال باشد</span>
+                    <span>source پس از ذخیره فعال باشد</span>
                     <input
                       type="checkbox"
                       checked={sourceOptions.enabled}

@@ -61,10 +61,25 @@ const parseFormJson = <T extends object,>(formData: FormData, key: string, fallb
 
 
 const normalizeComparableSourceUri = (value: string): string =>
-  value.trim().replace(/\\/g, "/").replace(/\/+$/, "").toLocaleLowerCase("en-US");
+  (() => {
+    const normalized = value.trim();
+    if (/^rtsps?:\/\//i.test(normalized)) {
+      try {
+        const url = new URL(normalized);
+        const port = url.port ? `:${url.port}` : "";
+        return `${url.protocol}//${url.hostname}${port}${url.pathname}`
+          .replace(/\/+$/, "")
+          .toLocaleLowerCase("en-US");
+      } catch {
+        // Fall through to path-style normalization for malformed legacy rows.
+      }
+    }
+    return normalized.replace(/\\/g, "/").replace(/\/+$/, "").toLocaleLowerCase("en-US");
+  })();
 
 const sourceMatchesStaticVideo = (source: ProcessingSource, video: StaticVideoResponse): boolean => {
   if (source.type !== "static-video") return false;
+  if (source.staticVideoApiId) return source.staticVideoApiId === String(video.id);
   const videoUri = normalizeComparableSourceUri(video.source_uri);
   return [source.sourceUri, source.runtimeSourceId, source.displaySourceUri]
     .some((value) => Boolean(value && normalizeComparableSourceUri(value) === videoUri));
@@ -79,10 +94,11 @@ const sourceMatchesCamera = (source: ProcessingSource, camera: CameraResponse): 
   const sourceUris = new Set(
     [source.sourceUri, source.runtimeSourceId, source.displaySourceUri]
       .filter((value): value is string => Boolean(value?.trim()))
-      .map((value) => value.trim()),
+      .map(normalizeComparableSourceUri),
   );
   return source.name === camera.camera_name
-    && [camera.url, camera.source_id].some((value) => sourceUris.has(value.trim()));
+    && [camera.url, camera.source_id]
+      .some((value) => sourceUris.has(normalizeComparableSourceUri(value)));
 };
 
 
@@ -291,8 +307,10 @@ export default function CamerasPage() {
       frameWidth,
       frameHeight,
       sourceType: "static_video" as const,
+      loop: videoRecord.loop,
       metadata: {
         ...(existing?.metadata ?? {}),
+        static_video_id: videoRecord.id,
         static_video_source_uri: videoRecord.source_uri,
       },
     };
@@ -321,6 +339,7 @@ export default function CamerasPage() {
       frameWidth,
       frameHeight,
       sourceType: "static_video",
+      loop: videoRecord.loop,
       metadata: mediaPatch.metadata,
       locked: false,
     };
@@ -554,14 +573,12 @@ export default function CamerasPage() {
     if (!name) throw new Error("نام ویدیوی ثابت الزامی است");
 
     const existingSource = processingSources.find((source) => sourceMatchesStaticVideo(source, editingStaticVideo));
-    const payload = new FormData();
-    payload.set("name", name);
-    const replacementFile = formData.get("file");
-    if (replacementFile instanceof File && replacementFile.size > 0) {
-      payload.set("file", replacementFile);
-    }
-
-    const response = await authFetch(URLs.fastapi.staticVideoBySourceUri(editingStaticVideo.source_uri), { method: "PATCH", body: payload });
+    const loop = formData.get("loop") === "true";
+    const response = await authFetch(URLs.fastapi.staticVideoById(editingStaticVideo.id), {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, loop }),
+    });
     if (!response.ok) throw await readApiResponseError(response, "خطا در ویرایش ویدیوی ثابت");
 
     const updatedPayload: unknown = await response.json().catch(() => null);
@@ -622,7 +639,7 @@ export default function CamerasPage() {
     const confirmed = await confirmApp(`آیا از حذف ویدیوی ثابت «${video.name}» اطمینان دارید؟ فایل و رکورد منبع حذف می‌شوند.`, "تأیید حذف ویدیوی ثابت");
     if (!confirmed) return;
 
-    const response = await authFetch(URLs.fastapi.staticVideoBySourceUri(video.source_uri), {
+    const response = await authFetch(URLs.fastapi.staticVideoById(video.id), {
       method: "DELETE",
     });
     if (!response.ok) {
@@ -872,7 +889,10 @@ export default function CamerasPage() {
   );
 
   const cameraDataVersion = useMemo(() => cameras.map((camera) => `${camera.id}:${camera.updated_at_utc}`).join("|"), [cameras]);
-  const staticVideoDataVersion = useMemo(() => staticVideos.map((video) => `${video.source_uri}:${video.name}`).join("|"), [staticVideos]);
+  const staticVideoDataVersion = useMemo(
+    () => staticVideos.map((video) => `${video.id}:${video.name}:${video.loop ? 1 : 0}:${video.processing_status}`).join("|"),
+    [staticVideos],
+  );
 
   const isCameraTable = activeTable === "cameras";
   const activeCount = isCameraTable ? cameras.length : staticVideos.length;
@@ -1042,7 +1062,7 @@ export default function CamerasPage() {
                   dataVersion={staticVideoDataVersion}
                   columns={staticVideoColumns}
                   title=""
-                  getRowId={(row) => row.source_uri}
+                  getRowId={(row) => row.id}
                   loading={loading}
                   lang="fa"
                   showGridWhenEmpty={true}

@@ -1,29 +1,19 @@
 "use client";
 
-import dynamic from "next/dynamic";import { useState, useEffect } from "react";
+import dynamic from "next/dynamic";
+import { useState, useEffect } from "react";
 import Layout from "../components/layout/Layout";
 import PersonCard from "../components/panels/PersonCard";
 import { useDetections, type DetectionPerson } from "../components/hooks/useDetections";
 import { useEffectiveConfidenceThresholds } from "../components/hooks/useEffectiveConfidenceThresholds";
-import {
-  beginDetectionStoreMutation,
-  completeDetectionStoreMutation,
-  rollbackDetectionStoreMutation,
-  type Detection,
-  type DetectionMutationToken,
-} from "../components/hooks/useVideoStream";
+import { beginDetectionStoreMutation, completeDetectionStoreMutation, rollbackDetectionStoreMutation, type Detection, type DetectionMutationToken } from "../components/hooks/useVideoStream";
 import { useTheme } from "../providers/ThemeProvider";
 import { useRouter } from "next/navigation";
 import { URLs } from "../config/urls";
 import { authFetch } from "../providers/AuthProvider";
 import ComboBox from "../components/ui/ComboBox";
 import { alertInfo } from "../utils/alerts";
-import {
-  buildDetectionPatchFromLogResponse,
-  buildLogCategoryUpdatePayload,
-  buildOptimisticDetectionPatch,
-  updateLogPerson,
-} from "../utils/logReclassification";
+import { buildDetectionPatchFromLogResponse, buildLogCategoryUpdatePayload, buildOptimisticDetectionPatch, updateLogPerson } from "../utils/logReclassification";
 import { formatConfidenceThreshold } from "../utils/logConfidence";
 import { resolvePersonSelection } from "../utils/logPersonSelection";
 
@@ -48,11 +38,9 @@ type DragPayload = {
   category: LogCategory;
 };
 
-const isLogCategory = (value: unknown): value is LogCategory =>
-  value === "left" || value === "middle" || value === "right";
+const isLogCategory = (value: unknown): value is LogCategory => value === "left" || value === "middle" || value === "right";
 
-const isManualTarget = (value: LogCategory): value is ManualTarget =>
-  value !== "middle";
+const isManualTarget = (value: LogCategory): value is ManualTarget => value !== "middle";
 
 const parseDragPayload = (rawValue: string): DragPayload => {
   const parsed: unknown = JSON.parse(rawValue);
@@ -61,12 +49,7 @@ const parseDragPayload = (rawValue: string): DragPayload => {
   }
 
   const payload = parsed as Partial<DragPayload>;
-  if (
-    !payload.person ||
-    typeof payload.person !== "object" ||
-    typeof payload.person.id !== "number" ||
-    !isLogCategory(payload.category)
-  ) {
+  if (!payload.person || typeof payload.person !== "object" || typeof payload.person.id !== "number" || !isLogCategory(payload.category)) {
     throw new Error("اطلاعات کارت کشیده‌شده ناقص است.");
   }
 
@@ -83,14 +66,7 @@ export default function LogsPage() {
   const { theme } = useTheme();
   const router = useRouter();
 
-  const {
-    leftLogs,
-    middleLogs,
-    rightLogs,
-    isLoading,
-    error: logsError,
-    refresh: refreshLogs,
-  } = useDetections();
+  const { leftLogs, middleLogs, rightLogs, isLoading, error: logsError, refresh: refreshLogs } = useDetections();
   const { thresholds } = useEffectiveConfidenceThresholds(null);
   const [activeTab, setActiveTab] = useState<LogCategory | "all">("all");
   const [isDragging, setIsDragging] = useState(false);
@@ -109,22 +85,14 @@ export default function LogsPage() {
     targetCategory: LogCategory;
   } | null>(null);
 
-  const handlePersonClick = (
-    personName: string,
-    logId?: number,
-    personnelId?: number,
-  ) => {
+  const handlePersonClick = (personName: string, logId?: number, personnelId?: number) => {
     const params = new URLSearchParams();
     if (logId) params.set("logId", logId.toString());
     if (personnelId) params.set("personnel_id", personnelId.toString());
-    router.push(
-      `/person/${encodeURIComponent(personName)}${params.toString() ? `?${params.toString()}` : ""}`,
-    );
+    router.push(`/person/${encodeURIComponent(personName)}${params.toString() ? `?${params.toString()}` : ""}`);
   };
 
-  const handleShowDetails = (
-    person: React.ComponentProps<typeof PersonCard>["person"],
-  ) => {
+  const handleShowDetails = (person: React.ComponentProps<typeof PersonCard>["person"]) => {
     // LogDetailModal owns GET /api/v1/logs/{log_id}, including loading, retry, and media hydration.
     setSelectedLogDetail(person as DetectionLog);
   };
@@ -163,18 +131,13 @@ export default function LogsPage() {
     e.dataTransfer.dropEffect = "move";
   };
 
-  const handleDrop = async (
-    e: React.DragEvent,
-    targetCategory: ManualTarget,
-  ) => {
+  const handleDrop = async (e: React.DragEvent, targetCategory: ManualTarget) => {
     e.preventDefault();
     setIsDragging(false);
 
     let mutationToken: DetectionMutationToken | null = null;
     try {
-      const { person, category: sourceCategory } = parseDragPayload(
-        e.dataTransfer.getData("text/plain"),
-      );
+      const { person, category: sourceCategory } = parseDragPayload(e.dataTransfer.getData("text/plain"));
 
       if (sourceCategory === targetCategory) {
         setDraggedItem(null);
@@ -199,10 +162,7 @@ export default function LogsPage() {
           personnelId: null,
         }),
       );
-      const updated = await updateLogPerson(
-        person.id,
-        buildLogCategoryUpdatePayload("unknown"),
-      );
+      const updated = await updateLogPerson(person.id, buildLogCategoryUpdatePayload("unknown"));
       completeDetectionStoreMutation(
         mutationToken,
         buildDetectionPatchFromLogResponse(updated, {
@@ -216,11 +176,7 @@ export default function LogsPage() {
     } catch (error) {
       rollbackDetectionStoreMutation(mutationToken);
       console.error("Drop error:", error);
-      setDragError(
-        error instanceof Error && error.message
-          ? error.message
-          : "خطا در به‌روزرسانی تشخیص.",
-      );
+      setDragError(error instanceof Error && error.message ? error.message : "خطا در به‌روزرسانی تشخیص.");
       setDraggedItem(null);
     }
   };
@@ -263,10 +219,7 @@ export default function LogsPage() {
       setIsPersonnelLoading(true);
       setPersonnelLoadError(null);
       try {
-        const response = await authFetch(
-          `${URLs.fastapi.personnel}/?skip=0&limit=1000`,
-          { cache: "no-store" },
-        );
+        const response = await authFetch(`${URLs.fastapi.personnel}/?skip=0&limit=1000`, { cache: "no-store" });
         if (!response.ok) {
           throw new Error(`خطا در دریافت لیست پرسنل (${response.status})`);
         }
@@ -277,11 +230,7 @@ export default function LogsPage() {
         setPersonnelList(data as Personnel[]);
       } catch (error) {
         console.error("Failed to load personnel for log reassignment:", error);
-        setPersonnelLoadError(
-          error instanceof Error && error.message
-            ? error.message
-            : "خطا در دریافت لیست پرسنل.",
-        );
+        setPersonnelLoadError(error instanceof Error && error.message ? error.message : "خطا در دریافت لیست پرسنل.");
       } finally {
         setIsPersonnelLoading(false);
       }
@@ -303,7 +252,6 @@ export default function LogsPage() {
         userChangedSelection: userChangedPersonnelSelection,
       })
     : selectedPersonnelId;
-
 
   return (
     <Layout title="📋 گزارشات و لاگ‌ها" subtitle="بررسی دقیق تشخیص‌های چهره بر اساس دقت" showHeader={true} showFooter={true}>
@@ -468,11 +416,7 @@ export default function LogsPage() {
                     backdropFilter: "blur(4px)",
                   }}
                 >
-                  <span style={{ background: "rgba(0,0,0,0.7)", padding: "12px 24px", borderRadius: "12px" }}>
-                    {col.key === "middle"
-                      ? "بخش نامطمئن فقط به‌صورت خودکار تعیین می‌شود"
-                      : "رها کنید"}
-                  </span>
+                  <span style={{ background: "rgba(0,0,0,0.7)", padding: "12px 24px", borderRadius: "12px" }}>{col.key === "middle" ? "بخش نامطمئن فقط به‌صورت خودکار تعیین می‌شود" : "رها کنید"}</span>
                 </div>
               )}
 
@@ -544,7 +488,7 @@ export default function LogsPage() {
                         transform: draggedItem?.id === person.id ? "scale(0.95)" : "scale(1)",
                       }}
                     >
-                      <PersonCard person={person} onClick={handlePersonClick} onShowDetails={handleShowDetails} scale={0.9} imageWidth={160} />
+                      <PersonCard person={person} onClick={handlePersonClick} onShowDetails={handleShowDetails} scale={0.9} imageWidth={240} />
                     </div>
                   ))
                 )}
@@ -570,14 +514,7 @@ export default function LogsPage() {
         })}
       </div>
 
-      {selectedLogDetail && (
-        <LogDetailModal
-          isOpen
-          log={selectedLogDetail}
-          onClose={handleCloseDetails}
-          title="جزئیات کامل لاگ"
-        />
-      )}
+      {selectedLogDetail && <LogDetailModal isOpen log={selectedLogDetail} onClose={handleCloseDetails} title="جزئیات کامل لاگ" />}
 
       {/* National Code Modal */}
       {showNationalCodeModal && pendingDrop && (
@@ -654,9 +591,7 @@ export default function LogsPage() {
                     return;
                   }
 
-                  const selectedPerson = personnelList.find(
-                    (p) => p.id === effectiveSelectedPersonnelId,
-                  );
+                  const selectedPerson = personnelList.find((p) => p.id === effectiveSelectedPersonnelId);
                   if (!selectedPerson) return;
 
                   setIsConfirmingDrop(true);
@@ -673,13 +608,7 @@ export default function LogsPage() {
                     }),
                   );
                   try {
-                    const updated = await updateLogPerson(
-                      pendingDrop.person.id,
-                      buildLogCategoryUpdatePayload(
-                        "known",
-                        selectedPerson.national_code,
-                      ),
-                    );
+                    const updated = await updateLogPerson(pendingDrop.person.id, buildLogCategoryUpdatePayload("known", selectedPerson.national_code));
                     completeDetectionStoreMutation(
                       mutationToken,
                       buildDetectionPatchFromLogResponse(updated, {
@@ -693,11 +622,7 @@ export default function LogsPage() {
                   } catch (err) {
                     rollbackDetectionStoreMutation(mutationToken);
                     console.error("Modal submit error:", err);
-                    setDragError(
-                      err instanceof Error && err.message
-                        ? err.message
-                        : "خطا در ثبت انتخاب.",
-                    );
+                    setDragError(err instanceof Error && err.message ? err.message : "خطا در ثبت انتخاب.");
                   } finally {
                     setIsConfirmingDrop(false);
                     setShowNationalCodeModal(false);
@@ -713,14 +638,8 @@ export default function LogsPage() {
                   color: "white",
                   border: "none",
                   borderRadius: "6px",
-                  cursor:
-                    isConfirmingDrop || isPersonnelLoading || personnelLoadError
-                      ? "not-allowed"
-                      : "pointer",
-                  opacity:
-                    isConfirmingDrop || isPersonnelLoading || personnelLoadError
-                      ? 0.65
-                      : 1,
+                  cursor: isConfirmingDrop || isPersonnelLoading || personnelLoadError ? "not-allowed" : "pointer",
+                  opacity: isConfirmingDrop || isPersonnelLoading || personnelLoadError ? 0.65 : 1,
                 }}
               >
                 {isConfirmingDrop ? "در حال ثبت..." : "تأیید"}

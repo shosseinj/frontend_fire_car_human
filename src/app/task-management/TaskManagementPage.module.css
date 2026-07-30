@@ -620,6 +620,41 @@
   transition: opacity 150ms ease, transform 150ms ease, background 150ms ease;
 }
 
+.sourceStateButton {
+  position: absolute;
+  top: 10px;
+  left: 50px;
+  z-index: 3;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, #22c55e 28%, var(--tm-border));
+  border-radius: 10px;
+  color: #16a34a;
+  background: color-mix(in srgb, var(--tm-surface-solid) 92%, transparent);
+  cursor: pointer;
+  opacity: 0.88;
+  transition: opacity 150ms ease, background 150ms ease, border-color 150ms ease;
+}
+
+.sourceStateButton[data-enabled="true"] {
+  border-color: color-mix(in srgb, #f59e0b 30%, var(--tm-border));
+  color: #d97706;
+}
+
+.sourceStateButton:hover:not(:disabled),
+.sourceStateButton:focus-visible {
+  opacity: 1;
+  background: color-mix(in srgb, currentColor 10%, var(--tm-surface-solid));
+}
+
+.sourceStateButton:disabled,
+.deleteCardButton:disabled {
+  cursor: wait;
+  opacity: 0.55;
+}
+
 .taskCard:hover .deleteCardButton,
 .deleteCardButton:focus-visible {
   opacity: 1;

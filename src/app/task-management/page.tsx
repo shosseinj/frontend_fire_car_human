@@ -20,6 +20,7 @@ import {
   createProcessingSourceTaskConfig,
   deleteProcessingSource,
   fetchTaskManagementWorkspace,
+  setProcessingSourceEnabled,
   updateProcessingSourceTaskConfig,
 } from "./lib/taskManagementApi";
 import styles from "./TaskManagementPage.module.css";
@@ -74,6 +75,7 @@ export default function TaskManagementPage() {
   const [sourceError, setSourceError] = useState("");
   const [editingTask, setEditingTask] = useState<TaskItem | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [changingSourceIds, setChangingSourceIds] = useState<Set<string>>(() => new Set());
   const [selectedTaskIds, setSelectedTaskIds] = useState<Set<string>>(() => new Set());
 
   const tasks = useMemo(
@@ -161,6 +163,43 @@ export default function TaskManagementPage() {
 
   const toggleSelectAll = () => {
     setSelectedTaskIds(allTasksSelected ? new Set() : new Set(tasks.map((task) => task.id)));
+  };
+
+  const toggleSourceEnabled = async (source: ProcessingSource) => {
+    const nextEnabled = !source.enabled;
+    if (!nextEnabled) {
+      const confirmed = await confirmApp(
+        `source «${source.name}» غیرفعال شود؟ پردازش و دریافت فریم آن تا فعال‌سازی دوباره متوقف می‌شود.`,
+        "غیرفعال‌سازی source",
+      );
+      if (!confirmed) return;
+    }
+
+    setChangingSourceIds((current) => new Set(current).add(source.id));
+    try {
+      const updated = await setProcessingSourceEnabled(source, nextEnabled);
+      setSources((current) => replaceSource(current, updated));
+      setCandidates((current) => current.map((candidate) =>
+        candidate.source?.id === updated.id
+          ? { ...candidate, source: updated }
+          : candidate,
+      ));
+      toastSuccess(
+        nextEnabled ? "source با موفقیت فعال شد." : "source با موفقیت غیرفعال شد.",
+        nextEnabled ? "فعال‌سازی موفق" : "غیرفعال‌سازی موفق",
+      );
+    } catch (error) {
+      toastApiError(
+        error,
+        nextEnabled ? "خطا در فعال‌سازی source" : "خطا در غیرفعال‌سازی source",
+      );
+    } finally {
+      setChangingSourceIds((current) => {
+        const next = new Set(current);
+        next.delete(source.id);
+        return next;
+      });
+    }
   };
 
   const removeSelectedTasks = async () => {
@@ -325,18 +364,25 @@ export default function TaskManagementPage() {
           )}
 
           <section className={styles.taskGrid} aria-label="کارت‌های منابع پردازشی">
-            {tasks.map((task, index) => (
-              <TaskCard
-                key={task.id}
-                task={task}
-                taskNumber={index + 1}
-                source={task.sourceId ? sources.find((source) => matchesProcessingSourceIdentifier(source, task.sourceId)) : undefined}
-                onOpen={() => setEditingTask(task)}
-                onDelete={() => void removeTask(task)}
-                selected={selectedTaskIds.has(task.id)}
-                onSelect={(selected) => toggleTaskSelection(task.id, selected)}
-              />
-            ))}
+            {tasks.map((task, index) => {
+              const source = task.sourceId
+                ? sources.find((item) => matchesProcessingSourceIdentifier(item, task.sourceId))
+                : undefined;
+              return (
+                <TaskCard
+                  key={task.id}
+                  task={task}
+                  taskNumber={index + 1}
+                  source={source}
+                  onOpen={() => setEditingTask(task)}
+                  onDelete={() => void removeTask(task)}
+                  onToggleEnabled={source ? () => void toggleSourceEnabled(source) : undefined}
+                  statusChanging={Boolean(source && changingSourceIds.has(source.id))}
+                  selected={selectedTaskIds.has(task.id)}
+                  onSelect={(selected) => toggleTaskSelection(task.id, selected)}
+                />
+              );
+            })}
 
             <button type="button" className={styles.addCard} onClick={addTask} aria-label="افزودن منبع پردازشی جدید">
               <span className={styles.addIcon}><Plus size={38} /></span>

@@ -6,12 +6,7 @@ import PersonPanel from "./components/panels/PersonPanel";
 import VideoPlayer from "./components/video/VideoPlayer";
 import Layout from "./components/layout/Layout";
 import { useDetections, type DetectionPerson } from "./components/hooks/useDetections";
-import {
-  beginDetectionStoreMutation,
-  completeDetectionStoreMutation,
-  rollbackDetectionStoreMutation,
-  type Detection,
-} from "./components/hooks/useVideoStream";
+import { beginDetectionStoreMutation, completeDetectionStoreMutation, rollbackDetectionStoreMutation, type Detection } from "./components/hooks/useVideoStream";
 import { useEffectiveConfidenceThresholds } from "./components/hooks/useEffectiveConfidenceThresholds";
 import CameraSelector from "./components/ui/CameraSelector";
 import ComboBox from "./components/ui/ComboBox";
@@ -19,12 +14,7 @@ import { URLs } from "./config/urls";
 import { authFetch } from "./providers/AuthProvider";
 import { toastError, toastInfo, toastSuccess } from "./utils/alerts";
 import { formatConfidenceThreshold, type LogCategory } from "./utils/logConfidence";
-import {
-  buildDetectionPatchFromLogResponse,
-  buildLogCategoryUpdatePayload,
-  buildOptimisticDetectionPatch,
-  updateLogPerson,
-} from "./utils/logReclassification";
+import { buildDetectionPatchFromLogResponse, buildLogCategoryUpdatePayload, buildOptimisticDetectionPatch, updateLogPerson } from "./utils/logReclassification";
 import { matchLogPersonToPersonnel } from "./utils/logPersonSelection";
 import { fetchSourceVideoRecords } from "./services/sourceVideoApi";
 import styles from "./Dashboard.module.css";
@@ -77,9 +67,7 @@ export default function Home() {
           const validCameras = parsed
             .filter((id): id is string => typeof id === "string")
             .flatMap((savedId) => {
-              const camera = availableCameras.find(
-                (item) => item.id === savedId || item.wsId === savedId,
-              );
+              const camera = availableCameras.find((item) => item.id === savedId || item.wsId === savedId);
               return camera ? [camera.id] : [];
             });
           setSelectedCameraIds(validCameras.length > 0 ? [...new Set(validCameras)] : [availableCameras[0].id]);
@@ -101,18 +89,13 @@ export default function Home() {
     try {
       setIsLoadingCameras(true);
       setCameraError(null);
-      const data = (await fetchSourceVideoRecords({ cache: "no-store" })).filter(
-        (source) => source.enabled,
-      );
+      const data = (await fetchSourceVideoRecords({ cache: "no-store" })).filter((source) => source.enabled);
       if (data.length > 0) {
         const selectorCameras = data.map((source) => ({
           id: String(source.id),
           wsId: source.source_id,
           name: source.name || `منبع ${source.id}`,
-          location:
-            source.tasks.length > 0
-              ? source.tasks.join("، ")
-              : `${source.frame_width}×${source.frame_height}`,
+          location: source.tasks.length > 0 ? source.tasks.join("، ") : `${source.frame_width}×${source.frame_height}`,
         }));
         setCameras(selectorCameras);
         loadSavedSelections(selectorCameras);
@@ -147,7 +130,9 @@ export default function Home() {
       }
     })();
 
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [fetchCameras]);
 
   useEffect(() => {
@@ -193,17 +178,11 @@ export default function Home() {
     [personnelList],
   );
 
-  const handlePersonClick = (
-    personName: string,
-    logId?: number,
-    personnelId?: number,
-  ) => {
+  const handlePersonClick = (personName: string, logId?: number, personnelId?: number) => {
     const params = new URLSearchParams();
     if (logId) params.set("logId", logId.toString());
     if (personnelId) params.set("personnel_id", personnelId.toString());
-    router.push(
-      `/person/${encodeURIComponent(personName)}${params.toString() ? `?${params.toString()}` : ""}`,
-    );
+    router.push(`/person/${encodeURIComponent(personName)}${params.toString() ? `?${params.toString()}` : ""}`);
   };
 
   const handleCameraSelectionChange = (selectedIds: string[]) => {
@@ -228,12 +207,8 @@ export default function Home() {
     if (moveBusyId !== null) return;
     setMoveBusyId(person.id);
     const classification = target === "left" ? "known" : "unknown";
-    const selectedFullName = target === "left"
-      ? `${selectedPerson?.fname || ""} ${selectedPerson?.lname || ""}`.trim()
-      : undefined;
-    const retainedPersonnelId = target === "left"
-      ? (selectedPerson?.id ?? null)
-      : null;
+    const selectedFullName = target === "left" ? `${selectedPerson?.fname || ""} ${selectedPerson?.lname || ""}`.trim() : undefined;
+    const retainedPersonnelId = target === "left" ? (selectedPerson?.id ?? null) : null;
     const fallback = person as Detection;
     const mutationToken = beginDetectionStoreMutation(
       person.id,
@@ -247,10 +222,7 @@ export default function Home() {
     );
 
     try {
-      const payload = buildLogCategoryUpdatePayload(
-        classification,
-        selectedPerson?.national_code,
-      );
+      const payload = buildLogCategoryUpdatePayload(classification, selectedPerson?.national_code);
       const updated = await updateLogPerson(person.id, payload);
 
       completeDetectionStoreMutation(
@@ -333,7 +305,7 @@ export default function Home() {
                 maxVisibleCards={100}
                 height="100%"
                 scale={0.9}
-                imageWidth={210}
+                imageWidth={245}
                 category="left"
                 draggableCards
                 draggedPersonId={dragState?.person.id}
@@ -380,13 +352,7 @@ export default function Home() {
             ) : selectedCameraCount === 0 ? (
               <div className={styles.emptyVideo}>
                 <span className={styles.emptyVideoIcon}>{cameraError ? "⚠️" : "🎥"}</span>
-                <span>
-                  {cameraError
-                    ? cameraError
-                    : cameras.length > 0
-                      ? "لطفاً حداقل یک دوربین را انتخاب کنید"
-                      : "دوربینی برای نمایش ثبت نشده است"}
-                </span>
+                <span>{cameraError ? cameraError : cameras.length > 0 ? "لطفاً حداقل یک دوربین را انتخاب کنید" : "دوربینی برای نمایش ثبت نشده است"}</span>
                 {cameraError ? (
                   <button className={styles.primaryButton} onClick={() => void fetchCameras()}>
                     تلاش مجدد برای دوربین‌ها
@@ -435,10 +401,7 @@ export default function Home() {
             </div>
           </div>
 
-          <div
-            className={`${styles.unsureFrame} ${dragState ? styles.dropBlocked : ""}`}
-            data-drop-label="بخش نامطمئن فقط به‌صورت خودکار تعیین می‌شود"
-          >
+          <div className={`${styles.unsureFrame} ${dragState ? styles.dropBlocked : ""}`} data-drop-label="بخش نامطمئن فقط به‌صورت خودکار تعیین می‌شود">
             <PersonPanel
               title="لاگ‌های نامطمئن"
               subtitle={`${formatConfidenceThreshold(thresholds.lowLevel)} < اطمینان < ${formatConfidenceThreshold(thresholds.highLevel)}`}

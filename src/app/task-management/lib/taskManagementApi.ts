@@ -31,6 +31,7 @@ export type ProcessingSourceMediaPatch = {
   frameWidth: number;
   frameHeight: number;
   sourceType: "rtsp" | "static_video";
+  loop?: boolean;
   cameraApiId?: string;
   metadata?: Record<string, unknown>;
 };
@@ -178,6 +179,11 @@ const readCameraApiId = (metadata: Record<string, unknown>): string | undefined 
   return normalized && /^[1-9]\d*$/.test(normalized) ? normalized : undefined;
 };
 
+const readPositiveIntegerId = (value: unknown): string | undefined => {
+  const normalized = asString(value);
+  return normalized && /^[1-9]\d*$/.test(normalized) ? normalized : undefined;
+};
+
 const parseSource = (
   value: unknown,
   previews: PreviewSource[],
@@ -201,6 +207,7 @@ const parseSource = (
     id: `source:${sourceApiId}`,
     sourceApiId,
     cameraApiId: readCameraApiId(metadata) ?? current?.cameraApiId,
+    staticVideoApiId: readPositiveIntegerId(value.static_video_id) ?? current?.staticVideoApiId,
     runtimeSourceId: sourceUri ?? displaySourceUri,
     name,
     type: sourceType === "static_video" ? "static-video" : "camera",
@@ -281,6 +288,14 @@ const findStaticVideoSource = (
   sources: ProcessingSource[],
   usedSourceIds: Set<string>,
 ): ProcessingSource | undefined => {
+  const videoId = String(video.id);
+  const idMatch = sources.find((source) =>
+    source.type === "static-video"
+    && !usedSourceIds.has(source.id)
+    && source.staticVideoApiId === videoId,
+  );
+  if (idMatch) return idMatch;
+
   const comparableUri = normalizedComparableUri(video.source_uri);
   const exactMatches = sources.filter((source) =>
     source.type === "static-video"
@@ -330,6 +345,7 @@ export const buildTaskSourceCandidates = (
       frameWidth: camera.width,
       frameHeight: camera.high,
       sourceType: "rtsp",
+      loop: true,
       cameraApiId: String(camera.id),
       metadata: {
         camera_api_id: camera.id,
@@ -359,6 +375,7 @@ export const buildTaskSourceCandidates = (
       frameWidth: source?.frameWidth ?? 640,
       frameHeight: source?.frameHeight ?? 640,
       sourceType: "static_video",
+      loop: video.loop,
       metadata: {
         ...(source?.metadata ?? {}),
         static_video_source_uri: video.source_uri,
@@ -477,6 +494,7 @@ const buildTaskConfigPayload = (
     frame_width: mediaPatch?.frameWidth,
     frame_height: mediaPatch?.frameHeight,
     source_type: mediaPatch?.sourceType,
+    loop: mediaPatch?.loop,
     metadata,
   });
 };
@@ -525,6 +543,7 @@ export const createProcessingSourceTaskConfig = async (
         frameWidth: candidate.frameWidth,
         frameHeight: candidate.frameHeight,
         sourceType: candidate.sourceType,
+        loop: candidate.loop,
         cameraApiId: candidate.cameraApiId,
         metadata: candidate.metadata,
       },
@@ -537,6 +556,7 @@ export const createProcessingSourceTaskConfig = async (
     frameWidth: candidate.frameWidth,
     frameHeight: candidate.frameHeight,
     sourceType: candidate.sourceType,
+    loop: candidate.loop,
     cameraApiId: candidate.cameraApiId,
     metadata: candidate.metadata,
   };
@@ -546,7 +566,7 @@ export const createProcessingSourceTaskConfig = async (
     frame_width: candidate.frameWidth,
     frame_height: candidate.frameHeight,
     source_type: candidate.sourceType,
-    loop: candidate.sourceType === "static_video" ? false : true,
+    loop: candidate.loop ?? (candidate.sourceType === "static_video" ? false : true),
     ...buildTaskConfigPayload(
       candidate.metadata,
       processes,
@@ -582,6 +602,25 @@ export const createProcessingSourceTaskConfig = async (
   const created = parseSource(payload, [], fallback);
   if (!created) throw new Error("پاسخ ایجاد منبع پردازشی معتبر نیست");
   return created;
+};
+
+/** Enable or disable a source through the dedicated backend lifecycle endpoint. */
+export const setProcessingSourceEnabled = async (
+  source: ProcessingSource,
+  enabled: boolean,
+): Promise<ProcessingSource> => {
+  const sourceApiId = requireSourceApiId(source);
+  const endpoint = enabled
+    ? URLs.fastapi.enableSourceById(sourceApiId)
+    : URLs.fastapi.disableSourceById(sourceApiId);
+  const response = await authFetch(endpoint, { method: "POST" });
+  const payload = await readJson(
+    response,
+    enabled ? "خطا در فعال‌سازی منبع پردازشی" : "خطا در غیرفعال‌سازی منبع پردازشی",
+  );
+  const updated = parseSource(payload, [], source);
+  if (!updated) throw new Error("پاسخ تغییر وضعیت منبع پردازشی معتبر نیست");
+  return updated;
 };
 
 /** Delete the source row itself through DELETE /api/v1/sources/{id}. */

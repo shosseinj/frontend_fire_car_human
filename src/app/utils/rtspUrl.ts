@@ -20,6 +20,36 @@ export const emptyRtspConnectionFields = (): RtspConnectionFields => ({
   query: "",
 });
 
+const decodeUrlPart = (value: string): string => {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+};
+
+/** Split a stored RTSP URL back into the editable connection fields. */
+export const parseRtspUrl = (value: string | null | undefined): RtspConnectionFields | null => {
+  const normalized = value?.trim();
+  if (!normalized || !/^rtsps?:\/\//i.test(normalized)) return null;
+
+  try {
+    const url = new URL(normalized);
+    const protocol: RtspProtocol = url.protocol.toLowerCase() === "rtsps:" ? "rtsps" : "rtsp";
+    return {
+      protocol,
+      username: decodeUrlPart(url.username),
+      password: decodeUrlPart(url.password),
+      host: url.hostname,
+      port: url.port || "554",
+      path: url.pathname.replace(/^\/+/, ""),
+      query: url.search.replace(/^\?/, ""),
+    };
+  } catch {
+    return null;
+  }
+};
+
 const normalizeHost = (value: string): string => {
   const host = value.trim();
   if (!host) return "";

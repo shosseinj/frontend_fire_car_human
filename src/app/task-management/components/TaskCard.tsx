@@ -8,11 +8,14 @@ import {
   CircleOff,
   Flame,
   Pencil,
+  Power,
+  PowerOff,
   ScanFace,
   Settings2,
   Trash2,
   Video,
   Check,
+  LoaderCircle,
 } from "lucide-react";
 import VideoPlayer from "../../components/video/VideoPlayer";
 import styles from "../TaskManagementPage.module.css";
@@ -30,6 +33,8 @@ type TaskCardProps = {
   source?: ProcessingSource;
   onOpen: () => void;
   onDelete: () => void;
+  onToggleEnabled?: () => void;
+  statusChanging?: boolean;
   selected: boolean;
   onSelect: (selected: boolean) => void;
 };
@@ -40,6 +45,8 @@ export default function TaskCard({
   source,
   onOpen,
   onDelete,
+  onToggleEnabled,
+  statusChanging = false,
   selected,
   onSelect,
 }: TaskCardProps) {
@@ -149,11 +156,30 @@ export default function TaskCard({
         type="button"
         className={styles.deleteCardButton}
         onClick={onDelete}
+        disabled={statusChanging}
         aria-label={`پاک‌کردن پردازش‌های ${taskNumberLabel}`}
         title="پاک‌کردن تنظیمات پردازشی"
       >
         <Trash2 size={17} />
       </button>
+
+      {source && onToggleEnabled && (
+        <button
+          type="button"
+          className={styles.sourceStateButton}
+          data-enabled={source.enabled ? "true" : "false"}
+          onClick={onToggleEnabled}
+          disabled={statusChanging}
+          aria-label={source.enabled ? `غیرفعال‌کردن ${taskNumberLabel}` : `فعال‌کردن ${taskNumberLabel}`}
+          title={source.enabled ? "غیرفعال‌کردن source" : "فعال‌کردن source"}
+        >
+          {statusChanging
+            ? <LoaderCircle size={17} className={styles.spin} />
+            : source.enabled
+              ? <PowerOff size={17} />
+              : <Power size={17} />}
+        </button>
+      )}
     </article>
   );
 }

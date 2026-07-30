@@ -20,6 +20,7 @@ import {
   buildRtspUrl,
   emptyRtspConnectionFields,
   maskRtspUrl,
+  parseRtspUrl,
   validateRtspConnectionFields,
   type RtspConnectionFields,
 } from "../../utils/rtspUrl";
@@ -121,8 +122,14 @@ const sourceOptionsFromConfig = (source?: ProcessingSource | null): CameraSource
   };
 };
 
-const scheduleStorageKey = (camera?: CameraResponse | null, builtUrl?: string) =>
-  `camera-automation:${camera?.url || builtUrl || "new"}`;
+const scheduleStorageKeys = (camera?: CameraResponse | null, builtUrl?: string): string[] => {
+  const keys = [
+    camera?.id ? `camera-automation:id:${camera.id}` : null,
+    camera?.url ? `camera-automation:${camera.url}` : null,
+    builtUrl ? `camera-automation:${builtUrl}` : null,
+  ];
+  return [...new Set(keys.filter((key): key is string => Boolean(key)))];
+};
 
 export default function CameraModal({
   isOpen,
@@ -161,7 +168,7 @@ export default function CameraModal({
     if (mode === "edit" && camera) {
       setCameraForm({
         name: camera.name,
-        rtsp: emptyRtspConnectionFields(),
+        rtsp: parseRtspUrl(camera.url) ?? emptyRtspConnectionFields(),
         camera_number: camera.camera_number,
         frame_width: camera.frame_width,
         frame_height: camera.frame_height,
@@ -172,7 +179,9 @@ export default function CameraModal({
       setCameraForm(emptyCameraForm());
     }
 
-    const stored = typeof window !== "undefined" ? window.localStorage.getItem(scheduleStorageKey(camera)) : null;
+    const stored = typeof window !== "undefined"
+      ? scheduleStorageKeys(camera).map((key) => window.localStorage.getItem(key)).find(Boolean) ?? null
+      : null;
     if (stored) {
       try { setSchedule({ ...DEFAULT_CAMERA_AUTOMATION_SCHEDULE, ...JSON.parse(stored) }); }
       catch { setSchedule({ ...DEFAULT_CAMERA_AUTOMATION_SCHEDULE }); }
@@ -242,8 +251,9 @@ export default function CameraModal({
       payload.set("source_options", JSON.stringify(sourceOptions));
       payload.set("automation_schedule", JSON.stringify(schedule));
       await onSubmit(payload);
-      const scheduleKey = scheduleStorageKey(camera, builtRtspUrl);
-      window.localStorage.setItem(scheduleKey, JSON.stringify(schedule));
+      scheduleStorageKeys(camera, builtRtspUrl).forEach((key) => {
+        window.localStorage.setItem(key, JSON.stringify(schedule));
+      });
     } catch (error) {
       toastError(error instanceof Error ? error.message : "خطا در ذخیره دوربین", "خطا");
     } finally { setLoading(false); }

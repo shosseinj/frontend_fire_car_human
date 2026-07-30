@@ -3,6 +3,7 @@ import {
   buildRtspUrl,
   emptyRtspConnectionFields,
   maskRtspUrl,
+  parseRtspUrl,
   validateRtspConnectionFields,
 } from "./rtspUrl";
 
@@ -32,6 +33,22 @@ describe("RTSP URL builder", () => {
         path: "live",
       }),
     ).toBe("rtsp://[2001:db8::10]:8554/live");
+  });
+
+  it("hydrates every editable field from an existing RTSP URL", () => {
+    expect(
+      parseRtspUrl(
+        "rtsps://admin%20user:p%40ss@camera.example.com:8554/Streaming/Channels/101?transport=tcp",
+      ),
+    ).toEqual({
+      protocol: "rtsps",
+      username: "admin user",
+      password: "p@ss",
+      host: "camera.example.com",
+      port: "8554",
+      path: "Streaming/Channels/101",
+      query: "transport=tcp",
+    });
   });
 
   it("validates host, credentials, and port", () => {

@@ -1,6 +1,7 @@
 export type StaticVideoProcessingStatus = "queued" | "processing" | "completed" | "failed";
 
 export interface StaticVideoResponse {
+  id: number;
   source_uri: string;
   name: string;
   source_type: "static_video";
@@ -46,7 +47,9 @@ const readProcessingStatus = (value: unknown): StaticVideoProcessingStatus =>
 
 export const parseStaticVideoResponse = (value: unknown): StaticVideoResponse | null => {
   if (!isRecord(value)) return null;
+  const id = Number(value.id);
   if (
+    !Number.isInteger(id) || id <= 0 ||
     typeof value.source_uri !== "string" ||
     typeof value.name !== "string" ||
     value.source_type !== "static_video"
@@ -57,6 +60,7 @@ export const parseStaticVideoResponse = (value: unknown): StaticVideoResponse | 
   const attempts = Number(value.processing_attempts);
 
   return {
+    id,
     source_uri: value.source_uri,
     name: value.name,
     source_type: "static_video",

@@ -53,6 +53,8 @@ export type ProcessingSource = {
   id: string;
   /** Numeric camera record identifier when this source belongs to a camera. */
   cameraApiId?: string;
+  /** Numeric static-video record identifier when this source belongs to an uploaded video. */
+  staticVideoApiId?: string;
   /** Numeric source table identifier used by PATCH /api/v1/sources/{id}. */
   sourceApiId?: string;
   /** Runtime source key returned by the source registry. */
@@ -84,6 +86,7 @@ export type TaskSourceCandidate = {
   frameWidth: number;
   frameHeight: number;
   sourceType: "rtsp" | "static_video";
+  loop?: boolean;
   cameraApiId?: string;
   metadata: Record<string, unknown>;
   /** Existing source row, if the media has already been registered. */
