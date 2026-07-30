@@ -15,15 +15,16 @@ export type TimesheetReportSourceRow = {
   raw_worked_time: string | null;
   net_worked_time: string | null;
   net_worked_time_with_overtime: string | null;
-  delay_minutes: string;
-  early_leave_minutes: string;
-  overtime_minutes: string;
-  in_between_absence_minutes: string;
-  total_absence_time: string;
-  earned_leave_minutes: string;
-  sick_leave_minutes: string;
-  unpaid_leave_minutes: string;
-  mission_minutes: string;
+  delay_minutes: string | null;
+  early_leave_minutes: string | null;
+  overtime_minutes: string | null;
+  illegal_presence_minutes: string | null;
+  in_between_absence_minutes: string | null;
+  total_absence_time: string | null;
+  earned_leave_minutes: string | null;
+  sick_leave_minutes: string | null;
+  unpaid_leave_minutes: string | null;
+  mission_minutes: string | null;
 };
 
 export type TimesheetReportMetadata = {
@@ -55,6 +56,7 @@ type ReportDailyRow = {
   delay: string;
   earlyLeave: string;
   overtime: string;
+  illegalPresence: string;
   inBetweenAbsence: string;
   totalAbsence: string;
   earnedLeave: string;
@@ -70,6 +72,7 @@ type ReportTotals = {
   delay: number;
   earlyLeave: number;
   overtime: number;
+  illegalPresence: number;
   inBetweenAbsence: number;
   totalAbsence: number;
   earnedLeave: number;
@@ -141,6 +144,7 @@ const EXCEL_HEADERS = [
   "تأخیر",
   "خروج زودهنگام",
   "اضافه‌کاری",
+  "حضور غیرمجاز",
   "غیبت بین ترددها",
   "مجموع غیبت",
   "مرخصی استحقاقی ساعتی",
@@ -150,7 +154,8 @@ const EXCEL_HEADERS = [
 ] as const;
 
 const EXCEL_COLUMN_WIDTHS = [
-  15, 13, 19, 38, 13, 48, 13, 18, 18, 22, 15, 19, 17, 21, 18, 24, 24, 26, 21,
+  15, 13, 19, 38, 13, 48, 13, 18, 18, 22, 15, 19, 17, 18, 21, 18, 24, 24, 26,
+  21,
 ];
 
 const EXCEL_FONT_NAME = "Vazir";
@@ -277,7 +282,10 @@ export const formatReportDurationMinutes = (value: number): string => {
 
 export const formatReportDuration = (
   value: string | null | undefined,
-): string => formatReportDurationMinutes(durationToMinutes(value));
+): string => {
+  if (!String(value ?? "").trim()) return "—";
+  return formatReportDurationMinutes(durationToMinutes(value));
+};
 
 const uniqueDisplayValues = (
   rows: readonly TimesheetReportSourceRow[],
@@ -298,6 +306,7 @@ const createEmptyTotals = (): ReportTotals => ({
   delay: 0,
   earlyLeave: 0,
   overtime: 0,
+  illegalPresence: 0,
   inBetweenAbsence: 0,
   totalAbsence: 0,
   earnedLeave: 0,
@@ -343,6 +352,9 @@ const buildReportModel = (
       totals.delay += durationToMinutes(row.delay_minutes);
       totals.earlyLeave += durationToMinutes(row.early_leave_minutes);
       totals.overtime += durationToMinutes(row.overtime_minutes);
+      totals.illegalPresence += durationToMinutes(
+        row.illegal_presence_minutes,
+      );
       totals.inBetweenAbsence += durationToMinutes(
         row.in_between_absence_minutes,
       );
@@ -373,6 +385,7 @@ const buildReportModel = (
         delay: formatReportDuration(row.delay_minutes),
         earlyLeave: formatReportDuration(row.early_leave_minutes),
         overtime: formatReportDuration(row.overtime_minutes),
+        illegalPresence: formatReportDuration(row.illegal_presence_minutes),
         inBetweenAbsence: formatReportDuration(row.in_between_absence_minutes),
         totalAbsence: formatReportDuration(row.total_absence_time),
         earnedLeave: formatReportDuration(row.earned_leave_minutes),
@@ -432,6 +445,7 @@ const rowToExcelValues = (row: ReportDailyRow): string[] => [
   sanitizeExcelText(row.delay),
   sanitizeExcelText(row.earlyLeave),
   sanitizeExcelText(row.overtime),
+  sanitizeExcelText(row.illegalPresence),
   sanitizeExcelText(row.inBetweenAbsence),
   sanitizeExcelText(row.totalAbsence),
   sanitizeExcelText(row.earnedLeave),
@@ -615,6 +629,7 @@ const buildExcelRows = async (
         formatReportDurationMinutes(group.summary.totals.delay),
         formatReportDurationMinutes(group.summary.totals.earlyLeave),
         formatReportDurationMinutes(group.summary.totals.overtime),
+        formatReportDurationMinutes(group.summary.totals.illegalPresence),
         formatReportDurationMinutes(group.summary.totals.inBetweenAbsence),
         formatReportDurationMinutes(group.summary.totals.totalAbsence),
         formatReportDurationMinutes(group.summary.totals.earnedLeave),
@@ -1426,7 +1441,7 @@ const drawTableRow = <T>(
 
 const drawSummary = (page: CanvasPage, group: PersonnelReportGroup) => {
   const { context } = page;
-  const summaryHeight = 150;
+  const summaryHeight = 185;
   drawRoundedRect(
     context,
     PAGE_MARGIN,
@@ -1458,6 +1473,7 @@ const drawSummary = (page: CanvasPage, group: PersonnelReportGroup) => {
     `تردد ناقص: ${toPersianDigits(group.summary.incompleteDays)}`,
     `کارکرد خالص: ${formatReportDurationMinutes(group.summary.totals.netWorkedTime)}`,
     `اضافه‌کاری: ${formatReportDurationMinutes(group.summary.totals.overtime)}`,
+    `حضور غیرمجاز: ${formatReportDurationMinutes(group.summary.totals.illegalPresence)}`,
     `تأخیر: ${formatReportDurationMinutes(group.summary.totals.delay)}`,
     `خروج زودهنگام: ${formatReportDurationMinutes(group.summary.totals.earlyLeave)}`,
     `مجموع غیبت: ${formatReportDurationMinutes(group.summary.totals.totalAbsence)}`,
@@ -1548,34 +1564,39 @@ export async function exportTimesheetPdf(
   const workColumns: readonly TableColumn<ReportDailyRow>[] = [
     {
       title: "تاریخ",
-      width: 115,
+      width: 105,
       getValue: (row) => row.date,
       direction: "ltr",
     },
-    { title: "کارکرد خام", width: 120, getValue: (row) => row.rawWorkedTime },
-    { title: "کارکرد خالص", width: 120, getValue: (row) => row.netWorkedTime },
+    { title: "کارکرد خام", width: 115, getValue: (row) => row.rawWorkedTime },
+    { title: "کارکرد خالص", width: 115, getValue: (row) => row.netWorkedTime },
     {
       title: "خالص با اضافه‌کاری",
-      width: 135,
+      width: 130,
       getValue: (row) => row.netWorkedTimeWithOvertime,
     },
-    { title: "تأخیر", width: 100, getValue: (row) => row.delay },
-    { title: "خروج زودهنگام", width: 125, getValue: (row) => row.earlyLeave },
-    { title: "اضافه‌کاری", width: 110, getValue: (row) => row.overtime },
+    { title: "تأخیر", width: 90, getValue: (row) => row.delay },
+    { title: "خروج زودهنگام", width: 115, getValue: (row) => row.earlyLeave },
+    { title: "اضافه‌کاری", width: 100, getValue: (row) => row.overtime },
+    {
+      title: "حضور غیرمجاز",
+      width: 105,
+      getValue: (row) => row.illegalPresence,
+    },
     {
       title: "غیبت بین ترددها",
-      width: 130,
+      width: 120,
       getValue: (row) => row.inBetweenAbsence,
     },
-    { title: "مجموع غیبت", width: 115, getValue: (row) => row.totalAbsence },
-    { title: "استحقاقی ساعتی", width: 125, getValue: (row) => row.earnedLeave },
-    { title: "استعلاجی ساعتی", width: 125, getValue: (row) => row.sickLeave },
+    { title: "مجموع غیبت", width: 105, getValue: (row) => row.totalAbsence },
+    { title: "استحقاقی ساعتی", width: 115, getValue: (row) => row.earnedLeave },
+    { title: "استعلاجی ساعتی", width: 115, getValue: (row) => row.sickLeave },
     {
       title: "بدون حقوق ساعتی",
-      width: 135,
+      width: 125,
       getValue: (row) => row.unpaidLeave,
     },
-    { title: "مأموریت ساعتی", width: 113, getValue: (row) => row.mission },
+    { title: "مأموریت ساعتی", width: 108, getValue: (row) => row.mission },
   ];
 
   for (let groupIndex = 0; groupIndex < report.groups.length; groupIndex += 1) {

@@ -55,16 +55,17 @@ type DailySummary = {
   net_worked_time: string | null;
   net_worked_time_with_overtime: string | null;
 
-  delay_minutes: string;
-  early_leave_minutes: string;
-  overtime_minutes: string;
-  in_between_absence_minutes: string;
-  total_absence_time: string;
+  delay_minutes: string | null;
+  early_leave_minutes: string | null;
+  overtime_minutes: string | null;
+  illegal_presence_minutes: string | null;
+  in_between_absence_minutes: string | null;
+  total_absence_time: string | null;
 
-  earned_leave_minutes: string;
-  sick_leave_minutes: string;
-  unpaid_leave_minutes: string;
-  mission_minutes: string;
+  earned_leave_minutes: string | null;
+  sick_leave_minutes: string | null;
+  unpaid_leave_minutes: string | null;
+  mission_minutes: string | null;
 };
 
 type TimesheetTabProps = {
@@ -80,6 +81,7 @@ type DurationField =
   | "delay_minutes"
   | "early_leave_minutes"
   | "overtime_minutes"
+  | "illegal_presence_minutes"
   | "in_between_absence_minutes"
   | "total_absence_time"
   | "earned_leave_minutes"
@@ -240,19 +242,6 @@ const toNullableString = (value: unknown): string | null => {
   return normalized === "" ? null : normalized;
 };
 
-const toDurationString = (value: unknown): string => {
-  const normalized = toNullableString(value);
-  return normalized ?? "00:00";
-};
-
-const secondsToDurationString = (value: unknown): string => {
-  const totalSeconds = Math.max(0, Math.trunc(Number(value) || 0));
-  const hours = Math.floor(totalSeconds / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-
-  return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
-};
-
 const normalizeDailySummaryRows = (payload: unknown): DailySummary[] => {
   if (!Array.isArray(payload)) return [];
 
@@ -261,44 +250,46 @@ const normalizeDailySummaryRows = (payload: unknown): DailySummary[] => {
       (row): row is Record<string, unknown> =>
         typeof row === "object" && row !== null,
     )
-    .map((row) => {
-      const personnelId = Number(row.personnel_id) || 0;
-      const firstSeen = toNullableString(row.first_seen_local);
-      const lastSeen = toNullableString(row.last_seen_local);
-      const workedDuration = secondsToDurationString(row.total_seconds);
-      const detectionCount = Number(row.detection_count) || 0;
-      const present = Boolean(row.present);
+    .map((row) => ({
+      person: toNullableString(row.person) ?? "",
+      full_name: toNullableString(row.full_name) ?? "",
+      section_name: toNullableString(row.section_name),
+      shift_name: toNullableString(row.shift_name),
+      date_jalali: toNullableString(row.date_jalali) ?? "",
+      is_workday: Boolean(row.is_workday),
+      status: toNullableString(row.status) ?? "",
+      message: toNullableString(row.message),
 
-      return {
-        person: personnelId > 0 ? String(personnelId) : "",
-        full_name: String(row.full_name ?? ""),
-        section_name: null,
-        shift_name: null,
-        date_jalali: "",
-        is_workday: true,
-        status: present ? "present" : "absent",
-        message: `${detectionCount.toLocaleString("fa-IR")} تشخیص ثبت شده`,
+      first_detection: toNullableString(row.first_detection),
+      last_detection: toNullableString(row.last_detection),
+      middle_detections: Array.isArray(row.middle_detections)
+        ? row.middle_detections
+            .map((value) => toNullableString(value))
+            .filter((value): value is string => value !== null)
+        : [],
 
-        first_detection: firstSeen,
-        last_detection: lastSeen,
-        middle_detections: [],
+      raw_worked_time: toNullableString(row.raw_worked_time),
+      net_worked_time: toNullableString(row.net_worked_time),
+      net_worked_time_with_overtime: toNullableString(
+        row.net_worked_time_with_overtime,
+      ),
 
-        raw_worked_time: workedDuration,
-        net_worked_time: workedDuration,
-        net_worked_time_with_overtime: workedDuration,
+      delay_minutes: toNullableString(row.delay_minutes),
+      early_leave_minutes: toNullableString(row.early_leave_minutes),
+      overtime_minutes: toNullableString(row.overtime_minutes),
+      illegal_presence_minutes: toNullableString(
+        row.illegal_presence_minutes,
+      ),
+      in_between_absence_minutes: toNullableString(
+        row.in_between_absence_minutes,
+      ),
+      total_absence_time: toNullableString(row.total_absence_time),
 
-        delay_minutes: "00:00",
-        early_leave_minutes: "00:00",
-        overtime_minutes: "00:00",
-        in_between_absence_minutes: "00:00",
-        total_absence_time: "00:00",
-
-        earned_leave_minutes: "00:00",
-        sick_leave_minutes: "00:00",
-        unpaid_leave_minutes: "00:00",
-        mission_minutes: "00:00",
-      };
-    });
+      earned_leave_minutes: toNullableString(row.earned_leave_minutes),
+      sick_leave_minutes: toNullableString(row.sick_leave_minutes),
+      unpaid_leave_minutes: toNullableString(row.unpaid_leave_minutes),
+      mission_minutes: toNullableString(row.mission_minutes),
+    }));
 };
 
 const FILTER_FIELD_LABELS: Record<string, string> = {
@@ -319,6 +310,7 @@ const FILTER_FIELD_LABELS: Record<string, string> = {
   delay_minutes: "تأخیر",
   early_leave_minutes: "خروج زودهنگام",
   overtime_minutes: "اضافه‌کاری",
+  illegal_presence_minutes: "حضور غیرمجاز",
   in_between_absence_minutes: "غیبت بین ترددها",
   total_absence_time: "مجموع غیبت",
   earned_leave_minutes: "مرخصی استحقاقی ساعتی",
@@ -351,6 +343,7 @@ const DURATION_FILTER_FIELDS = new Set<string>([
   "delay_minutes",
   "early_leave_minutes",
   "overtime_minutes",
+  "illegal_presence_minutes",
   "in_between_absence_minutes",
   "total_absence_time",
   "earned_leave_minutes",
@@ -499,7 +492,7 @@ const hhmmToMinutes = (value: string | null | undefined): number => {
 };
 
 const formatClock = (value: string | null | undefined): string => {
-  return extractHourMinute(value) ?? "00:00";
+  return extractHourMinute(value) ?? "---";
 };
 
 const minutesToHHMM = (minutes: number): string => {
@@ -774,21 +767,7 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
       }
 
       const payload: unknown = await response.json();
-      const dateLabel =
-        period === "today"
-          ? currentDateStr
-          : period === "custom"
-            ? fromDate === toDate
-              ? fromDate
-              : `${fromDate} تا ${toDate}`
-            : period === "last_week"
-              ? "هفته گذشته"
-              : "ماه گذشته";
-
-      return normalizeDailySummaryRows(payload).map((row) => ({
-        ...row,
-        date_jalali: dateLabel,
-      }));
+      return normalizeDailySummaryRows(payload);
     },
     [fromDate, includeAbsent, includeNonWorkdays, periodValue, toDate],
   );
@@ -1182,8 +1161,12 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
       fieldType: "number",
       sortable: true,
       valueGetter: (params) => hhmmToMinutes(params.data?.[field]),
-      tooltipValueGetter: (params) =>
-        formatDurationText(hhmmToMinutes(params.data?.[field])),
+      tooltipValueGetter: (params) => {
+        const originalValue = params.data?.[field];
+        return originalValue
+          ? formatDurationText(hhmmToMinutes(originalValue))
+          : "---";
+      },
       cellRenderer: (params) => {
         const originalValue = params.data?.[field];
         const minutes = hhmmToMinutes(originalValue);
@@ -1199,7 +1182,7 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
               whiteSpace: "nowrap",
             }}
           >
-            {formatDurationText(minutes)}
+            {originalValue ? formatDurationText(minutes) : "---"}
           </span>
         );
       },
@@ -1434,6 +1417,12 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
       durationColumn("delay_minutes", "تأخیر", "#dc2626", 105),
       durationColumn("early_leave_minutes", "خروج زودهنگام", "#ea580c", 135),
       durationColumn("overtime_minutes", "اضافه‌کاری", "#7c3aed", 115),
+      durationColumn(
+        "illegal_presence_minutes",
+        "حضور غیرمجاز",
+        "#d97706",
+        125,
+      ),
       durationColumn(
         "in_between_absence_minutes",
         "غیبت بین ترددها",
