@@ -1,14 +1,6 @@
 "use client";
 
-import {
-  memo,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { GridApi, GridReadyEvent } from "ag-grid-community";
 import { FileSpreadsheet, FileText, LoaderCircle } from "lucide-react";
 import Layout from "../../components/layout/Layout";
@@ -21,21 +13,10 @@ import { padMonth, sharedTableProps, ThemeCtx } from "../utils/shared";
 import { URLs } from "../../config/urls";
 import { authFetch } from "../../providers/AuthProvider";
 import { toastError } from "../../utils/alerts";
-import {
-  formatReportDurationMinutes,
-  normalizeJalaliDate,
-} from "../utils/timesheetReportExport";
+import { formatReportDurationMinutes, normalizeJalaliDate } from "../utils/timesheetReportExport";
 import { PersonnelCell } from "./UI";
 
-type DailyStatus =
-  | "present"
-  | "absence"
-  | "absent"
-  | "approved_request"
-  | "holiday"
-  | "non_workday"
-  | "no_shift"
-  | string;
+type DailyStatus = "present" | "absence" | "absent" | "approved_request" | "holiday" | "non_workday" | "no_shift" | string;
 
 type DailySummary = {
   person: string;
@@ -51,7 +32,7 @@ type DailySummary = {
   last_detection: string | null;
   middle_detections: string[];
 
-  raw_worked_time: string | null;
+  first_last_span_time: string | null;
   net_worked_time: string | null;
   net_worked_time_with_overtime: string | null;
 
@@ -75,7 +56,7 @@ type TimesheetTabProps = {
 type ReportExportKind = "excel" | "pdf";
 
 type DurationField =
-  | "raw_worked_time"
+  | "first_last_span_time"
   | "net_worked_time"
   | "net_worked_time_with_overtime"
   | "delay_minutes"
@@ -182,9 +163,7 @@ const getStatusPresentation = (status: DailyStatus | null | undefined) =>
     background: "rgba(100, 116, 139, 0.13)",
   };
 
-const getPeriodString = (
-  value: number,
-): "today" | "last_week" | "last_month" | "custom" => {
+const getPeriodString = (value: number): "today" | "last_week" | "last_month" | "custom" => {
   switch (value) {
     case PERIODS.LAST_WEEK:
       return "last_week";
@@ -227,10 +206,7 @@ const normalizeApiDetail = (detail: unknown): string => {
   return "";
 };
 
-const readApiError = async (
-  response: Response,
-  fallback: string,
-): Promise<string> => {
+const readApiError = async (response: Response, fallback: string): Promise<string> => {
   const payload: unknown = await response.json().catch(() => null);
   return normalizeApiDetail(payload) || fallback;
 };
@@ -246,10 +222,7 @@ const normalizeDailySummaryRows = (payload: unknown): DailySummary[] => {
   if (!Array.isArray(payload)) return [];
 
   return payload
-    .filter(
-      (row): row is Record<string, unknown> =>
-        typeof row === "object" && row !== null,
-    )
+    .filter((row): row is Record<string, unknown> => typeof row === "object" && row !== null)
     .map((row) => ({
       person: toNullableString(row.person) ?? "",
       full_name: toNullableString(row.full_name) ?? "",
@@ -262,27 +235,17 @@ const normalizeDailySummaryRows = (payload: unknown): DailySummary[] => {
 
       first_detection: toNullableString(row.first_detection),
       last_detection: toNullableString(row.last_detection),
-      middle_detections: Array.isArray(row.middle_detections)
-        ? row.middle_detections
-            .map((value) => toNullableString(value))
-            .filter((value): value is string => value !== null)
-        : [],
+      middle_detections: Array.isArray(row.middle_detections) ? row.middle_detections.map((value) => toNullableString(value)).filter((value): value is string => value !== null) : [],
 
-      raw_worked_time: toNullableString(row.raw_worked_time),
+      first_last_span_time: toNullableString(row.first_last_span_time),
       net_worked_time: toNullableString(row.net_worked_time),
-      net_worked_time_with_overtime: toNullableString(
-        row.net_worked_time_with_overtime,
-      ),
+      net_worked_time_with_overtime: toNullableString(row.net_worked_time_with_overtime),
 
       delay_minutes: toNullableString(row.delay_minutes),
       early_leave_minutes: toNullableString(row.early_leave_minutes),
       overtime_minutes: toNullableString(row.overtime_minutes),
-      illegal_presence_minutes: toNullableString(
-        row.illegal_presence_minutes,
-      ),
-      in_between_absence_minutes: toNullableString(
-        row.in_between_absence_minutes,
-      ),
+      illegal_presence_minutes: toNullableString(row.illegal_presence_minutes),
+      in_between_absence_minutes: toNullableString(row.in_between_absence_minutes),
       total_absence_time: toNullableString(row.total_absence_time),
 
       earned_leave_minutes: toNullableString(row.earned_leave_minutes),
@@ -304,7 +267,7 @@ const FILTER_FIELD_LABELS: Record<string, string> = {
   first_detection: "اولین تردد",
   middle_detections: "ترددهای میانی",
   last_detection: "آخرین تردد",
-  raw_worked_time: "کارکرد خام",
+  first_last_span_time: "کارکرد خام",
   net_worked_time: "کارکرد خالص",
   net_worked_time_with_overtime: "خالص با اضافه‌کاری",
   delay_minutes: "تأخیر",
@@ -337,7 +300,7 @@ const FILTER_OPERATOR_LABELS: Record<string, string> = {
 
 const DURATION_FILTER_FIELDS = new Set<string>([
   "middle_detections",
-  "raw_worked_time",
+  "first_last_span_time",
   "net_worked_time",
   "net_worked_time_with_overtime",
   "delay_minutes",
@@ -352,10 +315,7 @@ const DURATION_FILTER_FIELDS = new Set<string>([
   "mission_minutes",
 ]);
 
-const CLOCK_FILTER_FIELDS = new Set<string>([
-  "first_detection",
-  "last_detection",
-]);
+const CLOCK_FILTER_FIELDS = new Set<string>(["first_detection", "last_detection"]);
 
 const filterMinutesToClock = (value: number): string => {
   const minutes = Number.isFinite(value) ? Math.max(0, Math.trunc(value)) : 0;
@@ -388,12 +348,8 @@ const formatGridFilterValue = (field: string, value: unknown): string => {
   if (field === "date_jalali") {
     const rawDate = String(value).replace(/[^0-9۰-۹/-]/g, "");
     if (/^[0-9۰-۹]{8}$/.test(rawDate)) {
-      const ascii = rawDate.replace(/[۰-۹]/g, (digit) =>
-        String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit)),
-      );
-      return normalizeJalaliDate(
-        `${ascii.slice(0, 4)}-${ascii.slice(4, 6)}-${ascii.slice(6, 8)}`,
-      );
+      const ascii = rawDate.replace(/[۰-۹]/g, (digit) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit)));
+      return normalizeJalaliDate(`${ascii.slice(0, 4)}-${ascii.slice(4, 6)}-${ascii.slice(6, 8)}`);
     }
     return normalizeJalaliDate(rawDate);
   }
@@ -401,23 +357,17 @@ const formatGridFilterValue = (field: string, value: unknown): string => {
   return String(value).trim() || "—";
 };
 
-const describeSingleGridFilter = (
-  field: string,
-  model: Record<string, unknown>,
-): string => {
+const describeSingleGridFilter = (field: string, model: Record<string, unknown>): string => {
   const filterType = String(model.filterType ?? "");
   const type = String(model.type ?? "");
   const operatorLabel = FILTER_OPERATOR_LABELS[type] ?? "";
 
   if (filterType === "set" || Array.isArray(model.values)) {
     const values = Array.isArray(model.values) ? model.values : [];
-    return values
-      .map((value) => formatGridFilterValue(field, value))
-      .join("، ");
+    return values.map((value) => formatGridFilterValue(field, value)).join("، ");
   }
 
-  const primaryValue =
-    model.filter ?? model.dateFrom ?? model.value ?? model.filterText;
+  const primaryValue = model.filter ?? model.dateFrom ?? model.value ?? model.filterText;
   const secondaryValue = model.filterTo ?? model.dateTo;
 
   if (type === "blank" || type === "notBlank") return operatorLabel;
@@ -426,9 +376,7 @@ const describeSingleGridFilter = (
   }
   if (primaryValue !== undefined) {
     const formattedValue = formatGridFilterValue(field, primaryValue);
-    return operatorLabel
-      ? `${operatorLabel} «${formattedValue}»`
-      : formattedValue;
+    return operatorLabel ? `${operatorLabel} «${formattedValue}»` : formattedValue;
   }
 
   return operatorLabel || "فیلتر فعال";
@@ -437,13 +385,10 @@ const describeSingleGridFilter = (
 const describeGridFilterModel = (field: string, model: unknown): string => {
   if (!model || typeof model !== "object") return "فیلتر فعال";
   const record = model as Record<string, unknown>;
-  const conditions = Array.isArray(record.conditions)
-    ? record.conditions
-    : [record.condition1, record.condition2].filter(Boolean);
+  const conditions = Array.isArray(record.conditions) ? record.conditions : [record.condition1, record.condition2].filter(Boolean);
 
   if (conditions.length) {
-    const joiner =
-      String(record.operator ?? "AND").toUpperCase() === "OR" ? " یا " : " و ";
+    const joiner = String(record.operator ?? "AND").toUpperCase() === "OR" ? " یا " : " و ";
     return conditions
       .map((condition) => describeGridFilterModel(field, condition))
       .filter(Boolean)
@@ -463,9 +408,7 @@ const extractHourMinute = (value: string | null | undefined): string | null => {
     return `${directMatch[1].padStart(2, "0")}:${directMatch[2]}`;
   }
 
-  const dateTimeMatch = normalized.match(
-    /(?:T|\s)(\d{1,2}):([0-5]\d)(?::[0-5]\d)?/,
-  );
+  const dateTimeMatch = normalized.match(/(?:T|\s)(\d{1,2}):([0-5]\d)(?::[0-5]\d)?/);
   if (dateTimeMatch) {
     return `${dateTimeMatch[1].padStart(2, "0")}:${dateTimeMatch[2]}`;
   }
@@ -496,28 +439,21 @@ const formatClock = (value: string | null | undefined): string => {
 };
 
 const minutesToHHMM = (minutes: number): string => {
-  const safeMinutes =
-    Number.isFinite(minutes) && minutes > 0 ? Math.floor(minutes) : 0;
+  const safeMinutes = Number.isFinite(minutes) && minutes > 0 ? Math.floor(minutes) : 0;
   const hours = Math.floor(safeMinutes / 60);
   const remainingMinutes = safeMinutes % 60;
 
-  return `${String(hours).padStart(2, "0")}:${String(remainingMinutes).padStart(
-    2,
-    "0",
-  )}`;
+  return `${String(hours).padStart(2, "0")}:${String(remainingMinutes).padStart(2, "0")}`;
 };
 
 const timesheetNumberFormatter = new Intl.NumberFormat("fa-IR");
 
 const formatDurationText = (minutes: number): string => {
-  const safeMinutes =
-    Number.isFinite(minutes) && minutes > 0 ? Math.floor(minutes) : 0;
+  const safeMinutes = Number.isFinite(minutes) && minutes > 0 ? Math.floor(minutes) : 0;
   const hours = Math.floor(safeMinutes / 60);
   const remainingMinutes = safeMinutes % 60;
   if (hours > 0 && remainingMinutes > 0) {
-    return `${timesheetNumberFormatter.format(hours)} ساعت و ${timesheetNumberFormatter.format(
-      remainingMinutes,
-    )} دقیقه`;
+    return `${timesheetNumberFormatter.format(hours)} ساعت و ${timesheetNumberFormatter.format(remainingMinutes)} دقیقه`;
   }
 
   if (hours > 0) {
@@ -527,17 +463,14 @@ const formatDurationText = (minutes: number): string => {
   return `${timesheetNumberFormatter.format(remainingMinutes)} دقیقه`;
 };
 
-const normalizeJalaliDateForApi = (value: string): string =>
-  value.replace(/\//g, "-");
+const normalizeJalaliDateForApi = (value: string): string => value.replace(/\//g, "-");
 
 const parseClockSeconds = (value: string | null | undefined): number | null => {
   if (!value) return null;
 
   const normalized = value.trim();
   const directMatch = normalized.match(/^(\d{1,2}):([0-5]\d)(?::([0-5]\d))?$/);
-  const dateTimeMatch = normalized.match(
-    /(?:T|\s)(\d{1,2}):([0-5]\d)(?::([0-5]\d))?/,
-  );
+  const dateTimeMatch = normalized.match(/(?:T|\s)(\d{1,2}):([0-5]\d)(?::([0-5]\d))?/);
   const match = directMatch ?? dateTimeMatch;
 
   if (!match) return null;
@@ -546,17 +479,7 @@ const parseClockSeconds = (value: string | null | undefined): number | null => {
   const minutes = Number(match[2]);
   const seconds = Number(match[3] ?? 0);
 
-  if (
-    !Number.isFinite(hours) ||
-    !Number.isFinite(minutes) ||
-    !Number.isFinite(seconds) ||
-    hours < 0 ||
-    hours > 23 ||
-    minutes < 0 ||
-    minutes > 59 ||
-    seconds < 0 ||
-    seconds > 59
-  ) {
+  if (!Number.isFinite(hours) || !Number.isFinite(minutes) || !Number.isFinite(seconds) || hours < 0 || hours > 23 || minutes < 0 || minutes > 59 || seconds < 0 || seconds > 59) {
     return null;
   }
 
@@ -569,23 +492,14 @@ const parseClockMinutes = (value: string | null | undefined): number | null => {
 
   const [hours, minutes] = normalized.split(":").map(Number);
 
-  if (
-    !Number.isFinite(hours) ||
-    !Number.isFinite(minutes) ||
-    hours < 0 ||
-    hours > 23 ||
-    minutes < 0 ||
-    minutes > 59
-  ) {
+  if (!Number.isFinite(hours) || !Number.isFinite(minutes) || hours < 0 || hours > 23 || minutes < 0 || minutes > 59) {
     return null;
   }
 
   return hours * 60 + minutes;
 };
 
-const getMiddleDetectionDisplayValue = (
-  value: string | null | undefined,
-): string => {
+const getMiddleDetectionDisplayValue = (value: string | null | undefined): string => {
   const normalized = extractHourMinute(value);
   if (normalized) return normalized;
 
@@ -593,9 +507,7 @@ const getMiddleDetectionDisplayValue = (
   return rawValue || "نامعتبر";
 };
 
-const calculateMiddleDetectionSummary = (
-  middleDetections: string[],
-): MiddleDetectionSummary => {
+const calculateMiddleDetectionSummary = (middleDetections: string[]): MiddleDetectionSummary => {
   const pairs: MiddleDetectionPair[] = [];
   let totalDurationSeconds = 0;
   let validPairCount = 0;
@@ -631,44 +543,27 @@ const calculateMiddleDetectionSummary = (
     });
   }
 
-  const unmatchedDetection =
-    middleDetections.length % 2 === 1
-      ? getMiddleDetectionDisplayValue(
-          middleDetections[middleDetections.length - 1],
-        )
-      : null;
+  const unmatchedDetection = middleDetections.length % 2 === 1 ? getMiddleDetectionDisplayValue(middleDetections[middleDetections.length - 1]) : null;
 
   return {
     pairs,
     totalMinutes: Math.floor(totalDurationSeconds / 60),
     validPairCount,
     unmatchedDetection,
-    isComplete:
-      unmatchedDetection === null && pairs.every((pair) => pair.isValid),
+    isComplete: unmatchedDetection === null && pairs.every((pair) => pair.isValid),
   };
 };
 
-const formatMiddleDetectionsForReport = (
-  middleDetections: string[],
-): string => {
+const formatMiddleDetectionsForReport = (middleDetections: string[]): string => {
   if (!middleDetections.length) return "بدون تردد میانی";
 
   const summary = calculateMiddleDetectionSummary(middleDetections);
-  const details = summary.pairs.map((pair) =>
-    pair.isValid
-      ? `خروج ${pair.exitTime}، بازگشت ${pair.returnTime}`
-      : `نامعتبر: ${pair.exitTime} تا ${pair.returnTime} (${pair.error || "خطای نامشخص"})`,
-  );
+  const details = summary.pairs.map((pair) => (pair.isValid ? `خروج ${pair.exitTime}، بازگشت ${pair.returnTime}` : `نامعتبر: ${pair.exitTime} تا ${pair.returnTime} (${pair.error || "خطای نامشخص"})`));
 
-  const parts = [
-    `مجموع: ${formatDurationText(summary.totalMinutes)}`,
-    ...details,
-  ];
+  const parts = [`مجموع: ${formatDurationText(summary.totalMinutes)}`, ...details];
 
   if (summary.unmatchedDetection) {
-    parts.push(
-      `ناقص: خروج ${summary.unmatchedDetection} ثبت شده و بازگشت متناظر ندارد`,
-    );
+    parts.push(`ناقص: خروج ${summary.unmatchedDetection} ثبت شده و بازگشت متناظر ندارد`);
   }
 
   return parts.join(" | ");
@@ -712,19 +607,14 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
 
   const [periodValue, setPeriodValue] = useState<number>(PERIODS.TODAY);
 
-  const currentDateStr = `${currentJalali.year}-${padMonth(
-    currentJalali.month,
-  )}-${padMonth(currentJalali.day)}`;
+  const currentDateStr = `${currentJalali.year}-${padMonth(currentJalali.month)}-${padMonth(currentJalali.day)}`;
 
   const [fromDate, setFromDate] = useState(currentDateStr);
   const [toDate, setToDate] = useState(currentDateStr);
   const [includeNonWorkdays, setIncludeNonWorkdays] = useState(false);
   const [includeAbsent, setIncludeAbsent] = useState(true);
-  const [middleDetailsRow, setMiddleDetailsRow] = useState<DailySummary | null>(
-    null,
-  );
-  const [reportExporting, setReportExporting] =
-    useState<ReportExportKind | null>(null);
+  const [middleDetailsRow, setMiddleDetailsRow] = useState<DailySummary | null>(null);
+  const [reportExporting, setReportExporting] = useState<ReportExportKind | null>(null);
   const [filteredRowCount, setFilteredRowCount] = useState(0);
   const [gridReady, setGridReady] = useState(false);
   const gridApiRef = useRef<GridApi<DailySummary> | null>(null);
@@ -750,20 +640,13 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
         if (toDate) params.to_date_jalali = toDate;
       }
 
-      const response = await authFetch(
-        `${URLs.fastapi.logs}/daily-summary?${new URLSearchParams(
-          params,
-        ).toString()}`,
-        {
-          cache: "no-store",
-          signal,
-        },
-      );
+      const response = await authFetch(`${URLs.fastapi.logs}/daily-summary?${new URLSearchParams(params).toString()}`, {
+        cache: "no-store",
+        signal,
+      });
 
       if (!response.ok) {
-        throw new Error(
-          await readApiError(response, "خطا در دریافت تایم‌شیت روزانه"),
-        );
+        throw new Error(await readApiError(response, "خطا در دریافت تایم‌شیت روزانه"));
       }
 
       const payload: unknown = await response.json();
@@ -772,15 +655,7 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
     [fromDate, includeAbsent, includeNonWorkdays, periodValue, toDate],
   );
 
-  const sortedData = useMemo(
-    () =>
-      [...(rawData ?? [])].sort(
-        (first, second) =>
-          jalaliSortValue(second.date_jalali) -
-          jalaliSortValue(first.date_jalali),
-      ),
-    [rawData],
-  );
+  const sortedData = useMemo(() => [...(rawData ?? [])].sort((first, second) => jalaliSortValue(second.date_jalali) - jalaliSortValue(first.date_jalali)), [rawData]);
 
   const syncFilteredRowCount = useCallback((api: GridApi<DailySummary>) => {
     setFilteredRowCount(Math.max(0, api.getDisplayedRowCount()));
@@ -830,31 +705,24 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
     return rows;
   }, []);
 
-  const createActiveFilterLabel = useCallback(
-    (api: GridApi<DailySummary>, exactPeriodLabel: string): string => {
-      const descriptions: string[] = [];
-      const quickFilterText = String(
-        api.getGridOption("quickFilterText") ?? "",
-      ).trim();
-      if (quickFilterText) {
-        descriptions.push(`جست‌وجوی سریع: «${quickFilterText}»`);
-      }
+  const createActiveFilterLabel = useCallback((api: GridApi<DailySummary>, exactPeriodLabel: string): string => {
+    const descriptions: string[] = [];
+    const quickFilterText = String(api.getGridOption("quickFilterText") ?? "").trim();
+    if (quickFilterText) {
+      descriptions.push(`جست‌وجوی سریع: «${quickFilterText}»`);
+    }
 
-      const filterModel = api.getFilterModel();
-      Object.entries(filterModel).forEach(([field, model]) => {
-        const fieldLabel = FILTER_FIELD_LABELS[field] ?? field;
-        descriptions.push(
-          `${fieldLabel}: ${describeGridFilterModel(field, model)}`,
-        );
-      });
+    const filterModel = api.getFilterModel();
+    Object.entries(filterModel).forEach(([field, model]) => {
+      const fieldLabel = FILTER_FIELD_LABELS[field] ?? field;
+      descriptions.push(`${fieldLabel}: ${describeGridFilterModel(field, model)}`);
+    });
 
-      if (!descriptions.length) {
-        return `دوره گزارش: ${exactPeriodLabel} | فیلترهای جدول: بدون فیلتر اضافی`;
-      }
-      return `فیلترهای فعال: دوره ${exactPeriodLabel}، ${descriptions.join("، ")}`;
-    },
-    [],
-  );
+    if (!descriptions.length) {
+      return `دوره گزارش: ${exactPeriodLabel} | فیلترهای جدول: بدون فیلتر اضافی`;
+    }
+    return `فیلترهای فعال: دوره ${exactPeriodLabel}، ${descriptions.join("، ")}`;
+  }, []);
 
   const createReportMetadata = (rows: readonly DailySummary[]) => {
     const normalizedCurrentDate = normalizeJalaliDate(currentDateStr);
@@ -880,18 +748,10 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
       }
     });
 
-    const periodStart =
-      periodValue === PERIODS.CUSTOM ? normalizedFromDate : firstReportDate;
-    const periodEnd =
-      periodValue === PERIODS.CUSTOM ? normalizedToDate : lastReportDate;
-    const periodLabel =
-      periodStart === periodEnd
-        ? `تاریخ ${periodStart}`
-        : `از ${periodStart} تا ${periodEnd}`;
-    const fileBaseName =
-      periodStart === periodEnd
-        ? `گزارش-کارکرد-روزانه-${periodStart}`
-        : `گزارش-کارکرد-از-${periodStart}-تا-${periodEnd}`;
+    const periodStart = periodValue === PERIODS.CUSTOM ? normalizedFromDate : firstReportDate;
+    const periodEnd = periodValue === PERIODS.CUSTOM ? normalizedToDate : lastReportDate;
+    const periodLabel = periodStart === periodEnd ? `تاریخ ${periodStart}` : `از ${periodStart} تا ${periodEnd}`;
+    const fileBaseName = periodStart === periodEnd ? `گزارش-کارکرد-روزانه-${periodStart}` : `گزارش-کارکرد-از-${periodStart}-تا-${periodEnd}`;
 
     const api = gridApiRef.current;
     return {
@@ -900,15 +760,12 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
       includeNonWorkdays,
       includeAbsent,
       fileBaseName,
-      activeFiltersLabel: api
-        ? createActiveFilterLabel(api, periodLabel)
-        : `دوره گزارش: ${periodLabel} | فیلترهای جدول: بدون فیلتر اضافی`,
+      activeFiltersLabel: api ? createActiveFilterLabel(api, periodLabel) : `دوره گزارش: ${periodLabel} | فیلترهای جدول: بدون فیلتر اضافی`,
     };
   };
 
   const handleReportExport = async (kind: ReportExportKind) => {
-    if (loading || reportExporting || !gridReady || filteredRowCount === 0)
-      return;
+    if (loading || reportExporting || !gridReady || filteredRowCount === 0) return;
 
     setReportExporting(kind);
     try {
@@ -919,61 +776,39 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
 
       const reportModule = await import("../utils/timesheetReportExport");
       const reportOptions = {
-        getStatusLabel: (status: string) =>
-          STATUS_PRESENTATION[String(status)]?.label ?? "نامشخص",
+        getStatusLabel: (status: string) => STATUS_PRESENTATION[String(status)]?.label ?? "نامشخص",
         formatClock,
         formatMiddleDetections: formatMiddleDetectionsForReport,
       };
       const reportMetadata = createReportMetadata(filteredExportRows);
 
       if (kind === "excel") {
-        await reportModule.exportTimesheetExcel(
-          filteredExportRows,
-          reportMetadata,
-          reportOptions,
-        );
+        await reportModule.exportTimesheetExcel(filteredExportRows, reportMetadata, reportOptions);
       } else {
-        await reportModule.exportTimesheetPdf(
-          filteredExportRows,
-          reportMetadata,
-          reportOptions,
-        );
+        await reportModule.exportTimesheetPdf(filteredExportRows, reportMetadata, reportOptions);
       }
     } catch (exportError) {
-      toastError(
-        exportError instanceof Error
-          ? exportError.message
-          : `خطا در تولید خروجی ${kind === "excel" ? "اکسل" : "PDF"}`,
-        "خطا در گزارش‌گیری",
-      );
+      toastError(exportError instanceof Error ? exportError.message : `خطا در تولید خروجی ${kind === "excel" ? "اکسل" : "PDF"}`, "خطا در گزارش‌گیری");
     } finally {
       setReportExporting(null);
     }
   };
 
-  const middleDetailsSummary = useMemo(
-    () =>
-      middleDetailsRow
-        ? calculateMiddleDetectionSummary(middleDetailsRow.middle_detections)
-        : null,
-    [middleDetailsRow],
-  );
+  const middleDetailsSummary = useMemo(() => (middleDetailsRow ? calculateMiddleDetectionSummary(middleDetailsRow.middle_detections) : null), [middleDetailsRow]);
 
   const middleDetailsGridRows = useMemo<MiddleDetectionDetailRow[]>(() => {
     if (!middleDetailsSummary) return [];
 
-    const rows: MiddleDetectionDetailRow[] = middleDetailsSummary.pairs.map(
-      (pair, index) => ({
-        rowNumber: index + 1,
-        exitTime: pair.exitTime,
-        returnTime: pair.returnTime,
-        durationMinutes: pair.durationMinutes,
-        durationClock: minutesToHHMM(pair.durationMinutes),
-        durationText: formatDurationText(pair.durationMinutes),
-        statusDisplay: pair.isValid ? "معتبر" : pair.error || "نامعتبر",
-        isValid: pair.isValid,
-      }),
-    );
+    const rows: MiddleDetectionDetailRow[] = middleDetailsSummary.pairs.map((pair, index) => ({
+      rowNumber: index + 1,
+      exitTime: pair.exitTime,
+      returnTime: pair.returnTime,
+      durationMinutes: pair.durationMinutes,
+      durationClock: minutesToHHMM(pair.durationMinutes),
+      durationText: formatDurationText(pair.durationMinutes),
+      statusDisplay: pair.isValid ? "معتبر" : pair.error || "نامعتبر",
+      isValid: pair.isValid,
+    }));
 
     if (middleDetailsSummary.unmatchedDetection) {
       rows.push({
@@ -991,9 +826,7 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
     return rows;
   }, [middleDetailsSummary]);
 
-  const middleDetailsColumns = useMemo<
-    AGGridColumn<MiddleDetectionDetailRow>[]
-  >(
+  const middleDetailsColumns = useMemo<AGGridColumn<MiddleDetectionDetailRow>[]>(
     () => [
       {
         field: "rowNumber",
@@ -1049,13 +882,7 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
               style={{
                 display: "inline-block",
                 width: "100%",
-                color: row?.isValid
-                  ? isDark
-                    ? "#86efac"
-                    : "#15803d"
-                  : isDark
-                    ? "#fca5a5"
-                    : "#b91c1c",
+                color: row?.isValid ? (isDark ? "#86efac" : "#15803d") : isDark ? "#fca5a5" : "#b91c1c",
                 fontWeight: 900,
                 textAlign: "center",
                 whiteSpace: "nowrap",
@@ -1076,13 +903,7 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
         cellRenderer: (params) => (
           <span
             style={{
-              color: params.data?.isValid
-                ? isDark
-                  ? "#86efac"
-                  : "#15803d"
-                : isDark
-                  ? "#fca5a5"
-                  : "#b91c1c",
+              color: params.data?.isValid ? (isDark ? "#86efac" : "#15803d") : isDark ? "#fca5a5" : "#b91c1c",
               fontWeight: 800,
             }}
           >
@@ -1111,10 +932,7 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
     const muted = isDark ? "#94a3b8" : "#64748b";
     const primaryText = isDark ? "#e2e8f0" : "#1e293b";
 
-    const clockColumn = (
-      field: "first_detection" | "last_detection",
-      headerName: string,
-    ): AGGridColumn<DailySummary> => ({
+    const clockColumn = (field: "first_detection" | "last_detection", headerName: string): AGGridColumn<DailySummary> => ({
       field,
       headerName,
       width: 105,
@@ -1145,12 +963,7 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
       },
     });
 
-    const durationColumn = (
-      field: DurationField,
-      headerName: string,
-      activeColor: string,
-      width = 155,
-    ): AGGridColumn<DailySummary> => ({
+    const durationColumn = (field: DurationField, headerName: string, activeColor: string, width = 155): AGGridColumn<DailySummary> => ({
       field,
       headerName,
       width: Math.max(width, 155),
@@ -1161,9 +974,7 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
       valueGetter: (params) => hhmmToMinutes(params.data?.[field]),
       tooltipValueGetter: (params) => {
         const originalValue = params.data?.[field];
-        return originalValue
-          ? formatDurationText(hhmmToMinutes(originalValue))
-          : "---";
+        return originalValue ? formatDurationText(hhmmToMinutes(originalValue)) : "---";
       },
       cellRenderer: (params) => {
         const originalValue = params.data?.[field];
@@ -1195,10 +1006,7 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
         pinned: "right",
         filter: true,
         sortable: true,
-        cellRenderer: (params) =>
-          params.data ? (
-            <PersonnelCell row={params.data} isDark={isDark} />
-          ) : null,
+        cellRenderer: (params) => (params.data ? <PersonnelCell row={params.data} isDark={isDark} /> : null),
       },
       {
         field: "person",
@@ -1255,8 +1063,7 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
         minWidth: 100,
         filter: "agSetColumnFilter",
         sortable: true,
-        valueGetter: (params) =>
-          params.data?.is_workday ? "روز کاری" : "غیرکاری",
+        valueGetter: (params) => (params.data?.is_workday ? "روز کاری" : "غیرکاری"),
         cellRenderer: (params) => {
           const isWorkday = Boolean(params.data?.is_workday);
 
@@ -1279,8 +1086,7 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
         minWidth: 140,
         filter: "agSetColumnFilter",
         sortable: true,
-        valueGetter: (params) =>
-          getStatusPresentation(params.data?.status).label,
+        valueGetter: (params) => getStatusPresentation(params.data?.status).label,
         cellRenderer: (params) => renderStatusBadge(params.data?.status ?? ""),
       },
       {
@@ -1317,23 +1123,15 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
         filter: "agNumberColumnFilter",
         fieldType: "number",
         sortable: true,
-        valueGetter: (params) =>
-          calculateMiddleDetectionSummary(params.data?.middle_detections ?? [])
-            .totalMinutes,
+        valueGetter: (params) => calculateMiddleDetectionSummary(params.data?.middle_detections ?? []).totalMinutes,
         tooltipValueGetter: (params) => {
-          const summary = calculateMiddleDetectionSummary(
-            params.data?.middle_detections ?? [],
-          );
+          const summary = calculateMiddleDetectionSummary(params.data?.middle_detections ?? []);
 
-          return `مجموع خروج‌های میانی: ${formatDurationText(
-            summary.totalMinutes,
-          )}`;
+          return `مجموع خروج‌های میانی: ${formatDurationText(summary.totalMinutes)}`;
         },
         cellRenderer: (params) => {
           const row = params.data;
-          const summary = calculateMiddleDetectionSummary(
-            row?.middle_detections ?? [],
-          );
+          const summary = calculateMiddleDetectionSummary(row?.middle_detections ?? []);
           const hasDetails = Boolean(row?.middle_detections.length);
 
           return (
@@ -1350,15 +1148,7 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
               <span
                 style={{
                   minWidth: "112px",
-                  color: hasDetails
-                    ? summary.isComplete
-                      ? isDark
-                        ? "#86efac"
-                        : "#15803d"
-                      : isDark
-                        ? "#fca5a5"
-                        : "#b91c1c"
-                    : muted,
+                  color: hasDetails ? (summary.isComplete ? (isDark ? "#86efac" : "#15803d") : isDark ? "#fca5a5" : "#b91c1c") : muted,
                   fontWeight: hasDetails ? 800 : 600,
                   textAlign: "center",
                   whiteSpace: "nowrap",
@@ -1377,15 +1167,9 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
                   style={{
                     height: "26px",
                     padding: "0 8px",
-                    border: `1px solid ${
-                      isDark
-                        ? "rgba(96, 165, 250, 0.36)"
-                        : "rgba(37, 99, 235, 0.24)"
-                    }`,
+                    border: `1px solid ${isDark ? "rgba(96, 165, 250, 0.36)" : "rgba(37, 99, 235, 0.24)"}`,
                     borderRadius: "7px",
-                    background: isDark
-                      ? "rgba(59, 130, 246, 0.14)"
-                      : "rgba(37, 99, 235, 0.08)",
+                    background: isDark ? "rgba(59, 130, 246, 0.14)" : "rgba(37, 99, 235, 0.08)",
                     color: isDark ? "#93c5fd" : "#2563eb",
                     cursor: "pointer",
                     fontFamily: "inherit",
@@ -1404,29 +1188,14 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
 
       clockColumn("last_detection", "آخرین تردد"),
 
-      durationColumn("raw_worked_time", "کارکرد خام", "#0ea5e9"),
+      durationColumn("first_last_span_time", "کارکرد خام", "#0ea5e9"),
       durationColumn("net_worked_time", "کارکرد خالص", "#16a34a"),
-      durationColumn(
-        "net_worked_time_with_overtime",
-        "خالص با اضافه‌کاری",
-        "#7c3aed",
-        155,
-      ),
+      durationColumn("net_worked_time_with_overtime", "خالص با اضافه‌کاری", "#7c3aed", 155),
       durationColumn("delay_minutes", "تأخیر", "#dc2626", 105),
       durationColumn("early_leave_minutes", "خروج زودهنگام", "#ea580c", 135),
       durationColumn("overtime_minutes", "اضافه‌کاری", "#7c3aed", 115),
-      durationColumn(
-        "illegal_presence_minutes",
-        "حضور غیرمجاز",
-        "#d97706",
-        125,
-      ),
-      durationColumn(
-        "in_between_absence_minutes",
-        "غیبت بین ترددها",
-        "#dc2626",
-        145,
-      ),
+      durationColumn("illegal_presence_minutes", "حضور غیرمجاز", "#d97706", 125),
+      durationColumn("in_between_absence_minutes", "غیبت بین ترددها", "#dc2626", 145),
       durationColumn("total_absence_time", "مجموع غیبت", "#dc2626", 120),
       durationColumn("earned_leave_minutes", "استحقاقی ساعتی", "#0284c7", 135),
       durationColumn("sick_leave_minutes", "استعلاجی ساعتی", "#db2777", 135),
@@ -1442,9 +1211,7 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
       gap: "6px",
       height: "30px",
       padding: "0 9px",
-      border: `1px solid ${
-        isDark ? "rgba(148,163,184,0.22)" : "rgba(100,116,139,0.18)"
-      }`,
+      border: `1px solid ${isDark ? "rgba(148,163,184,0.22)" : "rgba(100,116,139,0.18)"}`,
       borderRadius: "8px",
       background: isDark ? "rgba(15,23,42,0.58)" : "rgba(255,255,255,0.78)",
       color: isDark ? "#cbd5e1" : "#475569",
@@ -1465,17 +1232,11 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
       minWidth: "104px",
       height: "30px",
       padding: "0 10px",
-      border: `1px solid ${
-        isDark ? "rgba(148, 163, 184, 0.3)" : "rgba(15, 23, 42, 0.14)"
-      }`,
+      border: `1px solid ${isDark ? "rgba(148, 163, 184, 0.3)" : "rgba(15, 23, 42, 0.14)"}`,
       borderRadius: "8px",
-      background: isDark
-        ? "rgba(30, 41, 59, 0.8)"
-        : "rgba(255, 255, 255, 0.94)",
+      background: isDark ? "rgba(30, 41, 59, 0.8)" : "rgba(255, 255, 255, 0.94)",
       color: isDark ? "#e2e8f0" : "#334155",
-      boxShadow: isDark
-        ? "0 1px 2px rgba(0, 0, 0, 0.2)"
-        : "0 1px 2px rgba(15, 23, 42, 0.08)",
+      boxShadow: isDark ? "0 1px 2px rgba(0, 0, 0, 0.2)" : "0 1px 2px rgba(15, 23, 42, 0.08)",
       fontFamily: "inherit",
       fontSize: "var(--app-font-size-xs)",
       fontWeight: 800,
@@ -1485,8 +1246,7 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
     [isDark],
   );
 
-  const exportDisabled =
-    loading || !gridReady || filteredRowCount === 0 || reportExporting !== null;
+  const exportDisabled = loading || !gridReady || filteredRowCount === 0 || reportExporting !== null;
 
   const content = (
     <div className="attendance-timesheet-shell">
@@ -1508,38 +1268,20 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
           }}
         >
           <div className="attendance-compact-combo attendance-filter-period">
-            <ComboBox
-              options={PERIOD_OPTIONS}
-              value={periodValue}
-              onChange={setPeriodValue}
-              placeholder="دوره"
-            />
+            <ComboBox options={PERIOD_OPTIONS} value={periodValue} onChange={setPeriodValue} placeholder="دوره" />
           </div>
 
           <label style={toggleStyle}>
-            <input
-              type="checkbox"
-              checked={includeNonWorkdays}
-              onChange={(event) => setIncludeNonWorkdays(event.target.checked)}
-            />
+            <input type="checkbox" checked={includeNonWorkdays} onChange={(event) => setIncludeNonWorkdays(event.target.checked)} />
             نمایش روزهای غیرکاری
           </label>
 
           <label style={toggleStyle}>
-            <input
-              type="checkbox"
-              checked={includeAbsent}
-              onChange={(event) => setIncludeAbsent(event.target.checked)}
-            />
+            <input type="checkbox" checked={includeAbsent} onChange={(event) => setIncludeAbsent(event.target.checked)} />
             نمایش افراد غایب
           </label>
 
-          <button
-            type="button"
-            onClick={refetch}
-            className="attendance-refresh-button"
-            aria-label="به‌روزرسانی گزارش"
-          >
+          <button type="button" onClick={refetch} className="attendance-refresh-button" aria-label="به‌روزرسانی گزارش">
             به‌روزرسانی
           </button>
 
@@ -1548,22 +1290,14 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
             onClick={() => void handleReportExport("excel")}
             disabled={exportDisabled}
             aria-label="دریافت خروجی اکسل گزارش کارکرد"
-            title={
-              filteredRowCount === 0
-                ? "پس از اعمال فیلترها، داده‌ای برای خروجی وجود ندارد"
-                : "دریافت گزارش گروه‌بندی‌شده اکسل"
-            }
+            title={filteredRowCount === 0 ? "پس از اعمال فیلترها، داده‌ای برای خروجی وجود ندارد" : "دریافت گزارش گروه‌بندی‌شده اکسل"}
             style={{
               ...exportButtonStyle,
               cursor: exportDisabled ? "not-allowed" : "pointer",
               opacity: exportDisabled ? 0.55 : 1,
             }}
           >
-            {reportExporting === "excel" ? (
-              <LoaderCircle size={17} className="animate-spin" aria-hidden />
-            ) : (
-              <FileSpreadsheet size={17} aria-hidden />
-            )}
+            {reportExporting === "excel" ? <LoaderCircle size={17} className="animate-spin" aria-hidden /> : <FileSpreadsheet size={17} aria-hidden />}
             {reportExporting === "excel" ? "در حال ساخت اکسل..." : "خروجی اکسل"}
           </button>
 
@@ -1572,22 +1306,14 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
             onClick={() => void handleReportExport("pdf")}
             disabled={exportDisabled}
             aria-label="دریافت خروجی PDF گزارش کارکرد"
-            title={
-              filteredRowCount === 0
-                ? "پس از اعمال فیلترها، داده‌ای برای خروجی وجود ندارد"
-                : "دریافت گزارش سازمانی PDF"
-            }
+            title={filteredRowCount === 0 ? "پس از اعمال فیلترها، داده‌ای برای خروجی وجود ندارد" : "دریافت گزارش سازمانی PDF"}
             style={{
               ...exportButtonStyle,
               cursor: exportDisabled ? "not-allowed" : "pointer",
               opacity: exportDisabled ? 0.55 : 1,
             }}
           >
-            {reportExporting === "pdf" ? (
-              <LoaderCircle size={17} className="animate-spin" aria-hidden />
-            ) : (
-              <FileText size={17} aria-hidden />
-            )}
+            {reportExporting === "pdf" ? <LoaderCircle size={17} className="animate-spin" aria-hidden /> : <FileText size={17} aria-hidden />}
             {reportExporting === "pdf" ? "در حال ساخت PDF..." : "خروجی PDF"}
           </button>
 
@@ -1626,30 +1352,14 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
               marginTop: "10px",
               padding: "12px",
               overflow: "visible",
-              border: `1px solid ${
-                isDark ? "rgba(148, 163, 184, 0.18)" : "rgba(15, 23, 42, 0.09)"
-              }`,
+              border: `1px solid ${isDark ? "rgba(148, 163, 184, 0.18)" : "rgba(15, 23, 42, 0.09)"}`,
               borderRadius: "12px",
-              background: isDark
-                ? "rgba(15, 23, 42, 0.72)"
-                : "rgba(248, 250, 252, 0.96)",
+              background: isDark ? "rgba(15, 23, 42, 0.72)" : "rgba(248, 250, 252, 0.96)",
             }}
           >
-            <PersianDatePicker
-              value={fromDate}
-              onChange={(value) =>
-                setFromDate(normalizeJalaliDateForApi(value))
-              }
-              label="از تاریخ"
-              placeholder="انتخاب تاریخ شروع"
-            />
+            <PersianDatePicker value={fromDate} onChange={(value) => setFromDate(normalizeJalaliDateForApi(value))} label="از تاریخ" placeholder="انتخاب تاریخ شروع" />
 
-            <PersianDatePicker
-              value={toDate}
-              onChange={(value) => setToDate(normalizeJalaliDateForApi(value))}
-              label="تا تاریخ"
-              placeholder="انتخاب تاریخ پایان"
-            />
+            <PersianDatePicker value={toDate} onChange={(value) => setToDate(normalizeJalaliDateForApi(value))} label="تا تاریخ" placeholder="انتخاب تاریخ پایان" />
           </div>
         )}
       </div>
@@ -1703,9 +1413,7 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
               display: "flex",
               flexDirection: "column",
               overflow: "hidden",
-              border: `1px solid ${
-                isDark ? "rgba(148, 163, 184, 0.22)" : "rgba(15, 23, 42, 0.12)"
-              }`,
+              border: `1px solid ${isDark ? "rgba(148, 163, 184, 0.22)" : "rgba(15, 23, 42, 0.12)"}`,
               borderRadius: "16px",
               background: isDark ? "#111827" : "#ffffff",
               color: isDark ? "#f8fafc" : "#0f172a",
@@ -1722,11 +1430,7 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
                 justifyContent: "space-between",
                 gap: "12px",
                 padding: "16px 18px",
-                borderBottom: `1px solid ${
-                  isDark
-                    ? "rgba(148, 163, 184, 0.16)"
-                    : "rgba(15, 23, 42, 0.08)"
-                }`,
+                borderBottom: `1px solid ${isDark ? "rgba(148, 163, 184, 0.16)" : "rgba(15, 23, 42, 0.08)"}`,
                 background: isDark ? "#111827" : "#ffffff",
               }}
             >
@@ -1758,11 +1462,7 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
                 style={{
                   width: "34px",
                   height: "34px",
-                  border: `1px solid ${
-                    isDark
-                      ? "rgba(148, 163, 184, 0.22)"
-                      : "rgba(15, 23, 42, 0.12)"
-                  }`,
+                  border: `1px solid ${isDark ? "rgba(148, 163, 184, 0.22)" : "rgba(15, 23, 42, 0.12)"}`,
                   borderRadius: "9px",
                   background: "transparent",
                   color: "inherit",
@@ -1795,34 +1495,17 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
                   ["تاریخ شمسی", middleDetailsRow.date_jalali || "—"],
                   ["اولین تردد", formatClock(middleDetailsRow.first_detection)],
                   ["آخرین تردد", formatClock(middleDetailsRow.last_detection)],
-                  [
-                    "مجموع خروج‌های میانی",
-                    formatDurationText(middleDetailsSummary.totalMinutes),
-                  ],
-                  [
-                    "تعداد زوج‌های کامل",
-                    String(middleDetailsSummary.validPairCount),
-                  ],
-                  [
-                    "وضعیت ترددها",
-                    middleDetailsSummary.isComplete
-                      ? "کامل"
-                      : "ناقص یا نامعتبر",
-                  ],
+                  ["مجموع خروج‌های میانی", formatDurationText(middleDetailsSummary.totalMinutes)],
+                  ["تعداد زوج‌های کامل", String(middleDetailsSummary.validPairCount)],
+                  ["وضعیت ترددها", middleDetailsSummary.isComplete ? "کامل" : "ناقص یا نامعتبر"],
                 ].map(([label, value]) => (
                   <div
                     key={label}
                     style={{
                       padding: "10px 11px",
-                      border: `1px solid ${
-                        isDark
-                          ? "rgba(148, 163, 184, 0.14)"
-                          : "rgba(15, 23, 42, 0.08)"
-                      }`,
+                      border: `1px solid ${isDark ? "rgba(148, 163, 184, 0.14)" : "rgba(15, 23, 42, 0.08)"}`,
                       borderRadius: "10px",
-                      background: isDark
-                        ? "rgba(30, 41, 59, 0.64)"
-                        : "rgba(248, 250, 252, 0.92)",
+                      background: isDark ? "rgba(30, 41, 59, 0.64)" : "rgba(248, 250, 252, 0.92)",
                     }}
                   >
                     <div
@@ -1854,11 +1537,7 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
                   minHeight: "540px",
                   marginTop: "16px",
                   overflow: "hidden",
-                  border: `1px solid ${
-                    isDark
-                      ? "rgba(148, 163, 184, 0.16)"
-                      : "rgba(15, 23, 42, 0.09)"
-                  }`,
+                  border: `1px solid ${isDark ? "rgba(148, 163, 184, 0.16)" : "rgba(15, 23, 42, 0.09)"}`,
                   borderRadius: "11px",
                 }}
               >
@@ -1912,11 +1591,7 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
                     lineHeight: 1.8,
                   }}
                 >
-                  تردد ناقص: خروج در ساعت{" "}
-                  <span dir="ltr">
-                    {middleDetailsSummary.unmatchedDetection}
-                  </span>{" "}
-                  ثبت شده اما بازگشت متناظر وجود ندارد.
+                  تردد ناقص: خروج در ساعت <span dir="ltr">{middleDetailsSummary.unmatchedDetection}</span> ثبت شده اما بازگشت متناظر وجود ندارد.
                 </div>
               )}
 
@@ -1929,17 +1604,13 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
                   marginTop: "15px",
                   padding: "12px 13px",
                   borderRadius: "11px",
-                  background: isDark
-                    ? "rgba(37, 99, 235, 0.13)"
-                    : "rgba(37, 99, 235, 0.07)",
+                  background: isDark ? "rgba(37, 99, 235, 0.13)" : "rgba(37, 99, 235, 0.07)",
                   color: isDark ? "#bfdbfe" : "#1d4ed8",
                   fontWeight: 900,
                 }}
               >
                 <span>مجموع خروج‌های میانی</span>
-                <span>
-                  {formatDurationText(middleDetailsSummary.totalMinutes)}
-                </span>
+                <span>{formatDurationText(middleDetailsSummary.totalMinutes)}</span>
               </div>
             </div>
 
@@ -1956,11 +1627,7 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
                 style={{
                   minWidth: "92px",
                   height: "36px",
-                  border: `1px solid ${
-                    isDark
-                      ? "rgba(148, 163, 184, 0.24)"
-                      : "rgba(15, 23, 42, 0.14)"
-                  }`,
+                  border: `1px solid ${isDark ? "rgba(148, 163, 184, 0.24)" : "rgba(15, 23, 42, 0.14)"}`,
                   borderRadius: "9px",
                   background: "transparent",
                   color: "inherit",
@@ -1980,12 +1647,7 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
 
   if (!embedded) {
     return (
-      <Layout
-        title="گزارش روزانه"
-        subtitle="گزارش تردد، کارکرد، کسری کار و درخواست‌های ساعتی پرسنل"
-        showHeader
-        showFooter={false}
-      >
+      <Layout title="گزارش روزانه" subtitle="گزارش تردد، کارکرد، کسری کار و درخواست‌های ساعتی پرسنل" showHeader showFooter={false}>
         {content}
       </Layout>
     );

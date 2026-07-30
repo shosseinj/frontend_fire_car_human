@@ -12,7 +12,7 @@ export type TimesheetReportSourceRow = {
   first_detection: string | null;
   last_detection: string | null;
   middle_detections: string[];
-  raw_worked_time: string | null;
+  first_last_span_time: string | null;
   net_worked_time: string | null;
   net_worked_time_with_overtime: string | null;
   delay_minutes: string | null;
@@ -105,17 +105,7 @@ type TimesheetReportModel = {
   groups: PersonnelReportGroup[];
 };
 
-type ExcelRowKind =
-  | "title"
-  | "metadata"
-  | "filters"
-  | "spacer"
-  | "person"
-  | "header"
-  | "data"
-  | "summaryTitle"
-  | "summary"
-  | "totals";
+type ExcelRowKind = "title" | "metadata" | "filters" | "spacer" | "person" | "header" | "data" | "summaryTitle" | "summary" | "totals";
 
 type ExcelRowDefinition = {
   values: string[];
@@ -153,10 +143,7 @@ const EXCEL_HEADERS = [
   "مأموریت ساعتی",
 ] as const;
 
-const EXCEL_COLUMN_WIDTHS = [
-  15, 13, 19, 38, 13, 48, 13, 18, 18, 22, 15, 19, 17, 18, 21, 18, 24, 24, 26,
-  21,
-];
+const EXCEL_COLUMN_WIDTHS = [15, 13, 19, 38, 13, 48, 13, 18, 18, 22, 15, 19, 17, 18, 21, 18, 24, 24, 26, 21];
 
 const EXCEL_FONT_NAME = "Vazir";
 const BORDER_COLOR = "CBD5E1";
@@ -166,12 +153,9 @@ const ACCENT_FILL = "DDEBF7";
 const SUMMARY_FILL = "E2F0D9";
 const WARNING_FILL = "FFF2CC";
 
-const toPersianDigits = (value: string | number): string =>
-  String(value).replace(/\d/g, (digit) => "۰۱۲۳۴۵۶۷۸۹"[Number(digit)]);
+const toPersianDigits = (value: string | number): string => String(value).replace(/\d/g, (digit) => "۰۱۲۳۴۵۶۷۸۹"[Number(digit)]);
 
-export const normalizeJalaliDate = (
-  value: string | null | undefined,
-): string => {
+export const normalizeJalaliDate = (value: string | null | undefined): string => {
   const normalized = String(value ?? "")
     .trim()
     .replace(/[۰-۹]/g, (digit) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit)));
@@ -208,16 +192,9 @@ export const normalizeJalaliDate = (
 
 const isolateLtr = (value: string): string => `\u2066${value}\u2069`;
 
-const normalizeDatesInText = (value: string): string =>
-  value.replace(
-    /(?:\d{4}[\/-]\d{1,2}[\/-]\d{1,2}|\d{1,2}[\/-]\d{1,2}[\/-]\d{4})/g,
-    (date) => normalizeJalaliDate(date),
-  );
+const normalizeDatesInText = (value: string): string => value.replace(/(?:\d{4}[\/-]\d{1,2}[\/-]\d{1,2}|\d{1,2}[\/-]\d{1,2}[\/-]\d{4})/g, (date) => normalizeJalaliDate(date));
 
-const isolateDatesInText = (value: string): string =>
-  normalizeDatesInText(value).replace(/\d{4}-\d{2}-\d{2}/g, (date) =>
-    isolateLtr(date),
-  );
+const isolateDatesInText = (value: string): string => normalizeDatesInText(value).replace(/\d{4}-\d{2}-\d{2}/g, (date) => isolateLtr(date));
 
 export const sanitizeExcelText = (value: unknown): string =>
   String(value ?? "")
@@ -232,11 +209,9 @@ const sanitizeFileName = (value: string): string =>
     .replace(/-+/g, "-")
     .replace(/^-|-$/g, "");
 
-const toExcelDateDisplay = (value: string): string =>
-  toPersianDigits(normalizeJalaliDate(sanitizeExcelText(value)));
+const toExcelDateDisplay = (value: string): string => toPersianDigits(normalizeJalaliDate(sanitizeExcelText(value)));
 
-const toExcelMetadataDisplay = (value: string): string =>
-  toPersianDigits(sanitizeExcelText(normalizeDatesInText(value)));
+const toExcelMetadataDisplay = (value: string): string => toPersianDigits(sanitizeExcelText(normalizeDatesInText(value)));
 
 const downloadBlob = (blob: Blob, fileName: string) => {
   if (typeof document === "undefined" || typeof URL === "undefined") {
@@ -254,8 +229,7 @@ const downloadBlob = (blob: Blob, fileName: string) => {
   window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
 };
 
-const jalaliSortValue = (value: string): number =>
-  Number(normalizeJalaliDate(value).replace(/[^0-9]/g, "")) || 0;
+const jalaliSortValue = (value: string): number => Number(normalizeJalaliDate(value).replace(/[^0-9]/g, "")) || 0;
 
 const durationToMinutes = (value: string | null | undefined): number => {
   const match = String(value ?? "")
@@ -280,17 +254,12 @@ export const formatReportDurationMinutes = (value: number): string => {
   return `${sign}${toPersianDigits(minutes)} دقیقه`;
 };
 
-export const formatReportDuration = (
-  value: string | null | undefined,
-): string => {
+export const formatReportDuration = (value: string | null | undefined): string => {
   if (!String(value ?? "").trim()) return "—";
   return formatReportDurationMinutes(durationToMinutes(value));
 };
 
-const uniqueDisplayValues = (
-  rows: readonly TimesheetReportSourceRow[],
-  field: "section_name" | "shift_name",
-): string[] => {
+const uniqueDisplayValues = (rows: readonly TimesheetReportSourceRow[], field: "section_name" | "shift_name"): string[] => {
   const values = new Set<string>();
   rows.forEach((row) => {
     const value = row[field]?.trim();
@@ -315,11 +284,7 @@ const createEmptyTotals = (): ReportTotals => ({
   mission: 0,
 });
 
-const buildReportModel = (
-  rows: readonly TimesheetReportSourceRow[],
-  metadata: TimesheetReportMetadata,
-  options: ReportBuildOptions,
-): TimesheetReportModel => {
+const buildReportModel = (rows: readonly TimesheetReportSourceRow[], metadata: TimesheetReportMetadata, options: ReportBuildOptions): TimesheetReportModel => {
   const groupedRows = new Map<string, TimesheetReportSourceRow[]>();
 
   rows.forEach((row) => {
@@ -331,11 +296,7 @@ const buildReportModel = (
 
   const groups: PersonnelReportGroup[] = [];
   groupedRows.forEach((sourceRows, key) => {
-    const sortedRows = [...sourceRows].sort(
-      (first, second) =>
-        jalaliSortValue(first.date_jalali) -
-        jalaliSortValue(second.date_jalali),
-    );
+    const sortedRows = [...sourceRows].sort((first, second) => jalaliSortValue(first.date_jalali) - jalaliSortValue(second.date_jalali));
     const first = sortedRows[0];
     const totals = createEmptyTotals();
     let workdays = 0;
@@ -344,20 +305,14 @@ const buildReportModel = (
     let incompleteDays = 0;
 
     const reportRows = sortedRows.map((row) => {
-      totals.rawWorkedTime += durationToMinutes(row.raw_worked_time);
+      totals.rawWorkedTime += durationToMinutes(row.first_last_span_time);
       totals.netWorkedTime += durationToMinutes(row.net_worked_time);
-      totals.netWorkedTimeWithOvertime += durationToMinutes(
-        row.net_worked_time_with_overtime,
-      );
+      totals.netWorkedTimeWithOvertime += durationToMinutes(row.net_worked_time_with_overtime);
       totals.delay += durationToMinutes(row.delay_minutes);
       totals.earlyLeave += durationToMinutes(row.early_leave_minutes);
       totals.overtime += durationToMinutes(row.overtime_minutes);
-      totals.illegalPresence += durationToMinutes(
-        row.illegal_presence_minutes,
-      );
-      totals.inBetweenAbsence += durationToMinutes(
-        row.in_between_absence_minutes,
-      );
+      totals.illegalPresence += durationToMinutes(row.illegal_presence_minutes);
+      totals.inBetweenAbsence += durationToMinutes(row.in_between_absence_minutes);
       totals.totalAbsence += durationToMinutes(row.total_absence_time);
       totals.earnedLeave += durationToMinutes(row.earned_leave_minutes);
       totals.sickLeave += durationToMinutes(row.sick_leave_minutes);
@@ -377,11 +332,9 @@ const buildReportModel = (
         firstDetection: options.formatClock(row.first_detection),
         middleDetections: options.formatMiddleDetections(row.middle_detections),
         lastDetection: options.formatClock(row.last_detection),
-        rawWorkedTime: formatReportDuration(row.raw_worked_time),
+        rawWorkedTime: formatReportDuration(row.first_last_span_time),
         netWorkedTime: formatReportDuration(row.net_worked_time),
-        netWorkedTimeWithOvertime: formatReportDuration(
-          row.net_worked_time_with_overtime,
-        ),
+        netWorkedTimeWithOvertime: formatReportDuration(row.net_worked_time_with_overtime),
         delay: formatReportDuration(row.delay_minutes),
         earlyLeave: formatReportDuration(row.early_leave_minutes),
         overtime: formatReportDuration(row.overtime_minutes),
@@ -458,29 +411,15 @@ const yieldToBrowser = async (): Promise<void> => {
   await new Promise<void>((resolve) => globalThis.setTimeout(resolve, 0));
 };
 
-const xmlEscape = (value: string): string =>
-  value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&apos;");
+const xmlEscape = (value: string): string => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
 
-const buildExcelRows = async (
-  report: TimesheetReportModel,
-): Promise<{ rows: ExcelRowDefinition[]; merges: ExcelMergeRange[] }> => {
+const buildExcelRows = async (report: TimesheetReportModel): Promise<{ rows: ExcelRowDefinition[]; merges: ExcelMergeRange[] }> => {
   const rows: ExcelRowDefinition[] = [];
   const merges: ExcelMergeRange[] = [];
   const lastColumn = EXCEL_HEADERS.length - 1;
-  const pushRow = (
-    values: string[],
-    kind: ExcelRowKind,
-    dataIndex?: number,
-  ) => {
+  const pushRow = (values: string[], kind: ExcelRowKind, dataIndex?: number) => {
     rows.push({
-      values: Array.from({ length: EXCEL_HEADERS.length }, (_, index) =>
-        sanitizeExcelText(values[index] ?? ""),
-      ),
+      values: Array.from({ length: EXCEL_HEADERS.length }, (_, index) => sanitizeExcelText(values[index] ?? "")),
       kind,
       dataIndex,
     });
@@ -497,33 +436,18 @@ const buildExcelRows = async (
   const firstMetadata = Array<string>(EXCEL_HEADERS.length).fill("");
   firstMetadata[0] = `بازه گزارش: ${toExcelMetadataDisplay(report.metadata.periodLabel)}`;
   firstMetadata[9] = `تعداد پرسنل: ${toPersianDigits(report.groups.length)}`;
-  firstMetadata[14] = `روزهای غیرکاری: ${
-    report.metadata.includeNonWorkdays ? "نمایش داده شده" : "نمایش داده نشده"
-  }`;
+  firstMetadata[14] = `روزهای غیرکاری: ${report.metadata.includeNonWorkdays ? "نمایش داده شده" : "نمایش داده نشده"}`;
   pushRow(firstMetadata, "metadata");
-  merges.push(
-    { startRow: 1, startColumn: 0, endRow: 1, endColumn: 8 },
-    { startRow: 1, startColumn: 9, endRow: 1, endColumn: 13 },
-    { startRow: 1, startColumn: 14, endRow: 1, endColumn: lastColumn },
-  );
+  merges.push({ startRow: 1, startColumn: 0, endRow: 1, endColumn: 8 }, { startRow: 1, startColumn: 9, endRow: 1, endColumn: 13 }, { startRow: 1, startColumn: 14, endRow: 1, endColumn: lastColumn });
 
   const secondMetadata = Array<string>(EXCEL_HEADERS.length).fill("");
   secondMetadata[0] = `تاریخ تولید: ${toExcelDateDisplay(report.metadata.generatedAtJalali)}`;
   secondMetadata[9] = `تعداد رکوردهای روزانه: ${toPersianDigits(report.totalRows)}`;
-  secondMetadata[14] = `افراد غایب: ${
-    report.metadata.includeAbsent ? "نمایش داده شده" : "نمایش داده نشده"
-  }`;
+  secondMetadata[14] = `افراد غایب: ${report.metadata.includeAbsent ? "نمایش داده شده" : "نمایش داده نشده"}`;
   pushRow(secondMetadata, "metadata");
-  merges.push(
-    { startRow: 2, startColumn: 0, endRow: 2, endColumn: 8 },
-    { startRow: 2, startColumn: 9, endRow: 2, endColumn: 13 },
-    { startRow: 2, startColumn: 14, endRow: 2, endColumn: lastColumn },
-  );
+  merges.push({ startRow: 2, startColumn: 0, endRow: 2, endColumn: 8 }, { startRow: 2, startColumn: 9, endRow: 2, endColumn: 13 }, { startRow: 2, startColumn: 14, endRow: 2, endColumn: lastColumn });
 
-  pushRow(
-    [toExcelMetadataDisplay(report.metadata.activeFiltersLabel)],
-    "filters",
-  );
+  pushRow([toExcelMetadataDisplay(report.metadata.activeFiltersLabel)], "filters");
   merges.push({
     startRow: 3,
     startColumn: 0,
@@ -536,22 +460,7 @@ const buildExcelRows = async (
     const group = report.groups[groupIndex];
     const personnelRow = rows.length;
     const nationalCode = toPersianDigits(sanitizeExcelText(group.nationalCode));
-    pushRow(
-      [
-        `نام پرسنل: ${group.fullName}`,
-        "",
-        "",
-        `کد ملی: ${nationalCode}`,
-        "",
-        "",
-        `بخش: ${group.sections.join("، ")}`,
-        "",
-        "",
-        "",
-        `شیفت: ${group.shifts.join("، ")}`,
-      ],
-      "person",
-    );
+    pushRow([`نام پرسنل: ${group.fullName}`, "", "", `کد ملی: ${nationalCode}`, "", "", `بخش: ${group.sections.join("، ")}`, "", "", "", `شیفت: ${group.shifts.join("، ")}`], "person");
     merges.push(
       {
         startRow: personnelRow,
@@ -586,10 +495,7 @@ const buildExcelRows = async (
     }
 
     const summaryTitleRow = rows.length;
-    pushRow(
-      [`جمع‌بندی پرسنل: ${group.fullName} ـ کد ملی: ${nationalCode}`],
-      "summaryTitle",
-    );
+    pushRow([`جمع‌بندی پرسنل: ${group.fullName} ـ کد ملی: ${nationalCode}`], "summaryTitle");
     merges.push({
       startRow: summaryTitleRow,
       startColumn: 0,
@@ -623,9 +529,7 @@ const buildExcelRows = async (
         "",
         formatReportDurationMinutes(group.summary.totals.rawWorkedTime),
         formatReportDurationMinutes(group.summary.totals.netWorkedTime),
-        formatReportDurationMinutes(
-          group.summary.totals.netWorkedTimeWithOvertime,
-        ),
+        formatReportDurationMinutes(group.summary.totals.netWorkedTimeWithOvertime),
         formatReportDurationMinutes(group.summary.totals.delay),
         formatReportDurationMinutes(group.summary.totals.earlyLeave),
         formatReportDurationMinutes(group.summary.totals.overtime),
@@ -652,10 +556,7 @@ const buildExcelRows = async (
   return { rows, merges };
 };
 
-const getExcelStyleId = (
-  row: ExcelRowDefinition,
-  columnIndex: number,
-): number => {
+const getExcelStyleId = (row: ExcelRowDefinition, columnIndex: number): number => {
   switch (row.kind) {
     case "title":
       return 1;
@@ -706,16 +607,9 @@ const getExcelRowHeight = (kind: ExcelRowKind): number => {
 };
 
 const buildStylesXml = (): string => {
-  const fontXml = (size: number, bold: boolean, color: string) =>
-    `<font><name val="${EXCEL_FONT_NAME}"/><sz val="${size}"/>${bold ? "<b/>" : ""}<color rgb="FF${color}"/><family val="2"/><charset val="178"/></font>`;
-  const fillXml = (color: string) =>
-    `<fill><patternFill patternType="solid"><fgColor rgb="FF${color}"/><bgColor indexed="64"/></patternFill></fill>`;
-  const xfXml = (
-    fontId: number,
-    fillId: number,
-    borderId: number,
-    readingOrder: 1 | 2,
-  ) =>
+  const fontXml = (size: number, bold: boolean, color: string) => `<font><name val="${EXCEL_FONT_NAME}"/><sz val="${size}"/>${bold ? "<b/>" : ""}<color rgb="FF${color}"/><family val="2"/><charset val="178"/></font>`;
+  const fillXml = (color: string) => `<fill><patternFill patternType="solid"><fgColor rgb="FF${color}"/><bgColor indexed="64"/></patternFill></fill>`;
+  const xfXml = (fontId: number, fillId: number, borderId: number, readingOrder: 1 | 2) =>
     `<xf numFmtId="0" fontId="${fontId}" fillId="${fillId}" borderId="${borderId}" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1" readingOrder="${readingOrder}"/></xf>`;
 
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -766,38 +660,21 @@ const buildStylesXml = (): string => {
 </styleSheet>`;
 };
 
-const buildWorksheetXml = (
-  rows: readonly ExcelRowDefinition[],
-  merges: readonly ExcelMergeRange[],
-  encodeColumn: (column: number) => string,
-): string => {
+const buildWorksheetXml = (rows: readonly ExcelRowDefinition[], merges: readonly ExcelMergeRange[], encodeColumn: (column: number) => string): string => {
   const lastColumn = encodeColumn(EXCEL_HEADERS.length - 1);
   const rowXml = rows
     .map((row, rowIndex) => {
-      const cells = Array.from(
-        { length: EXCEL_HEADERS.length },
-        (_, columnIndex) => {
-          const reference = `${encodeColumn(columnIndex)}${rowIndex + 1}`;
-          const styleId = getExcelStyleId(row, columnIndex);
-          const value = xmlEscape(
-            sanitizeExcelText(row.values[columnIndex] ?? ""),
-          );
-          return `<c r="${reference}" s="${styleId}" t="inlineStr"><is><t xml:space="preserve">${value}</t></is></c>`;
-        },
-      ).join("");
+      const cells = Array.from({ length: EXCEL_HEADERS.length }, (_, columnIndex) => {
+        const reference = `${encodeColumn(columnIndex)}${rowIndex + 1}`;
+        const styleId = getExcelStyleId(row, columnIndex);
+        const value = xmlEscape(sanitizeExcelText(row.values[columnIndex] ?? ""));
+        return `<c r="${reference}" s="${styleId}" t="inlineStr"><is><t xml:space="preserve">${value}</t></is></c>`;
+      }).join("");
       return `<row r="${rowIndex + 1}" ht="${getExcelRowHeight(row.kind)}" customHeight="1">${cells}</row>`;
     })
     .join("");
-  const columnXml = EXCEL_COLUMN_WIDTHS.map(
-    (width, index) =>
-      `<col min="${index + 1}" max="${index + 1}" width="${width}" customWidth="1"/>`,
-  ).join("");
-  const mergeXml = merges
-    .map(
-      (merge) =>
-        `<mergeCell ref="${encodeColumn(merge.startColumn)}${merge.startRow + 1}:${encodeColumn(merge.endColumn)}${merge.endRow + 1}"/>`,
-    )
-    .join("");
+  const columnXml = EXCEL_COLUMN_WIDTHS.map((width, index) => `<col min="${index + 1}" max="${index + 1}" width="${width}" customWidth="1"/>`).join("");
+  const mergeXml = merges.map((merge) => `<mergeCell ref="${encodeColumn(merge.startColumn)}${merge.startRow + 1}:${encodeColumn(merge.endColumn)}${merge.endRow + 1}"/>`).join("");
 
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
@@ -819,8 +696,7 @@ const CRC32_TABLE = (() => {
   for (let index = 0; index < 256; index += 1) {
     let current = index;
     for (let bit = 0; bit < 8; bit += 1) {
-      current =
-        (current & 1) !== 0 ? 0xedb88320 ^ (current >>> 1) : current >>> 1;
+      current = (current & 1) !== 0 ? 0xedb88320 ^ (current >>> 1) : current >>> 1;
     }
     table[index] = current >>> 0;
   }
@@ -835,10 +711,8 @@ const crc32 = (data: Uint8Array): number => {
   return (value ^ 0xffffffff) >>> 0;
 };
 
-const writeUint16 = (view: DataView, offset: number, value: number) =>
-  view.setUint16(offset, value, true);
-const writeUint32 = (view: DataView, offset: number, value: number) =>
-  view.setUint32(offset, value >>> 0, true);
+const writeUint16 = (view: DataView, offset: number, value: number) => view.setUint16(offset, value, true);
+const writeUint32 = (view: DataView, offset: number, value: number) => view.setUint32(offset, value >>> 0, true);
 
 const concatBytes = (parts: readonly Uint8Array[]): Uint8Array => {
   const totalLength = parts.reduce((sum, part) => sum + part.length, 0);
@@ -851,9 +725,7 @@ const concatBytes = (parts: readonly Uint8Array[]): Uint8Array => {
   return result;
 };
 
-const buildStoredZip = (
-  files: readonly { name: string; data: Uint8Array }[],
-): Uint8Array => {
+const buildStoredZip = (files: readonly { name: string; data: Uint8Array }[]): Uint8Array => {
   const encoder = new TextEncoder();
   const localParts: Uint8Array[] = [];
   const centralParts: Uint8Array[] = [];
@@ -915,10 +787,7 @@ const buildStoredZip = (
   return concatBytes([localData, centralData, endRecord]);
 };
 
-const createXlsxPackage = (
-  worksheetXml: string,
-  generatedAt: Date,
-): Uint8Array => {
+const createXlsxPackage = (worksheetXml: string, generatedAt: Date): Uint8Array => {
   const encoder = new TextEncoder();
   const timestamp = generatedAt.toISOString();
   const files = [
@@ -964,13 +833,8 @@ const createXlsxPackage = (
   return buildStoredZip(files);
 };
 
-export async function buildTimesheetExcelWorkbook(
-  sourceRows: readonly TimesheetReportSourceRow[],
-  metadata: TimesheetReportMetadata,
-  options: ReportBuildOptions,
-): Promise<ArrayBuffer> {
-  if (!sourceRows.length)
-    throw new Error("داده‌ای برای خروجی اکسل وجود ندارد.");
+export async function buildTimesheetExcelWorkbook(sourceRows: readonly TimesheetReportSourceRow[], metadata: TimesheetReportMetadata, options: ReportBuildOptions): Promise<ArrayBuffer> {
+  if (!sourceRows.length) throw new Error("داده‌ای برای خروجی اکسل وجود ندارد.");
   const report = buildReportModel(sourceRows, metadata, options);
   const xlsxModule = (await import("xlsx")) as typeof import("xlsx") & {
     default?: typeof import("xlsx");
@@ -984,16 +848,8 @@ export async function buildTimesheetExcelWorkbook(
   return buffer;
 }
 
-export async function exportTimesheetExcel(
-  sourceRows: readonly TimesheetReportSourceRow[],
-  metadata: TimesheetReportMetadata,
-  options: ReportBuildOptions,
-): Promise<void> {
-  const workbookData = await buildTimesheetExcelWorkbook(
-    sourceRows,
-    metadata,
-    options,
-  );
+export async function exportTimesheetExcel(sourceRows: readonly TimesheetReportSourceRow[], metadata: TimesheetReportMetadata, options: ReportBuildOptions): Promise<void> {
+  const workbookData = await buildTimesheetExcelWorkbook(sourceRows, metadata, options);
   downloadBlob(
     new Blob([workbookData], {
       type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -1024,11 +880,7 @@ const CONTENT_WIDTH = PAGE_WIDTH - PAGE_MARGIN * 2;
 const FOOTER_HEIGHT = 42;
 const FONT_FAMILY = 'Vazir, "Vazirmatn", Tahoma, Arial, sans-serif';
 
-const wrapText = (
-  context: CanvasRenderingContext2D,
-  text: string,
-  maxWidth: number,
-): string[] => {
+const wrapText = (context: CanvasRenderingContext2D, text: string, maxWidth: number): string[] => {
   const normalized = text.trim() || "—";
   const words = normalized.split(/\s+/);
   const lines: string[] = [];
@@ -1048,16 +900,7 @@ const wrapText = (
   return lines.length ? lines : ["—"];
 };
 
-const drawRoundedRect = (
-  context: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-  radius: number,
-  fill: string,
-  stroke: string,
-) => {
+const drawRoundedRect = (context: CanvasRenderingContext2D, x: number, y: number, width: number, height: number, radius: number, fill: string, stroke: string) => {
   context.beginPath();
   context.roundRect(x, y, width, height, radius);
   context.fillStyle = fill;
@@ -1097,11 +940,7 @@ const drawPageFooter = (page: CanvasPage, generatedAt: string) => {
   context.font = `18px ${FONT_FAMILY}`;
   context.fillStyle = "#64748B";
   context.textAlign = "right";
-  context.fillText(
-    `تاریخ تولید: ${isolateLtr(normalizeJalaliDate(generatedAt))}`,
-    PAGE_WIDTH - PAGE_MARGIN,
-    y,
-  );
+  context.fillText(`تاریخ تولید: ${isolateLtr(normalizeJalaliDate(generatedAt))}`, PAGE_WIDTH - PAGE_MARGIN, y);
 };
 
 type PdfJpegPage = {
@@ -1110,8 +949,7 @@ type PdfJpegPage = {
   height: number;
 };
 
-const encodePdfText = (value: string): Uint8Array =>
-  new TextEncoder().encode(value);
+const encodePdfText = (value: string): Uint8Array => new TextEncoder().encode(value);
 
 const canvasToJpegPage = (canvas: HTMLCanvasElement): PdfJpegPage => {
   const dataUrl = canvas.toDataURL("image/jpeg", 0.92);
@@ -1130,8 +968,7 @@ const canvasToJpegPage = (canvas: HTMLCanvasElement): PdfJpegPage => {
 };
 
 const buildPdfFromJpegPages = (pages: readonly PdfJpegPage[]): Uint8Array => {
-  if (!pages.length)
-    throw new Error("هیچ صفحه‌ای برای ساخت PDF ایجاد نشده است.");
+  if (!pages.length) throw new Error("هیچ صفحه‌ای برای ساخت PDF ایجاد نشده است.");
 
   const pageWidthPoints = 841.89;
   const pageHeightPoints = 595.28;
@@ -1151,15 +988,9 @@ const buildPdfFromJpegPages = (pages: readonly PdfJpegPage[]): Uint8Array => {
     append(`${objectNumber} 0 obj\n${body}\nendobj\n`);
   };
 
-  const appendStreamObject = (
-    objectNumber: number,
-    dictionary: string,
-    stream: Uint8Array,
-  ) => {
+  const appendStreamObject = (objectNumber: number, dictionary: string, stream: Uint8Array) => {
     offsets[objectNumber] = byteLength;
-    append(
-      `${objectNumber} 0 obj\n<< ${dictionary} /Length ${stream.length} >>\nstream\n`,
-    );
+    append(`${objectNumber} 0 obj\n<< ${dictionary} /Length ${stream.length} >>\nstream\n`);
     append(stream);
     append("\nendstream\nendobj\n");
   };
@@ -1170,12 +1001,7 @@ const buildPdfFromJpegPages = (pages: readonly PdfJpegPage[]): Uint8Array => {
   appendObject(3, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
 
   const pageObjectNumbers = pages.map((_, index) => 4 + index * 3);
-  appendObject(
-    2,
-    `<< /Type /Pages /Count ${pages.length} /Kids [${pageObjectNumbers
-      .map((number) => `${number} 0 R`)
-      .join(" ")}] >>`,
-  );
+  appendObject(2, `<< /Type /Pages /Count ${pages.length} /Kids [${pageObjectNumbers.map((number) => `${number} 0 R`).join(" ")}] >>`);
 
   pages.forEach((page, index) => {
     const pageObjectNumber = 4 + index * 3;
@@ -1191,17 +1017,9 @@ const buildPdfFromJpegPages = (pages: readonly PdfJpegPage[]): Uint8Array => {
         `/Contents ${contentObjectNumber} 0 R >>`,
     );
 
-    const content = encodePdfText(
-      `q\n${pageWidthPoints} 0 0 ${pageHeightPoints} 0 0 cm\n/${imageName} Do\nQ\n` +
-        `BT /F1 9 Tf 30 14 Td (${index + 1} / ${pages.length}) Tj ET`,
-    );
+    const content = encodePdfText(`q\n${pageWidthPoints} 0 0 ${pageHeightPoints} 0 0 cm\n/${imageName} Do\nQ\n` + `BT /F1 9 Tf 30 14 Td (${index + 1} / ${pages.length}) Tj ET`);
     appendStreamObject(contentObjectNumber, "", content);
-    appendStreamObject(
-      imageObjectNumber,
-      `/Type /XObject /Subtype /Image /Width ${page.width} /Height ${page.height} ` +
-        "/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode",
-      page.bytes,
-    );
+    appendStreamObject(imageObjectNumber, `/Type /XObject /Subtype /Image /Width ${page.width} /Height ${page.height} ` + "/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode", page.bytes);
   });
 
   const xrefOffset = byteLength;
@@ -1210,9 +1028,7 @@ const buildPdfFromJpegPages = (pages: readonly PdfJpegPage[]): Uint8Array => {
   for (let objectNumber = 1; objectNumber <= objectCount; objectNumber += 1) {
     append(`${String(offsets[objectNumber]).padStart(10, "0")} 00000 n \n`);
   }
-  append(
-    `trailer\n<< /Size ${objectCount + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`,
-  );
+  append(`trailer\n<< /Size ${objectCount + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`);
 
   const result = new Uint8Array(byteLength);
   let cursor = 0;
@@ -1225,76 +1041,33 @@ const buildPdfFromJpegPages = (pages: readonly PdfJpegPage[]): Uint8Array => {
 
 const drawReportHeader = (page: CanvasPage, report: TimesheetReportModel) => {
   const { context } = page;
-  drawRoundedRect(
-    context,
-    PAGE_MARGIN,
-    page.y,
-    CONTENT_WIDTH,
-    122,
-    18,
-    "#1E3A5F",
-    "#1E3A5F",
-  );
+  drawRoundedRect(context, PAGE_MARGIN, page.y, CONTENT_WIDTH, 122, 18, "#1E3A5F", "#1E3A5F");
   context.fillStyle = "#FFFFFF";
   context.textAlign = "center";
   context.font = `bold 34px ${FONT_FAMILY}`;
   context.fillText("گزارش کارکرد روزانه پرسنل", PAGE_WIDTH / 2, page.y + 38);
   context.font = `20px ${FONT_FAMILY}`;
-  context.fillText(
-    isolateDatesInText(report.metadata.periodLabel),
-    PAGE_WIDTH / 2,
-    page.y + 79,
-  );
+  context.fillText(isolateDatesInText(report.metadata.periodLabel), PAGE_WIDTH / 2, page.y + 79);
 
   context.textAlign = "right";
   context.font = `18px ${FONT_FAMILY}`;
-  context.fillText(
-    `تعداد پرسنل: ${toPersianDigits(report.groups.length)}   |   تعداد رکوردها: ${toPersianDigits(report.totalRows)}`,
-    PAGE_WIDTH - PAGE_MARGIN - 24,
-    page.y + 104,
-  );
+  context.fillText(`تعداد پرسنل: ${toPersianDigits(report.groups.length)}   |   تعداد رکوردها: ${toPersianDigits(report.totalRows)}`, PAGE_WIDTH - PAGE_MARGIN - 24, page.y + 104);
   page.y += 134;
 
-  drawRoundedRect(
-    context,
-    PAGE_MARGIN,
-    page.y,
-    CONTENT_WIDTH,
-    54,
-    12,
-    "#F8FAFC",
-    "#CBD5E1",
-  );
+  drawRoundedRect(context, PAGE_MARGIN, page.y, CONTENT_WIDTH, 54, 12, "#F8FAFC", "#CBD5E1");
   context.fillStyle = "#334155";
   context.textAlign = "right";
   context.font = `17px ${FONT_FAMILY}`;
-  const filterLines = wrapText(
-    context,
-    isolateDatesInText(report.metadata.activeFiltersLabel),
-    CONTENT_WIDTH - 36,
-  ).slice(0, 2);
+  const filterLines = wrapText(context, isolateDatesInText(report.metadata.activeFiltersLabel), CONTENT_WIDTH - 36).slice(0, 2);
   filterLines.forEach((line, index) => {
-    context.fillText(
-      line,
-      PAGE_WIDTH - PAGE_MARGIN - 18,
-      page.y + 20 + index * 19,
-    );
+    context.fillText(line, PAGE_WIDTH - PAGE_MARGIN - 18, page.y + 20 + index * 19);
   });
   page.y += 70;
 };
 
 const drawContinuationHeader = (page: CanvasPage, title: string) => {
   const { context } = page;
-  drawRoundedRect(
-    context,
-    PAGE_MARGIN,
-    page.y,
-    CONTENT_WIDTH,
-    58,
-    12,
-    "#E8F0F7",
-    "#B6C7D8",
-  );
+  drawRoundedRect(context, PAGE_MARGIN, page.y, CONTENT_WIDTH, 58, 12, "#E8F0F7", "#B6C7D8");
   context.fillStyle = "#1E3A5F";
   context.textAlign = "right";
   context.font = `bold 22px ${FONT_FAMILY}`;
@@ -1315,16 +1088,7 @@ const drawPersonnelCard = (page: CanvasPage, group: PersonnelReportGroup) => {
 
   items.forEach(([label, value], index) => {
     const x = PAGE_WIDTH - PAGE_MARGIN - cardWidth - index * (cardWidth + gap);
-    drawRoundedRect(
-      context,
-      x,
-      page.y,
-      cardWidth,
-      92,
-      12,
-      "#F8FAFC",
-      "#CBD5E1",
-    );
+    drawRoundedRect(context, x, page.y, cardWidth, 92, 12, "#F8FAFC", "#CBD5E1");
     context.textAlign = "right";
     context.fillStyle = "#64748B";
     context.font = `17px ${FONT_FAMILY}`;
@@ -1344,11 +1108,7 @@ const drawPersonnelCard = (page: CanvasPage, group: PersonnelReportGroup) => {
 
 const tableHeaderHeight = 70;
 
-const drawTableHeader = <T>(
-  page: CanvasPage,
-  columns: readonly TableColumn<T>[],
-  sectionTitle: string,
-) => {
+const drawTableHeader = <T>(page: CanvasPage, columns: readonly TableColumn<T>[], sectionTitle: string) => {
   const { context } = page;
   context.fillStyle = "#1E3A5F";
   context.textAlign = "right";
@@ -1366,45 +1126,23 @@ const drawTableHeader = <T>(
     context.font = `bold 17px ${FONT_FAMILY}`;
     context.fillStyle = "#1E3A5F";
     context.textAlign = "center";
-    const lines = wrapText(context, column.title, column.width - 14).slice(
-      0,
-      3,
-    );
+    const lines = wrapText(context, column.title, column.width - 14).slice(0, 3);
     const totalHeight = lines.length * 19;
     lines.forEach((line, index) => {
-      context.fillText(
-        line,
-        left + column.width / 2,
-        page.y + (tableHeaderHeight - totalHeight) / 2 + 10 + index * 19,
-      );
+      context.fillText(line, left + column.width / 2, page.y + (tableHeaderHeight - totalHeight) / 2 + 10 + index * 19);
     });
     right = left;
   });
   page.y += tableHeaderHeight;
 };
 
-const measureTableRowHeight = <T>(
-  context: CanvasRenderingContext2D,
-  row: T,
-  columns: readonly TableColumn<T>[],
-): number => {
+const measureTableRowHeight = <T>(context: CanvasRenderingContext2D, row: T, columns: readonly TableColumn<T>[]): number => {
   context.font = `16px ${FONT_FAMILY}`;
-  const maxLines = Math.max(
-    ...columns.map(
-      (column) =>
-        wrapText(context, column.getValue(row), column.width - 14).length,
-    ),
-  );
+  const maxLines = Math.max(...columns.map((column) => wrapText(context, column.getValue(row), column.width - 14).length));
   return Math.max(42, maxLines * 20 + 14);
 };
 
-const drawTableRow = <T>(
-  page: CanvasPage,
-  row: T,
-  columns: readonly TableColumn<T>[],
-  rowIndex: number,
-  height: number,
-) => {
+const drawTableRow = <T>(page: CanvasPage, row: T, columns: readonly TableColumn<T>[], rowIndex: number, height: number) => {
   const { context } = page;
   let right = PAGE_WIDTH - PAGE_MARGIN;
   columns.forEach((column) => {
@@ -1421,17 +1159,8 @@ const drawTableRow = <T>(
     const lines = wrapText(context, column.getValue(row), column.width - 14);
     const totalHeight = lines.length * 20;
     lines.forEach((line, index) => {
-      const x =
-        column.align === "right"
-          ? right - 8
-          : column.align === "left"
-            ? left + 8
-            : left + column.width / 2;
-      context.fillText(
-        line,
-        x,
-        page.y + (height - totalHeight) / 2 + 10 + index * 20,
-      );
+      const x = column.align === "right" ? right - 8 : column.align === "left" ? left + 8 : left + column.width / 2;
+      context.fillText(line, x, page.y + (height - totalHeight) / 2 + 10 + index * 20);
     });
     context.direction = previousDirection;
     right = left;
@@ -1442,29 +1171,13 @@ const drawTableRow = <T>(
 const drawSummary = (page: CanvasPage, group: PersonnelReportGroup) => {
   const { context } = page;
   const summaryHeight = 185;
-  drawRoundedRect(
-    context,
-    PAGE_MARGIN,
-    page.y,
-    CONTENT_WIDTH,
-    summaryHeight,
-    14,
-    "#F0F7EC",
-    "#A7C68A",
-  );
+  drawRoundedRect(context, PAGE_MARGIN, page.y, CONTENT_WIDTH, summaryHeight, 14, "#F0F7EC", "#A7C68A");
   context.fillStyle = "#365314";
   context.textAlign = "right";
   context.font = `bold 22px ${FONT_FAMILY}`;
-  context.fillText(
-    `جمع‌بندی پرسنل: ${group.fullName} ـ کد ملی: ${isolateLtr(group.nationalCode)}`,
-    PAGE_WIDTH - PAGE_MARGIN - 18,
-    page.y + 27,
-  );
+  context.fillText(`جمع‌بندی پرسنل: ${group.fullName} ـ کد ملی: ${isolateLtr(group.nationalCode)}`, PAGE_WIDTH - PAGE_MARGIN - 18, page.y + 27);
 
-  const leaveTotal =
-    group.summary.totals.earnedLeave +
-    group.summary.totals.sickLeave +
-    group.summary.totals.unpaidLeave;
+  const leaveTotal = group.summary.totals.earnedLeave + group.summary.totals.sickLeave + group.summary.totals.unpaidLeave;
   const items = [
     `روزهای گزارش: ${toPersianDigits(group.summary.totalDays)}`,
     `روزهای کاری: ${toPersianDigits(group.summary.workdays)}`,
@@ -1494,11 +1207,7 @@ const drawSummary = (page: CanvasPage, group: PersonnelReportGroup) => {
   page.y += summaryHeight + 18;
 };
 
-export async function exportTimesheetPdf(
-  sourceRows: readonly TimesheetReportSourceRow[],
-  metadata: TimesheetReportMetadata,
-  options: ReportBuildOptions,
-): Promise<void> {
+export async function exportTimesheetPdf(sourceRows: readonly TimesheetReportSourceRow[], metadata: TimesheetReportMetadata, options: ReportBuildOptions): Promise<void> {
   if (!sourceRows.length) throw new Error("داده‌ای برای خروجی PDF وجود ندارد.");
   if (typeof window === "undefined" || typeof document === "undefined") {
     throw new Error("خروجی PDF فقط در مرورگر قابل تولید است.");
@@ -1605,15 +1314,9 @@ export async function exportTimesheetPdf(
     if (page.y + 120 > PAGE_HEIGHT - FOOTER_HEIGHT - PAGE_MARGIN) nextPage();
     drawPersonnelCard(page, group);
 
-    const drawTable = async (
-      title: string,
-      columns: readonly TableColumn<ReportDailyRow>[],
-    ) => {
+    const drawTable = async (title: string, columns: readonly TableColumn<ReportDailyRow>[]) => {
       const continuationTitle = `ادامه گزارش ${group.fullName}`;
-      if (
-        page.y + 36 + tableHeaderHeight >
-        PAGE_HEIGHT - FOOTER_HEIGHT - PAGE_MARGIN
-      ) {
+      if (page.y + 36 + tableHeaderHeight > PAGE_HEIGHT - FOOTER_HEIGHT - PAGE_MARGIN) {
         nextPage(continuationTitle);
       }
       drawTableHeader(page, columns, title);
@@ -1645,8 +1348,5 @@ export async function exportTimesheetPdf(
   const pdfBytes = buildPdfFromJpegPages(pdfPages);
   const pdfBuffer = new ArrayBuffer(pdfBytes.byteLength);
   new Uint8Array(pdfBuffer).set(pdfBytes);
-  downloadBlob(
-    new Blob([pdfBuffer], { type: "application/pdf" }),
-    `${sanitizeFileName(report.metadata.fileBaseName)}.pdf`,
-  );
+  downloadBlob(new Blob([pdfBuffer], { type: "application/pdf" }), `${sanitizeFileName(report.metadata.fileBaseName)}.pdf`);
 }
