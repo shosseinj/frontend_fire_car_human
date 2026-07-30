@@ -49,6 +49,7 @@ const THRESHOLD_KEYS: Array<keyof Omit<TaskThresholds, "confirmation_threshold">
 ];
 
 const TOP_LEVEL_DRAW_KEYS = [
+  "draw_zone",
   "draw_human",
   "draw_fire",
   "draw_smoke",
@@ -484,6 +485,7 @@ const buildTaskConfigPayload = (
     tasks: processes.map((process) => PROCESSING_TO_BACKEND_TASK[process]),
     enabled,
     ...buildThresholdPayload(processes, thresholds),
+    draw_zone: drawOptions.draw_zone,
     draw_human: drawOptions.draw_human,
     draw_fire: drawOptions.draw_fire,
     draw_smoke: drawOptions.draw_smoke,

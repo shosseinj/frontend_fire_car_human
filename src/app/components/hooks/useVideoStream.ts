@@ -24,6 +24,8 @@ import { authFetch } from "../../providers/AuthProvider";
 
 export type { Detection, DetectionMutationToken } from "./detectionStore";
 
+const LIVE_DETECTION_POLL_INTERVAL_MS = 2500;
+
 export function updateDetectionInStore(
   logId: number,
   patch: Partial<Detection>,
@@ -55,22 +57,30 @@ export function useDetectionSubscriber() {
   const [connectionError, setConnectionError] = useState<string | null>(null);
   const [restError, setRestError] = useState<string | null>(null);
   const receivedRealtimeEventRef = useRef(false);
+  const pollInFlightRef = useRef(false);
+
+  const fetchRecentDetectionRows = useCallback(async (
+    signal?: AbortSignal,
+    includeThumbnails = true,
+  ): Promise<Detection[]> => {
+    const response = await authFetch(
+      buildUrl(`${URLs.fastapi.logs}/filter`, {
+        period: "all",
+        include_thumbnails: includeThumbnails,
+        skip: 0,
+        limit: 100,
+      }),
+      { signal, cache: "no-store" },
+    );
+    if (!response.ok) {
+      throw new Error(`دریافت لاگ‌ها با خطای ${response.status} مواجه شد.`);
+    }
+    return normalizeDetectionPayloadList(await response.json());
+  }, []);
 
   const loadRecentDetections = useCallback(async (signal?: AbortSignal) => {
     try {
-      const response = await authFetch(
-        buildUrl(`${URLs.fastapi.logs}/filter`, {
-          period: "all",
-          include_thumbnails: true,
-          skip: 0,
-          limit: 100,
-        }),
-        { signal, cache: "no-store" },
-      );
-      if (!response.ok) {
-        throw new Error(`دریافت لاگ‌ها با خطای ${response.status} مواجه شد.`);
-      }
-      const normalized = normalizeDetectionPayloadList(await response.json());
+      const normalized = await fetchRecentDetectionRows(signal, true);
       // REST is bootstrap-only. Once any realtime event has arrived, an older HTTP
       // response must not add stale cards or overwrite the WebSocket state.
       if (!receivedRealtimeEventRef.current) replaceRecentDetections(normalized);
@@ -81,7 +91,35 @@ export function useDetectionSubscriber() {
       setRestError(error instanceof Error ? error.message : "خطا در دریافت لاگ‌ها");
       setIsLoading(false);
     }
-  }, []);
+  }, [fetchRecentDetectionRows]);
+
+  const pollForNewDetections = useCallback(async (signal?: AbortSignal) => {
+    if (pollInFlightRef.current) return;
+    if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+
+    pollInFlightRef.current = true;
+    try {
+      const normalized = await fetchRecentDetectionRows(signal, false);
+      const currentIds = new Set(getDetectionSnapshot().map((item) => item.id));
+      const newDetections = normalized.filter((item) => !currentIds.has(item.id));
+      if (newDetections.length > 0) {
+        // The current backend socket sends an initial snapshot and mutation
+        // refreshes, but not every newly-created log. Merge only unseen rows so
+        // the dashboard updates live without overwriting richer WebSocket media.
+        mergeRecentDetections(newDetections);
+        // Reopen only after discovering unseen rows. The backend sends its
+        // enriched body/reference composition and authoritative classification
+        // as the first recent_detections snapshot on each socket connection.
+        dashboardDetectionsManager.reconnect();
+      }
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      // Poll failures are intentionally silent while existing data is visible;
+      // the WebSocket and manual refresh remain active fallbacks.
+    } finally {
+      pollInFlightRef.current = false;
+    }
+  }, [fetchRecentDetectionRows]);
 
   useEffect(() => {
     const unsubscribeFromStore = subscribeToDetections((newDetections) => {
@@ -122,13 +160,25 @@ export function useDetectionSubscriber() {
     const controller = new AbortController();
     void loadRecentDetections(controller.signal);
 
+    const pollTimer = window.setInterval(() => {
+      void pollForNewDetections(controller.signal);
+    }, LIVE_DETECTION_POLL_INTERVAL_MS);
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        void pollForNewDetections(controller.signal);
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
     return () => {
       controller.abort();
+      window.clearInterval(pollTimer);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
       unsubscribeFromStore();
       unsubscribeFromRecentDetections();
       unsubscribeFromStatus();
     };
-  }, [loadRecentDetections]);
+  }, [loadRecentDetections, pollForNewDetections]);
 
   const refresh = useCallback(async () => {
     setIsLoading(getDetectionSnapshot().length === 0);

@@ -426,6 +426,22 @@ export default function TaskConfigModal({
               })}
             </div>
 
+            <div className={styles.generalDrawSettings}>
+              <div>
+                <strong>تنظیم عمومی ترسیم source</strong>
+                <small>این گزینه به نوع پردازش وابسته نیست و برای تمام مدل‌های فعال اعمال می‌شود.</small>
+              </div>
+              <label className={styles.drawToggleOption}>
+                <span>ترسیم نواحی روی تصویر</span>
+                <input
+                  type="checkbox"
+                  checked={draft.drawOptions.draw_zone}
+                  onChange={(event: ChangeEvent<HTMLInputElement>) => setDrawOption("draw_zone", event.target.checked)}
+                />
+                <i aria-hidden="true"><b /></i>
+              </label>
+            </div>
+
             {draft.enabledProcesses.length > 0 && (
               <div className={styles.processDetailsGrid}>
                 {processOptions

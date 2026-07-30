@@ -345,6 +345,27 @@ export default function CameraModal({
                   <span>{sourceOptions.processes.length.toLocaleString("fa-IR")} از ۳ پردازش فعال</span>
                 </div>
 
+                <div className={styles.cameraAiGeneralSettings}>
+                  <label className={styles.cameraAiGeneralToggle}>
+                    <span>
+                      <strong>ترسیم نواحی روی تصویر</strong>
+                      <small>تنظیم عمومی source و مستقل از تشخیص چهره، پلاک و حریق</small>
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={sourceOptions.drawOptions.draw_zone}
+                      onChange={(event) => setSourceOptions((current) => ({
+                        ...current,
+                        drawOptions: {
+                          ...current.drawOptions,
+                          draw_zone: event.target.checked,
+                        },
+                      }))}
+                    />
+                    <i aria-hidden="true"><b /></i>
+                  </label>
+                </div>
+
                 <div className={styles.cameraAiProcessGrid}>
                   {PROCESS_OPTIONS.map((process) => {
                     const active = sourceOptions.processes.includes(process.id);

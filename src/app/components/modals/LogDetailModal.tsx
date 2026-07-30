@@ -293,6 +293,17 @@ const HUMAN_CANONICAL_MEDIA_FIELDS = new Set([
   "media_finalized_at",
 ]);
 
+const DASHBOARD_COMPOSITE_BODY_FIELDS = new Set([
+  "body_image_64",
+  "body_image_base64",
+  "body_image",
+  "body_image_path",
+  "body_image_url",
+  "body_thumbnail",
+  "person_image",
+  "person_image_url",
+]);
+
 const DETECTED_FACE_FIELDS = new Set([
   "face_image_base64",
   "face_image",
@@ -313,6 +324,15 @@ const mergeLogDetails = (
 ): LogDetailRecord => {
   const merged: LogDetailRecord = { ...base };
   const preserveDashboardFace = hasExplicitDetectedFace(base);
+
+  if (kind === "face") {
+    // Live dashboard/person cards may contain a body + reference composite in
+    // body_image_base64. The detail endpoint is authoritative for the body tab,
+    // so remove every live-only body fallback before applying its response.
+    DASHBOARD_COMPOSITE_BODY_FIELDS.forEach((key) => {
+      merged[key] = null;
+    });
+  }
   for (const [key, value] of Object.entries(payload)) {
     if (
       kind === "face" &&
@@ -808,7 +828,22 @@ export default function LogDetailModal({
     }
 
     const face = humanLogFaceUrl(resolvedLog);
-    const body = humanLogBodyUrl(resolvedLog);
+    const bodySource: LogDetailRecord = details
+      ? resolvedLog
+      : {
+          ...resolvedLog,
+          // Never show the dashboard composite while the authoritative detail
+          // request is still loading. A canonical URL from list/check-in data is
+          // safe to show immediately; an inline data URL is the live composite.
+          body_image_64: null,
+          body_image_base64: null,
+          body_image_url:
+            typeof resolvedLog.body_image_url === "string"
+            && resolvedLog.body_image_url.trim().startsWith("data:")
+              ? null
+              : resolvedLog.body_image_url,
+        };
+    const body = humanLogBodyUrl(bodySource);
     const snapshot = humanLogSnapshotUrl(resolvedLog);
 
     // The human-log API advertises only these three image resources. In particular,
@@ -840,7 +875,7 @@ export default function LogDetailModal({
       },
     ];
     return items;
-  }, [resolvedKind, resolvedLog]);
+  }, [details, resolvedKind, resolvedLog]);
 
   const videoItems = useMemo<VideoMediaItem[]>(() => {
     if (!resolvedLog) return [];

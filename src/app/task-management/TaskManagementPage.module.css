@@ -1172,6 +1172,41 @@
   transform: translateX(-17px);
 }
 
+.generalDrawSettings {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(230px, 320px);
+  align-items: center;
+  gap: 16px;
+  margin-top: 16px;
+  padding: 13px 14px;
+  border: 1px solid rgba(var(--accent-rgb), 0.3);
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--tm-surface-solid) 94%, var(--accent) 6%);
+}
+
+.generalDrawSettings > div {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.generalDrawSettings > div strong {
+  font-size: 0.83rem;
+  font-weight: 880;
+}
+
+.generalDrawSettings > div small {
+  color: var(--tm-muted);
+  font-size: var(--app-font-size-sm);
+  font-weight: 650;
+  line-height: 1.65;
+}
+
+.generalDrawSettings .drawToggleOption {
+  margin: 0;
+  background: var(--tm-surface-solid);
+}
+
 .processDetailsGrid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr));
@@ -1898,5 +1933,11 @@
 
   .modalFooter {
     padding: 10px 18px;
+  }
+}
+
+@media (max-width: 720px) {
+  .generalDrawSettings {
+    grid-template-columns: 1fr;
   }
 }

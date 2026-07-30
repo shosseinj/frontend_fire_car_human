@@ -8138,3 +8138,85 @@
     overflow: auto !important;
   }
 }
+
+/* General source-level AI drawing option (camera and static-video modals). */
+.cameraAiGeneralSettings {
+  margin-block: 2px 14px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--modal-border));
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--modal-panel) 94%, var(--accent) 6%);
+}
+
+.cameraAiGeneralToggle {
+  position: relative;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 14px;
+  cursor: pointer;
+}
+
+.cameraAiGeneralToggle > span {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.cameraAiGeneralToggle strong {
+  color: var(--text-primary);
+  font-size: var(--app-font-size-sm);
+  font-weight: 850;
+}
+
+.cameraAiGeneralToggle small {
+  color: var(--text-secondary);
+  font-size: var(--app-font-size-xs);
+  font-weight: 650;
+  line-height: 1.6;
+}
+
+.cameraAiGeneralToggle > input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.cameraAiGeneralToggle > i {
+  position: relative;
+  width: 44px;
+  height: 25px;
+  justify-self: end;
+  border: 1px solid var(--modal-border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-secondary) 24%, transparent);
+  transition: background 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.cameraAiGeneralToggle > i b {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 17px;
+  height: 17px;
+  border-radius: 999px;
+  background: var(--text-primary);
+  transition: transform 150ms ease;
+}
+
+.cameraAiGeneralToggle > input:focus-visible + i {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.13);
+}
+
+.cameraAiGeneralToggle > input:checked + i {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 58%, transparent);
+}
+
+.cameraAiGeneralToggle > input:checked + i b {
+  transform: translateX(-19px);
+}

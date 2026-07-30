@@ -19,6 +19,8 @@ export type TaskThresholds = {
 export type TaskThresholdKey = keyof TaskThresholds;
 
 export type TaskDrawOptions = {
+  /** General source-level zone overlay; independent from enabled AI tasks. */
+  draw_zone: boolean;
   draw_fire: boolean;
   draw_smoke: boolean;
   draw_human: boolean;
@@ -127,6 +129,7 @@ export const DEFAULT_THRESHOLDS: TaskThresholds = {
 };
 
 export const DEFAULT_DRAW_OPTIONS: TaskDrawOptions = {
+  draw_zone: true,
   draw_fire: true,
   draw_smoke: true,
   draw_human: true,
