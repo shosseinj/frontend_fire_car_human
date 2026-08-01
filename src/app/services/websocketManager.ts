@@ -59,7 +59,9 @@ export interface BroadcastDetectionSummary {
   confidence: number;
   detection_time: string;
   face_image_base64?: string | null;
+  body_image_64?: string | null;
   body_image_base64?: string | null;
+  image_kind?: string | null;
   access_granted?: boolean | null;
   counts_for_attendance?: boolean | null;
   classification: BroadcastDetectionClassification;
@@ -79,6 +81,7 @@ export interface RecentDetectionsEvent {
   type: "recent_detections";
   detections: BroadcastDetectionSummary[];
   count: number;
+  limit: number;
   reason?: string | null;
   updated_log_id?: number | null;
 }
@@ -89,6 +92,7 @@ type CameraChangeListener = (event: CameraChangedEvent) => void;
 type RecentDetectionsListener = (event: RecentDetectionsEvent) => void;
 
 const RECONNECT_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 15_000];
+const DEFAULT_RECENT_DETECTIONS_LIMIT = 50;
 const IDLE_DISCONNECT_DELAY_MS = 750;
 const NON_RETRYABLE_CLOSE_CODES = new Set([1000, 1003, 1008, 1013]);
 
@@ -222,7 +226,9 @@ export const parseBroadcastDetection = (
   const stringFields = [
     "full_name",
     "face_image_base64",
+    "body_image_64",
     "body_image_base64",
+    "image_kind",
     "room_name",
     "camera_name",
     "section_name",
@@ -277,6 +283,7 @@ export const parseRecentDetectionsEvent = (
     return parsed ? [parsed] : [];
   });
   const rawCount = asNullableNumber(value.count);
+  const rawLimit = asNullableNumber(value.limit);
   const updatedLogId = asNullableNumber(value.updated_log_id);
 
   return {
@@ -286,6 +293,13 @@ export const parseRecentDetectionsEvent = (
       rawCount !== null && rawCount !== undefined && rawCount >= 0
         ? Math.floor(rawCount)
         : detections.length,
+    limit:
+      rawLimit !== null &&
+      rawLimit !== undefined &&
+      Number.isFinite(rawLimit) &&
+      rawLimit > 0
+        ? Math.floor(rawLimit)
+        : DEFAULT_RECENT_DETECTIONS_LIMIT,
     reason: asNullableString(value.reason),
     updated_log_id:
       updatedLogId !== null &&
@@ -353,6 +367,7 @@ export class WebSocketManager {
   private readonly statusListeners = new Set<StatusListener>();
   private readonly cameraChangeListeners = new Set<CameraChangeListener>();
   private readonly recentDetectionsListeners = new Set<RecentDetectionsListener>();
+  private latestRecentDetectionsEvent: RecentDetectionsEvent | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private idleDisconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private reconnectAttempt = 0;
@@ -422,6 +437,15 @@ export class WebSocketManager {
     this.recentDetectionsListeners.add(listener);
     this.retainConnection();
 
+    // Remounts may happen while the same socket is still open (React strict mode
+    // and layout transitions). Replay only this socket session's latest payload.
+    if (this.latestRecentDetectionsEvent) {
+      listener({
+        ...this.latestRecentDetectionsEvent,
+        detections: [...this.latestRecentDetectionsEvent.detections],
+      });
+    }
+
     let active = true;
     return () => {
       if (!active) return;
@@ -434,6 +458,7 @@ export class WebSocketManager {
   reconnect(): void {
     if (this.connectionConsumers === 0) return;
 
+    this.latestRecentDetectionsEvent = null;
     this.automaticReconnectBlocked = false;
     this.reconnectAttempt = 0;
     this.clearReconnectTimer();
@@ -491,6 +516,9 @@ export class WebSocketManager {
       closeReason: null,
     });
 
+    // A new socket session must never replay payloads from the previous one.
+    this.latestRecentDetectionsEvent = null;
+
     let socket: WebSocket;
     try {
       socket = new WebSocket(this.url);
@@ -529,6 +557,7 @@ export class WebSocketManager {
     socket.onclose = (event) => {
       if (this.socket !== socket) return;
       this.socket = null;
+      this.latestRecentDetectionsEvent = null;
 
       const retryable = !NON_RETRYABLE_CLOSE_CODES.has(event.code);
       this.automaticReconnectBlocked = !retryable;
@@ -597,6 +626,7 @@ export class WebSocketManager {
 
       const recentDetections = parseRecentDetectionsEvent(payload);
       if (recentDetections) {
+        this.latestRecentDetectionsEvent = recentDetections;
         this.recentDetectionsListeners.forEach((listener) => {
           try {
             listener(recentDetections);
@@ -660,6 +690,7 @@ export class WebSocketManager {
   private closeCurrentSocket(code: number, reason: string): void {
     const socket = this.socket;
     this.socket = null;
+    this.latestRecentDetectionsEvent = null;
     if (!socket) return;
 
     socket.onopen = null;

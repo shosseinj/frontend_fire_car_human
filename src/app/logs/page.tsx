@@ -198,6 +198,7 @@ export default function LogsPage() {
           classification: "unknown",
           personnelId: null,
         }),
+        fallback,
       );
       const updated = await updateLogPerson(
         person.id,
@@ -671,6 +672,7 @@ export default function LogsPage() {
                       personnelId: selectedPerson.id,
                       fullName: selectedFullName,
                     }),
+                    fallback,
                   );
                   try {
                     const updated = await updateLogPerson(

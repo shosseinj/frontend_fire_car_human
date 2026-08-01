@@ -244,7 +244,17 @@ export default function Home() {
         personnelId: retainedPersonnelId,
         fullName: selectedFullName,
       }),
+      fallback,
     );
+
+    // The optimistic store mutation has already moved the card. Close the
+    // personnel picker immediately so the user sees the result without waiting
+    // for the HTTP response or a socket round-trip.
+    if (target === "left") {
+      setPendingKnownLog(null);
+      setSelectedPersonnelId(0);
+    }
+    setDragState(null);
 
     try {
       const payload = buildLogCategoryUpdatePayload(
@@ -263,15 +273,21 @@ export default function Home() {
         }),
       );
 
+      // Do not reconnect or refetch after a successful move. The existing live
+      // WebSocket publishes the authoritative log_updated payload. Reconnecting
+      // here caused an older initial snapshot to flash for a couple of seconds.
+
       const successMessages: Record<ManualTarget, string> = {
         left: "لاگ به بخش افراد شناخته‌شده منتقل شد.",
         right: "لاگ به بخش افراد ناشناس منتقل شد.",
       };
       toastSuccess(successMessages[target]);
-      setPendingKnownLog(null);
-      setSelectedPersonnelId(0);
     } catch (error) {
       rollbackDetectionStoreMutation(mutationToken);
+      if (target === "left") {
+        setPendingKnownLog(person);
+        setSelectedPersonnelId(selectedPerson?.id ?? 0);
+      }
       console.error("Dashboard log move failed:", error);
       toastError(error instanceof Error ? error.message : "انتقال لاگ انجام نشد.", "خطا در انتقال");
     } finally {
@@ -449,10 +465,12 @@ export default function Home() {
               onPersonClick={handlePersonClick}
               emptyMessage="تشخیص نامطمئنی در این بازه وجود ندارد"
               maxVisibleCards={100}
-              height="auto"
-              scale={0.96}
-              imageWidth={220}
+              height="100%"
+              scale={0.72}
+              imageWidth={112}
               orientation="horizontal"
+              horizontalCardWidth="clamp(14rem, 20vw, 17rem)"
+              horizontalCardMinWidth="14rem"
               headerPlacement="inline"
               compactEmptyState
               showFooter={false}

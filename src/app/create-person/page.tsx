@@ -20,7 +20,6 @@ import {
 } from "../utils/alerts";
 import { formatBrowserLocalDateTime } from "../utils/dateUtils";
 import {
-  getPersonnelUploadedImageCount,
   PERSONNEL_APPEND_IMAGE_FIELD,
   PERSONNEL_CREATE_IMAGE_FIELD,
 } from "../utils/personnelMultipart";
@@ -251,9 +250,8 @@ export default function CreatePersonPage() {
       }
       console.log("Personnel created:", result);
 
-      setIsPersonModalOpen(false);
-      fetchPersonnel();
-      await alertSuccess("شخص با موفقیت ایجاد شد!", "ثبت موفق");
+      await fetchPersonnel();
+      return result;
     } catch (error) {
       console.error("Error creating personnel:", error);
       toastError(
@@ -912,17 +910,9 @@ export default function CreatePersonPage() {
           const isAddImagesOnly = formData.get("isAddImagesOnly") === "true";
 
           if (isAddImagesOnly) {
-            // Just show success message, no need to fetch personnel again
+            await fetchPersonnel();
             const resultStr = formData.get("result");
-            if (resultStr) {
-              const result = JSON.parse(resultStr as string);
-              toastSuccess(
-                `${getPersonnelUploadedImageCount(result)} تصویر با موفقیت به پرسنل اضافه شد!`,
-              );
-            } else {
-              toastSuccess("تصاویر با موفقیت به پرسنل اضافه شد!");
-            }
-            return Promise.resolve();
+            return resultStr ? JSON.parse(resultStr.toString()) : undefined;
           }
 
           // Otherwise, handle normal create/edit

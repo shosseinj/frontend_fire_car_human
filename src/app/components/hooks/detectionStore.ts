@@ -58,6 +58,7 @@ type MutationGuard = {
   expectedConfidence: number;
   phase: "pending" | "committed";
   realtimeConfirmed: boolean;
+  expiresAt: number;
 };
 
 export type DetectionMutationToken = {
@@ -65,16 +66,36 @@ export type DetectionMutationToken = {
   revision: number;
 };
 
-const MAX_RECENT_DETECTIONS = 100;
+const DEFAULT_RECENT_DETECTIONS_LIMIT = 50;
+const MAX_ALLOWED_RECENT_DETECTIONS = 1_000;
+const MUTATION_GUARD_TTL_MS = 15_000;
 
 let detections: Detection[] = [];
 let listeners: DetectionListener[] = [];
 let mutationRevision = 0;
+let recentDetectionsLimit = DEFAULT_RECENT_DETECTIONS_LIMIT;
 const mutationGuards = new Map<number, MutationGuard>();
 const snapshotProtectedLogIds = new Set<number>();
 
 const normalizeId = (value: number | string) => Number(value);
 const normalizePerson = (value: unknown) => String(value ?? "").trim().toLocaleLowerCase();
+const hasOwn = (value: object, key: PropertyKey) =>
+  Object.prototype.hasOwnProperty.call(value, key);
+
+const normalizeBodyImageAliases = (item: Detection): Detection => {
+  // The recent-detections API uses body_image_base64 for the newly composed
+  // reference + detected image. Prefer it when both legacy aliases are present.
+  if (
+    hasOwn(item, "body_image_base64") &&
+    item.body_image_base64 !== undefined
+  ) {
+    return { ...item, body_image_64: null };
+  }
+  if (hasOwn(item, "body_image_64") && item.body_image_64 !== undefined) {
+    return { ...item, body_image_base64: null };
+  }
+  return item;
+};
 
 const broadcast = () => {
   listeners.forEach((listener) => listener(detections));
@@ -93,21 +114,41 @@ const guardMatches = (incoming: Detection, guard: MutationGuard) =>
     confidence: guard.expectedConfidence,
   });
 
+const getActiveMutationGuard = (logId: number): MutationGuard | undefined => {
+  const guard = mutationGuards.get(logId);
+  if (!guard) return undefined;
+  if (Date.now() <= guard.expiresAt) return guard;
+
+  mutationGuards.delete(logId);
+  snapshotProtectedLogIds.delete(logId);
+  return undefined;
+};
+
+const extendMutationGuard = (guard: MutationGuard) => {
+  guard.expiresAt = Date.now() + MUTATION_GUARD_TTL_MS;
+};
+
 const sortAndLimit = (items: Detection[]) =>
   [...items]
     .sort((first, second) => {
       const timeOrder = compareDateTimeValues(second.detection_time, first.detection_time);
       return timeOrder || second.id - first.id;
     })
-    .slice(0, MAX_RECENT_DETECTIONS);
+    .slice(0, recentDetectionsLimit);
 
 const normalizedUnique = (items: Detection[]) => {
   const unique = new Map<number, Detection>();
   items.forEach((item) => {
-    const id = normalizeId(item.id);
+    const normalizedItem = normalizeBodyImageAliases(item);
+    const id = normalizeId(normalizedItem.id);
     if (!Number.isInteger(id) || id <= 0) return;
     const previous = unique.get(id);
-    unique.set(id, previous ? { ...previous, ...item, id } : { ...item, id });
+    unique.set(
+      id,
+      previous
+        ? { ...previous, ...normalizedItem, id }
+        : { ...normalizedItem, id },
+    );
   });
   return sortAndLimit([...unique.values()]);
 };
@@ -135,7 +176,28 @@ const isSameSnapshot = (first: Detection[], second: Detection[]) =>
     );
   });
 
+export const setRecentDetectionsLimit = (value: number) => {
+  if (!Number.isFinite(value) || value <= 0) {
+    recentDetectionsLimit = DEFAULT_RECENT_DETECTIONS_LIMIT;
+    return;
+  }
+
+  recentDetectionsLimit = Math.min(
+    MAX_ALLOWED_RECENT_DETECTIONS,
+    Math.max(1, Math.floor(value)),
+  );
+};
+
 export const getDetectionSnapshot = () => detections;
+
+/** Clear cards from a previous WebSocket session before the next live snapshot. */
+export const clearDetectionSnapshot = () => {
+  const hadDetections = detections.length > 0;
+  detections = [];
+  mutationGuards.clear();
+  snapshotProtectedLogIds.clear();
+  if (hadDetections) broadcast();
+};
 
 export const subscribeToDetections = (listener: DetectionListener) => {
   listeners.push(listener);
@@ -147,12 +209,16 @@ export const subscribeToDetections = (listener: DetectionListener) => {
 export const addNewDetection = (detection: Detection) => {
   const logId = normalizeId(detection.id);
   if (!Number.isInteger(logId) || logId <= 0) return;
+  const normalizedDetection = normalizeBodyImageAliases({
+    ...detection,
+    id: logId,
+  });
 
   const existingIndex = detections.findIndex((item) => item.id === logId);
   const next =
     existingIndex >= 0
-      ? mergeAtIndex(detections, existingIndex, { ...detection, id: logId })
-      : [{ ...detection, id: logId }, ...detections];
+      ? mergeAtIndex(detections, existingIndex, normalizedDetection)
+      : [normalizedDetection, ...detections];
   detections = sortAndLimit(next);
   broadcast();
 };
@@ -169,14 +235,10 @@ export const mergeRecentDetections = (
   normalizedUnique(incomingDetections).forEach((incoming) => {
     const logId = incoming.id;
     const existingIndex = next.findIndex((item) => item.id === logId);
-    const guard = mutationGuards.get(logId);
+    const guard = getActiveMutationGuard(logId);
     const isMutationRefresh = mutationRefreshLogId === logId;
 
-    if (guard && isMutationRefresh && !guardMatches(incoming, guard)) {
-      return;
-    }
-
-    if (isMutationRefresh) snapshotProtectedLogIds.add(logId);
+    if (guard && isMutationRefresh) snapshotProtectedLogIds.add(logId);
 
     if (existingIndex >= 0) {
       next = mergeAtIndex(next, existingIndex, incoming);
@@ -185,9 +247,14 @@ export const mergeRecentDetections = (
     }
     changed = true;
 
-    if (guard && isMutationRefresh && guardMatches(incoming, guard)) {
+    // A targeted log_updated event is generated by the backend after the row is
+    // persisted and contains the newly composed image. Treat it as authoritative
+    // even when the optimistic identity differs in formatting or precision.
+    if (guard && isMutationRefresh) {
+      guard.expectedPerson = incoming.person;
+      guard.expectedConfidence = incoming.confidence;
       guard.realtimeConfirmed = true;
-      if (guard.phase === "committed") mutationGuards.delete(logId);
+      extendMutationGuard(guard);
     }
   });
 
@@ -209,36 +276,37 @@ export const replaceRecentDetections = (incomingDetections: Detection[]) => {
     const logId = item.id;
     seen.add(logId);
     const existing = existingById.get(logId);
-    const guard = mutationGuards.get(logId);
-    const protectedByMutationEvent = snapshotProtectedLogIds.has(logId);
+    const guard = getActiveMutationGuard(logId);
 
+    // A full recent_detections snapshot can be generated just before PATCH and
+    // delivered just after the targeted log_updated event. Do not let that older
+    // snapshot move the card back or restore its pre-merge image. The first full
+    // snapshot matching the committed identity confirms ordering and releases the
+    // per-log protection.
     if (guard && existing && !guardMatches(item, guard)) {
-      next.push(existing);
-      return;
-    }
-
-    if (protectedByMutationEvent && existing && !identitiesMatch(item, existing)) {
       next.push(existing);
       return;
     }
 
     next.push(existing ? { ...existing, ...item, id: logId } : item);
 
-    if (guard && guardMatches(item, guard) && guard.phase === "committed") {
+    if (guard && guardMatches(item, guard)) {
       mutationGuards.delete(logId);
-    }
-    if (protectedByMutationEvent && existing && identitiesMatch(item, existing)) {
       snapshotProtectedLogIds.delete(logId);
     }
   });
 
-  // A stale connection snapshot can omit a log that was just changed. Keep it until
-  // a later authoritative snapshot confirms the mutation.
+  // A moved row may also be absent from a stale full snapshot. Preserve only
+  // active per-log mutations; ordinary rows remain strictly WebSocket-authoritative.
   detections.forEach((existing) => {
     if (seen.has(existing.id)) return;
-    if (mutationGuards.has(existing.id) || snapshotProtectedLogIds.has(existing.id)) {
+    const guard = getActiveMutationGuard(existing.id);
+    if (guard?.phase === "pending") {
       next.push(existing);
+      return;
     }
+    mutationGuards.delete(existing.id);
+    snapshotProtectedLogIds.delete(existing.id);
   });
 
   const normalized = normalizedUnique(next);
@@ -270,6 +338,7 @@ export const beginDetectionMutation = (
     expectedConfidence,
     phase: "pending",
     realtimeConfirmed: false,
+    expiresAt: Date.now() + MUTATION_GUARD_TTL_MS,
   });
   snapshotProtectedLogIds.add(logId);
   detections = sortAndLimit(
@@ -284,13 +353,14 @@ export const completeDetectionMutation = (
   authoritativePatch: Partial<Detection>,
 ) => {
   if (!token) return false;
-  const guard = mutationGuards.get(token.logId);
+  const guard = getActiveMutationGuard(token.logId);
   if (!guard || guard.revision !== token.revision) return false;
 
   const existingIndex = detections.findIndex((item) => item.id === token.logId);
   if (existingIndex < 0) return false;
 
   guard.phase = "committed";
+  extendMutationGuard(guard);
   guard.expectedPerson =
     typeof authoritativePatch.person === "string"
       ? authoritativePatch.person
@@ -309,14 +379,16 @@ export const completeDetectionMutation = (
   detections = sortAndLimit(
     mergeAtIndex(detections, existingIndex, { ...patch, id: token.logId }),
   );
-  if (guard.realtimeConfirmed) mutationGuards.delete(token.logId);
+  // Keep the guard until a matching full WebSocket snapshot arrives. The
+  // targeted log_updated event can precede the HTTP response, while an older
+  // full snapshot can still be queued behind it.
   broadcast();
   return true;
 };
 
 export const rollbackDetectionMutation = (token: DetectionMutationToken | null) => {
   if (!token) return false;
-  const guard = mutationGuards.get(token.logId);
+  const guard = getActiveMutationGuard(token.logId);
   if (!guard || guard.revision !== token.revision) return false;
 
   const existingIndex = detections.findIndex((item) => item.id === token.logId);
@@ -346,6 +418,7 @@ export const resetDetectionStoreForTests = () => {
   detections = [];
   listeners = [];
   mutationRevision = 0;
+  recentDetectionsLimit = DEFAULT_RECENT_DETECTIONS_LIMIT;
   mutationGuards.clear();
   snapshotProtectedLogIds.clear();
 };

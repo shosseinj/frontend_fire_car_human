@@ -25,6 +25,7 @@ export type TimesheetReportSourceRow = {
   sick_leave_minutes: string | null;
   unpaid_leave_minutes: string | null;
   mission_minutes: string | null;
+  holiday_overtime_minutes: string | null;
 };
 
 export type TimesheetReportMetadata = {
@@ -345,6 +346,7 @@ const buildReportModel = (rows: readonly TimesheetReportSourceRow[], metadata: T
         sickLeave: formatReportDuration(row.sick_leave_minutes),
         unpaidLeave: formatReportDuration(row.unpaid_leave_minutes),
         mission: formatReportDuration(row.mission_minutes),
+      holiday_overtime: formatReportDuration(row.holiday_overtime_minutes),
       } satisfies ReportDailyRow;
     });
 

@@ -18,7 +18,6 @@ import { ThemeCtx } from "../utils/shared";
 import { useAlerts } from "../hooks";
 import { formatBrowserLocalDateTime } from "../../utils/dateUtils";
 import {
-  getPersonnelUploadedImageCount,
   PERSONNEL_APPEND_IMAGE_FIELD,
   PERSONNEL_CREATE_IMAGE_FIELD,
 } from "../../utils/personnelMultipart";
@@ -287,17 +286,14 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
 
         if (!relationResponse.ok) {
           const relationError = await readResponseError(relationResponse, "شخص ایجاد شد اما ثبت شیفت یا محل خدمت کامل نشد");
-          setIsPersonModalOpen(false);
           await fetchPersonnel();
           showError(`شخص ایجاد شد، اما ${relationError}`);
-          return true;
+          return created;
         }
       }
 
-      showSuccess("شخص با موفقیت ایجاد شد!");
-      setIsPersonModalOpen(false);
       await fetchPersonnel();
-      return true;
+      return created;
     } catch (err: unknown) {
       showError(err instanceof Error ? err.message : "خطا در ایجاد شخص");
       throw err;
@@ -845,16 +841,9 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
         onSubmit={async (formData) => {
           const isAddImagesOnly = formData.get("isAddImagesOnly") === "true";
           if (isAddImagesOnly) {
+            await fetchPersonnel();
             const resultStr = formData.get("result");
-            if (resultStr) {
-              const result = JSON.parse(resultStr as string);
-              showSuccess(
-                `✅ ${getPersonnelUploadedImageCount(result)} تصویر با موفقیت به پرسنل اضافه شد!`,
-              );
-            } else {
-              showSuccess("✅ تصاویر با موفقیت به پرسنل اضافه شد!");
-            }
-            return;
+            return resultStr ? JSON.parse(resultStr.toString()) : undefined;
           }
           if (modalMode === "create") {
             return handleCreatePersonnel(formData);

@@ -40,7 +40,10 @@
 }
 
 .unsureFrame {
-  height: auto;
+  width: 100%;
+  max-width: 76rem;
+  height: clamp(7.5rem, 17vh, 9.5rem);
+  justify-self: center;
   overflow: hidden;
 }
 

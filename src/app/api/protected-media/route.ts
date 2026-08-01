@@ -17,10 +17,23 @@ const VIDEO_UPSTREAM_TIMEOUT_MS = 30_000;
 const VIDEO_TRANSCODE_TIMEOUT_MS = 60_000;
 const MAX_VIDEO_TRANSCODE_BYTES = 128 * 1024 * 1024;
 const VIDEO_CACHE_DIR = join(tmpdir(), "frontend-browser-video-cache");
-const FFMPEG_BINARY =
-  process.env.FRONTEND_FFMPEG_PATH?.trim() ||
-  process.env.FFMPEG_PATH?.trim() ||
-  "ffmpeg";
+const bundledFfmpegBinary = join(
+  process.cwd(),
+  "vendor",
+  "ffmpeg",
+  `${process.platform}-${process.arch}`,
+  process.platform === "win32" ? "ffmpeg.exe" : "ffmpeg",
+);
+const FFMPEG_BINARIES = Array.from(
+  new Set(
+    [
+      process.env.FRONTEND_FFMPEG_PATH?.trim(),
+      process.env.FFMPEG_PATH?.trim(),
+      bundledFfmpegBinary,
+      "ffmpeg",
+    ].filter((value): value is string => Boolean(value)),
+  ),
+);
 const allowedPathPrefixes = [
   "/api/v1/logs/",
   "/api/v1/fire-logs/",
@@ -32,6 +45,13 @@ type CommandResult = {
   code: number | null;
   stderr: string;
 };
+
+class FfmpegUnavailableError extends Error {
+  constructor() {
+    super("No usable FFmpeg executable was found");
+    this.name = "FfmpegUnavailableError";
+  }
+}
 
 const removeFile = async (path: string) => {
   try {
@@ -87,6 +107,26 @@ const runCommand = (
     });
   });
 
+const isUnavailableCommandError = (error: unknown): boolean => {
+  if (!(error instanceof Error)) return false;
+  const code = (error as NodeJS.ErrnoException).code;
+  return code === "ENOENT" || code === "EACCES" || code === "ENOEXEC";
+};
+
+const runFfmpegCommand = async (
+  args: string[],
+  timeoutMs: number,
+): Promise<CommandResult> => {
+  for (const binary of FFMPEG_BINARIES) {
+    try {
+      return await runCommand(binary, args, timeoutMs);
+    } catch (error) {
+      if (!isUnavailableCommandError(error)) throw error;
+    }
+  }
+  throw new FfmpegUnavailableError();
+};
+
 const transcodeForBrowser = async (
   input: Uint8Array,
   target: URL,
@@ -117,8 +157,7 @@ const transcodeForBrowser = async (
 
   await writeFile(inputPath, input);
   try {
-    const result = await runCommand(
-      FFMPEG_BINARY,
+    const result = await runFfmpegCommand(
       [
         "-hide_banner",
         "-loglevel",
@@ -274,13 +313,11 @@ const browserCompatibleVideoResponse = async (
       },
     });
   } catch (error) {
-    const unavailable =
-      error instanceof Error &&
-      (error.message.includes("ENOENT") || error.message.includes("spawn"));
+    const unavailable = error instanceof FfmpegUnavailableError;
     return NextResponse.json(
       {
         detail: unavailable
-          ? "ابزار تبدیل ویدیو در سرور فرانت‌اند در دسترس نیست. مسیر ffmpeg را در FRONTEND_FFMPEG_PATH تنظیم کنید."
+          ? "ابزار تبدیل ویدیو روی این سیستم پیدا نشد. دستور npm run setup:ffmpeg را اجرا کنید؛ نصب‌کننده بدون استفاده از api.github.com از چند منبع جایگزین استفاده می‌کند. در محیط کاملاً آفلاین، ffmpeg.exe را در vendor/ffmpeg/win32-x64/ffmpeg.exe قرار دهید و سرور فرانت‌اند را دوباره راه‌اندازی کنید."
           : "آماده‌سازی نسخه سازگار ویدیو با خطا مواجه شد.",
       },
       { status: 502 },

@@ -24,7 +24,6 @@ import {
   parseDateTimeValue,
 } from "../../utils/dateUtils";
 import { logFaceUrl } from "../../utils/logMedia";
-import { getPersonnelUploadedImageCount } from "../../utils/personnelMultipart";
 import pageStyles from "./PersonDetailsPage.module.css";
 
 const PersonModal = dynamic(() => import("../../components/modals/PersonModal"), {
@@ -501,18 +500,12 @@ function PersonDetailsContent() {
 
       // PersonModal already performs the real create/add-images request.
       // This callback only reports success and refreshes the current page.
-      const isImagesOnly = formData.get("isAddImagesOnly") === "true";
       const parsedResult = JSON.parse(completedResult.toString()) as {
         images?: unknown[];
       };
 
-      toastInfo(
-        isImagesOnly
-          ? `${getPersonnelUploadedImageCount(parsedResult)} تصویر با موفقیت به پرسنل اضافه شد!`
-          : "شخص با موفقیت از روی تصاویر لاگ ثبت شد!",
-      );
-      setIsPersonModalOpen(false);
       await fetchPersonLogs();
+      return parsedResult;
     } catch (error) {
       console.error(error);
       toastError(
@@ -526,18 +519,9 @@ function PersonDetailsContent() {
   const handleAddImagesToExistingPerson = async (formData: FormData) => {
     try {
       const resultStr = formData.get("result");
-      if (resultStr) {
-        const result = JSON.parse(resultStr as string);
-        toastInfo(
-          `${getPersonnelUploadedImageCount(result)} تصویر با موفقیت به پرسنل اضافه شد!`,
-        );
-        setIsAddImagesModalOpen(false);
-        await fetchPersonLogs();
-      } else {
-        toastInfo("تصاویر با موفقیت به پرسنل اضافه شد!");
-        setIsAddImagesModalOpen(false);
-        await fetchPersonLogs();
-      }
+      const result = resultStr ? JSON.parse(resultStr.toString()) : undefined;
+      await fetchPersonLogs();
+      return result;
     } catch (error) {
       console.error("Error adding images:", error);
       toastError(

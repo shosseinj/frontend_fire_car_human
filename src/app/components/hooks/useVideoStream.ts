@@ -7,24 +7,20 @@ import {
   type BroadcastFrame,
 } from "../../services/websocketManager";
 import {
+  addNewDetection,
   beginDetectionMutation,
+  clearDetectionSnapshot,
   completeDetectionMutation,
   getDetectionSnapshot,
-  mergeRecentDetections,
-  replaceRecentDetections,
   rollbackDetectionMutation,
   subscribeToDetections,
   updateDetectionAfterMutation,
   type Detection,
   type DetectionMutationToken,
 } from "./detectionStore";
-import { normalizeDetectionPayloadList } from "./detectionPayload";
-import { buildUrl, URLs } from "../../config/urls";
-import { authFetch } from "../../providers/AuthProvider";
+import { applyRecentDetectionsEvent } from "./recentDetectionsSync";
 
 export type { Detection, DetectionMutationToken } from "./detectionStore";
-
-const LIVE_DETECTION_POLL_INTERVAL_MS = 2500;
 
 export function updateDetectionInStore(
   logId: number,
@@ -36,8 +32,18 @@ export function updateDetectionInStore(
 export const beginDetectionStoreMutation = (
   logId: number,
   optimisticPatch: Partial<Detection>,
-): DetectionMutationToken | null =>
-  beginDetectionMutation(logId, optimisticPatch);
+  fallback?: Detection,
+): DetectionMutationToken | null => {
+  let token = beginDetectionMutation(logId, optimisticPatch);
+  if (!token && fallback) {
+    // A React remount or socket status transition can briefly leave the shared
+    // store behind the card already rendered by the current subscriber. Seed
+    // that exact live card and retry so drag/drop is still immediate.
+    addNewDetection({ ...fallback, id: logId });
+    token = beginDetectionMutation(logId, optimisticPatch);
+  }
+  return token;
+};
 
 export const completeDetectionStoreMutation = (
   token: DetectionMutationToken | null,
@@ -49,77 +55,12 @@ export const rollbackDetectionStoreMutation = (
 ): boolean => rollbackDetectionMutation(token);
 
 export function useDetectionSubscriber() {
-  const [detections, setDetections] = useState<Detection[]>(() => [
-    ...getDetectionSnapshot(),
-  ]);
-  const [isLoading, setIsLoading] = useState(() => detections.length === 0);
+  // Never hydrate cards from a previous mount/socket session. The manager keeps
+  // only the latest payload received by the currently active WebSocket.
+  const [detections, setDetections] = useState<Detection[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [isConnected, setIsConnected] = useState(false);
   const [connectionError, setConnectionError] = useState<string | null>(null);
-  const [restError, setRestError] = useState<string | null>(null);
-  const receivedRealtimeEventRef = useRef(false);
-  const pollInFlightRef = useRef(false);
-
-  const fetchRecentDetectionRows = useCallback(async (
-    signal?: AbortSignal,
-    includeThumbnails = true,
-  ): Promise<Detection[]> => {
-    const response = await authFetch(
-      buildUrl(`${URLs.fastapi.logs}/filter`, {
-        period: "all",
-        include_thumbnails: includeThumbnails,
-        skip: 0,
-        limit: 100,
-      }),
-      { signal, cache: "no-store" },
-    );
-    if (!response.ok) {
-      throw new Error(`دریافت لاگ‌ها با خطای ${response.status} مواجه شد.`);
-    }
-    return normalizeDetectionPayloadList(await response.json());
-  }, []);
-
-  const loadRecentDetections = useCallback(async (signal?: AbortSignal) => {
-    try {
-      const normalized = await fetchRecentDetectionRows(signal, true);
-      // REST is bootstrap-only. Once any realtime event has arrived, an older HTTP
-      // response must not add stale cards or overwrite the WebSocket state.
-      if (!receivedRealtimeEventRef.current) replaceRecentDetections(normalized);
-      setRestError(null);
-      setIsLoading(false);
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") return;
-      setRestError(error instanceof Error ? error.message : "خطا در دریافت لاگ‌ها");
-      setIsLoading(false);
-    }
-  }, [fetchRecentDetectionRows]);
-
-  const pollForNewDetections = useCallback(async (signal?: AbortSignal) => {
-    if (pollInFlightRef.current) return;
-    if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
-
-    pollInFlightRef.current = true;
-    try {
-      const normalized = await fetchRecentDetectionRows(signal, false);
-      const currentIds = new Set(getDetectionSnapshot().map((item) => item.id));
-      const newDetections = normalized.filter((item) => !currentIds.has(item.id));
-      if (newDetections.length > 0) {
-        // The current backend socket sends an initial snapshot and mutation
-        // refreshes, but not every newly-created log. Merge only unseen rows so
-        // the dashboard updates live without overwriting richer WebSocket media.
-        mergeRecentDetections(newDetections);
-        // Reopen only after discovering unseen rows. The backend sends its
-        // enriched body/reference composition and authoritative classification
-        // as the first recent_detections snapshot on each socket connection.
-        dashboardDetectionsManager.reconnect();
-      }
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") return;
-      // Poll failures are intentionally silent while existing data is visible;
-      // the WebSocket and manual refresh remain active fallbacks.
-    } finally {
-      pollInFlightRef.current = false;
-    }
-  }, [fetchRecentDetectionRows]);
 
   useEffect(() => {
     const unsubscribeFromStore = subscribeToDetections((newDetections) => {
@@ -131,62 +72,45 @@ export function useDetectionSubscriber() {
     // Do not merge a month of REST history into it, otherwise stale cards remain.
     const unsubscribeFromRecentDetections =
       dashboardDetectionsManager.subscribeToRecentDetections((event) => {
-        receivedRealtimeEventRef.current = true;
-        const normalized = normalizeDetectionPayloadList(event.detections);
-        const isMutationRefresh =
-          event.reason === "log_updated" &&
-          typeof event.updated_log_id === "number";
-
-        if (isMutationRefresh) {
-          mergeRecentDetections(normalized, {
-            mutationRefreshLogId: event.updated_log_id,
-          });
-        } else {
-          replaceRecentDetections(normalized);
-        }
+        applyRecentDetectionsEvent(event);
         setConnectionError(null);
         setIsLoading(false);
       });
 
     const unsubscribeFromStatus = dashboardDetectionsManager.subscribeToStatus(
       (snapshot) => {
-        setIsConnected(snapshot.state === "connected");
+        const connected = snapshot.state === "connected";
+        setIsConnected(connected);
+
+        // A new/reconnecting socket has not delivered its authoritative snapshot
+        // yet. Clear the previous session immediately instead of flashing stale
+        // cards while the new connection is opening.
+        if (!connected) {
+          clearDetectionSnapshot();
+          setDetections([]);
+          setIsLoading(snapshot.state === "connecting" || snapshot.state === "idle");
+        }
+
         setConnectionError(
           snapshot.state === "disconnected" ? snapshot.error : null,
         );
       },
     );
 
-    const controller = new AbortController();
-    void loadRecentDetections(controller.signal);
-
-    const pollTimer = window.setInterval(() => {
-      void pollForNewDetections(controller.signal);
-    }, LIVE_DETECTION_POLL_INTERVAL_MS);
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === "visible") {
-        void pollForNewDetections(controller.signal);
-      }
-    };
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-
     return () => {
-      controller.abort();
-      window.clearInterval(pollTimer);
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
       unsubscribeFromStore();
       unsubscribeFromRecentDetections();
       unsubscribeFromStatus();
     };
-  }, [loadRecentDetections, pollForNewDetections]);
+  }, []);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(() => {
     setIsLoading(getDetectionSnapshot().length === 0);
-    await loadRecentDetections();
+    setConnectionError(null);
     dashboardDetectionsManager.reconnect();
-  }, [loadRecentDetections]);
+  }, []);
 
-  const error = detections.length === 0 ? restError ?? connectionError ?? "" : "";
+  const error = detections.length === 0 ? connectionError ?? "" : "";
 
   return { detections, isLoading, isConnected, error, refresh };
 }

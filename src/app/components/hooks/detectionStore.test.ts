@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   beginDetectionMutation,
+  clearDetectionSnapshot,
   completeDetectionMutation,
   getDetectionSnapshot,
   mergeRecentDetections,
@@ -24,6 +25,17 @@ const detection = (overrides: Partial<Detection> = {}): Detection => ({
 
 describe("detection store synchronization", () => {
   beforeEach(() => resetDetectionStoreForTests());
+
+  it("clears cards from a previous WebSocket session immediately", () => {
+    replaceRecentDetections([
+      detection({ id: 1 }),
+      detection({ id: 2 }),
+    ]);
+
+    clearDetectionSnapshot();
+
+    expect(getDetectionSnapshot()).toEqual([]);
+  });
 
   it("replaces an authoritative full snapshot and removes absent rows", () => {
     replaceRecentDetections([
@@ -205,14 +217,66 @@ describe("detection store synchronization", () => {
     expect(getDetectionSnapshot()[0].face_image_base64).toBe("fresh-after-patch");
   });
 
-  it("does not let a stale full snapshot revert a completed local mutation", () => {
+  it("accepts the targeted backend refresh even when optimistic identity formatting differs", () => {
     replaceRecentDetections([detection()]);
     const token = beginDetectionMutation(7, {
-      person: "person-2",
+      person: "0012345678",
       confidence: 1,
       classification: "known",
     });
+
+    mergeRecentDetections(
+      [
+        detection({
+          person: "0012345678 ",
+          confidence: 0.999999,
+          classification: "known",
+          body_image_base64: "fresh-composed-image",
+        }),
+      ],
+      { mutationRefreshLogId: 7 },
+    );
     completeDetectionMutation(token, {
+      person: "0012345678",
+      confidence: 1,
+      classification: "known",
+    });
+
+    expect(getDetectionSnapshot()[0]).toMatchObject({
+      body_image_base64: "fresh-composed-image",
+      classification: "known",
+    });
+  });
+
+  it("replaces the stale body_image_64 alias with the composed refresh image", () => {
+    replaceRecentDetections([
+      detection({
+        body_image_64: "stale-unmerged-body",
+      }),
+    ]);
+
+    mergeRecentDetections(
+      [
+        detection({
+          person: "person-2",
+          confidence: 1,
+          classification: "known",
+          body_image_64: "stale-unmerged-body",
+          body_image_base64: "fresh-reference-and-body-composite",
+        }),
+      ],
+      { mutationRefreshLogId: 7 },
+    );
+
+    expect(getDetectionSnapshot()[0]).toMatchObject({
+      body_image_64: null,
+      body_image_base64: "fresh-reference-and-body-composite",
+    });
+  });
+
+  it("protects an optimistic mutation only while its PATCH request is pending", () => {
+    replaceRecentDetections([detection()]);
+    beginDetectionMutation(7, {
       person: "person-2",
       confidence: 1,
       classification: "known",
@@ -225,6 +289,124 @@ describe("detection store synchronization", () => {
       confidence: 1,
       classification: "known",
     });
+  });
+
+  it("removes a committed row that is absent from the authoritative socket snapshot", () => {
+    replaceRecentDetections([detection()]);
+    const token = beginDetectionMutation(7, {
+      person: "person-2",
+      confidence: 1,
+      classification: "known",
+    });
+    completeDetectionMutation(token, {
+      person: "person-2",
+      confidence: 1,
+      classification: "known",
+    });
+
+    replaceRecentDetections([]);
+
+    expect(getDetectionSnapshot()).toEqual([]);
+  });
+
+
+  it("does not let an older full WebSocket snapshot revert a committed known move", () => {
+    replaceRecentDetections([
+      detection({ person: "unknown", confidence: 0, classification: "unknown" }),
+    ]);
+    const token = beginDetectionMutation(7, {
+      person: "002",
+      full_name: "Person Two",
+      personnel_id: 2,
+      confidence: 1,
+      classification: "known",
+    });
+    completeDetectionMutation(token, {
+      person: "002",
+      full_name: "Person Two",
+      personnel_id: 2,
+      confidence: 1,
+      classification: "known",
+    });
+
+    replaceRecentDetections([
+      detection({ person: "unknown", confidence: 0, classification: "unknown" }),
+    ]);
+
+    expect(getDetectionSnapshot()[0]).toMatchObject({
+      person: "002",
+      confidence: 1,
+      classification: "known",
+    });
+  });
+
+  it("keeps a targeted composed image when a stale full snapshot arrives afterward", () => {
+    replaceRecentDetections([
+      detection({
+        person: "unknown",
+        confidence: 0,
+        classification: "unknown",
+        body_image_base64: "old-body",
+      }),
+    ]);
+    const token = beginDetectionMutation(7, {
+      person: "002",
+      confidence: 1,
+      classification: "known",
+    });
+
+    mergeRecentDetections(
+      [
+        detection({
+          person: "002",
+          confidence: 1,
+          classification: "known",
+          body_image_base64: "new-composed-body",
+        }),
+      ],
+      { mutationRefreshLogId: 7 },
+    );
+    completeDetectionMutation(token, {
+      person: "002",
+      confidence: 1,
+      classification: "known",
+    });
+
+    replaceRecentDetections([
+      detection({
+        person: "unknown",
+        confidence: 0,
+        classification: "unknown",
+        body_image_base64: "old-body",
+      }),
+    ]);
+
+    expect(getDetectionSnapshot()[0]).toMatchObject({
+      person: "002",
+      classification: "known",
+      body_image_base64: "new-composed-body",
+    });
+  });
+
+  it("releases mutation ordering protection after a matching full snapshot", () => {
+    replaceRecentDetections([detection()]);
+    const token = beginDetectionMutation(7, {
+      person: "person-2",
+      confidence: 1,
+      classification: "known",
+    });
+    completeDetectionMutation(token, {
+      person: "person-2",
+      confidence: 1,
+      classification: "known",
+    });
+
+    replaceRecentDetections([
+      detection({ person: "person-2", confidence: 1, classification: "known" }),
+    ]);
+    replaceRecentDetections([]);
+
+    expect(getDetectionSnapshot()).toEqual([]);
   });
 
   it("rolls an optimistic move back when PATCH fails", () => {

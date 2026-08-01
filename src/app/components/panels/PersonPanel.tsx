@@ -2,7 +2,7 @@
 
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useRef } from "react";
 import dynamic from "next/dynamic";
 import PersonCard from "./PersonCard";
 import LoadingSpinner from "../ui/LoadingSpinner";
@@ -31,6 +31,8 @@ type PersonPanelProps = {
   imageWidth?: number;
   scale?: number;
   orientation?: "vertical" | "horizontal";
+  horizontalCardWidth?: string;
+  horizontalCardMinWidth?: string;
   headerPlacement?: "top" | "inline";
   compactEmptyState?: boolean;
   showFooter?: boolean;
@@ -55,6 +57,8 @@ const PersonPanel: React.FC<PersonPanelProps> = ({
   imageWidth,
   scale = 1,
   orientation = "vertical",
+  horizontalCardWidth = "clamp(28rem, 44vw, 36rem)",
+  horizontalCardMinWidth = "28rem",
   headerPlacement = "top",
   compactEmptyState = false,
   showFooter = true,
@@ -65,8 +69,10 @@ const PersonPanel: React.FC<PersonPanelProps> = ({
   onCardDragEnd,
 }) => {
   const { theme } = useTheme();
-  const [localPersons, setLocalPersons] = useState<typeof persons>(persons || []); // Ensure it's always an array
-  const [isSilentLoading, setIsSilentLoading] = useState(false);
+  // Render the live WebSocket array directly. Keeping a delayed local copy made
+  // drag/drop moves and image refreshes wait at least 100 ms and could cancel a
+  // newer socket update when another response arrived quickly afterwards.
+  const localPersons = Array.isArray(persons) ? persons : [];
   const [hoveredCard, setHoveredCard] = useState<number | null>(null);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [selectedImagePersonName, setSelectedImagePersonName] = useState<string>("");
@@ -81,30 +87,6 @@ const PersonPanel: React.FC<PersonPanelProps> = ({
   const CARD_MIN_HEIGHT = 95 * scale;
   const NORMAL_CARD_HEIGHT = `clamp(${116 * scale}px, ${9 * scale}rem, ${210 * scale}px)`;
   const GAP = 8 * scale;
-
-  useEffect(() => {
-    const safePersons = Array.isArray(persons) ? persons : [];
-    const shouldAnimate = localPersons.length > 0 && !isLoading;
-    const delay = shouldAnimate ? 100 : 0;
-
-    const loadingTimer = shouldAnimate
-      ? window.setTimeout(() => setIsSilentLoading(true), 0)
-      : null;
-
-    const updateTimer = window.setTimeout(() => {
-      setLocalPersons(safePersons);
-      setIsSilentLoading(false);
-
-      if (contentRef.current && safePersons.length > localPersons.length) {
-        contentRef.current.scrollTo({ top: 0, behavior: "smooth" });
-      }
-    }, delay);
-
-    return () => {
-      if (loadingTimer !== null) window.clearTimeout(loadingTimer);
-      window.clearTimeout(updateTimer);
-    };
-  }, [persons, isLoading, localPersons.length]);
 
   // Handle showing image
   const handleShowImage = (imageUrl: string, personName: string) => {
@@ -211,7 +193,7 @@ const PersonPanel: React.FC<PersonPanelProps> = ({
           flexDirection: "column",
           overflow: "hidden",
           position: "relative",
-          transition: "all 0.3s ease",
+          transition: "border-color 180ms ease, box-shadow 180ms ease",
           zIndex: 1,
         }}
       >
@@ -229,24 +211,6 @@ const PersonPanel: React.FC<PersonPanelProps> = ({
             zIndex: 10,
           }}
         />
-
-        {/* Silent loading indicator */}
-        {isSilentLoading && (
-          <div
-            style={{
-              position: "absolute",
-              top: `${10 * scale}px`,
-              right: `${10 * scale}px`,
-              width: `${8 * scale}px`,
-              height: `${8 * scale}px`,
-              borderRadius: "50%",
-              background: textColors.accent,
-              boxShadow: `0 0 ${10 * scale}px ${textColors.accent}`,
-              animation: "pulseGlow 1.5s infinite",
-              zIndex: 20,
-            }}
-          />
-        )}
 
         {headerPlacement === "top" && (
           <div
@@ -362,8 +326,6 @@ const PersonPanel: React.FC<PersonPanelProps> = ({
             alignItems: orientation === "horizontal" ? "center" : undefined,
             gap: `${GAP}px`,
             minHeight: 0,
-            opacity: isSilentLoading ? 0.97 : 1,
-            transition: "opacity 0.2s ease",
             background: "radial-gradient(circle at 50% 0%, rgba(var(--accent-rgb), 0.05) 0%, transparent 70%)",
             position: "relative",
             zIndex: 2,
@@ -524,15 +486,13 @@ const PersonPanel: React.FC<PersonPanelProps> = ({
                 onMouseEnter={() => setHoveredCard(person.id)}
                 onMouseLeave={() => setHoveredCard(null)}
                 style={{
-                  transition: "all 0.3s cubic-bezier(0.4, 0, 0.2, 1)",
-                  transform: isSilentLoading
-                    ? "translateX(2px)"
-                    : hoveredCard === person.id
-                      ? `translateY(-${2 * scale}px)`
-                      : "translateX(0)",
-                  opacity: draggedPersonId === person.id ? 0.45 : isSilentLoading ? 0.98 : 1,
-                  flex: orientation === "horizontal" ? "0 0 clamp(28rem, 44vw, 36rem)" : undefined,
-                  minWidth: orientation === "horizontal" ? "28rem" : undefined,
+                  transition: "transform 140ms ease, opacity 140ms ease",
+                  transform: hoveredCard === person.id
+                    ? `translateY(-${2 * scale}px)`
+                    : "translateX(0)",
+                  opacity: draggedPersonId === person.id ? 0.45 : 1,
+                  flex: orientation === "horizontal" ? `0 0 ${horizontalCardWidth}` : undefined,
+                  minWidth: orientation === "horizontal" ? horizontalCardMinWidth : undefined,
                   height: orientation === "horizontal" ? NORMAL_CARD_HEIGHT : undefined,
                   minHeight: orientation === "horizontal" ? NORMAL_CARD_HEIGHT : undefined,
                   alignSelf: orientation === "horizontal" ? "center" : undefined,
@@ -542,7 +502,7 @@ const PersonPanel: React.FC<PersonPanelProps> = ({
                   cursor: draggableCards ? "grab" : undefined,
                 }}
               >
-                {index === 0 && !isSilentLoading && (
+                {index === 0 && (
                   <div
                     style={{
                       position: "absolute",
@@ -573,7 +533,6 @@ const PersonPanel: React.FC<PersonPanelProps> = ({
                   imageWidth={scaledImageWidth}
                   scale={scale}
                   layout={orientation}
-                  category={category}
                 />
               </div>
             ))

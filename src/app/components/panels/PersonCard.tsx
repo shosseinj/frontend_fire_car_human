@@ -2,19 +2,15 @@
 
 "use client";
 
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useLayoutEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTheme } from "../../providers/ThemeProvider";
-import { base64ToDataUrl, humanLogBodyUrl, humanLogFaceUrl, humanLogSnapshotUrl, LogMediaLike, withMediaVersion } from "../../utils/logMedia";
-import type { LogCategory } from "../../utils/logConfidence";
+import { base64ToDataUrl } from "../../utils/logMedia";
 import type { DetectionPerson } from "../hooks/useDetections";
 import { isJalaliDateTimeValue, parseDateTimeValue } from "../../utils/dateUtils";
 
 const JALALI_DATE_TIME_PARTS_PATTERN =
   /^(1[2-5]\d{2})[/-](\d{1,2})[/-](\d{1,2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/;
-const PERSON_CARD_IMAGE_TIMEOUT_MS = 4_500;
-const PERSON_CARD_IMAGE_MAX_RETRIES = 1;
-
 const jalaliLocalDateFormatter = new Intl.DateTimeFormat(
   "fa-IR-u-ca-persian-nu-latn",
   { year: "numeric", month: "2-digit", day: "2-digit" },
@@ -86,7 +82,6 @@ type PersonCardProps = {
   imageWidth?: number;
   scale?: number;
   layout?: "vertical" | "horizontal";
-  category?: LogCategory;
 };
 
 const PersonCard: React.FC<PersonCardProps> = ({
@@ -100,142 +95,73 @@ const PersonCard: React.FC<PersonCardProps> = ({
   imageWidth = 60,
   scale = 1,
   layout = "vertical",
-  category,
 }) => {
   const router = useRouter();
   const { theme } = useTheme();
-  const [imageStatus, setImageStatus] = useState({
-    url: "",
-    loaded: false,
-    error: false,
-  });
-  const [imageRetryAttempt, setImageRetryAttempt] = useState(0);
+  const [loadedImageUrl, setLoadedImageUrl] = useState("");
+  const [failedImageUrl, setFailedImageUrl] = useState("");
   const [localHovered, setLocalHovered] = useState(false);
 
   const hovered = isHovered || localHovered;
   const isHorizontalLayout = layout === "horizontal";
   const cardHeight = `clamp(${116 * scale}px, ${9 * scale}rem, ${210 * scale}px)`;
-  const media = person as LogMediaLike;
-  // body_image_64 is the canonical live body frame for person cards. Keep it
-  // ahead of every URL, thumbnail, face, and snapshot fallback.
+  // The current recent-detections WebSocket uses body_image_base64 for the
+  // backend-composed detected + reference image. Keep it ahead of the legacy
+  // body_image_64 alias so a stale pre-classification body cannot win.
   const bodyImage64Url = base64ToDataUrl(person.body_image_64) || "";
   const bodyImageBase64Url = base64ToDataUrl(person.body_image_base64) || "";
-  const bodyImageUrl =
-    bodyImage64Url || bodyImageBase64Url || humanLogBodyUrl(media) || "";
-  const faceImageUrl = humanLogFaceUrl(media) || "";
-  const snapshotImageUrl = humanLogSnapshotUrl(media) || "";
-  // Recent-detection payloads use body_image_base64 (and some deployments use
-  // body_image_64). Person cards must show that body frame before any face or
-  // snapshot fallback, without synthesizing media endpoints that may return 404.
+  const faceImageBase64Url = base64ToDataUrl(person.face_image_base64) || "";
+  // Dashboard cards are WebSocket-only. Never synthesize /logs/{id}/face/body
+  // or protected-media URLs, because those create extra HTTP requests and can
+  // briefly render media that is not in the current socket payload.
   const imageCandidates = useMemo(
     () => Array.from(
-      new Set([bodyImageUrl, faceImageUrl, snapshotImageUrl].filter(Boolean)),
+      new Set([bodyImageBase64Url, bodyImage64Url, faceImageBase64Url].filter(Boolean)),
     ),
-    [bodyImageUrl, faceImageUrl, snapshotImageUrl],
+    [bodyImage64Url, bodyImageBase64Url, faceImageBase64Url],
   );
+  const imageCandidatesKey = imageCandidates.join("\u0001");
   const [imageCandidateIndex, setImageCandidateIndex] = useState(0);
-  const imageSetKey = useMemo(
-    () =>
-      [
-        person.id,
-        category ?? "",
-        person.media_version ?? person.updated_at_utc ?? person.updated_at ?? person.ref_img_id ?? "",
-        ...imageCandidates,
-      ].join("\u0001"),
-    [
-      category,
-      imageCandidates,
-      person.id,
-      person.media_version,
-      person.ref_img_id,
-      person.updated_at,
-      person.updated_at_utc,
-    ],
-  );
-  const previousImageSetKeyRef = useRef(imageSetKey);
 
-  // Do not reset image state in a passive mount effect. Cached and data-URL images
-  // can load before that effect runs, which used to clear the successful onLoad
-  // result and leave the card spinner visible forever.
+  // Only restart candidate selection when the actual WebSocket image payload
+  // changes. Category and PATCH metadata changes must not reset an already
+  // loaded data URL, otherwise the same <img> never fires onLoad again.
   useLayoutEffect(() => {
-    if (previousImageSetKeyRef.current === imageSetKey) return;
-    previousImageSetKeyRef.current = imageSetKey;
     setImageCandidateIndex(0);
-    setImageRetryAttempt(0);
-    setImageStatus({ url: "", loaded: false, error: false });
-  }, [imageSetKey]);
+  }, [imageCandidatesKey]);
 
-  const rawDisplayImageUrl = imageCandidates[imageCandidateIndex] || "";
-  const selectedBodyThumbnail = Boolean(
-    rawDisplayImageUrl && bodyImageUrl && rawDisplayImageUrl === bodyImageUrl,
-  );
-  const versionedDisplayImageUrl = withMediaVersion(
-    rawDisplayImageUrl,
-    person.media_version ?? person.updated_at_utc ?? person.updated_at ?? person.ref_img_id,
-  );
-  const displayImageUrl = useMemo(() => {
-    if (!versionedDisplayImageUrl) return versionedDisplayImageUrl;
-    if (
-      versionedDisplayImageUrl.startsWith("data:") ||
-      versionedDisplayImageUrl.startsWith("blob:")
-    ) {
-      return versionedDisplayImageUrl;
-    }
+  const displayImageUrl = imageCandidates[imageCandidateIndex] || "";
+  const imageLoaded = loadedImageUrl === displayImageUrl;
+  const imageError = failedImageUrl === displayImageUrl;
 
-    let requestUrl = versionedDisplayImageUrl;
-    if (requestUrl.startsWith("/api/protected-media?")) {
-      const separator = requestUrl.includes("?") ? "&" : "?";
-      requestUrl = `${requestUrl}${separator}person_card=1`;
-    }
-    if (imageRetryAttempt > 0) {
-      const separator = requestUrl.includes("?") ? "&" : "?";
-      requestUrl = `${requestUrl}${separator}card_retry=${imageRetryAttempt}`;
-    }
-    return requestUrl;
-  }, [imageRetryAttempt, versionedDisplayImageUrl]);
-  const imageLoaded = imageStatus.url === displayImageUrl && imageStatus.loaded;
-  const imageError = imageStatus.url === displayImageUrl && imageStatus.error;
+  const markImageLoaded = useCallback((url: string) => {
+    setFailedImageUrl((current) => (current === url ? "" : current));
+    setLoadedImageUrl(url);
+  }, []);
 
   const handleImageFailure = useCallback(() => {
-    const canRetryCurrentCandidate =
-      Boolean(versionedDisplayImageUrl) &&
-      !versionedDisplayImageUrl.startsWith("data:") &&
-      !versionedDisplayImageUrl.startsWith("blob:") &&
-      imageRetryAttempt < PERSON_CARD_IMAGE_MAX_RETRIES;
-
-    if (canRetryCurrentCandidate) {
-      setImageStatus({ url: "", loaded: false, error: false });
-      setImageRetryAttempt((currentAttempt) => currentAttempt + 1);
-      return;
-    }
-
     if (imageCandidateIndex + 1 < imageCandidates.length) {
-      setImageStatus({ url: "", loaded: false, error: false });
-      setImageRetryAttempt(0);
       setImageCandidateIndex((currentIndex) =>
         currentIndex === imageCandidateIndex ? currentIndex + 1 : currentIndex,
       );
       return;
     }
 
-    setImageStatus({ url: displayImageUrl, loaded: false, error: true });
-  }, [
-    displayImageUrl,
-    imageCandidateIndex,
-    imageCandidates.length,
-    imageRetryAttempt,
-    versionedDisplayImageUrl,
-  ]);
+    setLoadedImageUrl((current) => (current === displayImageUrl ? "" : current));
+    setFailedImageUrl(displayImageUrl);
+  }, [displayImageUrl, imageCandidateIndex, imageCandidates.length]);
 
-  useEffect(() => {
-    if (!displayImageUrl || imageLoaded || imageError) return;
-
-    const timeoutId = window.setTimeout(
-      handleImageFailure,
-      PERSON_CARD_IMAGE_TIMEOUT_MS,
-    );
-    return () => window.clearTimeout(timeoutId);
-  }, [displayImageUrl, handleImageFailure, imageError, imageLoaded]);
+  const handleImageNode = useCallback(
+    (node: HTMLImageElement | null) => {
+      if (!node || !displayImageUrl || !node.complete) return;
+      if (node.naturalWidth > 0) {
+        markImageLoaded(displayImageUrl);
+      } else {
+        handleImageFailure();
+      }
+    },
+    [displayImageUrl, handleImageFailure, markImageLoaded],
+  );
 
   const localDetectionDateTime = useMemo(
     () => getLocalDetectionDateTime(person.detection_time),
@@ -377,6 +303,7 @@ const PersonCard: React.FC<PersonCardProps> = ({
           <>
             <img
               key={displayImageUrl}
+              ref={handleImageNode}
               src={displayImageUrl}
               alt={displayName}
               loading="eager"
@@ -385,18 +312,15 @@ const PersonCard: React.FC<PersonCardProps> = ({
               style={{
                 width: "100%",
                 height: "100%",
-                objectFit: "cover",
-                objectPosition: selectedBodyThumbnail ? "50% 12%" : "50% 30%",
+                objectFit: "contain",
+                objectPosition: "center",
                 display: "block",
                 opacity: imageLoaded ? 1 : 0,
-                transition: "opacity 180ms ease, transform 400ms ease, filter 300ms ease",
-                transformOrigin: selectedBodyThumbnail ? "50% 12%" : "50% 30%",
-                transform: hovered ? "scale(1.02)" : "scale(1)",
+                transition: "opacity 140ms ease, filter 180ms ease",
+                transform: "none",
                 filter: hovered ? "brightness(1.15) saturate(1.1)" : "brightness(1) saturate(1)",
               }}
-              onLoad={() =>
-                setImageStatus({ url: displayImageUrl, loaded: true, error: false })
-              }
+              onLoad={() => markImageLoaded(displayImageUrl)}
               onError={handleImageFailure}
             />
             {!imageLoaded && (

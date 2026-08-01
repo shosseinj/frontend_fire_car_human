@@ -12,6 +12,12 @@ import { parseSectionResponse, type SectionResponse } from "../../types/location
 import { parsePaginatedResponse } from "../../utils/locationApi";
 import { readApiResponseError } from "../../utils/apiError";
 import {
+  hasPersonnelImageResult,
+  normalizePersonnelImageResult,
+  type PersonnelImageResultSummary,
+} from "../../utils/personnelImageResults";
+import PersonnelImageResultModal from "./PersonnelImageResultModal";
+import {
   PERSONNEL_APPEND_IMAGE_FIELD,
   PERSONNEL_CREATE_IMAGE_FIELD,
 } from "../../utils/personnelMultipart";
@@ -44,6 +50,7 @@ interface ImageItem {
   id: string;
   source: ImageSource;
   data: string;
+  name?: string;
   step?: string;
   needCropping?: boolean;
 }
@@ -251,10 +258,41 @@ const PersonModal: React.FC<PersonModalProps> = ({
   });
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [imageResult, setImageResult] = useState<PersonnelImageResultSummary | null>(null);
+  const [imageResultContext, setImageResultContext] = useState<
+    "normal" | "wizard" | "add-images-only" | null
+  >(null);
 
   const notifyError = (message: string) => {
     setError(message);
     toastError(message, "خطای اعتبارسنجی");
+  };
+
+  const presentImageResult = (
+    payload: unknown,
+    expectedTotal: number,
+    fileNames: string[],
+    context: "normal" | "wizard" | "add-images-only",
+  ) => {
+    const summary = normalizePersonnelImageResult(payload, {
+      expectedTotal,
+      fileNames,
+    });
+    if (!summary) return false;
+    setImageResult(summary);
+    setImageResultContext(context);
+    return true;
+  };
+
+  const closeImageResult = () => {
+    if (imageResultContext === "normal") resetNormalForm();
+    if (imageResultContext === "wizard") resetWizard();
+    if (imageResultContext === "add-images-only") {
+      setAddImagesOnlyFrames([]);
+    }
+    setImageResult(null);
+    setImageResultContext(null);
+    onClose();
   };
 
   // Helper function to convert base64 to image URL
@@ -535,6 +573,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
               id: `${dirFrame.direction}-${i}-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`,
               source: "webcam",
               data: finalImage,
+              name: `${dirFrame.direction}_${i + 1}.jpg`,
               step: dirFrame.direction,
               needCropping: true,
             });
@@ -693,6 +732,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
             id: `upload-${Date.now()}-${file.name}`,
             source: "upload",
             data: imageData,
+            name: file.name,
             needCropping: true,
           };
           setSelectedImages((prev) => [...prev, newImage]);
@@ -793,6 +833,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
     if (isAddImagesOnlySubmitting) return;
 
     const selectedFrames = getSelectedFrames();
+    const fileNames = selectedFrames.map((_, index) => `frame_${index}.jpg`);
 
     if (selectedFrames.length === 0) {
       notifyError("لطفاً حداقل یک تصویر را انتخاب کنید");
@@ -834,11 +875,10 @@ const PersonModal: React.FC<PersonModalProps> = ({
         const byteArray = new Uint8Array(byteNumbers);
         const blob = new Blob([byteArray], { type: "image/jpeg" });
 
-        formData.append(PERSONNEL_APPEND_IMAGE_FIELD, blob, `frame_${i}.jpg`);
+        formData.append(PERSONNEL_APPEND_IMAGE_FIELD, blob, fileNames[i]);
       }
 
       const url = `${URLs.fastapi.personnel}/${existingPersonId}/images`;
-
       const response = await postMultipartForm(url, formData);
 
       if (!response.ok) {
@@ -846,19 +886,30 @@ const PersonModal: React.FC<PersonModalProps> = ({
       }
 
       const result = await response.json();
-
       const resultFormData = new FormData();
       resultFormData.append("result", JSON.stringify(result));
       resultFormData.append("isAddImagesOnly", "true");
       resultFormData.append("personnelId", existingPersonId.toString());
 
       await onSubmit(resultFormData);
-
-      setAddImagesOnlyFrames([]);
-      onClose();
+      presentImageResult(
+        result,
+        selectedFrames.length,
+        fileNames,
+        "add-images-only",
+      );
     } catch (err) {
       console.error("Error adding images:", err);
-      toastApiError(err, "خطا در افزودن تصاویر چهره");
+      if (hasPersonnelImageResult(err)) {
+        presentImageResult(
+          err,
+          selectedFrames.length,
+          fileNames,
+          "add-images-only",
+        );
+      } else {
+        toastApiError(err, "خطا در افزودن تصاویر چهره");
+      }
       setError("");
     } finally {
       setIsAddImagesOnlySubmitting(false);
@@ -960,6 +1011,9 @@ const PersonModal: React.FC<PersonModalProps> = ({
     if (!validateNormalForm()) return;
 
     setIsSubmitting(true);
+    const selectedFileNames = selectedImages.map(
+      (image, index) => image.name || `image_${index}.jpg`,
+    );
 
     try {
       if (mode === "edit" && initialData?.id) {
@@ -1012,9 +1066,18 @@ const PersonModal: React.FC<PersonModalProps> = ({
           formData.append(PERSONNEL_CREATE_IMAGE_FIELD, blob, `image_${i}.jpg`);
         }
 
-        await onSubmit(formData);
-        resetNormalForm();
-        onClose();
+        const result = await onSubmit(formData);
+        if (
+          !presentImageResult(
+            result,
+            selectedImages.length,
+            selectedFileNames,
+            "normal",
+          )
+        ) {
+          resetNormalForm();
+          onClose();
+        }
       } else if (mode === "create" && activeTab === "existing") {
         if (!selectedPerson) throw new Error("شناسه پرسنل انتخاب نشده است");
 
@@ -1057,12 +1120,25 @@ const PersonModal: React.FC<PersonModalProps> = ({
           await onSubmit(successFormData);
         }
 
-        resetNormalForm();
-        onClose();
+        presentImageResult(
+          result,
+          selectedImages.length,
+          selectedFileNames,
+          "normal",
+        );
       }
     } catch (err) {
       console.error(err);
-      toastApiError(err, "خطا در ثبت اطلاعات پرسنل");
+      if (mode === "create" && hasPersonnelImageResult(err)) {
+        presentImageResult(
+          err,
+          selectedImages.length,
+          selectedFileNames,
+          "normal",
+        );
+      } else {
+        toastApiError(err, "خطا در ثبت اطلاعات پرسنل");
+      }
       setError("");
     } finally {
       setIsSubmitting(false);
@@ -1071,9 +1147,10 @@ const PersonModal: React.FC<PersonModalProps> = ({
 
   const handleWizardSubmit = async () => {
     if (!validateWizardForm()) return;
+    const selectedFrames = getSelectedFrames();
+    const fileNames = selectedFrames.map((_, index) => `frame_${index}.jpg`);
     setIsSubmitting(true);
     try {
-      const selectedFrames = getSelectedFrames();
       const formData = new FormData();
 
       for (let i = 0; i < selectedFrames.length; i++) {
@@ -1142,11 +1219,24 @@ const PersonModal: React.FC<PersonModalProps> = ({
       }
 
       await onSubmit(resultFormData);
-      resetWizard();
-      onClose();
+      presentImageResult(
+        result,
+        selectedFrames.length,
+        fileNames,
+        "wizard",
+      );
     } catch (err: unknown) {
       console.error(err);
-      toastApiError(err, "خطا در ثبت تصاویر پرسنل");
+      if (hasPersonnelImageResult(err)) {
+        presentImageResult(
+          err,
+          selectedFrames.length,
+          fileNames,
+          "wizard",
+        );
+      } else {
+        toastApiError(err, "خطا در ثبت تصاویر پرسنل");
+      }
       setError("");
     } finally {
       setIsSubmitting(false);
@@ -1915,6 +2005,15 @@ const PersonModal: React.FC<PersonModalProps> = ({
   );
 
   if (!isOpen) return null;
+
+  if (imageResult) {
+    return (
+      <PersonnelImageResultModal
+        result={imageResult}
+        onClose={closeImageResult}
+      />
+    );
+  }
 
   if (isAddImagesOnly) {
     const selectedCount = getSelectedFrames().length;

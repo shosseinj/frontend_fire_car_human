@@ -47,6 +47,7 @@ type DailySummary = {
   sick_leave_minutes: string | null;
   unpaid_leave_minutes: string | null;
   mission_minutes: string | null;
+  holiday_overtime_minutes: string | null;
 };
 
 type TimesheetTabProps = {
@@ -68,7 +69,8 @@ type DurationField =
   | "earned_leave_minutes"
   | "sick_leave_minutes"
   | "unpaid_leave_minutes"
-  | "mission_minutes";
+  | "mission_minutes"
+  | "holiday_overtime_minutes";
 
 type MiddleDetectionPair = {
   exitTime: string;
@@ -252,6 +254,7 @@ const normalizeDailySummaryRows = (payload: unknown): DailySummary[] => {
       sick_leave_minutes: toNullableString(row.sick_leave_minutes),
       unpaid_leave_minutes: toNullableString(row.unpaid_leave_minutes),
       mission_minutes: toNullableString(row.mission_minutes),
+      holiday_overtime_minutes: toNullableString(row.holiday_overtime_minutes),
     }));
 };
 
@@ -280,6 +283,7 @@ const FILTER_FIELD_LABELS: Record<string, string> = {
   sick_leave_minutes: "مرخصی استعلاجی ساعتی",
   unpaid_leave_minutes: "مرخصی بدون حقوق ساعتی",
   mission_minutes: "مأموریت ساعتی",
+  holiday_overtime_minutes: "اضافه‌کاری تعطیل",
 };
 
 const FILTER_OPERATOR_LABELS: Record<string, string> = {
@@ -313,6 +317,7 @@ const DURATION_FILTER_FIELDS = new Set<string>([
   "sick_leave_minutes",
   "unpaid_leave_minutes",
   "mission_minutes",
+  "holiday_overtime_minutes",
 ]);
 
 const CLOCK_FILTER_FIELDS = new Set<string>(["first_detection", "last_detection"]);
@@ -1201,6 +1206,7 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
       durationColumn("sick_leave_minutes", "استعلاجی ساعتی", "#db2777", 135),
       durationColumn("unpaid_leave_minutes", "بدون حقوق ساعتی", "#d97706", 145),
       durationColumn("mission_minutes", "مأموریت ساعتی", "#0891b2", 135),
+      durationColumn("holiday_overtime_minutes", "اضافه‌کاری تعطیل", "#f59e0b", 140),
     ];
   }, [isDark]);
 

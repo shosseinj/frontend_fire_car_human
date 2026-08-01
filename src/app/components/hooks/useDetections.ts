@@ -2,10 +2,7 @@
 
 import { useMemo } from "react";
 import { useDetectionSubscriber } from "./useVideoStream";
-import {
-  humanLogBodyUrl,
-  humanLogFaceUrl,
-} from "../../utils/logMedia";
+import { base64ToDataUrl } from "../../utils/logMedia";
 import { compareDateTimeValues } from "../../utils/dateUtils";
 import {
   confidenceGroupToCategory,
@@ -27,6 +24,7 @@ export type DetectionPerson = {
   detection_time: string;
   type: "guest" | "employee";
   face_image_url: string;
+  face_image_base64?: string | null;
   face_thumbnail?: string | null;
   body_image_64?: string | null;
   body_image_base64?: string | null;
@@ -69,10 +67,12 @@ type UseDetectionsOptions = {
 };
 
 const getFaceImage = (item: RawDetection): string =>
-  humanLogFaceUrl(item) || "";
+  base64ToDataUrl(item.face_image_base64) || "";
 
 const getBodyImage = (item: RawDetection): string =>
-  humanLogBodyUrl(item) || "";
+  base64ToDataUrl(item.body_image_base64) ||
+  base64ToDataUrl(item.body_image_64) ||
+  "";
 
 const isValidSide = (value: unknown): value is LogCategory =>
   value === "left" || value === "middle" || value === "right";
@@ -137,6 +137,7 @@ export function useDetections(options: UseDetectionsOptions = {}) {
         confidence,
         detection_time: item.detection_time || "",
         face_image_url: getFaceImage(mediaLike),
+        face_image_base64: item.face_image_base64 ?? null,
         face_thumbnail: item.face_thumbnail || null,
         // Preserve the raw live-detection body payload. PersonCard uses
         // body_image_64 as its first-priority image instead of relying on a
