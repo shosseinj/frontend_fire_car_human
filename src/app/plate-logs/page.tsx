@@ -1,7 +1,7 @@
 "use client";
 
 import { ClipboardList, ExternalLink, Plus, RefreshCw } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties, type FormEvent } from "react";
 import dynamic from "next/dynamic";
 import Layout from "../components/layout/Layout";
 import AGGridTable from "../components/ui/ag-grid-table";
@@ -66,6 +66,186 @@ const fromTehranDateTimeLocal = (value: string) => {
 
 const getCameraLabel = (camera: CameraOption) => camera.camera_name?.trim() || camera.name?.trim() || `دوربین ${camera.id}`;
 
+type PlateLogApiCompat = PlateLog & {
+  plate_number?: string | null;
+};
+
+const getPlateNumber = (row?: PlateLog | null) => {
+  const apiRow = row as PlateLogApiCompat | null | undefined;
+  return apiRow?.plate_number?.trim() || apiRow?.plate_full_number?.trim() || "";
+};
+
+const normalizePlateLog = (row: PlateLog): PlateLog => {
+  const plateNumber = getPlateNumber(row);
+  if (!plateNumber || row.plate_full_number === plateNumber) return row;
+
+  return {
+    ...row,
+    plate_full_number: plateNumber,
+  };
+};
+
+const toEnglishDigits = (value: string) =>
+  value
+    .replace(/[۰-۹]/g, (digit) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit)))
+    .replace(/[٠-٩]/g, (digit) => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)));
+
+const toPersianDigits = (value: string) => value.replace(/\d/g, (digit) => "۰۱۲۳۴۵۶۷۸۹"[Number(digit)]);
+
+const parseIranianPlate = (value?: string | null) => {
+  const normalized = toEnglishDigits(String(value ?? ""))
+    .replace(/ایران/gi, "")
+    .replace(/ي/g, "ی")
+    .replace(/ك/g, "ک")
+    .replace(/[^0-9A-Za-zآ-ی]/g, "");
+
+  const match = normalized.match(/^(\d{2})([A-Za-zآ-ی]{1,3})(\d{3})(\d{2})$/);
+  if (!match) return null;
+
+  return {
+    left: match[1],
+    letter: match[2],
+    middle: match[3],
+    region: match[4],
+    normalized,
+  };
+};
+
+type IranianPlateProps = {
+  value?: string | null;
+};
+
+const IranianPlate = ({ value }: IranianPlateProps) => {
+  const parsed = parseIranianPlate(value);
+  const accessibleValue = String(value ?? "").trim();
+
+  if (!parsed) {
+    return (
+      <span
+        dir="ltr"
+        title={accessibleValue || undefined}
+        style={{
+          display: "inline-flex",
+          minWidth: 150,
+          minHeight: 30,
+          alignItems: "center",
+          justifyContent: "center",
+          padding: "2px 10px",
+          border: "2px solid #202020",
+          borderRadius: 5,
+          background: "#fff",
+          color: "#111",
+          fontFamily: "Vazirmatn, IRANSans, Tahoma, sans-serif",
+          fontSize: 16,
+          fontWeight: 900,
+          letterSpacing: "0.04em",
+          boxSizing: "border-box",
+        }}
+      >
+        {accessibleValue ? toPersianDigits(toEnglishDigits(accessibleValue)) : "—"}
+      </span>
+    );
+  }
+
+  const numberStyle: CSSProperties = {
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    height: "100%",
+    color: "#111",
+    fontFamily: "Vazirmatn, IRANSans, Tahoma, sans-serif",
+    fontSize: 18,
+    fontWeight: 950,
+    lineHeight: 1,
+    whiteSpace: "nowrap" as const,
+  };
+
+  return (
+    <span
+      dir="ltr"
+      role="img"
+      aria-label={`پلاک ایران ${accessibleValue}`}
+      title={accessibleValue}
+      style={{
+        display: "inline-flex",
+        width: 238,
+        height: 34,
+        alignItems: "stretch",
+        overflow: "hidden",
+        border: "2px solid #171717",
+        borderRadius: 5,
+        background: "#fff",
+        boxShadow: "0 1px 2px rgba(0, 0, 0, 0.18), inset 0 0 0 1px rgba(0, 0, 0, 0.08)",
+        boxSizing: "border-box",
+        userSelect: "none",
+      }}
+    >
+      <span
+        aria-hidden="true"
+        style={{
+          position: "relative",
+          display: "inline-flex",
+          width: 29,
+          flex: "0 0 29px",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "flex-end",
+          paddingBottom: 3,
+          background: "#1555a3",
+          color: "#fff",
+          fontFamily: "Arial, sans-serif",
+          fontSize: 8,
+          fontWeight: 800,
+          lineHeight: 1,
+          boxSizing: "border-box",
+        }}
+      >
+        <span
+          style={{
+            position: "absolute",
+            top: 4,
+            left: 7,
+            width: 15,
+            height: 8,
+            overflow: "hidden",
+            border: "1px solid rgba(255,255,255,0.7)",
+            background: "#fff",
+            boxSizing: "border-box",
+          }}
+        >
+          <span style={{ display: "block", height: "33.33%", background: "#239f40" }} />
+          <span style={{ display: "block", height: "33.33%", background: "#fff" }} />
+          <span style={{ display: "block", height: "33.33%", background: "#da0000" }} />
+        </span>
+        IR
+      </span>
+
+      <span style={{ ...numberStyle, width: 47, flex: "0 0 47px" }}>{toPersianDigits(parsed.left)}</span>
+      <span style={{ ...numberStyle, width: 31, flex: "0 0 31px", fontSize: 17 }}>{parsed.letter}</span>
+      <span style={{ ...numberStyle, width: 68, flex: "0 0 68px" }}>{toPersianDigits(parsed.middle)}</span>
+
+      <span
+        aria-hidden="true"
+        style={{
+          display: "inline-flex",
+          minWidth: 59,
+          flex: "1 1 59px",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "center",
+          borderLeft: "2px solid #202020",
+          color: "#111",
+          fontFamily: "Vazirmatn, IRANSans, Tahoma, sans-serif",
+          boxSizing: "border-box",
+        }}
+      >
+        <span style={{ marginBottom: 1, fontSize: 8, fontWeight: 800, lineHeight: 1 }}>ایران</span>
+        <span style={{ fontSize: 16, fontWeight: 950, lineHeight: 1 }}>{toPersianDigits(parsed.region)}</span>
+      </span>
+    </span>
+  );
+};
+
 export default function PlateLogsPage() {
   const { user } = useAuth();
   const { theme } = useTheme();
@@ -93,7 +273,7 @@ export default function PlateLogsPage() {
     setLoadError(null);
     try {
       const [logRows, plateRows, cameraRows] = await Promise.all([plateLogsApi.list(signal), carPlatesApi.list(signal), cameraOptionsApi.list(signal)]);
-      setRows(logRows);
+      setRows(logRows.map(normalizePlateLog));
       setPlates(plateRows);
       setCameras(cameraRows);
     } catch (error) {
@@ -141,7 +321,7 @@ export default function PlateLogsPage() {
       }
       setEditing(row);
       setSelectedPlateId(row.plate_id ? String(row.plate_id) : "");
-      setPlateNumber(row.plate_full_number);
+      setPlateNumber(getPlateNumber(row));
       setSelectedCameraId(resolveCameraRecordId(cameras, row.camera_id));
       setDirection(row.direction);
       setSourceType(row.source_type);
@@ -159,7 +339,7 @@ export default function PlateLogsPage() {
       const confirmed = await showAppAlert({
         type: "warning",
         title: "حذف لاگ تشخیص پلاک",
-        message: `لاگ پلاک «${row.plate_full_number}» با شناسه ${row.id} حذف شود؟`,
+        message: `لاگ پلاک «${getPlateNumber(row) || "—"}» با شناسه ${row.id} حذف شود؟`,
         confirmText: "حذف",
         cancelText: "انصراف",
         showCancel: true,
@@ -189,8 +369,22 @@ export default function PlateLogsPage() {
 
   const columns = useMemo<AGGridColumn<PlateLog>[]>(
     () => [
-      { field: "id", headerName: "شناسه", width: 88, fieldType: "number" },
-      { field: "plate_full_number", headerName: "شماره کامل پلاک", minWidth: 175, cellStyle: { direction: "ltr", textAlign: "center", fontWeight: 800 } },
+      {
+        field: "plate_full_number",
+        headerName: "شماره کامل پلاک",
+        width: 270,
+        minWidth: 260,
+        valueGetter: ({ data }) => getPlateNumber(data),
+        cellRenderer: ({ value }) => <IranianPlate value={String(value ?? "")} />,
+        cellStyle: {
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          direction: "ltr",
+          paddingRight: 6,
+          paddingLeft: 6,
+        },
+      },
       {
         field: "plate_id",
         headerName: "پلاک ثبت‌شده",
@@ -239,7 +433,6 @@ export default function PlateLogsPage() {
         minWidth: 105,
         cellRenderer: ({ value }) => <span className={`${styles.badge} ${value ? styles.badgeSuccess : styles.badgeWarning}`}>{value ? "تأییدشده" : "تأییدنشده"}</span>,
       },
-      { field: "raw_plate_text", headerName: "متن خام", minWidth: 135, valueFormatter: ({ value }) => String(value || "—") },
       {
         field: "snapshot_path",
         headerName: "تصویر لحظه‌ای",
@@ -346,7 +539,7 @@ export default function PlateLogsPage() {
     setSubmitting(true);
     try {
       if (editing) {
-        const updated = await plateLogsApi.update(editing.id, {
+        const updated = normalizePlateLog(await plateLogsApi.update(editing.id, {
           plate_id: payload.plate_id,
           plate_full_number: payload.plate_full_number,
           raw_plate_text: payload.raw_plate_text,
@@ -359,11 +552,11 @@ export default function PlateLogsPage() {
           plate_crop_path: payload.plate_crop_path,
           notes: payload.notes,
           is_verified: data.get("is_verified") === "on",
-        });
+        }));
         setRows((current) => current.map((item) => (item.id === updated.id ? updated : item)));
         toastSuccess("لاگ تشخیص پلاک با موفقیت ویرایش شد.", "ویرایش موفق");
       } else {
-        const created = await plateLogsApi.create(payload);
+        const created = normalizePlateLog(await plateLogsApi.create(payload));
         setRows((current) => [created, ...current]);
         toastSuccess("لاگ تشخیص پلاک با موفقیت ثبت شد.", "ثبت موفق");
       }
@@ -422,11 +615,11 @@ export default function PlateLogsPage() {
             withStats={false}
             withSelection={false}
             minGridHeight={520}
-            rowHeight={43}
+            rowHeight={48}
             headerHeight={36}
             getRowId={(row) => row.id}
             onRowClick={(row) => setSelectedLogDetail(row)}
-            storageKey="plate-logs-grid"
+            storageKey="plate-logs-grid-v2"
             autoPersistColumnState
             autoRestoreColumnState
             themeMode={isDark ? "dark" : "light"}
