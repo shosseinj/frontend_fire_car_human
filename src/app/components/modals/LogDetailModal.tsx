@@ -674,7 +674,7 @@ export default function LogDetailModal({
     const resetTimer = window.setTimeout(() => {
       setActiveTab("media");
       setMediaKind("images");
-      setActiveImageKey(resolvedKind === "face" ? initialFocus : "snapshot");
+      setActiveImageKey(resolvedKind === "face" ? (initialFocus === "body" ? "body" : "snapshot") : "snapshot");
       setActiveVideoKey("event");
       setCopied(false);
     }, 0);
@@ -850,12 +850,12 @@ export default function LogDetailModal({
     // `unknown_faces_path` is the face-focused video and must never enter <img>.
     const items: ImageMediaItem[] = [
       {
-        key: "face",
-        label: "تصویر چهره",
-        description: "برش چهره ثبت‌شده در لحظه تشخیص",
-        src: face,
-        thumbnail: resolveImage(resolvedLog.face_thumbnail, face),
-        icon: <ScanFace size={20} />,
+        key: "snapshot",
+        label: "فریم دوربین",
+        description: "نمای کامل صحنه در زمان ثبت لاگ",
+        src: snapshot,
+        thumbnail: snapshot,
+        icon: <Camera size={20} />,
       },
       {
         key: "body",
@@ -866,12 +866,12 @@ export default function LogDetailModal({
         icon: <UserRound size={20} />,
       },
       {
-        key: "snapshot",
-        label: "فریم دوربین",
-        description: "نمای کامل صحنه در زمان ثبت لاگ",
-        src: snapshot,
-        thumbnail: snapshot,
-        icon: <Camera size={20} />,
+        key: "face",
+        label: "تصویر چهره",
+        description: "برش چهره ثبت‌شده در لحظه تشخیص",
+        src: face,
+        thumbnail: resolveImage(resolvedLog.face_thumbnail, face),
+        icon: <ScanFace size={20} />,
       },
     ];
     return items;
@@ -932,7 +932,7 @@ export default function LogDetailModal({
   }, [availableImages.length, availableVideos.length, isOpen]);
 
   const preferredImageKey: ImageKey =
-    resolvedKind === "face" ? (initialFocus === "body" ? "body" : "face") : "snapshot";
+    resolvedKind === "face" ? (initialFocus === "body" ? "body" : "snapshot") : "snapshot";
   const activeImage =
     imageItems.find((item) => item.key === activeImageKey && item.src) ||
     imageItems.find((item) => item.key === preferredImageKey && item.src) ||

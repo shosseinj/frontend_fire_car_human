@@ -133,7 +133,7 @@ const EXCEL_HEADERS = [
   "کارکرد خالص",
   "خالص با اضافه‌کاری",
   "تأخیر",
-  "خروج زودهنگام",
+  "تعجیل",
   "اضافه‌کاری",
   "حضور غیرمجاز",
   "غیبت بین ترددها",
@@ -346,7 +346,7 @@ const buildReportModel = (rows: readonly TimesheetReportSourceRow[], metadata: T
         sickLeave: formatReportDuration(row.sick_leave_minutes),
         unpaidLeave: formatReportDuration(row.unpaid_leave_minutes),
         mission: formatReportDuration(row.mission_minutes),
-      holiday_overtime: formatReportDuration(row.holiday_overtime_minutes),
+        holiday_overtime: formatReportDuration(row.holiday_overtime_minutes),
       } satisfies ReportDailyRow;
     });
 
@@ -1190,7 +1190,7 @@ const drawSummary = (page: CanvasPage, group: PersonnelReportGroup) => {
     `اضافه‌کاری: ${formatReportDurationMinutes(group.summary.totals.overtime)}`,
     `حضور غیرمجاز: ${formatReportDurationMinutes(group.summary.totals.illegalPresence)}`,
     `تأخیر: ${formatReportDurationMinutes(group.summary.totals.delay)}`,
-    `خروج زودهنگام: ${formatReportDurationMinutes(group.summary.totals.earlyLeave)}`,
+    `تعجیل: ${formatReportDurationMinutes(group.summary.totals.earlyLeave)}`,
     `مجموع غیبت: ${formatReportDurationMinutes(group.summary.totals.totalAbsence)}`,
     `مرخصی‌های ساعتی: ${formatReportDurationMinutes(leaveTotal)}`,
     `مأموریت ساعتی: ${formatReportDurationMinutes(group.summary.totals.mission)}`,
@@ -1287,7 +1287,7 @@ export async function exportTimesheetPdf(sourceRows: readonly TimesheetReportSou
       getValue: (row) => row.netWorkedTimeWithOvertime,
     },
     { title: "تأخیر", width: 90, getValue: (row) => row.delay },
-    { title: "خروج زودهنگام", width: 115, getValue: (row) => row.earlyLeave },
+    { title: "تعجیل", width: 115, getValue: (row) => row.earlyLeave },
     { title: "اضافه‌کاری", width: 100, getValue: (row) => row.overtime },
     {
       title: "حضور غیرمجاز",

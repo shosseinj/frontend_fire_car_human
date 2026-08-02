@@ -3,6 +3,7 @@ import { buildDetectionLogCreatePayload } from "../../attendance-reports/utils/l
 
 const createBaseFormData = () => {
   const formData = new FormData();
+  formData.set("personnel_id", "25");
   formData.set("person", "0012345678");
   formData.set("confidence", "0.85");
   formData.set("log_type", "camera");
@@ -48,14 +49,21 @@ describe("detection log create payload", () => {
 
   it("omits optional empty fields instead of sending placeholder values", () => {
     const formData = new FormData();
+    formData.set("personnel_id", "25");
     formData.set("person", "0012345678");
 
     expect(buildDetectionLogCreatePayload(formData)).toEqual({
+      personnel_id: 25,
       person: "0012345678",
       log_type: "manual",
-      access_granted: true,
       counts_for_attendance: true,
     });
+  });
+
+  it("never sends confidence because the backend assigns it automatically", () => {
+    const payload = buildDetectionLogCreatePayload(createBaseFormData());
+
+    expect(payload).not.toHaveProperty("confidence");
   });
 
   it("never forwards media or resource fields from the form", () => {

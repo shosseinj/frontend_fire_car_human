@@ -3,7 +3,6 @@ export type DetectionLogCreatePayload = {
   person: string;
   log_type: "manual";
   counts_for_attendance: boolean;
-  confidence?: number;
   detection_time?: string;
   room_id?: number;
   camera_id?: string;
@@ -50,7 +49,6 @@ export const buildDetectionLogCreatePayload = (
   formData: FormData,
 ): DetectionLogCreatePayload => {
   const personnelId = readOptionalPositiveInteger(formData, "personnel_id");
-  const confidence = readOptionalNumber(formData, "confidence");
   const detectionTime = readString(formData, "detection_time");
   const roomId = readOptionalPositiveInteger(formData, "room_id");
   const cameraId = readString(formData, "camera_id") || undefined;
@@ -68,7 +66,6 @@ export const buildDetectionLogCreatePayload = (
       "counts_for_attendance",
       true,
     ),
-    ...(confidence === undefined ? {} : { confidence }),
     ...(detectionTime ? { detection_time: detectionTime } : {}),
     ...(roomId === undefined ? {} : { room_id: roomId }),
     ...(cameraId === undefined ? {} : { camera_id: cameraId }),

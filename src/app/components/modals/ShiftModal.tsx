@@ -46,13 +46,7 @@ type ShiftModalProps = {
   } | null;
 };
 
-export default function ShiftModal({
-  isOpen,
-  onClose,
-  onSubmit,
-  mode,
-  initialData,
-}: ShiftModalProps) {
+export default function ShiftModal({ isOpen, onClose, onSubmit, mode, initialData }: ShiftModalProps) {
   // Shift type options with numeric values for ComboBox
   const shiftTypeOptions = [
     { value: 0, label: "🌅 صبح", type: "morning" },
@@ -136,22 +130,13 @@ export default function ShiftModal({
     }
   }, [initialData, mode, isOpen]);
 
-  const handleChange = (
-    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>,
-  ) => {
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { name, value, type } = e.target;
     const checked = (e.target as HTMLInputElement).checked;
 
     setFormData((prev) => ({
       ...prev,
-      [name]:
-        type === "checkbox"
-          ? checked
-          : name === "max_minutes_delay" ||
-              name === "max_minutes_early" ||
-              name === "max_overtime_hours"
-            ? Number(value)
-            : value,
+      [name]: type === "checkbox" ? checked : name === "max_minutes_delay" || name === "max_minutes_early" || name === "max_overtime_hours" ? Number(value) : value,
     }));
   };
 
@@ -184,9 +169,7 @@ export default function ShiftModal({
     }
 
     // Check if at least one day is selected
-    const hasDaySelected = dayOptions.some(
-      (day) => formData[day.key as keyof typeof formData],
-    );
+    const hasDaySelected = dayOptions.some((day) => formData[day.key as keyof typeof formData]);
     if (!hasDaySelected) {
       toastError("حداقل یک روز باید انتخاب شود", "خطای اعتبارسنجی");
       return;
@@ -202,10 +185,7 @@ export default function ShiftModal({
       await onSubmit(submitData);
       onClose();
     } catch (err) {
-      toastError(
-        err instanceof Error ? err.message : "خطا در ذخیره اطلاعات",
-        "خطا",
-      );
+      toastError(err instanceof Error ? err.message : "خطا در ذخیره اطلاعات", "خطا");
     } finally {
       setLoading(false);
     }
@@ -215,48 +195,30 @@ export default function ShiftModal({
 
   // Get the current selected value for ComboBox
   const getSelectedValue = (): number => {
-    const option = shiftTypeOptions.find(
-      (opt) => opt.type === formData.shift_type,
-    );
+    const option = shiftTypeOptions.find((opt) => opt.type === formData.shift_type);
     return option ? option.value : 0;
   };
 
   return (
     <div className={styles.overlay} onClick={onClose}>
-      <section
-        className={`${styles.modalCard} ${styles.modalMedium} app-modal-card`}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="shift-modal-title"
-        onClick={(e) => e.stopPropagation()}
-      >
+      <section className={`${styles.modalCard} ${styles.modalMedium} app-modal-card`} role="dialog" aria-modal="true" aria-labelledby="shift-modal-title" onClick={(e) => e.stopPropagation()}>
         <header className={styles.header}>
           <div className={styles.headerCopy}>
             <span className={styles.eyebrow}>مدیریت شیفت</span>
             <h2 id="shift-modal-title" className={styles.title}>
               {mode === "create" ? "ایجاد شیفت جدید" : buildEditModalTitle("شیفت", [initialData?.shift_name], initialData?.id)}
             </h2>
-            <p className={styles.subtitle}>
-              {mode === "create"
-                ? "اطلاعات و روزهای کاری شیفت را ثبت کنید."
-                : "اطلاعات و روزهای کاری شیفت را به‌روزرسانی کنید."}
-            </p>
+            <p className={styles.subtitle}>{mode === "create" ? "اطلاعات و روزهای کاری شیفت را ثبت کنید." : "اطلاعات و روزهای کاری شیفت را به‌روزرسانی کنید."}</p>
           </div>
-          <button type="button" className={styles.closeButton} onClick={onClose} aria-label="بستن" disabled={loading}>×</button>
+          <button type="button" className={styles.closeButton} onClick={onClose} aria-label="بستن" disabled={loading}>
+            ×
+          </button>
         </header>
 
         <form className={`${styles.form} ${styles.shiftForm}`} onSubmit={handleSubmit}>
           <div className={styles.fieldGroup}>
             <label className={styles.label}>نام شیفت *</label>
-            <input
-              type="text"
-              name="shift_name"
-              value={formData.shift_name}
-              onChange={handleChange}
-              placeholder="مثال: شیفت صبح"
-              className={styles.input}
-              disabled={loading}
-            />
+            <input type="text" name="shift_name" value={formData.shift_name} onChange={handleChange} placeholder="مثال: شیفت صبح" className={styles.input} disabled={loading} />
           </div>
 
           <div className={styles.fieldGroup}>
@@ -276,68 +238,26 @@ export default function ShiftModal({
           <div className={styles.gridTwo}>
             <div className={styles.fieldGroup}>
               <label className={styles.label}>ساعت شروع *</label>
-              <input
-                type="time"
-                name="start_time"
-                value={formData.start_time}
-                onChange={handleChange}
-                className={styles.input}
-                disabled={loading}
-              />
+              <input type="time" name="start_time" value={formData.start_time} onChange={handleChange} className={styles.input} disabled={loading} />
             </div>
             <div className={styles.fieldGroup}>
               <label className={styles.label}>ساعت پایان *</label>
-              <input
-                type="time"
-                name="end_time"
-                value={formData.end_time}
-                onChange={handleChange}
-                className={styles.input}
-                disabled={loading}
-              />
+              <input type="time" name="end_time" value={formData.end_time} onChange={handleChange} className={styles.input} disabled={loading} />
             </div>
           </div>
 
           <div className={styles.gridThree}>
             <div className={styles.fieldGroup}>
-              <label className={styles.label}>حداکثر تأخیر (دقیقه)</label>
-              <input
-                type="number"
-                name="max_minutes_delay"
-                value={formData.max_minutes_delay}
-                onChange={handleChange}
-                min="0"
-                max="120"
-                className={styles.input}
-                disabled={loading}
-              />
+              <label className={styles.label}>تأخیر مجاز (دقیقه)</label>
+              <input type="number" name="max_minutes_delay" value={formData.max_minutes_delay} onChange={handleChange} min="0" max="120" className={styles.input} disabled={loading} />
             </div>
             <div className={styles.fieldGroup}>
-              <label className={styles.label}>حداکثر زودآمدگی (دقیقه)</label>
-              <input
-                type="number"
-                name="max_minutes_early"
-                value={formData.max_minutes_early}
-                onChange={handleChange}
-                min="0"
-                max="120"
-                className={styles.input}
-                disabled={loading}
-              />
+              <label className={styles.label}>تعجیل (دقیقه)</label>
+              <input type="number" name="max_minutes_early" value={formData.max_minutes_early} onChange={handleChange} min="0" max="120" className={styles.input} disabled={loading} />
             </div>
             <div className={styles.fieldGroup}>
               <label className={styles.label}>حداکثر اضافه‌کار (ساعت)</label>
-              <input
-                type="number"
-                name="max_overtime_hours"
-                value={formData.max_overtime_hours}
-                onChange={handleChange}
-                min="0"
-                max="24"
-                step="0.5"
-                className={styles.input}
-                disabled={loading}
-              />
+              <input type="number" name="max_overtime_hours" value={formData.max_overtime_hours} onChange={handleChange} min="0" max="24" step="0.5" className={styles.input} disabled={loading} />
             </div>
           </div>
 
@@ -347,61 +267,24 @@ export default function ShiftModal({
               {dayOptions.map((day) => {
                 const isActive = formData[day.key as keyof typeof formData];
                 return (
-                  <button
-                    key={day.key}
-                    type="button"
-                    onClick={() => handleDayToggle(day.key)}
-                    className={`${styles.dayButton} ${
-                      isActive
-                        ? styles.dayButtonActive
-                        : styles.dayButtonInactive
-                    }`}
-                    disabled={loading}
-                  >
+                  <button key={day.key} type="button" onClick={() => handleDayToggle(day.key)} className={`${styles.dayButton} ${isActive ? styles.dayButtonActive : styles.dayButtonInactive}`} disabled={loading}>
                     {day.label}
                   </button>
                 );
               })}
             </div>
             <div className={styles.hintText}>
-              {formData.saturday &&
-                formData.sunday &&
-                formData.monday &&
-                formData.tuesday &&
-                formData.wednesday &&
-                formData.thursday &&
-                !formData.friday &&
-                "✅ شنبه تا چهارشنبه (روزهای کاری)"}
-              {formData.saturday &&
-                formData.sunday &&
-                formData.monday &&
-                formData.tuesday &&
-                formData.wednesday &&
-                formData.thursday &&
-                formData.friday &&
-                "✅ تمام روزهای هفته"}
+              {formData.saturday && formData.sunday && formData.monday && formData.tuesday && formData.wednesday && formData.thursday && !formData.friday && "✅ شنبه تا چهارشنبه (روزهای کاری)"}
+              {formData.saturday && formData.sunday && formData.monday && formData.tuesday && formData.wednesday && formData.thursday && formData.friday && "✅ تمام روزهای هفته"}
             </div>
           </div>
 
           <footer className={styles.footer}>
-            <button
-              type="button"
-              onClick={onClose}
-              className={styles.secondaryAction}
-              disabled={loading}
-            >
+            <button type="button" onClick={onClose} className={styles.secondaryAction} disabled={loading}>
               انصراف
             </button>
-            <button
-              type="submit"
-              className={styles.primaryAction}
-              disabled={loading}
-            >
-              {loading
-                ? "در حال ذخیره..."
-                : mode === "create"
-                  ? "ایجاد شیفت"
-                  : "ذخیره تغییرات"}
+            <button type="submit" className={styles.primaryAction} disabled={loading}>
+              {loading ? "در حال ذخیره..." : mode === "create" ? "ایجاد شیفت" : "ذخیره تغییرات"}
             </button>
           </footer>
         </form>

@@ -23,6 +23,10 @@ import {
   PERSONNEL_APPEND_IMAGE_FIELD,
   PERSONNEL_CREATE_IMAGE_FIELD,
 } from "../utils/personnelMultipart";
+import {
+  readOriginalShiftAssignment,
+  syncPersonnelShiftAssignment,
+} from "../utils/personnelShiftAssignments";
 
 const ImageModal = dynamic(() => import("../components/modals/ImageModal"), {
   ssr: false,
@@ -43,11 +47,15 @@ type Personnel = {
   lname: string;
   national_code: string;
   employee_type: string;
-  department_id: number | null;
+  department_id?: number | null;
+  department_name?: string | null;
   department: Department | null;
   created_at: string;
+  degree?: string | null;
   shift_id?: number | null;
   shift_name?: string | null;
+  shift_start_date?: string | null;
+  shift_end_date?: string | null;
 };
 
 type PersonnelImage = {
@@ -65,8 +73,10 @@ type PersonnelWithImages = {
   national_code: string;
   employee_type: string;
   department: Department | null;
+  department_name?: string | null;
   created_at: string;
   images: PersonnelImage[];
+  degree?: string | null;
   shift_id?: number | null;
   shift_name?: string | null;
 };
@@ -78,6 +88,28 @@ type Department = {
   description?: string;
   is_active?: boolean;
   building_id?: number;
+};
+
+const parseNullableId = (value: FormDataEntryValue | null): number | null => {
+  if (typeof value !== "string" || !value.trim()) return null;
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+};
+
+const readResponseError = async (response: Response, fallback: string): Promise<string> => {
+  const payload: unknown = await response.json().catch(() => null);
+  if (!payload || typeof payload !== "object") return fallback;
+  const detail = (payload as { detail?: unknown }).detail;
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail)) {
+    const messages = detail.flatMap((item) => {
+      if (!item || typeof item !== "object") return [];
+      const message = (item as { msg?: unknown }).msg;
+      return typeof message === "string" ? [message] : [];
+    });
+    if (messages.length) return messages.join("، ");
+  }
+  return fallback;
 };
 
 // Helper function to get Persian label for employee type
@@ -213,43 +245,31 @@ export default function CreatePersonPage() {
   // Handle create personnel
   const handleCreatePersonnel = async (formData: FormData) => {
     try {
-      const departmentIdValue = formData.get("department_id");
-      const shiftIdValue = formData.get("shift_id");
-      const departmentId = typeof departmentIdValue === "string" && departmentIdValue.trim()
-        ? Number(departmentIdValue)
-        : null;
-      const shiftId = typeof shiftIdValue === "string" && shiftIdValue.trim()
-        ? Number(shiftIdValue)
-        : null;
+      const shiftId = parseNullableId(formData.get("shift_id"));
+      const shiftStartDate = String(formData.get("shift_start_date") ?? "").trim();
+      const shiftEndDate = String(formData.get("shift_end_date") ?? "").trim();
+
+      if (shiftId !== null && (!shiftStartDate || !shiftEndDate)) {
+        throw new Error("تاریخ شروع و پایان تخصیص شیفت الزامی است");
+      }
+      if (shiftId === null) {
+        formData.delete("shift_id");
+        formData.delete("shift_start_date");
+        formData.delete("shift_end_date");
+      }
+
       const response = await authFetch(`${BASE_URL}/personnel/with-images`, {
         method: "POST",
         body: formData,
       });
 
       if (!response.ok) {
-        const errorData = await response.json();
         throw new Error(
-          errorData.detail || `HTTP error! status: ${response.status}`,
+          await readResponseError(response, `HTTP error! status: ${response.status}`),
         );
       }
 
       const result = await response.json();
-      if (result.id && (Number.isInteger(departmentId) || Number.isInteger(shiftId))) {
-        const relationResponse = await authFetch(`${BASE_URL}/personnel/${result.id}`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            department_id: Number.isInteger(departmentId) ? departmentId : null,
-            shift_id: Number.isInteger(shiftId) ? shiftId : null,
-          }),
-        });
-        if (!relationResponse.ok) {
-          const relationError = await relationResponse.json().catch(() => ({}));
-          throw new Error(relationError.detail || "شخص ایجاد شد اما ثبت شیفت یا محل خدمت کامل نشد");
-        }
-      }
-      console.log("Personnel created:", result);
-
       await fetchPersonnel();
       return result;
     } catch (error) {
@@ -266,59 +286,56 @@ export default function CreatePersonPage() {
   const handleUpdatePersonnel = async (formData: FormData) => {
     if (!editingPerson) return;
     try {
-      const fname = formData.get("fname");
-      const lname = formData.get("lname");
-      const national_code = formData.get("national_code");
-      const employee_type = formData.get("employee_type");
-      const department_id = formData.get("department_id"); // <-- Read department_id
-      const shift_id = formData.get("shift_id");
+      const fname = String(formData.get("fname") ?? "").trim();
+      const lname = String(formData.get("lname") ?? "").trim();
+      const nationalCode = String(formData.get("national_code") ?? "").trim();
+      const employeeType = String(formData.get("employee_type") ?? "employee").trim();
+      const degree = String(formData.get("degree") ?? "").trim();
+      const departmentId = parseNullableId(formData.get("department_id"));
+      const shiftId = parseNullableId(formData.get("shift_id"));
+      const shiftStartDate = String(formData.get("shift_start_date") ?? "").trim();
+      const shiftEndDate = String(formData.get("shift_end_date") ?? "").trim();
 
-      if (!fname || !lname || !national_code) {
-        toastError(
-          "فیلدهای نام، نام خانوادگی و کد ملی الزامی هستند",
-          "خطای اعتبارسنجی",
-        );
+      if (!fname || !lname || !nationalCode) {
         throw new Error("فیلدهای نام، نام خانوادگی و کد ملی الزامی هستند");
       }
-
-      const payload: any = {
-        fname: fname.toString(),
-        lname: lname.toString(),
-        national_code: national_code.toString(),
-        employee_type: employee_type ? employee_type.toString() : "employee",
-        // <-- Send department_id as integer or null
-        department_id:
-          department_id && department_id.toString() !== ""
-            ? parseInt(department_id.toString())
-            : null,
-        shift_id:
-          shift_id && shift_id.toString() !== ""
-            ? parseInt(shift_id.toString())
-            : null,
-      };
+      if (shiftId !== null && (!shiftStartDate || !shiftEndDate)) {
+        throw new Error("تاریخ شروع و پایان تخصیص شیفت الزامی است");
+      }
 
       const response = await authFetch(
         `${BASE_URL}/personnel/${editingPerson.id}`,
         {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
+          body: JSON.stringify({
+            fname,
+            lname,
+            national_code: nationalCode,
+            employee_type: employeeType || "employee",
+            department_id: departmentId,
+            degree,
+          }),
         },
       );
 
       if (!response.ok) {
-        const errorData = await response.json();
         throw new Error(
-          errorData.detail || `HTTP error! status: ${response.status}`,
+          await readResponseError(response, `HTTP error! status: ${response.status}`),
         );
       }
 
-      const result = await response.json();
-      console.log("Personnel updated:", result);
+      await syncPersonnelShiftAssignment({
+        personnelId: editingPerson.id,
+        shiftId,
+        startDate: shiftStartDate,
+        endDate: shiftEndDate,
+        originalAssignment: readOriginalShiftAssignment(formData),
+      });
 
       setIsPersonModalOpen(false);
       setEditingPerson(null);
-      fetchPersonnel();
+      await fetchPersonnel();
       await alertSuccess("شخص با موفقیت به‌روزرسانی شد!", "ویرایش موفق");
     } catch (error) {
       console.error("Error updating personnel:", error);
@@ -537,13 +554,21 @@ export default function CreatePersonPage() {
       },
     },
     {
-      field: "department",
+      field: "degree",
+      headerName: "مدرک تحصیلی",
+      width: 145,
+      filter: true,
+      sortable: true,
+      valueGetter: (params: any) => params.data.degree || "—",
+    },
+    {
+      field: "department_name",
       headerName: "محل خدمت",
       width: 150,
       filter: true,
       sortable: true,
       valueGetter: (params: any) => {
-        return params.data.department?.section_name || "—"; // <-- Read nested object
+        return params.data.department_name || params.data.department?.section_name || "—";
       },
     },
     {
@@ -931,9 +956,14 @@ export default function CreatePersonPage() {
                 lname: editingPerson.lname,
                 national_code: editingPerson.national_code,
                 employee_type: editingPerson.employee_type,
-                department_id: editingPerson.department_id || null, // ✅ This should be set
+                department_id: editingPerson.department_id || null,
+                department_name: editingPerson.department_name || null,
                 created_at: editingPerson.created_at,
-                shift_id: editingPerson.shift_id || null, // ✅ This should be set
+                degree: editingPerson.degree || null,
+                shift_id: editingPerson.shift_id || null,
+                shift_name: editingPerson.shift_name || null,
+                shift_start_date: editingPerson.shift_start_date || null,
+                shift_end_date: editingPerson.shift_end_date || null,
               }
             : null
         }

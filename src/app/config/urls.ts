@@ -5,7 +5,7 @@ const trimTrailingSlash = (value: string) => value.replace(/\/+$/, "");
 
 const readPublicEnv = (value: string | undefined, fallback: string) => trimTrailingSlash(value && value.trim() ? value : fallback);
 
-const defaultFastApiBase = readPublicEnv(process.env.NEXT_PUBLIC_FASTAPI_BASE_URL, "http://192.168.10.3:9999/");
+const defaultFastApiBase = readPublicEnv(process.env.NEXT_PUBLIC_FASTAPI_BASE_URL, "http://127.0.0.1:9999/");
 const defaultDjangoBase = readPublicEnv(process.env.NEXT_PUBLIC_DJANGO_BASE_URL, defaultFastApiBase);
 const normalizeWebSocketBase = (value: string) => value.replace(/^https:/i, "wss:").replace(/^http:/i, "ws:");
 const defaultWebSocketBase = normalizeWebSocketBase(readPublicEnv(process.env.NEXT_PUBLIC_WS_BASE_URL, defaultFastApiBase));
@@ -36,6 +36,8 @@ export const URLs = {
     personnelImagesByPersonnel: (personnelId: string | number) => `${BASE_URLS.FASTAPI}/api/v1/personnel/${personnelId}/images`,
     personnelImage: (imageId: string | number) => `${BASE_URLS.FASTAPI}/api/v1/personnel-images/${imageId}`,
     personnelRequests: `${BASE_URLS.FASTAPI}/api/v1/personnel-requests`,
+    personnelRequestsBulk: `${BASE_URLS.FASTAPI}/api/v1/personnel-requests/bulk`,
+    personnelSearchByNationalCode: (nationalCode: string) => `${BASE_URLS.FASTAPI}/api/v1/personnel/search/${encodeURIComponent(nationalCode)}`,
     buildings: `${BASE_URLS.FASTAPI}/buildings`,
     buildingById: (buildingId: string | number) => `${BASE_URLS.FASTAPI}/buildings/${encodeURIComponent(String(buildingId))}`,
     sections: `${BASE_URLS.FASTAPI}/sections`,

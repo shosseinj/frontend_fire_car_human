@@ -77,8 +77,7 @@ export default function ShiftTab() {
     try {
       setLoading(true);
       const response = await authFetch(`${BASE_URL}/shifts/`);
-      if (!response.ok)
-        throw new Error(`HTTP error! status: ${response.status}`);
+      if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
       const data = await response.json();
       setShifts(Array.isArray(data) ? data : []);
     } catch (err) {
@@ -102,18 +101,13 @@ export default function ShiftTab() {
       });
       if (!response.ok) {
         const errorData = await response.json();
-        throw new Error(
-          errorData.detail || `HTTP error! status: ${response.status}`,
-        );
+        throw new Error(errorData.detail || `HTTP error! status: ${response.status}`);
       }
       setIsModalOpen(false);
       await fetchShifts();
       await alertSuccess("شیفت با موفقیت ایجاد شد!", "ثبت موفق");
     } catch (err) {
-      toastError(
-        err instanceof Error ? err.message : "خطا در ایجاد شیفت",
-        "خطا",
-      );
+      toastError(err instanceof Error ? err.message : "خطا در ایجاد شیفت", "خطا");
       throw err;
     }
   };
@@ -121,56 +115,38 @@ export default function ShiftTab() {
   const handleUpdateShift = async (formData: any) => {
     if (!editingShift) return;
     try {
-      const response = await authFetch(
-        `${BASE_URL}/shifts/${editingShift.id}`,
-        {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(formData),
-        },
-      );
+      const response = await authFetch(`${BASE_URL}/shifts/${editingShift.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(formData),
+      });
       if (!response.ok) {
         const errorData = await response.json();
-        throw new Error(
-          errorData.detail || `HTTP error! status: ${response.status}`,
-        );
+        throw new Error(errorData.detail || `HTTP error! status: ${response.status}`);
       }
       setIsModalOpen(false);
       setEditingShift(null);
       await fetchShifts();
       await alertSuccess("شیفت با موفقیت به‌روزرسانی شد!", "ویرایش موفق");
     } catch (err) {
-      toastError(
-        err instanceof Error ? err.message : "خطا در به‌روزرسانی شیفت",
-        "خطا",
-      );
+      toastError(err instanceof Error ? err.message : "خطا در به‌روزرسانی شیفت", "خطا");
       throw err;
     }
   };
 
   const handleDeleteShift = async (shift: Shift) => {
-    const confirmed = await confirmApp(
-      `آیا از حذف شیفت "${shift.shift_name}" اطمینان دارید؟`,
-    );
+    const confirmed = await confirmApp(`آیا از حذف شیفت "${shift.shift_name}" اطمینان دارید؟`);
     if (!confirmed) return;
     try {
-      const response = await authFetch(
-        `${BASE_URL}/shifts/${shift.id}`,
-        {
-          method: "DELETE",
-        },
-      );
+      const response = await authFetch(`${BASE_URL}/shifts/${shift.id}`, {
+        method: "DELETE",
+      });
       if (!response.ok) {
         const errorData = await response.json();
-        throw new Error(
-          errorData.detail || `HTTP error! status: ${response.status}`,
-        );
+        throw new Error(errorData.detail || `HTTP error! status: ${response.status}`);
       }
       await fetchShifts();
-      await alertSuccess(
-        `شیفت "${shift.shift_name}" با موفقیت حذف شد!`,
-        "حذف موفق",
-      );
+      await alertSuccess(`شیفت "${shift.shift_name}" با موفقیت حذف شد!`, "حذف موفق");
     } catch (err) {
       toastError(err instanceof Error ? err.message : "خطا در حذف شیفت", "خطا");
     }
@@ -195,9 +171,7 @@ export default function ShiftTab() {
 
   // Day badge renderer component
   const DayBadgeRenderer = ({ shift }: { shift: Shift }) => {
-    const days = Object.keys(DAY_LABELS).filter(
-      (key) => shift[key as keyof Shift] === true,
-    );
+    const days = Object.keys(DAY_LABELS).filter((key) => shift[key as keyof Shift] === true);
 
     const sharedContainerStyle = {
       display: "flex",
@@ -247,12 +221,8 @@ export default function ShiftTab() {
               minHeight: "28px",
               padding: "3px 12px",
               borderRadius: "14px",
-              border: isDark
-                ? "1px solid rgba(148, 163, 184, 0.22)"
-                : "1px solid rgba(100, 116, 139, 0.2)",
-              background: isDark
-                ? "rgba(148, 163, 184, 0.08)"
-                : "rgba(100, 116, 139, 0.08)",
+              border: isDark ? "1px solid rgba(148, 163, 184, 0.22)" : "1px solid rgba(100, 116, 139, 0.2)",
+              background: isDark ? "rgba(148, 163, 184, 0.08)" : "rgba(100, 116, 139, 0.08)",
               color: isDark ? "#cbd5e1" : "#475569",
               fontSize: "var(--app-font-size-xs)",
               fontWeight: 700,
@@ -264,18 +234,8 @@ export default function ShiftTab() {
       );
     }
 
-    const dayOrder = [
-      "saturday",
-      "sunday",
-      "monday",
-      "tuesday",
-      "wednesday",
-      "thursday",
-      "friday",
-    ];
-    const sortedDays = days.sort(
-      (a, b) => dayOrder.indexOf(a) - dayOrder.indexOf(b),
-    );
+    const dayOrder = ["saturday", "sunday", "monday", "tuesday", "wednesday", "thursday", "friday"];
+    const sortedDays = days.sort((a, b) => dayOrder.indexOf(a) - dayOrder.indexOf(b));
 
     return (
       <div style={sharedContainerStyle}>
@@ -424,7 +384,7 @@ export default function ShiftTab() {
       },
       {
         field: "max_minutes_delay",
-        headerName: "حداکثر تأخیر",
+        headerName: "تأخیر مجاز",
         width: 130,
         filter: true,
         sortable: true,
@@ -440,12 +400,8 @@ export default function ShiftTab() {
                 minWidth: "76px",
                 padding: "3px 9px",
                 borderRadius: "12px",
-                border: isDark
-                  ? "1px solid rgba(148, 163, 184, 0.2)"
-                  : "1px solid rgba(100, 116, 139, 0.18)",
-                background: isDark
-                  ? "rgba(148, 163, 184, 0.07)"
-                  : "rgba(100, 116, 139, 0.06)",
+                border: isDark ? "1px solid rgba(148, 163, 184, 0.2)" : "1px solid rgba(100, 116, 139, 0.18)",
+                background: isDark ? "rgba(148, 163, 184, 0.07)" : "rgba(100, 116, 139, 0.06)",
                 color: isDark ? "#cbd5e1" : "#475569",
                 fontSize: "var(--app-font-size-sm)",
                 fontWeight: 650,
@@ -458,7 +414,7 @@ export default function ShiftTab() {
       },
       {
         field: "max_minutes_early",
-        headerName: "حداکثر زودآمدگی",
+        headerName: "تعجیل",
         width: 140,
         filter: true,
         sortable: true,
@@ -474,12 +430,8 @@ export default function ShiftTab() {
                 minWidth: "76px",
                 padding: "3px 9px",
                 borderRadius: "12px",
-                border: isDark
-                  ? "1px solid rgba(148, 163, 184, 0.2)"
-                  : "1px solid rgba(100, 116, 139, 0.18)",
-                background: isDark
-                  ? "rgba(148, 163, 184, 0.07)"
-                  : "rgba(100, 116, 139, 0.06)",
+                border: isDark ? "1px solid rgba(148, 163, 184, 0.2)" : "1px solid rgba(100, 116, 139, 0.18)",
+                background: isDark ? "rgba(148, 163, 184, 0.07)" : "rgba(100, 116, 139, 0.06)",
                 color: isDark ? "#cbd5e1" : "#475569",
                 fontSize: "var(--app-font-size-sm)",
                 fontWeight: 650,
@@ -508,12 +460,8 @@ export default function ShiftTab() {
                 minWidth: "76px",
                 padding: "3px 9px",
                 borderRadius: "12px",
-                border: isDark
-                  ? "1px solid rgba(148, 163, 184, 0.2)"
-                  : "1px solid rgba(100, 116, 139, 0.18)",
-                background: isDark
-                  ? "rgba(148, 163, 184, 0.07)"
-                  : "rgba(100, 116, 139, 0.06)",
+                border: isDark ? "1px solid rgba(148, 163, 184, 0.2)" : "1px solid rgba(100, 116, 139, 0.18)",
+                background: isDark ? "rgba(148, 163, 184, 0.07)" : "rgba(100, 116, 139, 0.06)",
                 color: isDark ? "#cbd5e1" : "#475569",
                 fontSize: "var(--app-font-size-sm)",
                 fontWeight: 650,
@@ -694,9 +642,7 @@ export default function ShiftTab() {
             >
               📋 لیست شیفت‌ها
             </h2>
-            <p style={{ fontSize: "0.8rem", color: token.muted }}>
-              مجموعاً {shifts.length} شیفت در سیستم ثبت شده است
-            </p>
+            <p style={{ fontSize: "0.8rem", color: token.muted }}>مجموعاً {shifts.length} شیفت در سیستم ثبت شده است</p>
           </div>
           <button
             onClick={openCreateModal}
@@ -763,9 +709,7 @@ export default function ShiftTab() {
             setIsModalOpen(false);
             setEditingShift(null);
           }}
-          onSubmit={
-            modalMode === "create" ? handleCreateShift : handleUpdateShift
-          }
+          onSubmit={modalMode === "create" ? handleCreateShift : handleUpdateShift}
           mode={modalMode}
           initialData={editingShift}
         />

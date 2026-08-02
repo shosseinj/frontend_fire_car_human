@@ -6967,8 +6967,8 @@
 /* Camera modal: two compact field tabs with no desktop body scrolling. */
 .cameraModal {
   width: min(1040px, calc(100vw - 28px));
-  height: min(86dvh, 740px);
-  max-height: min(86dvh, 740px);
+  height: min(94dvh, 980px);
+  max-height: min(94dvh, 980px);
 }
 
 .cameraModal .cameraTabViewport {
@@ -7058,8 +7058,8 @@
 /* Static videos share the camera source/AI workspace with two optional tabs. */
 .staticVideoModal {
   width: min(1040px, calc(100vw - 28px));
-  height: min(86dvh, 740px);
-  max-height: min(86dvh, 740px);
+  height: min(94dvh, 980px);
+  max-height: min(94dvh, 980px);
 }
 
 .staticVideoModal > .header {
@@ -8096,8 +8096,8 @@
 
   .cameraModal {
     width: min(1480px, calc(100vw - 12px));
-    height: calc(100dvh - 300px);
-    max-height: calc(100dvh - 300px);
+    height: min(calc(100dvh - 24px), 1080px);
+    max-height: min(calc(100dvh - 24px), 1080px);
   }
 
   .cameraModal .cameraTabViewport {
@@ -8111,8 +8111,8 @@
 
   .staticVideoModal {
     width: min(1480px, calc(100vw - 12px));
-    height: min(84dvh, 1000px);
-    max-height: min(84dvh, 1000px);
+    height: min(calc(100dvh - 24px), 1080px);
+    max-height: min(calc(100dvh - 24px), 1080px);
   }
 }
 
@@ -8219,4 +8219,18 @@
 
 .cameraAiGeneralToggle > input:checked + i b {
   transform: translateX(-19px);
+}
+
+/* Camera and static-video dialogs always occupy the full viewport height. */
+.overlay:has(.cameraModal),
+.overlay:has(.staticVideoModal) {
+  padding-block: 0;
+}
+
+.cameraModal,
+.staticVideoModal {
+  height: 100vh;
+  height: 100dvh;
+  max-height: 100vh;
+  max-height: 100dvh;
 }

@@ -21,6 +21,10 @@ import {
   PERSONNEL_APPEND_IMAGE_FIELD,
   PERSONNEL_CREATE_IMAGE_FIELD,
 } from "../../utils/personnelMultipart";
+import {
+  readOriginalShiftAssignment,
+  syncPersonnelShiftAssignment,
+} from "../../utils/personnelShiftAssignments";
 
 const ImageModal = dynamic(() => import("../../components/modals/ImageModal"), {
   ssr: false,
@@ -47,6 +51,8 @@ type Personnel = {
   degree?: string | null;
   shift_id: number | null;
   shift_name?: string | null;
+  shift_start_date?: string | null;
+  shift_end_date?: string | null;
 };
 
 type PersonnelApiResponse = Omit<Personnel, "department_id" | "department" | "shift_id"> & {
@@ -65,7 +71,7 @@ type PersonnelUpdatePayload = {
   national_code: string;
   employee_type: string;
   department_id: number | null;
-  shift_id: number | null;
+  degree: string;
 };
 
 type Department = {
@@ -251,14 +257,17 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
 
   const handleCreatePersonnel = async (formData: FormData) => {
     try {
-      const departmentId = parseNullableId(formData.get("department_id"));
       const shiftId = parseNullableId(formData.get("shift_id"));
+      const shiftStartDate = String(formData.get("shift_start_date") ?? "").trim();
+      const shiftEndDate = String(formData.get("shift_end_date") ?? "").trim();
 
-      // The current backend create-with-images route exposes the department
-      // field as `departmen_id`. Keep the correct frontend field and add the
-      // compatibility alias only for this request.
-      if (departmentId !== null) {
-        formData.set("departmen_id", departmentId.toString());
+      if (shiftId !== null && (!shiftStartDate || !shiftEndDate)) {
+        throw new Error("تاریخ شروع و پایان تخصیص شیفت الزامی است");
+      }
+      if (shiftId === null) {
+        formData.delete("shift_id");
+        formData.delete("shift_start_date");
+        formData.delete("shift_end_date");
       }
 
       const response = await authFetch(`${BASE_URL}/personnel/with-images`, {
@@ -270,28 +279,6 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
       }
 
       const created = (await response.json()) as CreatedPersonnelResponse;
-
-      // The create-with-images route currently has no shift_id form
-      // parameter. Synchronize both relations through the canonical personnel
-      // update route after the image transaction succeeds.
-      if (created.id && (departmentId !== null || shiftId !== null)) {
-        const relationResponse = await authFetch(`${BASE_URL}/personnel/${created.id}`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            department_id: departmentId,
-            shift_id: shiftId,
-          }),
-        });
-
-        if (!relationResponse.ok) {
-          const relationError = await readResponseError(relationResponse, "شخص ایجاد شد اما ثبت شیفت یا محل خدمت کامل نشد");
-          await fetchPersonnel();
-          showError(`شخص ایجاد شد، اما ${relationError}`);
-          return created;
-        }
-      }
-
       await fetchPersonnel();
       return created;
     } catch (err: unknown) {
@@ -307,12 +294,21 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
       const lname = formData.get("lname") as string;
       const national_code = formData.get("national_code") as string;
       const employee_type = formData.get("employee_type") as string;
+      const degree = String(formData.get("degree") ?? "").trim();
       const departmentId = parseNullableId(formData.get("department_id"));
       const shiftId = parseNullableId(formData.get("shift_id"));
+      const shiftStartDate = String(formData.get("shift_start_date") ?? "").trim();
+      const shiftEndDate = String(formData.get("shift_end_date") ?? "").trim();
 
       if (!fname || !lname || !national_code) {
         throw new Error("فیلدهای نام، نام خانوادگی و کد ملی الزامی هستند");
       }
+
+      if (shiftId !== null && (!shiftStartDate || !shiftEndDate)) {
+        throw new Error("تاریخ شروع و پایان تخصیص شیفت الزامی است");
+      }
+
+      const originalShiftAssignment = readOriginalShiftAssignment(formData);
 
       const payload: PersonnelUpdatePayload = {
         fname,
@@ -320,7 +316,7 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
         national_code,
         employee_type: employee_type || "employee",
         department_id: departmentId,
-        shift_id: shiftId,
+        degree,
       };
 
       const response = await authFetch(`${BASE_URL}/personnel/${editingPerson.id}`, {
@@ -331,6 +327,15 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
       if (!response.ok) {
         throw new Error(await readResponseError(response, `HTTP error! status: ${response.status}`));
       }
+
+      await syncPersonnelShiftAssignment({
+        personnelId: editingPerson.id,
+        shiftId,
+        startDate: shiftStartDate,
+        endDate: shiftEndDate,
+        originalAssignment: originalShiftAssignment,
+      });
+
       showSuccess("شخص با موفقیت به‌روزرسانی شد!");
       setIsPersonModalOpen(false);
       setEditingPerson(null);
@@ -509,6 +514,14 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
             </div>
           );
         },
+      },
+      {
+        field: "degree",
+        headerName: "مدرک تحصیلی",
+        width: 145,
+        filter: true,
+        sortable: true,
+        valueGetter: (params: ValueGetterParams<Personnel>) => params.data?.degree || "—",
       },
       {
         field: "department_name",
@@ -865,6 +878,9 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
                 created_at: editingPerson.created_at,
                 shift_id: editingPerson.shift_id,
                 shift_name: editingPerson.shift_name || null,
+                shift_start_date: editingPerson.shift_start_date || null,
+                shift_end_date: editingPerson.shift_end_date || null,
+                degree: editingPerson.degree || null,
               }
             : null
         }

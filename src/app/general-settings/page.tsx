@@ -57,6 +57,7 @@ type FrontendSettings = {
 
 type BackendProcessingSettings = {
   id?: number;
+  force: boolean;
   enable_processing: boolean;
   margin_level: number;
   draw_box: boolean;
@@ -95,6 +96,7 @@ type BackendFireSmokeSettings = {
 };
 
 type BackendGeneralSettingsSnapshot = {
+  force?: boolean;
   operational?: {
     face_recognition_threshold?: number;
     face_detection_confidence?: number;
@@ -155,6 +157,7 @@ const defaultFrontendSettings: FrontendSettings = {
 };
 
 const defaultProcessingSettings: BackendProcessingSettings = {
+  force: false,
   enable_processing: true,
   margin_level: 1,
   draw_box: true,
@@ -218,6 +221,7 @@ const normalizeBackendProcessingSettings = (
   const recognitionThreshold = snapshot.operational?.face_recognition_threshold;
   return {
     ...current,
+    force: typeof snapshot.force === "boolean" ? snapshot.force : current.force,
     draw_box: snapshot.display?.draw_box ?? current.draw_box,
     draw_face: snapshot.display?.draw_face ?? current.draw_face,
     draw_skeleton: snapshot.display?.draw_skeleton ?? current.draw_skeleton,
@@ -398,6 +402,7 @@ export default function GeneralSettingsPage() {
   const [activeSection, setActiveSection] = useState<SectionId>("frontend");
   const [frontendSettings, setFrontendSettings] = useState<FrontendSettings>(defaultFrontendSettings);
   const [processingSettings, setProcessingSettings] = useState<BackendProcessingSettings>(defaultProcessingSettings);
+  const [forceSettingSupported, setForceSettingSupported] = useState(false);
   const [plateSettings, setPlateSettings] = useState<BackendPlateSettings>(defaultPlateSettings);
   const [fireSmokeSettings, setFireSmokeSettings] = useState<BackendFireSmokeSettings>(defaultFireSmokeSettings);
   const [checkingBackend, setCheckingBackend] = useState(false);
@@ -427,6 +432,7 @@ export default function GeneralSettingsPage() {
       const response = await authFetch(URLs.fastapi.generalSettings, { cache: "no-store" });
       if (!response.ok) throw await response.json().catch(() => response.statusText);
       const data = (await response.json()) as BackendGeneralSettingsSnapshot;
+      setForceSettingSupported(typeof data.force === "boolean");
       setProcessingSettings((current) => normalizeBackendProcessingSettings(data, current));
       setProcessingLastSync(new Date().toISOString());
       setBackendStatus("online");
@@ -557,6 +563,7 @@ export default function GeneralSettingsPage() {
     setProcessingSaving(true);
     try {
       const payload = {
+        ...(forceSettingSupported ? { force: processingSettings.force } : {}),
         display: {
           draw_box: processingSettings.draw_box,
           draw_face: processingSettings.draw_face,
@@ -577,6 +584,7 @@ export default function GeneralSettingsPage() {
       });
       if (!response.ok) throw await response.json().catch(() => response.statusText);
       const data = (await response.json()) as BackendGeneralSettingsSnapshot;
+      setForceSettingSupported(typeof data.force === "boolean");
       setProcessingSettings((current) => normalizeBackendProcessingSettings(data, current));
       setProcessingLastSync(new Date().toISOString());
       setBackendStatus("online");
@@ -598,6 +606,7 @@ export default function GeneralSettingsPage() {
       const response = await authFetch(`${URLs.fastapi.generalSettings}/reset`, { method: "POST" });
       if (!response.ok) throw await response.json().catch(() => response.statusText);
       const data = (await response.json()) as BackendGeneralSettingsSnapshot;
+      setForceSettingSupported(typeof data.force === "boolean");
       setProcessingSettings((current) => normalizeBackendProcessingSettings(data, current));
       setProcessingLastSync(new Date().toISOString());
       void alertSuccess("تنظیمات پردازش به مقدار پیش‌فرض برگشت.", "بازنشانی موفق");
@@ -1038,6 +1047,7 @@ export default function GeneralSettingsPage() {
 
                   <div className={styles.toggleGrid}>
                     <ToggleCard title="فعال‌سازی پردازش" description="backend فعلی سوییچ پردازش سراسری قابل‌ویرایش ارائه نمی‌کند." checked={processingSettings.enable_processing} disabled onChange={(value) => updateProcessingSetting("enable_processing", value)} />
+                    <ToggleCard title="اعمال اجباری تنظیمات پردازش سراسری" description={forceSettingSupported ? "با فعال‌سازی این گزینه، تنظیمات پردازش سراسری بر تنظیمات اختصاصی دوربین‌ها اولویت خواهد داشت." : "نسخه فعلی backend فیلد force را در GET/PATCH تنظیمات عمومی ارائه نمی‌کند؛ برای جلوگیری از ذخیره صوری، این گزینه فقط‌خواندنی است."} checked={processingSettings.force} disabled={processingLoading || !canEditProcessingSettings || !forceSettingSupported} onChange={(value) => updateProcessingSetting("force", value)} />
                     <ToggleCard title="نمایش کادر چهره" description="کادر تشخیص در خروجی و نمایش‌های پردازشی رسم شود." checked={processingSettings.draw_box} disabled={processingLoading || !canEditProcessingSettings} onChange={(value) => updateProcessingSetting("draw_box", value)} />
                     <ToggleCard title="نمایش تصویر چهره" description="اطلاعات و باکس مربوط به چهره در خروجی فعال باشد." checked={processingSettings.draw_face} disabled={processingLoading || !canEditProcessingSettings} onChange={(value) => updateProcessingSetting("draw_face", value)} />
                     <ToggleCard title="نمایش اسکلت" description="نمایش skeleton انسان در خروجی‌های پشتیبانی‌شده فعال شود." checked={processingSettings.draw_skeleton} disabled={processingLoading || !canEditProcessingSettings} onChange={(value) => updateProcessingSetting("draw_skeleton", value)} />

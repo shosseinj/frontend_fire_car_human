@@ -15,6 +15,7 @@ import { authFetch } from "../../providers/AuthProvider";
 import { toastError } from "../../utils/alerts";
 import { formatReportDurationMinutes, normalizeJalaliDate } from "../utils/timesheetReportExport";
 import { PersonnelCell } from "./UI";
+import MiddleAttendanceRequestForm, { type MiddleAttendanceRequestInterval } from "./MiddleAttendanceRequestForm";
 
 type DailyStatus = "present" | "absence" | "absent" | "approved_request" | "holiday" | "non_workday" | "no_shift" | string;
 
@@ -274,7 +275,7 @@ const FILTER_FIELD_LABELS: Record<string, string> = {
   net_worked_time: "کارکرد خالص مجاز",
   net_worked_time_with_overtime: "خالص با اضافه‌کاری",
   delay_minutes: "تأخیر",
-  early_leave_minutes: "خروج زودهنگام",
+  early_leave_minutes: "تعجیل",
   overtime_minutes: "اضافه‌کاری",
   illegal_presence_minutes: "حضور غیرمجاز",
   in_between_absence_minutes: "غیبت بین ترددها",
@@ -619,6 +620,7 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
   const [includeNonWorkdays, setIncludeNonWorkdays] = useState(false);
   const [includeAbsent, setIncludeAbsent] = useState(true);
   const [middleDetailsRow, setMiddleDetailsRow] = useState<DailySummary | null>(null);
+  const [selectedMiddleIntervals, setSelectedMiddleIntervals] = useState<MiddleAttendanceRequestInterval[]>([]);
   const [reportExporting, setReportExporting] = useState<ReportExportKind | null>(null);
   const [filteredRowCount, setFilteredRowCount] = useState(0);
   const [gridReady, setGridReady] = useState(false);
@@ -799,6 +801,11 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
     }
   };
 
+  const closeMiddleDetails = useCallback(() => {
+    setMiddleDetailsRow(null);
+    setSelectedMiddleIntervals([]);
+  }, []);
+
   const middleDetailsSummary = useMemo(() => (middleDetailsRow ? calculateMiddleDetectionSummary(middleDetailsRow.middle_detections) : null), [middleDetailsRow]);
 
   const middleDetailsGridRows = useMemo<MiddleDetectionDetailRow[]>(() => {
@@ -925,13 +932,13 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        setMiddleDetailsRow(null);
+        closeMiddleDetails();
       }
     };
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [middleDetailsRow]);
+  }, [closeMiddleDetails, middleDetailsRow]);
 
   const columns = useMemo<AGGridColumn<DailySummary>[]>(() => {
     const muted = isDark ? "#94a3b8" : "#64748b";
@@ -1167,6 +1174,7 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
                   type="button"
                   onClick={(event) => {
                     event.stopPropagation();
+                    setSelectedMiddleIntervals([]);
                     setMiddleDetailsRow(row);
                   }}
                   style={{
@@ -1197,7 +1205,7 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
       durationColumn("net_worked_time", "کارکرد خالص مجاز", "#16a34a"),
       durationColumn("net_worked_time_with_overtime", "خالص با اضافه‌کاری", "#7c3aed", 155),
       durationColumn("delay_minutes", "تأخیر", "#dc2626", 105),
-      durationColumn("early_leave_minutes", "خروج زودهنگام", "#ea580c", 135),
+      durationColumn("early_leave_minutes", "تعجیل", "#ea580c", 135),
       durationColumn("overtime_minutes", "اضافه‌کاری", "#7c3aed", 115),
       durationColumn("illegal_presence_minutes", "حضور غیرمجاز", "#d97706", 125),
       durationColumn("in_between_absence_minutes", "غیبت بین ترددها", "#dc2626", 145),
@@ -1392,7 +1400,7 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
           role="presentation"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) {
-              setMiddleDetailsRow(null);
+              closeMiddleDetails();
             }
           }}
           style={{
@@ -1463,7 +1471,7 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
 
               <button
                 type="button"
-                onClick={() => setMiddleDetailsRow(null)}
+                onClick={() => closeMiddleDetails()}
                 aria-label="بستن"
                 style={{
                   width: "34px",
@@ -1566,13 +1574,25 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
                   withGrouping={false}
                   withPivot={false}
                   withSavedViews={false}
-                  withSelection={false}
+                  withSelection
+                  rowSelectionMode="multiple"
+                  onSelectionChange={(rows) => {
+                    setSelectedMiddleIntervals(
+                      rows.map((row) => ({
+                        rowNumber: row.rowNumber,
+                        startTime: row.exitTime,
+                        endTime: row.returnTime,
+                        isValid: row.isValid,
+                        statusDisplay: row.statusDisplay,
+                      })),
+                    );
+                  }}
                   withStats={false}
                   rowHeight={46}
                   headerHeight={38}
                   minGridHeight={510}
                   className="h-full"
-                  storageKey="timesheet-middle-details-grid-v3-simple"
+                  storageKey="timesheet-middle-details-grid-v4-request-selection"
                   autoPersistColumnState={false}
                   autoRestoreColumnState={false}
                   persistQuickFilter={false}
@@ -1581,6 +1601,18 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
                   designVariant="minimal"
                 />
               </div>
+
+              <MiddleAttendanceRequestForm
+                isDark={isDark}
+                nationalCode={middleDetailsRow.person}
+                dateJalali={middleDetailsRow.date_jalali}
+                selectedIntervals={selectedMiddleIntervals}
+                onCreated={async () => {
+                  setSelectedMiddleIntervals([]);
+                  await refetch();
+                  closeMiddleDetails();
+                }}
+              />
 
               {middleDetailsSummary.unmatchedDetection && (
                 <div
@@ -1629,7 +1661,7 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
             >
               <button
                 type="button"
-                onClick={() => setMiddleDetailsRow(null)}
+                onClick={() => closeMiddleDetails()}
                 style={{
                   minWidth: "92px",
                   height: "36px",

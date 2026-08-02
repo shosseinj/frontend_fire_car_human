@@ -217,7 +217,6 @@ const LogModal: React.FC<LogModalProps> = ({
   const apiBaseUrl = URLs.fastapi.api;
 
   const [person, setPerson] = useState("");
-  const [confidence, setConfidence] = useState("0.5");
   const [detectionDate, setDetectionDate] = useState("");
   const [detectionTime, setDetectionTime] = useState("");
   const [roomId, setRoomId] = useState<number | null>(null);
@@ -278,7 +277,6 @@ const LogModal: React.FC<LogModalProps> = ({
 
   const resetForm = useCallback(() => {
     setPerson("");
-    setConfidence("0.5");
     setDetectionDate(getTodayJalali());
     setDetectionTime(getCurrentTime());
     setRoomId(null);
@@ -421,19 +419,6 @@ const LogModal: React.FC<LogModalProps> = ({
 
     if (mode === "edit") return true;
 
-    const normalizedConfidence = confidence.trim();
-    if (normalizedConfidence) {
-      const parsedConfidence = Number(normalizedConfidence);
-      if (
-        !Number.isFinite(parsedConfidence) ||
-        parsedConfidence < 0 ||
-        parsedConfidence > 1
-      ) {
-        showValidationError("سطح اعتماد باید عددی بین صفر و یک باشد.");
-        return false;
-      }
-    }
-
     const hasDate = Boolean(detectionDate.trim());
     const hasTime = Boolean(detectionTime.trim());
     if (hasDate !== hasTime) {
@@ -498,11 +483,6 @@ const LogModal: React.FC<LogModalProps> = ({
         "counts_for_attendance",
         String(countsForAttendance),
       );
-
-      const normalizedConfidence = confidence.trim();
-      if (normalizedConfidence) {
-        formData.set("confidence", normalizedConfidence);
-      }
 
       if (detectionDate.trim() && detectionTime.trim()) {
         const isoDateTime = convertJalaliToISO(
@@ -657,34 +637,13 @@ const LogModal: React.FC<LogModalProps> = ({
                       پرسنل و نوع ثبت
                     </h3>
                     <p className={logStyles.sectionDescription}>
-                      شخص مربوط به تردد و میزان اطمینان ثبت دستی را مشخص کنید.
+                      شخص مربوط به تردد را انتخاب کنید. میزان اطمینان به‌صورت خودکار توسط سرور تعیین می‌شود.
                     </p>
                   </div>
                 </div>
 
                 <div className={logStyles.grid}>
                   {personnelField}
-
-                  <div className={logStyles.field}>
-                    <label className={logStyles.label} htmlFor="log-confidence">
-                      سطح اعتماد
-                      <span className={logStyles.optional}>اختیاری</span>
-                    </label>
-                    <input
-                      id="log-confidence"
-                      className={`${appStyles.input} ${logStyles.input}`}
-                      type="number"
-                      value={confidence}
-                      onChange={(event) => setConfidence(event.target.value)}
-                      min={0}
-                      max={1}
-                      step={0.01}
-                      placeholder="برای مثال 0.85"
-                      dir="ltr"
-                      disabled={isSubmitting}
-                    />
-                    <span className={logStyles.hint}>عددی بین صفر و یک</span>
-                  </div>
 
                   <div className={logStyles.field}>
                     <span className={logStyles.label}>نوع لاگ</span>

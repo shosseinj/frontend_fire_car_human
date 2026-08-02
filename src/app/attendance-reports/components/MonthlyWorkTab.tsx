@@ -4,13 +4,7 @@ import { memo, useContext, useMemo, useState } from "react";
 import AGGridTable from "../../components/ui/ag-grid-table";
 import type { AGGridColumn } from "../../components/ui/ag-grid-table/types";
 import ComboBox from "../../components/ui/ComboBox";
-import {
-  useAbortFetch,
-  useCurrentJalali,
-  usePersonnel,
-  usePersonnelCombo,
-  useYearMonthDayOptions,
-} from "../hooks";
+import { useAbortFetch, useCurrentJalali, usePersonnel, usePersonnelCombo, useYearMonthDayOptions } from "../hooks";
 import { sharedTableProps, ThemeCtx } from "../utils/shared";
 import { URLs } from "../../config/urls";
 import { authFetch } from "../../providers/AuthProvider";
@@ -74,30 +68,11 @@ type MonthlyWorkTabProps = {
   embedded?: boolean;
 };
 
-type MonthlyCountField =
-  | "month_days"
-  | "off_days"
-  | "custom_holidays"
-  | "total_holidays"
-  | "month_working_days"
-  | "present_days"
-  | "sick_leave_days"
-  | "mission_days"
-  | "earned_leave_days"
-  | "unpaid_leave_days"
-  | "final_working_days"
-  | "absent_days";
+type MonthlyCountField = "month_days" | "off_days" | "custom_holidays" | "total_holidays" | "month_working_days" | "present_days" | "sick_leave_days" | "mission_days" | "earned_leave_days" | "unpaid_leave_days" | "final_working_days" | "absent_days";
 
-type MonthlyMinuteField =
-  | "early_minutes"
-  | "delay_minutes"
-  | "total_hourly_absent_minutes"
-  | "hourly_leave_minutes";
+type MonthlyMinuteField = "early_minutes" | "delay_minutes" | "total_hourly_absent_minutes" | "hourly_leave_minutes";
 
-type MonthlyClockDurationField =
-  | "work_time_hours"
-  | "overtime"
-  | "holiday_overtime";
+type MonthlyClockDurationField = "work_time_hours" | "overtime" | "holiday_overtime";
 
 const toNullableString = (value: unknown): string | null => {
   if (value === null || value === undefined) return null;
@@ -107,8 +82,7 @@ const toNullableString = (value: unknown): string | null => {
 
 const toNullableNumber = (value: unknown): number | null => {
   if (value === null || value === undefined || value === "") return null;
-  const parsedValue =
-    typeof value === "number" ? value : Number(String(value).trim());
+  const parsedValue = typeof value === "number" ? value : Number(String(value).trim());
   return Number.isFinite(parsedValue) ? parsedValue : null;
 };
 
@@ -146,17 +120,12 @@ const normalizeApiDetail = (detail: unknown): string => {
   return "";
 };
 
-const readApiError = async (
-  response: Response,
-  fallback: string,
-): Promise<string> => {
+const readApiError = async (response: Response, fallback: string): Promise<string> => {
   const payload: unknown = await response.json().catch(() => null);
   return normalizeApiDetail(payload) || fallback;
 };
 
-const normalizeMonthlyWorkDay = (
-  row: Record<string, unknown>,
-): MonthlyWorkDay => ({
+const normalizeMonthlyWorkDay = (row: Record<string, unknown>): MonthlyWorkDay => ({
   date: toNullableString(row.date),
   date_jalali: toNullableString(row.date_jalali),
   is_shift_day: Boolean(row.is_shift_day),
@@ -176,17 +145,9 @@ const normalizeMonthlyWorkRows = (payload: unknown): MonthlyWork[] => {
   if (!Array.isArray(payload)) return [];
 
   return payload
-    .filter(
-      (row): row is Record<string, unknown> =>
-        typeof row === "object" && row !== null,
-    )
+    .filter((row): row is Record<string, unknown> => typeof row === "object" && row !== null)
     .map((row) => {
-      const rawDays = Array.isArray(row.days)
-        ? row.days.filter(
-            (day): day is Record<string, unknown> =>
-              typeof day === "object" && day !== null,
-          )
-        : undefined;
+      const rawDays = Array.isArray(row.days) ? row.days.filter((day): day is Record<string, unknown> => typeof day === "object" && day !== null) : undefined;
 
       return {
         personnel_id: toNullableNumber(row.personnel_id),
@@ -216,9 +177,7 @@ const normalizeMonthlyWorkRows = (payload: unknown): MonthlyWork[] => {
         absent_days: toNullableNumber(row.absent_days),
         early_minutes: toNullableNumber(row.early_minutes),
         delay_minutes: toNullableNumber(row.delay_minutes),
-        total_hourly_absent_minutes: toNullableNumber(
-          row.total_hourly_absent_minutes,
-        ),
+        total_hourly_absent_minutes: toNullableNumber(row.total_hourly_absent_minutes),
         hourly_leave_minutes: toNullableNumber(row.hourly_leave_minutes),
         work_time_hours: toNullableString(row.work_time_hours),
         overtime: toNullableString(row.overtime),
@@ -241,9 +200,7 @@ const MonthlyWorkTab = memo(({ embedded = true }: MonthlyWorkTabProps) => {
   const personnelOptions = usePersonnel();
   const personnelCombo = usePersonnelCombo(personnelOptions);
 
-  const { yearOptions, monthOptions } = useYearMonthDayOptions(
-    currentJalali.year,
-  );
+  const { yearOptions, monthOptions } = useYearMonthDayOptions(currentJalali.year);
 
   const {
     data: rawData,
@@ -262,20 +219,13 @@ const MonthlyWorkTab = memo(({ embedded = true }: MonthlyWorkTabProps) => {
         params.personnel_id = String(selectedPersonnelId);
       }
 
-      const response = await authFetch(
-        `${URLs.fastapi.logs}/monthly-summary?${new URLSearchParams(
-          params,
-        ).toString()}`,
-        {
-          cache: "no-store",
-          signal,
-        },
-      );
+      const response = await authFetch(`${URLs.fastapi.logs}/monthly-summary?${new URLSearchParams(params).toString()}`, {
+        cache: "no-store",
+        signal,
+      });
 
       if (!response.ok) {
-        throw new Error(
-          await readApiError(response, "خطا در دریافت گزارش کارکرد ماهیانه"),
-        );
+        throw new Error(await readApiError(response, "خطا در دریافت گزارش کارکرد ماهیانه"));
       }
 
       const payload: unknown = await response.json();
@@ -290,11 +240,7 @@ const MonthlyWorkTab = memo(({ embedded = true }: MonthlyWorkTabProps) => {
     const muted = isDark ? "#94a3b8" : "#64748b";
     const primaryText = isDark ? "#e2e8f0" : "#1e293b";
 
-    const numberColumn = (
-      field: MonthlyCountField,
-      headerName: string,
-      width = 120,
-    ): AGGridColumn<MonthlyWork> => ({
+    const numberColumn = (field: MonthlyCountField, headerName: string, width = 120): AGGridColumn<MonthlyWork> => ({
       field,
       headerName,
       width,
@@ -302,8 +248,7 @@ const MonthlyWorkTab = memo(({ embedded = true }: MonthlyWorkTabProps) => {
       filter: "agNumberColumnFilter",
       fieldType: "number",
       sortable: true,
-      valueFormatter: (params) =>
-        Number(params.value).toLocaleString("fa-IR"),
+      valueFormatter: (params) => Number(params.value).toLocaleString("fa-IR"),
       cellStyle: {
         color: primaryText,
         fontWeight: 700,
@@ -311,12 +256,7 @@ const MonthlyWorkTab = memo(({ embedded = true }: MonthlyWorkTabProps) => {
       },
     });
 
-    const minuteColumn = (
-      field: MonthlyMinuteField,
-      headerName: string,
-      activeColor: string,
-      width = 145,
-    ): AGGridColumn<MonthlyWork> => ({
+    const minuteColumn = (field: MonthlyMinuteField, headerName: string, activeColor: string, width = 145): AGGridColumn<MonthlyWork> => ({
       field,
       headerName,
       width,
@@ -324,8 +264,7 @@ const MonthlyWorkTab = memo(({ embedded = true }: MonthlyWorkTabProps) => {
       filter: "agNumberColumnFilter",
       fieldType: "number",
       sortable: true,
-      valueFormatter: (params) =>
-        formatReportDurationMinutes(Number(params.value)),
+      valueFormatter: (params) => formatReportDurationMinutes(Number(params.value)),
       tooltipValueGetter: (params) => {
         const value = toNullableNumber(params.data?.[field]);
         return value === null ? "—" : formatReportDurationMinutes(value);
@@ -341,12 +280,7 @@ const MonthlyWorkTab = memo(({ embedded = true }: MonthlyWorkTabProps) => {
       },
     });
 
-    const clockDurationColumn = (
-      field: MonthlyClockDurationField,
-      headerName: string,
-      activeColor: string,
-      width = 145,
-    ): AGGridColumn<MonthlyWork> => ({
+    const clockDurationColumn = (field: MonthlyClockDurationField, headerName: string, activeColor: string, width = 145): AGGridColumn<MonthlyWork> => ({
       field,
       headerName,
       width,
@@ -355,8 +289,7 @@ const MonthlyWorkTab = memo(({ embedded = true }: MonthlyWorkTabProps) => {
       fieldType: "number",
       sortable: true,
       valueGetter: (params) => hhmmToMinutes(params.data?.[field]),
-      valueFormatter: (params) =>
-        formatReportDurationMinutes(Number(params.value)),
+      valueFormatter: (params) => formatReportDurationMinutes(Number(params.value)),
       tooltipValueGetter: (params) => {
         const minutes = hhmmToMinutes(params.data?.[field]);
         return minutes === null ? "—" : formatReportDurationMinutes(minutes);
@@ -381,10 +314,7 @@ const MonthlyWorkTab = memo(({ embedded = true }: MonthlyWorkTabProps) => {
         pinned: "right",
         filter: true,
         sortable: true,
-        cellRenderer: (params) =>
-          params.data ? (
-            <PersonnelCell row={params.data} isDark={isDark} />
-          ) : null,
+        cellRenderer: (params) => (params.data ? <PersonnelCell row={params.data} isDark={isDark} /> : null),
       },
       {
         field: "personnel_id",
@@ -433,9 +363,7 @@ const MonthlyWorkTab = memo(({ embedded = true }: MonthlyWorkTabProps) => {
         valueGetter: (params) => {
           const year = params.data?.jalali_year;
           const month = params.data?.jalali_month;
-          return year !== null && year !== undefined && month
-            ? year * 100 + month
-            : null;
+          return year !== null && year !== undefined && month ? year * 100 + month : null;
         },
         valueFormatter: (params) => {
           const numericValue = toNullableNumber(params.value);
@@ -467,7 +395,7 @@ const MonthlyWorkTab = memo(({ embedded = true }: MonthlyWorkTabProps) => {
       numberColumn("month_working_days", "روزهای کاری", 130),
       numberColumn("present_days", "روزهای حضور", 125),
       numberColumn("absent_days", "روزهای غیبت", 125),
-      numberColumn("off_days", "روزهای استراحت", 135),
+      numberColumn("off_days", "روزهای غیرکاری", 135),
       numberColumn("custom_holidays", "تعطیلات سفارشی", 145),
       numberColumn("total_holidays", "کل تعطیلات", 125),
       numberColumn("mission_days", "روزهای مأموریت", 135),
@@ -477,26 +405,11 @@ const MonthlyWorkTab = memo(({ embedded = true }: MonthlyWorkTabProps) => {
       numberColumn("final_working_days", "روزهای کارکرد نهایی", 155),
       clockDurationColumn("work_time_hours", "زمان کارکرد", "#16a34a", 145),
       clockDurationColumn("overtime", "اضافه‌کاری", "#7c3aed", 135),
-      clockDurationColumn(
-        "holiday_overtime",
-        "اضافه‌کاری تعطیل",
-        "#0284c7",
-        150,
-      ),
+      clockDurationColumn("holiday_overtime", "اضافه‌کاری تعطیل", "#0284c7", 150),
       minuteColumn("delay_minutes", "تأخیر", "#dc2626", 125),
-      minuteColumn("early_minutes", "خروج زودهنگام", "#ea580c", 145),
-      minuteColumn(
-        "total_hourly_absent_minutes",
-        "کل غیبت ساعتی",
-        "#dc2626",
-        145,
-      ),
-      minuteColumn(
-        "hourly_leave_minutes",
-        "مرخصی ساعتی",
-        "#0891b2",
-        140,
-      ),
+      minuteColumn("early_minutes", "تعجیل", "#ea580c", 145),
+      minuteColumn("total_hourly_absent_minutes", "کل غیبت ساعتی", "#dc2626", 145),
+      minuteColumn("hourly_leave_minutes", "مرخصی ساعتی", "#0891b2", 140),
       {
         field: "message",
         headerName: "پیام / هشدار شیفت",
@@ -511,11 +424,7 @@ const MonthlyWorkTab = memo(({ embedded = true }: MonthlyWorkTabProps) => {
             style={{
               display: "block",
               overflow: "hidden",
-              color: params.data?.message
-                ? isDark
-                  ? "#fbbf24"
-                  : "#b45309"
-                : muted,
+              color: params.data?.message ? (isDark ? "#fbbf24" : "#b45309") : muted,
               fontWeight: params.data?.message ? 700 : 500,
               textOverflow: "ellipsis",
               whiteSpace: "nowrap",
@@ -565,56 +474,22 @@ const MonthlyWorkTab = memo(({ embedded = true }: MonthlyWorkTabProps) => {
 
   const content = (
     <div className="attendance-timesheet-shell">
-      <div
-        className="attendance-filters"
-        aria-label="فیلترهای کارکرد ماهیانه"
-      >
+      <div className="attendance-filters" aria-label="فیلترهای کارکرد ماهیانه">
         <div className="attendance-compact-combo attendance-filter-year">
-          <ComboBox
-            options={yearOptions}
-            value={jalaliYear}
-            onChange={setJalaliYear}
-            placeholder="سال"
-            icon="📅"
-          />
+          <ComboBox options={yearOptions} value={jalaliYear} onChange={setJalaliYear} placeholder="سال" icon="📅" />
         </div>
 
         <div className="attendance-compact-combo attendance-filter-month">
-          <ComboBox
-            options={monthOptions}
-            value={jalaliMonth}
-            onChange={setJalaliMonth}
-            placeholder="ماه"
-            icon="🗓️"
-          />
+          <ComboBox options={monthOptions} value={jalaliMonth} onChange={setJalaliMonth} placeholder="ماه" icon="🗓️" />
         </div>
 
-        <input
-          type="number"
-          min="0"
-          value={shift || ""}
-          onChange={(event) => setShift(Number(event.target.value) || 0)}
-          placeholder="شناسه شیفت"
-          className="attendance-filter-input"
-          aria-label="شناسه شیفت"
-        />
+        <input type="number" min="0" value={shift || ""} onChange={(event) => setShift(Number(event.target.value) || 0)} placeholder="شناسه شیفت" className="attendance-filter-input" aria-label="شناسه شیفت" />
 
         <div className="attendance-compact-combo attendance-filter-personnel">
-          <ComboBox
-            options={personnelCombo}
-            value={selectedPersonnelId}
-            onChange={setSelectedPersonnelId}
-            placeholder="همه پرسنل"
-            icon="👤"
-          />
+          <ComboBox options={personnelCombo} value={selectedPersonnelId} onChange={setSelectedPersonnelId} placeholder="همه پرسنل" icon="👤" />
         </div>
 
-        <button
-          type="button"
-          onClick={refetch}
-          className="attendance-refresh-button"
-          aria-label="بروزرسانی کارکرد ماهیانه"
-        >
+        <button type="button" onClick={refetch} className="attendance-refresh-button" aria-label="بروزرسانی کارکرد ماهیانه">
           <span aria-hidden="true">🔄</span>
           <span>بروزرسانی</span>
         </button>
@@ -624,11 +499,7 @@ const MonthlyWorkTab = memo(({ embedded = true }: MonthlyWorkTabProps) => {
         <AGGridTable<MonthlyWork>
           data={data}
           columns={columns}
-          getRowId={(row) =>
-            `${row.personnel_id ?? row.person}:${row.jalali_year ?? jalaliYear}:${
-              row.jalali_month ?? jalaliMonth
-            }`
-          }
+          getRowId={(row) => `${row.personnel_id ?? row.person}:${row.jalali_year ?? jalaliYear}:${row.jalali_month ?? jalaliMonth}`}
           loading={loading}
           error={error || null}
           onRefresh={refetch}
@@ -647,12 +518,7 @@ const MonthlyWorkTab = memo(({ embedded = true }: MonthlyWorkTabProps) => {
     const Layout = require("../../components/layout/Layout").default;
 
     return (
-      <Layout
-        title="📊 کارکرد ماهیانه"
-        subtitle="خلاصه کارکرد، حضور، غیبت، مرخصی و اضافه‌کاری ماهیانه"
-        showHeader
-        showFooter={false}
-      >
+      <Layout title="📊 کارکرد ماهیانه" subtitle="خلاصه کارکرد، حضور، غیبت، مرخصی و اضافه‌کاری ماهیانه" showHeader showFooter={false}>
         {content}
       </Layout>
     );
