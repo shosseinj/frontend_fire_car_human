@@ -13,6 +13,7 @@ import { useTheme } from "../providers/ThemeProvider";
 import { URLs } from "../config/urls";
 import { alertSuccess, confirmApp, toastApiError, toastError } from "../utils/alerts";
 import { adminOnlyMessage, canManageHolidays, readOnlyRoleMessage } from "../utils/permissions";
+import { buildEditModalTitle } from "../utils/editModalTitle";
 import {
   formatJalaliDate,
   getCurrentJalaliDate,
@@ -779,7 +780,7 @@ export default function HolidaysPage() {
                 <div className={styles.modalHeaderRow}>
                   <div className={modalStyles.headerCopy}>
                     <span className={styles.modalBadge}>{form.id ? "ویرایش" : "ثبت جدید"}</span>
-                    <h2 className={modalStyles.title}>{form.id ? "ویرایش تعطیلی" : "ثبت تعطیلی جدید"}</h2>
+                    <h2 className={modalStyles.title}>{form.id ? buildEditModalTitle("تعطیلی", [form.name, selectedDate], form.id) : "ثبت تعطیلی جدید"}</h2>
                     <p className={modalStyles.subtitle}>تاریخ از روز انتخاب‌شده در تقویم گرفته می‌شود و در فرم قابل تغییر نیست.</p>
                   </div>
                   <button type="button" className={modalStyles.closeButton} onClick={() => setModalOpen(false)} aria-label="بستن">×</button>

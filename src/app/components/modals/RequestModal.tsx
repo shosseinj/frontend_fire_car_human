@@ -5,6 +5,7 @@ import { authFetch } from "@/app/providers/AuthProvider";
 import { useTheme } from "@/app/providers/ThemeProvider";
 import { URLs } from "@/app/config/urls";
 import { toastError } from "@/app/utils/alerts";
+import { buildEditModalTitle } from "@/app/utils/editModalTitle";
 import styles from "./AppModal.module.css";
 import ComboBox from "../ui/ComboBox";
 import PersianDatePicker from "../ui/PersianDatePicker";
@@ -36,6 +37,7 @@ export type RequestModalSubmitPayload = RequestCreatePayload | RequestAdminUpdat
 type PersonnelRequestModalData = {
   id: number;
   personnel_id: number;
+  personnel_name?: string | null;
   request_type: RequestType;
   duration_type?: RequestDurationType;
   start_date?: string;
@@ -669,6 +671,15 @@ export default function RequestModal({ isOpen, onClose, onSubmit, mode = "create
     : hourlyBackground;
   const activeModeBorder = isDaily ? dailyBorder : hourlyBorder;
 
+  const editRequestLabel = mode === "edit" && initialData
+    ? [
+        REQUEST_TYPES.find((option) => option.value === initialData.request_type)?.label,
+        initialData.personnel_name?.trim(),
+      ]
+        .filter(Boolean)
+        .join(" — ")
+    : null;
+
   return (
     <div className={styles.overlay} role="dialog" aria-modal="true" aria-labelledby="request-modal-title" dir="rtl" onClick={onClose}>
       <section className={`${styles.modalCard} ${styles.modalLarge} ${styles.requestModalCard} app-modal-card`} onClick={(event) => event.stopPropagation()}>
@@ -676,7 +687,7 @@ export default function RequestModal({ isOpen, onClose, onSubmit, mode = "create
           <div className={styles.headerCopy}>
             <span className={styles.eyebrow}>{mode === "create" ? "درخواست جدید" : "ویرایش درخواست"}</span>
             <h2 id="request-modal-title" className={styles.title}>
-              {mode === "create" ? "ثبت درخواست کارکنان" : "ویرایش درخواست کارکنان"}
+              {mode === "create" ? "ثبت درخواست کارکنان" : buildEditModalTitle("درخواست", [editRequestLabel], initialData?.id)}
             </h2>
             <p className={styles.subtitle}>{mode === "create" ? "مدت درخواست بر اساس شیفت، روزهای کاری و تعطیلات توسط سرور محاسبه می‌شود." : "فقط وضعیت، یادداشت مدیر و دلیل رد قابل تغییر است."}</p>
           </div>

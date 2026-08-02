@@ -1194,6 +1194,7 @@ export default function AreaManagementPage() {
         isOpen={modalOpen}
         onClose={() => {
           setModalOpen(false);
+          setEditingRoom(null);
           setPendingPoints([]);
         }}
         onSubmit={submitRoom}

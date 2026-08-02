@@ -5,6 +5,7 @@ import { CarFront, Check, Flame, ScanFace, type LucideIcon } from "lucide-react"
 import ComboBox from "../ui/ComboBox";
 import styles from "./AppModal.module.css";
 import { toastError } from "../../utils/alerts";
+import { buildEditModalTitle } from "../../utils/editModalTitle";
 import type { CamSourceType, CameraHealthCheckResponse, CameraResponse } from "../../types/camera";
 import { getCameraSectionId } from "../../types/camera";
 import type { SectionResponse } from "../../types/location";
@@ -273,7 +274,7 @@ export default function CameraModal({
         <header className={styles.header}>
           <div className={styles.headerCopy}>
             <span className={styles.eyebrow}>مدیریت دوربین</span>
-            <h2 id="camera-modal-title" className={styles.title}>{mode === "create" ? "افزودن دوربین" : "ویرایش دوربین"}</h2>
+            <h2 id="camera-modal-title" className={styles.title}>{mode === "create" ? "افزودن دوربین" : buildEditModalTitle("دوربین", [camera?.camera_name, camera?.name], camera?.id)}</h2>
             <p className={styles.description}>اتصال، پردازش هوشمند و برنامه روشن/خاموش دوربین در تب‌های جدا تنظیم می‌شوند.</p>
           </div>
           <button type="button" className={styles.closeButton} onClick={onClose} aria-label="بستن">×</button>

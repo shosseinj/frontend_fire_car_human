@@ -21,6 +21,7 @@ import { URLs } from "../../config/urls";
 import { authFetch } from "../../providers/AuthProvider";
 import { Card, ActionBtn, FilterGroup, SimpleModal, DeleteModal, formBtnRow, PersonnelCell } from "./UI";
 import { persianMonths } from "../../utils/dateUtils";
+import { buildEditModalTitle } from "../../utils/editModalTitle";
 
 type PayrollStatus = "paid" | "pending" | "draft";
 
@@ -512,7 +513,7 @@ const PayrollTab = memo(() => {
           setIsEditOpen(false);
           setSelected(null);
         }}
-        title="ویرایش حقوق"
+        title={selected ? buildEditModalTitle("حقوق", [`${selected.full_name} — ${selected.month_label} ${selected.year.toLocaleString("fa-IR")}`], selected.id) : "ویرایش حقوق"}
       >
         {selected && (
           <form

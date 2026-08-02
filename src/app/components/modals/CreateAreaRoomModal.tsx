@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import ComboBox from "../ui/ComboBox";
 import styles from "./AppModal.module.css";
 import { toastError } from "../../utils/alerts";
+import { buildEditModalTitle } from "../../utils/editModalTitle";
 import type { Point, RoomResponse, SectionResponse } from "../../types/location";
 import { parsePolygonJson, serializePolygon } from "../../utils/locationApi";
 
@@ -150,7 +151,7 @@ export default function CreateAreaRoomModal({
           <div className={styles.headerCopy}>
             <span className={styles.eyebrow}>مدیریت اماکن</span>
             <h2 id="room-modal-title" className={styles.title}>
-              {mode === "create" ? "ایجاد اماکن" : "ویرایش اماکن"}
+              {mode === "create" ? "ایجاد اماکن" : buildEditModalTitle("اماکن", [initialData?.name, areaName], initialData?.id)}
             </h2>
             <p className={styles.description}>
               {mode === "create"

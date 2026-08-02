@@ -4,6 +4,7 @@ import React, { useEffect, useState, type CSSProperties } from "react";
 import { CarFront, Check, Flame, ScanFace, type LucideIcon } from "lucide-react";
 import styles from "./AppModal.module.css";
 import { toastError } from "../../utils/alerts";
+import { buildEditModalTitle } from "../../utils/editModalTitle";
 import type {
   ProcessingSource,
   ProcessingType,
@@ -230,7 +231,7 @@ export default function StaticVideoModal({
           <div className={styles.headerCopy}>
             <span className={styles.eyebrow}>مدیریت ویدیوی ثابت</span>
             <h2 id="static-video-modal-title" className={styles.title}>
-              {mode === "create" ? "افزودن ویدیوی ثابت" : "ویرایش ویدیوی ثابت"}
+              {mode === "create" ? "افزودن ویدیوی ثابت" : buildEditModalTitle("ویدیوی ثابت", [staticVideo?.name, staticVideo ? staticVideoFilename(staticVideo.source_uri) : null], staticVideo?.id)}
             </h2>
             <p className={styles.description}>
               {mode === "create"

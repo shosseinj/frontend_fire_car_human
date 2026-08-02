@@ -9,6 +9,7 @@ import ComboBox, { type ComboBoxOption } from "../ui/ComboBox";
 import PersianDatePicker from "../ui/PersianDatePicker";
 import { URLs, buildUrl } from "../../config/urls";
 import { toastError } from "../../utils/alerts";
+import { buildEditModalTitle } from "../../utils/editModalTitle";
 import { fetchCameraRecords } from "../../services/cameraApi";
 import {
   gregorianToJalali,
@@ -594,7 +595,7 @@ const LogModal: React.FC<LogModalProps> = ({
             <span className={logStyles.eyebrow}>ثبت تردد</span>
             <div>
               <h2 id="log-modal-title" className={logStyles.title}>
-                {mode === "create" ? "ایجاد لاگ دستی" : "ویرایش پرسنل لاگ"}
+                {mode === "create" ? "ایجاد لاگ دستی" : buildEditModalTitle("پرسنل لاگ", [initialData?.full_name, normalizeText(initialData?.person)], initialData?.id)}
               </h2>
               <p className={logStyles.description}>
                 {mode === "create"

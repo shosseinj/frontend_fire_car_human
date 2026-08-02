@@ -20,6 +20,7 @@ import {
   superuserOnlyMessage,
 } from "../utils/permissions";
 import { alertSuccess, showAppAlert, toastApiError, toastError, toastSuccess } from "../utils/alerts";
+import { buildEditModalTitle } from "../utils/editModalTitle";
 
 const ManagementModal = dynamic(() => import("../components/management/ManagementModal"), { ssr: false });
 
@@ -405,11 +406,15 @@ export default function CarPlatesPage() {
       <ManagementModal
           key={editing?.id ?? "create"}
           open={modalOpen}
-          title={editing ? "ویرایش پلاک خودرو" : "ثبت پلاک خودرو"}
+          title={editing ? buildEditModalTitle("پلاک خودرو", [editing.formatted_plate, editing.owner_name], editing.id) : "ثبت پلاک خودرو"}
           description="اجزای پلاک، نوع کاربری، نوع خودرو و اطلاعات مالک را وارد کنید."
           submitLabel={editing ? "ذخیره تغییرات" : "ثبت پلاک"}
           submitting={submitting}
-          onClose={() => !submitting && setModalOpen(false)}
+          onClose={() => {
+            if (submitting) return;
+            setModalOpen(false);
+            setEditing(null);
+          }}
           onSubmit={handleSubmit}
           wide
         >

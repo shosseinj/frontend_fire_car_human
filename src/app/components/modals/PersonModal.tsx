@@ -5,6 +5,7 @@
 
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { toastApiError, toastError } from "../../utils/alerts";
+import { buildEditModalTitle } from "../../utils/editModalTitle";
 import ComboBox from "../ui/ComboBox";
 import { URLs, buildUrl } from "../../config/urls";
 import { authFetch } from "@/app/providers/AuthProvider";
@@ -2133,7 +2134,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
         >
           {renderHeader(
             "ویرایش پرسنل",
-            "ویرایش اطلاعات شخص",
+            buildEditModalTitle("اطلاعات", [`${initialData?.fname ?? ""} ${initialData?.lname ?? ""}`], initialData?.id),
             "اطلاعات فردی، محل خدمت و شیفت کاری را به‌روزرسانی کنید.",
             "person-edit-title",
           )}

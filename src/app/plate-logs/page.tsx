@@ -15,6 +15,7 @@ import { useAuth } from "../providers/AuthProvider";
 import { useTheme } from "../providers/ThemeProvider";
 import { adminOnlyMessage, canCreatePlateLogs, canManagePlateLogs, superuserOnlyMessage } from "../utils/permissions";
 import { alertSuccess, showAppAlert, toastApiError, toastError, toastSuccess } from "../utils/alerts";
+import { buildEditModalTitle } from "../utils/editModalTitle";
 import { resolveMediaPath } from "../utils/logMedia";
 import { buildCameraLogLookup, cameraLogSourceKey, resolveCameraRecordId } from "../utils/cameraLogSelection";
 
@@ -434,28 +435,12 @@ export default function PlateLogsPage() {
         cellRenderer: ({ value }) => <span className={`${styles.badge} ${value ? styles.badgeSuccess : styles.badgeWarning}`}>{value ? "تأییدشده" : "تأییدنشده"}</span>,
       },
       {
-        field: "snapshot_path",
-        headerName: "تصویر لحظه‌ای",
-        width: 120,
-        sortable: false,
-        filter: false,
-        cellRenderer: ({ value }) => mediaRenderer(String(value || "")),
-      },
-      {
         field: "plate_crop_path",
         headerName: "برش پلاک",
         width: 110,
         sortable: false,
         filter: false,
         cellRenderer: ({ value }) => mediaRenderer(String(value || ""), "مشاهده برش پلاک"),
-      },
-      {
-        field: "video_url",
-        headerName: "ویدیو",
-        width: 95,
-        sortable: false,
-        filter: false,
-        cellRenderer: ({ value }) => mediaRenderer(String(value || ""), "مشاهده ویدیو"),
       },
       { field: "notes", headerName: "یادداشت", minWidth: 180, tooltipField: "notes", valueFormatter: ({ value }) => String(value || "—") },
       {
@@ -636,11 +621,15 @@ export default function PlateLogsPage() {
         <ManagementModal
           key={editing?.id ?? "create"}
           open
-          title={editing ? "ویرایش لاگ تشخیص پلاک" : "ثبت دستی لاگ پلاک"}
+          title={editing ? buildEditModalTitle("لاگ تشخیص پلاک", [getPlateNumber(editing), editing.plate_id ? plateById.get(editing.plate_id)?.formatted_plate : null], editing.id) : "ثبت دستی لاگ پلاک"}
           description={editing ? "اطلاعات رویداد و وضعیت تأیید را اصلاح کنید." : "این فرم یک رویداد دستی را با زمان محلی تهران ثبت می‌کند."}
           submitLabel={editing ? "ذخیره تغییرات" : "ثبت لاگ"}
           submitting={submitting}
-          onClose={() => !submitting && setModalOpen(false)}
+          onClose={() => {
+            if (submitting) return;
+            setModalOpen(false);
+            setEditing(null);
+          }}
           onSubmit={handleSubmit}
           wide
         >

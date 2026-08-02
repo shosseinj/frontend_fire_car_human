@@ -33,6 +33,7 @@ import {
   type TaskSourceType,
   type TaskThresholdKey,
 } from "../types";
+import { buildEditModalTitle } from "../../utils/editModalTitle";
 
 const processOptions: Array<{
   id: ProcessingType;
@@ -294,7 +295,7 @@ export default function TaskConfigModal({
         <header className={styles.modalHeader}>
           <div>
             <span className={styles.modalEyebrow}>پیکربندی source</span>
-            <h2 id="task-config-title">{isCreateMode ? "افزودن منبع پردازشی" : "ویرایش منبع پردازشی"}</h2>
+            <h2 id="task-config-title">{isCreateMode ? "افزودن منبع پردازشی" : buildEditModalTitle("منبع پردازشی", [task.title, task.sourceName, currentSource?.name], task.id)}</h2>
             <p>{isCreateMode ? "ابتدا یک دوربین یا ویدئوی آزاد انتخاب کنید و سپس پردازش‌های آن را تعیین کنید." : "رکورد source انتخاب‌شده قفل است؛ فقط وظایف و تنظیمات پردازشی آن تغییر می‌کنند."}</p>
           </div>
           <button type="button" className={styles.iconButton} onClick={onClose} disabled={isSaving} aria-label="بستن پنجره"><X size={20} /></button>

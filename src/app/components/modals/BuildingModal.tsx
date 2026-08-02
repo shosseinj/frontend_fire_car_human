@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import styles from "./AppModal.module.css";
 import { toastError } from "../../utils/alerts";
+import { buildEditModalTitle } from "../../utils/editModalTitle";
 
 interface BuildingModalProps {
   isOpen: boolean;
@@ -81,7 +82,7 @@ export default function BuildingModal({
           <div className={styles.headerCopy}>
             <span className={styles.eyebrow}>مدیریت ساختمان</span>
             <h2 id="building-modal-title" className={styles.title}>
-              {mode === "create" ? "ایجاد ساختمان جدید" : "ویرایش ساختمان"}
+              {mode === "create" ? "ایجاد ساختمان جدید" : buildEditModalTitle("ساختمان", [initialData?.name], initialData?.id)}
             </h2>
             <p className={styles.description}>
               نام، آدرس و توضیحات ساختمان را مطابق اطلاعات مکانی ثبت کنید.

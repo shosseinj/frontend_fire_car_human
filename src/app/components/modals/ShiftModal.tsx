@@ -3,6 +3,7 @@ import React, { useState, useEffect } from "react";
 import ComboBox from "../ui/ComboBox";
 import styles from "./AppModal.module.css";
 import { toastError } from "../../utils/alerts";
+import { buildEditModalTitle } from "../../utils/editModalTitle";
 
 type ShiftSubmitData = {
   shift_name: string;
@@ -233,7 +234,7 @@ export default function ShiftModal({
           <div className={styles.headerCopy}>
             <span className={styles.eyebrow}>مدیریت شیفت</span>
             <h2 id="shift-modal-title" className={styles.title}>
-              {mode === "create" ? "ایجاد شیفت جدید" : "ویرایش شیفت"}
+              {mode === "create" ? "ایجاد شیفت جدید" : buildEditModalTitle("شیفت", [initialData?.shift_name], initialData?.id)}
             </h2>
             <p className={styles.subtitle}>
               {mode === "create"

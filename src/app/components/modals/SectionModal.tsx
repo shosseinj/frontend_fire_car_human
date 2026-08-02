@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import styles from "./AppModal.module.css";
 import ComboBox from "../ui/ComboBox";
 import { toastError } from "../../utils/alerts";
+import { buildEditModalTitle } from "../../utils/editModalTitle";
 
 interface BuildingOption {
   id: number;
@@ -111,7 +112,7 @@ export default function SectionModal({
           <div className={styles.headerCopy}>
             <span className={styles.eyebrow}>ساختار مکانی</span>
             <h2 id="section-modal-title" className={styles.title}>
-              {mode === "create" ? "ایجاد بخش جدید" : "ویرایش بخش"}
+              {mode === "create" ? "ایجاد بخش جدید" : buildEditModalTitle("بخش", [initialData?.name], initialData?.id)}
             </h2>
             <p className={styles.description}>بخش را به یک ساختمان متصل کنید یا بدون ساختمان نگه دارید.</p>
           </div>

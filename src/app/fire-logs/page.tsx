@@ -1,7 +1,7 @@
 "use client";
 
-import { ExternalLink, Flame, LoaderCircle, Plus, RefreshCw, RotateCcw } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Flame, Plus, RefreshCw } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import dynamic from "next/dynamic";
 import Layout from "../components/layout/Layout";
 import AGGridTable from "../components/ui/ag-grid-table";
@@ -16,9 +16,9 @@ import { useAuth } from "../providers/AuthProvider";
 import { useTheme } from "../providers/ThemeProvider";
 import { alertSuccess, showAppAlert, toastApiError, toastError, toastSuccess } from "../utils/alerts";
 import { adminOnlyMessage, canCreateFireLogs, canManageFireLogs, superuserOnlyMessage } from "../utils/permissions";
-import { resolveMediaPath } from "../utils/logMedia";
 import { buildCameraLogLookup, cameraLogSourceKey, resolveCameraRecordId } from "../utils/cameraLogSelection";
-import { FIRE_HAZARD_LABELS, FIRE_SEVERITY_LABELS, formatFireLogDate, formatFireLogDateTime, formatFireLogTime, jalaliLocalToTimezoneIso, normalizeFireLogMediaUrl, parseFireLogConfidence, toJalaliDateValue, toTehranTimeValue } from "./fireLogUtils";
+import { FIRE_HAZARD_LABELS, FIRE_SEVERITY_LABELS, formatFireLogDate, formatFireLogDateTime, formatFireLogTime, jalaliLocalToTimezoneIso, parseFireLogConfidence, toJalaliDateValue, toTehranTimeValue } from "./fireLogUtils";
+import { buildEditModalTitle } from "../utils/editModalTitle";
 
 const LogDetailModal = dynamic(() => import("../components/modals/LogDetailModal"), { ssr: false });
 const ManagementModal = dynamic(() => import("../components/management/ManagementModal"), { ssr: false });
@@ -48,8 +48,6 @@ export default function FireLogsPage() {
   const [severity, setSeverity] = useState<FireLogSeverity>("medium");
   const [detectionDate, setDetectionDate] = useState(() => toJalaliDateValue());
   const [detectionTime, setDetectionTime] = useState(() => toTehranTimeValue());
-  const mediaRequestsRef = useRef(new Set<string>());
-  const [loadingMediaKeys, setLoadingMediaKeys] = useState<Set<string>>(() => new Set());
 
   const cameraById = useMemo(() => buildCameraLogLookup(cameras), [cameras]);
 
@@ -152,82 +150,6 @@ export default function FireLogsPage() {
     [cameraById, canManage],
   );
 
-  const openMedia = useCallback(async (logId: number, kind: "snapshot" | "video", label: string) => {
-    const requestKey = `${kind}:${logId}`;
-    if (mediaRequestsRef.current.has(requestKey)) return;
-
-    mediaRequestsRef.current.add(requestKey);
-    setLoadingMediaKeys((current) => new Set(current).add(requestKey));
-
-    const previewWindow = window.open("about:blank", "_blank");
-    if (previewWindow) {
-      previewWindow.opener = null;
-      previewWindow.document.title = label;
-      previewWindow.document.body.dir = "rtl";
-      previewWindow.document.body.style.cssText = "margin:0;min-height:100vh;display:grid;place-items:center;background:#0f172a;color:#fff;font-family:sans-serif";
-      previewWindow.document.body.textContent = `در حال دریافت ${label}…`;
-    }
-
-    let objectUrl: string | null = null;
-    try {
-      const blob = kind === "snapshot" ? await fireLogsApi.snapshot(logId) : await fireLogsApi.video(logId);
-      objectUrl = URL.createObjectURL(blob);
-
-      if (previewWindow && !previewWindow.closed) {
-        previewWindow.location.replace(objectUrl);
-      } else {
-        const link = document.createElement("a");
-        link.href = objectUrl;
-        link.target = "_blank";
-        link.rel = "noreferrer";
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-      }
-
-      const urlToRevoke = objectUrl;
-      window.setTimeout(() => URL.revokeObjectURL(urlToRevoke), 5 * 60 * 1000);
-      objectUrl = null;
-    } catch (error) {
-      if (previewWindow && !previewWindow.closed) previewWindow.close();
-      toastApiError(error, `خطا در دریافت ${label}`);
-    } finally {
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-      mediaRequestsRef.current.delete(requestKey);
-      setLoadingMediaKeys((current) => {
-        const next = new Set(current);
-        next.delete(requestKey);
-        return next;
-      });
-    }
-  }, []);
-
-  const mediaRenderer = useCallback(
-    (row: FireLog | undefined, kind: "snapshot" | "video", value?: string | null, label = "مشاهده رسانه") => {
-      if (!row || !String(value ?? "").trim()) return <span>—</span>;
-      const requestKey = `${kind}:${row.id}`;
-      const isLoadingMedia = loadingMediaKeys.has(requestKey);
-      return (
-        <button
-          type="button"
-          className={styles.mediaLink}
-          onClick={(event) => {
-            event.stopPropagation();
-            void openMedia(row.id, kind, label);
-          }}
-          disabled={isLoadingMedia}
-          title={label}
-          aria-label={label}
-          aria-busy={isLoadingMedia}
-          style={{ padding: 0, opacity: isLoadingMedia ? 0.55 : undefined, cursor: isLoadingMedia ? "wait" : undefined }}
-        >
-          {isLoadingMedia ? <LoaderCircle className={styles.spinner} size={17} /> : <ExternalLink size={17} />}
-        </button>
-      );
-    },
-    [loadingMediaKeys, openMedia],
-  );
-
   const columns = useMemo<AGGridColumn<FireLog>[]>(() => {
     const baseColumns: AGGridColumn<FireLog>[] = [
       {
@@ -244,12 +166,6 @@ export default function FireLogsPage() {
         minWidth: 120,
         valueGetter: ({ data }) => data?.detection_time,
         valueFormatter: ({ value }) => formatFireLogTime(String(value ?? "")),
-      },
-      {
-        field: "camera_id",
-        headerName: "دوربین",
-        minWidth: 155,
-        valueGetter: ({ data }) => (data ? (cameraById.get(data.camera_id) ? getCameraLabel(cameraById.get(data.camera_id)!) : `دوربین ${data.camera_id}`) : "—"),
       },
       {
         field: "hazard_type",
@@ -285,9 +201,6 @@ export default function FireLogsPage() {
         fieldType: "number",
         valueFormatter: ({ value }) => (typeof value === "number" ? `${(value * 100).toLocaleString("fa-IR", { maximumFractionDigits: 1 })}٪` : "—"),
       },
-      { field: "snapshot_url", headerName: "تصویر لحظه‌ای", width: 120, sortable: false, filter: false, cellRenderer: ({ data, value }) => mediaRenderer(data, "snapshot", String(value || ""), "مشاهده تصویر لحظه‌ای") },
-      { field: "thumbnail_url", headerName: "تصویر بندانگشتی", width: 125, sortable: false, filter: false, cellRenderer: ({ data, value }) => mediaRenderer(data, "snapshot", String(value || ""), "مشاهده تصویر بندانگشتی") },
-      { field: "video_url", headerName: "ویدیو", width: 95, sortable: false, filter: false, cellRenderer: ({ data, value }) => mediaRenderer(data, "video", String(value || ""), "مشاهده ویدیو") },
       { field: "created_at", headerName: "زمان ثبت", minWidth: 175, fieldType: "jalaliDate", valueFormatter: ({ value }) => formatFireLogDateTime(String(value ?? "")) },
       { field: "updated_at", headerName: "آخرین ویرایش", minWidth: 175, fieldType: "jalaliDate", valueFormatter: ({ value }) => formatFireLogDateTime(String(value ?? "")) },
     ];
@@ -310,7 +223,7 @@ export default function FireLogsPage() {
       });
     }
     return baseColumns;
-  }, [cameraById, canManage, handleDelete, mediaRenderer, openEdit]);
+  }, [canManage, handleDelete, openEdit]);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -360,25 +273,23 @@ export default function FireLogsPage() {
       return;
     }
 
-    const payload: FireLogPayload = {
+    const editablePayload: Omit<FireLogPayload, "snapshot_url" | "video_url"> = {
       detection_time: detectionIso,
       camera_id: cameraLogSourceKey(selectedCamera),
       hazard_type: hazardType,
       severity,
       fire_confidence,
       smoke_confidence,
-      snapshot_url: normalizeFireLogMediaUrl(form.get("snapshot_url")),
-      video_url: normalizeFireLogMediaUrl(form.get("video_url")),
     };
 
     setSubmitting(true);
     try {
       if (editing) {
-        const updated = await fireLogsApi.update(editing.id, payload);
+        const updated = await fireLogsApi.update(editing.id, editablePayload);
         setRows((current) => current.map((item) => (item.id === updated.id ? updated : item)));
         toastSuccess("لاگ حریق و دود با موفقیت ویرایش شد.", "ویرایش موفق");
       } else {
-        const created = await fireLogsApi.create(payload);
+        const created = await fireLogsApi.create({ ...editablePayload, snapshot_url: null, video_url: null });
         setRows((current) => [created, ...current]);
         toastSuccess("لاگ حریق و دود با موفقیت ثبت شد.", "ثبت موفق");
       }
@@ -391,6 +302,21 @@ export default function FireLogsPage() {
     }
   };
 
+  const editModalTitle = editing
+    ? buildEditModalTitle(
+        "لاگ حریق و دود",
+        [
+          [
+            FIRE_HAZARD_LABELS[editing.hazard_type],
+            cameraById.get(editing.camera_id) ? getCameraLabel(cameraById.get(editing.camera_id)!) : null,
+          ]
+            .filter(Boolean)
+            .join(" — "),
+        ],
+        editing.id,
+      )
+    : "ثبت لاگ حریق و دود";
+
   return (
     <Layout title="لاگ‌های تشخیص حریق و دود" subtitle="مشاهده و مدیریت رویدادهای حریق و دود ثبت‌شده توسط دوربین‌ها">
       <div className={styles.page}>
@@ -401,7 +327,7 @@ export default function FireLogsPage() {
             </span>
             <div>
               <h1>لاگ‌های تشخیص حریق و دود</h1>
-              <p>زمان تشخیص، دوربین، نوع خطر، شدت، میزان اطمینان و رسانه‌های رویداد</p>
+              <p>زمان تشخیص، دوربین، نوع خطر، شدت و میزان اطمینان رویداد</p>
             </div>
           </div>
           <div className={styles.heroActions}>
@@ -460,11 +386,15 @@ export default function FireLogsPage() {
         <ManagementModal
           key={editing?.id ?? "create"}
           open
-          title={editing ? "ویرایش لاگ حریق و دود" : "ثبت لاگ حریق و دود"}
+          title={editModalTitle}
           description={editing ? "اطلاعات رویداد انتخاب‌شده را اصلاح کنید." : "رویداد تشخیص را با تاریخ و ساعت محلی ثبت کنید."}
           submitLabel={editing ? "ذخیره تغییرات" : "ثبت رویداد"}
           submitting={submitting}
-          onClose={() => !submitting && setModalOpen(false)}
+          onClose={() => {
+            if (submitting) return;
+            setModalOpen(false);
+            setEditing(null);
+          }}
           onSubmit={handleSubmit}
           wide
         >
@@ -503,14 +433,6 @@ export default function FireLogsPage() {
                 <small>عدد بین صفر و یک؛ در جدول به درصد نمایش داده می‌شود.</small>
               </div>
             )}
-            <div className={styles.field}>
-              <label>آدرس تصویر لحظه‌ای</label>
-              <input name="snapshot_url" maxLength={512} defaultValue={editing?.snapshot_url ?? ""} dir="ltr" placeholder="/media/fire/snapshot.jpg" />
-            </div>
-            <div className={`${styles.field} ${styles.fieldFull}`}>
-              <label>آدرس ویدیو</label>
-              <input name="video_url" maxLength={512} defaultValue={editing?.video_url ?? ""} dir="ltr" placeholder="/media/fire/event.mp4" />
-            </div>
           </div>
         </ManagementModal>
       )}
