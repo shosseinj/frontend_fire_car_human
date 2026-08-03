@@ -21,8 +21,8 @@ type RequestType =
   | "overtime";
 
 type DraftInterval = MiddleAttendanceRequestInterval & {
-  startTime: string;
-  endTime: string;
+  requestType: RequestType;
+  description: string;
 };
 
 type Props = {
@@ -73,8 +73,7 @@ export default function MiddleAttendanceRequestForm({
   selectedIntervals,
   onCreated,
 }: Props) {
-  const [requestType, setRequestType] = useState<RequestType>("earned_leave");
-  const [description, setDescription] = useState("");
+  const [generalRequestType, setGeneralRequestType] = useState<RequestType>("earned_leave");
   const [drafts, setDrafts] = useState<DraftInterval[]>([]);
   const [submitting, setSubmitting] = useState(false);
 
@@ -83,11 +82,21 @@ export default function MiddleAttendanceRequestForm({
       selectedIntervals.map((interval) => {
         const existing = current.find((item) => item.rowNumber === interval.rowNumber);
         return existing
-          ? { ...interval, startTime: existing.startTime, endTime: existing.endTime }
-          : { ...interval };
+          ? {
+              ...interval,
+              startTime: existing.startTime,
+              endTime: existing.endTime,
+              requestType: existing.requestType,
+              description: existing.description,
+            }
+          : {
+              ...interval,
+              requestType: generalRequestType,
+              description: "",
+            };
       }),
     );
-  }, [selectedIntervals]);
+  }, [generalRequestType, selectedIntervals]);
 
   const validDraftCount = useMemo(
     () => drafts.filter((item) => item.isValid).length,
@@ -109,9 +118,34 @@ export default function MiddleAttendanceRequestForm({
     return "";
   }, [drafts]);
 
-  const updateDraft = (rowNumber: number, field: "startTime" | "endTime", value: string) => {
+  const applyGeneralRequestType = (value: RequestType) => {
+    setGeneralRequestType(value);
+    setDrafts((current) => current.map((item) => ({ ...item, requestType: value })));
+  };
+
+  const updateTime = (
+    rowNumber: number,
+    field: "startTime" | "endTime",
+    value: string,
+  ) => {
     setDrafts((current) =>
       current.map((item) => (item.rowNumber === rowNumber ? { ...item, [field]: value } : item)),
+    );
+  };
+
+  const updateRequestType = (rowNumber: number, value: RequestType) => {
+    setDrafts((current) =>
+      current.map((item) =>
+        item.rowNumber === rowNumber ? { ...item, requestType: value } : item,
+      ),
+    );
+  };
+
+  const updateDescription = (rowNumber: number, value: string) => {
+    setDrafts((current) =>
+      current.map((item) =>
+        item.rowNumber === rowNumber ? { ...item, description: value } : item,
+      ),
     );
   };
 
@@ -145,13 +179,13 @@ export default function MiddleAttendanceRequestForm({
       const payload = {
         personnel_id: personnelId,
         requests: drafts.map((item) => ({
-          request_type: requestType,
+          request_type: item.requestType,
           duration_type: "hourly" as const,
           start_date: date,
           end_date: date,
           start_time: item.startTime,
           end_time: item.endTime,
-          description: description.trim() || null,
+          description: item.description.trim() || null,
         })),
       };
 
@@ -170,7 +204,6 @@ export default function MiddleAttendanceRequestForm({
         `${Number.isFinite(count) ? count : drafts.length} درخواست با موفقیت ثبت شد.`,
         "ثبت موفق",
       );
-      setDescription("");
       setDrafts([]);
       await onCreated(Number.isFinite(count) ? count : drafts.length);
     } catch (error) {
@@ -184,6 +217,23 @@ export default function MiddleAttendanceRequestForm({
   const surface = isDark ? "rgba(30, 41, 59, 0.72)" : "rgba(248, 250, 252, 0.96)";
   const inputSurface = isDark ? "#111827" : "#ffffff";
   const muted = isDark ? "#94a3b8" : "#64748b";
+
+  const fieldLabelStyle = {
+    fontSize: "var(--app-font-size-xs)",
+    fontWeight: 800,
+  } as const;
+
+  const controlStyle = {
+    width: "100%",
+    minWidth: 0,
+    height: 38,
+    border: `1px solid ${border}`,
+    borderRadius: 9,
+    padding: "0 10px",
+    background: inputSurface,
+    color: "inherit",
+    fontFamily: "inherit",
+  } as const;
 
   return (
     <section
@@ -199,95 +249,116 @@ export default function MiddleAttendanceRequestForm({
         <div>
           <strong style={{ display: "block", fontSize: "0.9rem" }}>ثبت درخواست برای بازه‌های انتخاب‌شده</strong>
           <span style={{ color: muted, fontSize: "var(--app-font-size-xs)" }}>
-            {drafts.length} بازه انتخاب شده و {validDraftCount} بازه معتبر است. ساعت‌ها را بررسی یا اصلاح کنید.
+            {drafts.length} بازه انتخاب شده و {validDraftCount} بازه معتبر است. نوع درخواست، ساعت و توضیحات هر ردیف را می‌توانید جداگانه تغییر دهید.
           </span>
         </div>
-        <label style={{ display: "grid", gap: 5, minWidth: 210 }}>
-          <span style={{ fontSize: "var(--app-font-size-xs)", fontWeight: 800 }}>نوع درخواست</span>
+        <label style={{ display: "grid", gap: 5, minWidth: 240 }}>
+          <span style={fieldLabelStyle}>نوع درخواست عمومی (اعمال برای همه ردیف‌ها)</span>
           <select
-            value={requestType}
-            onChange={(event) => setRequestType(event.target.value as RequestType)}
+            value={generalRequestType}
+            onChange={(event) => applyGeneralRequestType(event.target.value as RequestType)}
             disabled={submitting}
-            style={{
-              height: 38,
-              border: `1px solid ${border}`,
-              borderRadius: 9,
-              padding: "0 10px",
-              background: inputSurface,
-              color: "inherit",
-              fontFamily: "inherit",
-            }}
+            style={controlStyle}
           >
             {REQUEST_TYPES.map((item) => (
               <option key={item.value} value={item.value}>{item.label}</option>
             ))}
           </select>
+          <small style={{ color: muted, lineHeight: 1.6 }}>
+            با تغییر این گزینه، نوع درخواست همه ردیف‌ها یکسان می‌شود؛ سپس می‌توانید هر ردیف را جداگانه اصلاح کنید.
+          </small>
         </label>
       </div>
 
       {drafts.length > 0 && (
-        <div style={{ display: "grid", gap: 8, marginTop: 12, maxHeight: 190, overflowY: "auto" }}>
+        <div style={{ display: "grid", gap: 10, marginTop: 12, maxHeight: 380, overflowY: "auto", paddingInlineEnd: 2 }}>
           {drafts.map((item) => (
             <div
               key={item.rowNumber}
               style={{
                 display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
-                gap: 8,
-                alignItems: "center",
-                padding: 9,
+                gap: 10,
+                padding: 11,
                 border: `1px solid ${border}`,
-                borderRadius: 9,
+                borderRadius: 10,
                 background: inputSurface,
               }}
             >
-              <strong>ردیف {item.rowNumber}</strong>
-              <input
-                type="time"
-                value={item.startTime}
-                onChange={(event) => updateDraft(item.rowNumber, "startTime", event.target.value)}
-                disabled={submitting}
-                dir="ltr"
-                aria-label={`زمان شروع ردیف ${item.rowNumber}`}
-                style={{ height: 36, border: `1px solid ${border}`, borderRadius: 8, padding: "0 8px", background: inputSurface, color: "inherit" }}
-              />
-              <input
-                type="time"
-                value={item.endTime}
-                onChange={(event) => updateDraft(item.rowNumber, "endTime", event.target.value)}
-                disabled={submitting}
-                dir="ltr"
-                aria-label={`زمان پایان ردیف ${item.rowNumber}`}
-                style={{ height: 36, border: `1px solid ${border}`, borderRadius: 8, padding: "0 8px", background: inputSurface, color: "inherit" }}
-              />
-              <span style={{ color: item.isValid ? (isDark ? "#86efac" : "#15803d") : (isDark ? "#fca5a5" : "#b91c1c"), fontSize: "var(--app-font-size-xs)", fontWeight: 800 }}>
-                {item.statusDisplay}
-              </span>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+                <strong>ردیف {item.rowNumber}</strong>
+                <span style={{ color: item.isValid ? (isDark ? "#86efac" : "#15803d") : (isDark ? "#fca5a5" : "#b91c1c"), fontSize: "var(--app-font-size-xs)", fontWeight: 800 }}>
+                  {item.statusDisplay}
+                </span>
+              </div>
+
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 9, alignItems: "end" }}>
+                <label style={{ display: "grid", gap: 5 }}>
+                  <span style={fieldLabelStyle}>نوع درخواست این ردیف</span>
+                  <select
+                    value={item.requestType}
+                    onChange={(event) => updateRequestType(item.rowNumber, event.target.value as RequestType)}
+                    disabled={submitting}
+                    style={controlStyle}
+                    aria-label={`نوع درخواست ردیف ${item.rowNumber}`}
+                  >
+                    {REQUEST_TYPES.map((requestType) => (
+                      <option key={requestType.value} value={requestType.value}>{requestType.label}</option>
+                    ))}
+                  </select>
+                </label>
+
+                <label style={{ display: "grid", gap: 5 }}>
+                  <span style={fieldLabelStyle}>زمان شروع</span>
+                  <input
+                    type="time"
+                    value={item.startTime}
+                    onChange={(event) => updateTime(item.rowNumber, "startTime", event.target.value)}
+                    disabled={submitting}
+                    dir="ltr"
+                    aria-label={`زمان شروع ردیف ${item.rowNumber}`}
+                    style={controlStyle}
+                  />
+                </label>
+
+                <label style={{ display: "grid", gap: 5 }}>
+                  <span style={fieldLabelStyle}>زمان پایان</span>
+                  <input
+                    type="time"
+                    value={item.endTime}
+                    onChange={(event) => updateTime(item.rowNumber, "endTime", event.target.value)}
+                    disabled={submitting}
+                    dir="ltr"
+                    aria-label={`زمان پایان ردیف ${item.rowNumber}`}
+                    style={controlStyle}
+                  />
+                </label>
+
+                <label style={{ display: "grid", gap: 5, gridColumn: "1 / -1" }}>
+                  <span style={fieldLabelStyle}>توضیحات این ردیف (اختیاری)</span>
+                  <textarea
+                    value={item.description}
+                    onChange={(event) => updateDescription(item.rowNumber, event.target.value)}
+                    disabled={submitting}
+                    rows={2}
+                    placeholder={`توضیح درخواست ردیف ${item.rowNumber}`}
+                    aria-label={`توضیحات ردیف ${item.rowNumber}`}
+                    style={{
+                      resize: "vertical",
+                      minHeight: 58,
+                      border: `1px solid ${border}`,
+                      borderRadius: 9,
+                      padding: 10,
+                      background: inputSurface,
+                      color: "inherit",
+                      fontFamily: "inherit",
+                    }}
+                  />
+                </label>
+              </div>
             </div>
           ))}
         </div>
       )}
-
-      <label style={{ display: "grid", gap: 5, marginTop: 12 }}>
-        <span style={{ fontSize: "var(--app-font-size-xs)", fontWeight: 800 }}>توضیحات (اختیاری)</span>
-        <textarea
-          value={description}
-          onChange={(event) => setDescription(event.target.value)}
-          disabled={submitting}
-          rows={2}
-          placeholder="توضیح درخواست برای بازه‌های انتخاب‌شده"
-          style={{
-            resize: "vertical",
-            minHeight: 64,
-            border: `1px solid ${border}`,
-            borderRadius: 9,
-            padding: 10,
-            background: inputSurface,
-            color: "inherit",
-            fontFamily: "inherit",
-          }}
-        />
-      </label>
 
       {validationError && drafts.length > 0 && (
         <div role="alert" style={{ marginTop: 10, color: isDark ? "#fca5a5" : "#b91c1c", fontSize: "var(--app-font-size-xs)", fontWeight: 800 }}>

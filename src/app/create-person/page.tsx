@@ -23,10 +23,6 @@ import {
   PERSONNEL_APPEND_IMAGE_FIELD,
   PERSONNEL_CREATE_IMAGE_FIELD,
 } from "../utils/personnelMultipart";
-import {
-  readOriginalShiftAssignment,
-  syncPersonnelShiftAssignment,
-} from "../utils/personnelShiftAssignments";
 
 const ImageModal = dynamic(() => import("../components/modals/ImageModal"), {
   ssr: false,
@@ -292,15 +288,9 @@ export default function CreatePersonPage() {
       const employeeType = String(formData.get("employee_type") ?? "employee").trim();
       const degree = String(formData.get("degree") ?? "").trim();
       const departmentId = parseNullableId(formData.get("department_id"));
-      const shiftId = parseNullableId(formData.get("shift_id"));
-      const shiftStartDate = String(formData.get("shift_start_date") ?? "").trim();
-      const shiftEndDate = String(formData.get("shift_end_date") ?? "").trim();
 
       if (!fname || !lname || !nationalCode) {
         throw new Error("فیلدهای نام، نام خانوادگی و کد ملی الزامی هستند");
-      }
-      if (shiftId !== null && (!shiftStartDate || !shiftEndDate)) {
-        throw new Error("تاریخ شروع و پایان تخصیص شیفت الزامی است");
       }
 
       const response = await authFetch(
@@ -324,14 +314,6 @@ export default function CreatePersonPage() {
           await readResponseError(response, `HTTP error! status: ${response.status}`),
         );
       }
-
-      await syncPersonnelShiftAssignment({
-        personnelId: editingPerson.id,
-        shiftId,
-        startDate: shiftStartDate,
-        endDate: shiftEndDate,
-        originalAssignment: readOriginalShiftAssignment(formData),
-      });
 
       setIsPersonModalOpen(false);
       setEditingPerson(null);
@@ -960,10 +942,6 @@ export default function CreatePersonPage() {
                 department_name: editingPerson.department_name || null,
                 created_at: editingPerson.created_at,
                 degree: editingPerson.degree || null,
-                shift_id: editingPerson.shift_id || null,
-                shift_name: editingPerson.shift_name || null,
-                shift_start_date: editingPerson.shift_start_date || null,
-                shift_end_date: editingPerson.shift_end_date || null,
               }
             : null
         }

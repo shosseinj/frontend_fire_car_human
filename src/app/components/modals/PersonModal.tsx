@@ -5,7 +5,6 @@
 
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { toastApiError, toastError } from "../../utils/alerts";
-import { buildEditModalTitle } from "../../utils/editModalTitle";
 import ComboBox from "../ui/ComboBox";
 import PersianDatePicker from "../ui/PersianDatePicker";
 import { URLs, buildUrl } from "../../config/urls";
@@ -145,14 +144,6 @@ type ShiftOption = {
   shift_name: string;
 };
 
-type ShiftAssignmentResponse = {
-  id: number;
-  personnel_id: number;
-  shift_id: number;
-  start_date: string;
-  end_date: string;
-};
-
 const normalizeJalaliForApi = (value: string): string =>
   value.trim().replace(/\//g, "-");
 
@@ -254,10 +245,6 @@ const PersonModal: React.FC<PersonModalProps> = ({
   const [shiftId, setShiftId] = useState<number | null>(null);
   const [shiftStartDate, setShiftStartDate] = useState("");
   const [shiftEndDate, setShiftEndDate] = useState("");
-  const [loadedShiftAssignment, setLoadedShiftAssignment] = useState<ShiftAssignmentResponse | null>(null);
-  const [isLoadingShiftAssignment, setIsLoadingShiftAssignment] = useState(false);
-  const loadedShiftAssignmentKeyRef = useRef<string | null>(null);
-  const userChangedShiftRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -941,10 +928,6 @@ const PersonModal: React.FC<PersonModalProps> = ({
 
   // ============ FORM SUBMISSIONS ============
   const validateShiftAssignment = () => {
-    if (isLoadingShiftAssignment) {
-      notifyError("اطلاعات تخصیص شیفت هنوز در حال بارگذاری است");
-      return false;
-    }
     if (shiftId === null) {
       if (shiftStartDate || shiftEndDate) {
         notifyError("برای تاریخ‌های تخصیص، ابتدا شیفت کاری را انتخاب کنید");
@@ -987,7 +970,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
         notifyError("کد ملی باید ۱۰ رقم باشد");
         return false;
       }
-      return validateShiftAssignment();
+      return true;
     }
 
     if (activeTab === "existing") {
@@ -1080,17 +1063,6 @@ const PersonModal: React.FC<PersonModalProps> = ({
           "department_id",
           departmentId !== null ? departmentId.toString() : "",
         );
-        formData.append("shift_id", shiftId !== null ? shiftId.toString() : "");
-        if (shiftId !== null) {
-          formData.append("shift_start_date", normalizeJalaliForApi(shiftStartDate));
-          formData.append("shift_end_date", normalizeJalaliForApi(shiftEndDate));
-        }
-        if (loadedShiftAssignment) {
-          formData.append("_original_shift_assignment_id", String(loadedShiftAssignment.id));
-          formData.append("_original_shift_id", String(loadedShiftAssignment.shift_id));
-          formData.append("_original_shift_start_date", loadedShiftAssignment.start_date);
-          formData.append("_original_shift_end_date", loadedShiftAssignment.end_date);
-        }
 
         // ❌ Remove this line if it exists (using 'department' string)
         // if (department) formData.append("department", department);
@@ -1327,10 +1299,6 @@ const PersonModal: React.FC<PersonModalProps> = ({
     setShiftId(null);
     setShiftStartDate("");
     setShiftEndDate("");
-    setLoadedShiftAssignment(null);
-    setIsLoadingShiftAssignment(false);
-    loadedShiftAssignmentKeyRef.current = null;
-    userChangedShiftRef.current = false;
     setDepartmentId(null);
   };
 
@@ -1461,13 +1429,9 @@ const PersonModal: React.FC<PersonModalProps> = ({
       setNationalCode(initialData.national_code || "");
       setDegree(initialData.degree || "");
       setDepartmentId(initialData.department_id ?? null);
-      setShiftId(initialData.shift_id ?? null);
-      setShiftStartDate(initialData.shift_start_date || "");
-      setShiftEndDate(initialData.shift_end_date || "");
-      setLoadedShiftAssignment(null);
-      setIsLoadingShiftAssignment(false);
-      loadedShiftAssignmentKeyRef.current = null;
-      userChangedShiftRef.current = false;
+      setShiftId(null);
+      setShiftStartDate("");
+      setShiftEndDate("");
       setActiveTab("new");
     } else if (mode === "create" && !isLogMode && !isAddImagesOnly) {
       resetNormalForm();
@@ -1482,7 +1446,6 @@ const PersonModal: React.FC<PersonModalProps> = ({
     const requestedDepartmentName = normalizeRelationName(
       initialData.department_name,
     );
-    const requestedShiftName = normalizeRelationName(initialData.shift_name);
 
     const resolvedDepartmentId =
       initialData.department_id ??
@@ -1492,77 +1455,8 @@ const PersonModal: React.FC<PersonModalProps> = ({
       )?.id ??
       null;
 
-    const resolvedShiftId =
-      initialData.shift_id ??
-      shifts.find(
-        (item) => normalizeRelationName(item.shift_name) === requestedShiftName,
-      )?.id ??
-      null;
-
     setDepartmentId(resolvedDepartmentId);
-    setShiftId(resolvedShiftId);
-  }, [mode, initialData, isLogMode, isAddImagesOnly, departments, shifts]);
-
-  useEffect(() => {
-    if (
-      !isOpen ||
-      mode !== "edit" ||
-      !initialData?.id ||
-      shiftId === null ||
-      isLogMode ||
-      isAddImagesOnly ||
-      userChangedShiftRef.current
-    ) {
-      return;
-    }
-
-    const loadKey = `${initialData.id}:${shiftId}`;
-    if (loadedShiftAssignmentKeyRef.current === loadKey) return;
-    loadedShiftAssignmentKeyRef.current = loadKey;
-    setIsLoadingShiftAssignment(true);
-
-    let cancelled = false;
-    const loadAssignment = async () => {
-      try {
-        const response = await authFetch(
-          `${URLs.fastapi.shifts}/${shiftId}/personnel/${initialData.id}/assignments`,
-          { cache: "no-store" },
-        );
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const payload: unknown = await response.json();
-        if (!Array.isArray(payload)) return;
-        const assignments = payload
-          .filter((item): item is ShiftAssignmentResponse =>
-            Boolean(
-              item &&
-                typeof item === "object" &&
-                typeof (item as ShiftAssignmentResponse).id === "number" &&
-                typeof (item as ShiftAssignmentResponse).start_date === "string" &&
-                typeof (item as ShiftAssignmentResponse).end_date === "string",
-            ),
-          )
-          .sort((a, b) => b.end_date.localeCompare(a.end_date));
-        const current = assignments[0] ?? null;
-        if (cancelled || userChangedShiftRef.current) return;
-        setLoadedShiftAssignment(current);
-        if (current) {
-          setShiftStartDate(current.start_date);
-          setShiftEndDate(current.end_date);
-        }
-      } catch (requestError) {
-        loadedShiftAssignmentKeyRef.current = null;
-        console.error("Error fetching personnel shift assignment:", requestError);
-        toastError("خطا در دریافت تاریخ‌های تخصیص شیفت", "خطا");
-      } finally {
-        if (!cancelled) setIsLoadingShiftAssignment(false);
-      }
-    };
-
-    void loadAssignment();
-    return () => {
-      cancelled = true;
-    };
-  }, [isOpen, mode, initialData, shiftId, isLogMode, isAddImagesOnly]);
+  }, [mode, initialData, isLogMode, isAddImagesOnly, departments]);
 
   useEffect(() => {
     if (
@@ -1598,7 +1492,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
 
   useEffect(() => {
     if (isOpen && !isAddImagesOnly) {
-      // Fetch shifts for the regular create/edit form.
+      // Shift assignment is available only while creating personnel.
       const fetchShifts = async () => {
         setIsLoadingShifts(true);
         try {
@@ -1665,10 +1559,10 @@ const PersonModal: React.FC<PersonModalProps> = ({
         }
       };
 
-      if (!isLogMode) fetchShifts();
+      if (!isLogMode && mode === "create") fetchShifts();
       fetchDepartments();
     }
-  }, [isOpen, isLogMode, isAddImagesOnly]);
+  }, [isOpen, isLogMode, isAddImagesOnly, mode]);
 
   const departmentComboOptions = [
     {
@@ -1950,17 +1844,14 @@ const PersonModal: React.FC<PersonModalProps> = ({
               onChange={(value) => {
                 const nextShiftId = value === 0 ? null : value;
                 if (nextShiftId !== (values.shiftValue ?? null)) {
-                  userChangedShiftRef.current = true;
                   setters.setShiftStartDateValue?.("");
                   setters.setShiftEndDateValue?.("");
                 }
                 setters.setShiftValue?.(nextShiftId);
               }}
-              placeholder={
-                isLoadingShifts || isLoadingShiftAssignment ? "در حال بارگذاری..." : "انتخاب شیفت"
-              }
-              disabled={isSubmitting || isLoadingShifts || isLoadingShiftAssignment}
-              loading={isLoadingShifts || isLoadingShiftAssignment}
+              placeholder={isLoadingShifts ? "در حال بارگذاری..." : "انتخاب شیفت"}
+              disabled={isSubmitting || isLoadingShifts}
+              loading={isLoadingShifts}
               icon="⏱️"
             />
           </div>
@@ -1973,7 +1864,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
               value={values.shiftStartDateValue ?? ""}
               onChange={setters.setShiftStartDateValue}
               placeholder="انتخاب تاریخ شروع"
-              disabled={isSubmitting || isLoadingShiftAssignment}
+              disabled={isSubmitting}
             />
           </div>
         )}
@@ -1985,7 +1876,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
               value={values.shiftEndDateValue ?? ""}
               onChange={setters.setShiftEndDateValue}
               placeholder="انتخاب تاریخ پایان"
-              disabled={isSubmitting || isLoadingShiftAssignment}
+              disabled={isSubmitting}
             />
           </div>
         )}
@@ -2327,8 +2218,8 @@ const PersonModal: React.FC<PersonModalProps> = ({
         >
           {renderHeader(
             "ویرایش پرسنل",
-            buildEditModalTitle("اطلاعات", [`${initialData?.fname ?? ""} ${initialData?.lname ?? ""}`], initialData?.id),
-            "اطلاعات فردی، محل خدمت و شیفت کاری را به‌روزرسانی کنید.",
+            "ویرایش اطلاعات شخص",
+            "اطلاعات فردی و محل خدمت را به‌روزرسانی کنید. مدیریت شیفت‌ها از دکمه جزئیات شیفت در جدول انجام می‌شود.",
             "person-edit-title",
           )}
 
@@ -2343,9 +2234,6 @@ const PersonModal: React.FC<PersonModalProps> = ({
                   degreeValue: degree,
                   typeValue: employeeType,
                   departmentValue: departmentId,
-                  shiftValue: shiftId,
-                  shiftStartDateValue: shiftStartDate,
-                  shiftEndDateValue: shiftEndDate,
                 },
                 {
                   setFirstName: setFname,
@@ -2354,11 +2242,8 @@ const PersonModal: React.FC<PersonModalProps> = ({
                   setDegreeValue: setDegree,
                   setTypeValue: setEmployeeType,
                   setDepartmentValue: setDepartmentId,
-                  setShiftValue: setShiftId,
-                  setShiftStartDateValue: setShiftStartDate,
-                  setShiftEndDateValue: setShiftEndDate,
                 },
-                { showShift: true },
+                { showShift: false },
               )}
             </div>
 

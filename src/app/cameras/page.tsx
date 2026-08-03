@@ -23,7 +23,6 @@ import { fetchCameraRecords } from "../services/cameraApi";
 import { parseStaticVideoResponse, parseStaticVideoResponseList, staticVideoFilename, staticVideoMediaUrl, type StaticVideoResponse } from "../types/staticVideo";
 import {
   createProcessingSourceTaskConfig,
-  deleteProcessingSource,
   fetchProcessingSources,
   updateProcessingSourceTaskConfig,
 } from "../task-management/lib/taskManagementApi";
@@ -41,6 +40,7 @@ const sourceTypeLabel = (value: unknown): string => (value === "rtsp" ? "RTSP" :
 
 const staticVideoStatusLabel = (value: unknown): string => {
   switch (value) {
+    case "uploaded": return "آپلود شده";
     case "queued": return "در صف پردازش";
     case "processing": return "در حال پردازش";
     case "completed": return "تکمیل‌شده";
@@ -472,25 +472,12 @@ export default function CamerasPage() {
       } catch (error) {
         warnings.push(error instanceof Error ? error.message : "ایجاد source پردازشی ویدیو ناموفق بود");
       }
-    } else {
-      try {
-        // Unlike camera creation, the current static-video upload endpoint
-        // auto-registers a source. When the optional AI tab is untouched,
-        // remove only that source so the uploaded video remains available.
-        const registered = await waitForRegisteredStaticVideoSource(createdVideo);
-        if (registered.source) {
-          const registeredSourceId = registered.source.id;
-          await deleteProcessingSource(registered.source);
-          setProcessingSources(
-            registered.sources.filter((source) => source.id !== registeredSourceId),
-          );
-        } else {
-          setProcessingSources(registered.sources);
-        }
-      } catch (error) {
-        warnings.push(error instanceof Error ? error.message : "حذف source خودکار ویدیو ناموفق بود");
-      }
     }
+
+    // app(31) keeps a newly uploaded static video in the `uploaded` state.
+    // It must only be moved to `queued` by creating a processing source/task.
+    // Therefore, when no AI task is selected, do not create, discover, update,
+    // or delete a source; leave the uploaded video record untouched.
 
     setStaticVideoModalOpen(false);
     setActiveTable("static-videos");

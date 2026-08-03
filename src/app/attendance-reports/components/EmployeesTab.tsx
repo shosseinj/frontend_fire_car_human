@@ -21,10 +21,6 @@ import {
   PERSONNEL_APPEND_IMAGE_FIELD,
   PERSONNEL_CREATE_IMAGE_FIELD,
 } from "../../utils/personnelMultipart";
-import {
-  readOriginalShiftAssignment,
-  syncPersonnelShiftAssignment,
-} from "../../utils/personnelShiftAssignments";
 
 const ImageModal = dynamic(() => import("../../components/modals/ImageModal"), {
   ssr: false,
@@ -36,6 +32,10 @@ const ImportModal = dynamic(() => import("../../components/modals/ImportModal"),
 const PersonModal = dynamic(() => import("../../components/modals/PersonModal"), {
   ssr: false,
 });
+const PersonnelShiftAssignmentsModal = dynamic(
+  () => import("../../components/modals/PersonnelShiftAssignmentsModal"),
+  { ssr: false },
+);
 
 // Types
 type Personnel = {
@@ -184,6 +184,7 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
   const [isImageModalOpen, setIsImageModalOpen] = useState(false);
   const [selectedPersonnel, setSelectedPersonnel] = useState<PersonnelWithImages | null>(null);
   const [editingPerson, setEditingPerson] = useState<Personnel | null>(null);
+  const [shiftDetailsPerson, setShiftDetailsPerson] = useState<Personnel | null>(null);
   const [modalMode, setModalMode] = useState<"create" | "edit">("create");
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
 
@@ -296,19 +297,10 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
       const employee_type = formData.get("employee_type") as string;
       const degree = String(formData.get("degree") ?? "").trim();
       const departmentId = parseNullableId(formData.get("department_id"));
-      const shiftId = parseNullableId(formData.get("shift_id"));
-      const shiftStartDate = String(formData.get("shift_start_date") ?? "").trim();
-      const shiftEndDate = String(formData.get("shift_end_date") ?? "").trim();
 
       if (!fname || !lname || !national_code) {
         throw new Error("فیلدهای نام، نام خانوادگی و کد ملی الزامی هستند");
       }
-
-      if (shiftId !== null && (!shiftStartDate || !shiftEndDate)) {
-        throw new Error("تاریخ شروع و پایان تخصیص شیفت الزامی است");
-      }
-
-      const originalShiftAssignment = readOriginalShiftAssignment(formData);
 
       const payload: PersonnelUpdatePayload = {
         fname,
@@ -327,14 +319,6 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
       if (!response.ok) {
         throw new Error(await readResponseError(response, `HTTP error! status: ${response.status}`));
       }
-
-      await syncPersonnelShiftAssignment({
-        personnelId: editingPerson.id,
-        shiftId,
-        startDate: shiftStartDate,
-        endDate: shiftEndDate,
-        originalAssignment: originalShiftAssignment,
-      });
 
       showSuccess("شخص با موفقیت به‌روزرسانی شد!");
       setIsPersonModalOpen(false);
@@ -444,6 +428,10 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
     [fetchPersonnelWithImages],
   );
 
+  const openShiftDetailsModal = useCallback((person: Personnel) => {
+    setShiftDetailsPerson(person);
+  }, []);
+
   const openDeletePersonnelConfirm = (person: Personnel) => {
     setDeleteConfirm({
       show: true,
@@ -540,6 +528,46 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
         valueGetter: (params: ValueGetterParams<Personnel>) => params.data?.shift_name || "—",
       },
       {
+        field: "shift_id",
+        headerName: "جزئیات شیفت",
+        width: 150,
+        filter: false,
+        sortable: false,
+        cellRenderer: (params: ICellRendererParams<Personnel>) => {
+          const person = params.data;
+          if (!person) return null;
+          return (
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                height: "100%",
+              }}
+            >
+              <button
+                type="button"
+                className="personnel-shifts-btn"
+                data-person-id={person.id}
+                style={{
+                  background: "rgba(14, 165, 233, 0.14)",
+                  border: "1px solid rgba(14, 165, 233, 0.28)",
+                  borderRadius: "7px",
+                  padding: "5px 9px",
+                  color: isDark ? "#7dd3fc" : "#0369a1",
+                  cursor: "pointer",
+                  fontSize: "var(--app-font-size-sm)",
+                  fontWeight: 700,
+                  whiteSpace: "nowrap",
+                }}
+              >
+                🕒 جزئیات شیفت
+              </button>
+            </div>
+          );
+        },
+      },
+      {
         field: "images",
         headerName: "تصاویر",
         width: 100,
@@ -613,7 +641,7 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
         },
       },
     ],
-    [],
+    [isDark],
   );
 
   // Event delegation
@@ -638,6 +666,15 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
         }
       }
 
+      const shiftDetailsButton = target.closest<HTMLButtonElement>(".personnel-shifts-btn");
+      if (shiftDetailsButton) {
+        const personId = shiftDetailsButton.getAttribute("data-person-id");
+        if (personId) {
+          const person = personnelById.get(Number(personId));
+          if (person) openShiftDetailsModal(person);
+        }
+      }
+
       if (target.classList.contains("images-btn")) {
         const personId = target.getAttribute("data-person-id");
         if (personId) {
@@ -649,7 +686,7 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
 
     document.addEventListener("click", handleGridClick);
     return () => document.removeEventListener("click", handleGridClick);
-  }, [personnelById, openImagesModal]);
+  }, [personnelById, openImagesModal, openShiftDetailsModal]);
 
   // ─── Content (بدون Layout) ──────────────────────────────────────
   const content = (
@@ -876,15 +913,24 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
                 department_id: editingPerson.department_id,
                 department_name: editingPerson.department_name || null,
                 created_at: editingPerson.created_at,
-                shift_id: editingPerson.shift_id,
-                shift_name: editingPerson.shift_name || null,
-                shift_start_date: editingPerson.shift_start_date || null,
-                shift_end_date: editingPerson.shift_end_date || null,
                 degree: editingPerson.degree || null,
               }
             : null
         }
       />
+      )}
+
+      {shiftDetailsPerson && (
+        <PersonnelShiftAssignmentsModal
+          isOpen
+          personnel={{
+            id: shiftDetailsPerson.id,
+            fname: shiftDetailsPerson.fname,
+            lname: shiftDetailsPerson.lname,
+            national_code: shiftDetailsPerson.national_code,
+          }}
+          onClose={() => setShiftDetailsPerson(null)}
+        />
       )}
 
       {selectedPersonnel && (

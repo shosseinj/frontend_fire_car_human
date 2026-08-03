@@ -1,4 +1,4 @@
-export type StaticVideoProcessingStatus = "queued" | "processing" | "completed" | "failed";
+export type StaticVideoProcessingStatus = "uploaded" | "queued" | "processing" | "completed" | "failed";
 
 export interface StaticVideoResponse {
   id: number;
@@ -16,6 +16,7 @@ export interface StaticVideoResponse {
 }
 
 const STATIC_VIDEO_PROCESSING_STATUSES = new Set<StaticVideoProcessingStatus>([
+  "uploaded",
   "queued",
   "processing",
   "completed",
@@ -43,7 +44,7 @@ const readProcessingStatus = (value: unknown): StaticVideoProcessingStatus =>
   typeof value === "string"
     && STATIC_VIDEO_PROCESSING_STATUSES.has(value as StaticVideoProcessingStatus)
     ? value as StaticVideoProcessingStatus
-    : "queued";
+    : "uploaded";
 
 export const parseStaticVideoResponse = (value: unknown): StaticVideoResponse | null => {
   if (!isRecord(value)) return null;
