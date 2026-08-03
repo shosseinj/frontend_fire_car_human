@@ -5,7 +5,7 @@ const trimTrailingSlash = (value: string) => value.replace(/\/+$/, "");
 
 const readPublicEnv = (value: string | undefined, fallback: string) => trimTrailingSlash(value && value.trim() ? value : fallback);
 
-const defaultFastApiBase = readPublicEnv(process.env.NEXT_PUBLIC_FASTAPI_BASE_URL, "http://192.168.10.1:9999/");
+const defaultFastApiBase = readPublicEnv(process.env.NEXT_PUBLIC_FASTAPI_BASE_URL, "http://127.0.0.1:9999/");
 const defaultDjangoBase = readPublicEnv(process.env.NEXT_PUBLIC_DJANGO_BASE_URL, defaultFastApiBase);
 const normalizeWebSocketBase = (value: string) => value.replace(/^https:/i, "wss:").replace(/^http:/i, "ws:");
 const defaultWebSocketBase = normalizeWebSocketBase(readPublicEnv(process.env.NEXT_PUBLIC_WS_BASE_URL, defaultFastApiBase));
@@ -59,6 +59,10 @@ export const URLs = {
     cameraEffectiveSettings: (sourceUri: string) => `${BASE_URLS.FASTAPI}/api/v1/sources/${encodeURIComponent(sourceUri)}`,
     sources: `${BASE_URLS.FASTAPI}/api/v1/sources`,
     sourcePreviewConfig: `${BASE_URLS.FASTAPI}/api/v1/sources/preview-config`,
+    broadcastGpuSources: `${BASE_URLS.FASTAPI}/api/v1/broadcast-gpu/sources`,
+    liveBranchAcquire: (profile: "wall" | "fullscreen") => `${BASE_URLS.FASTAPI}/api/v1/live-branch/${profile}/acquire`,
+    liveBranchHeartbeat: (profile: "wall" | "fullscreen") => `${BASE_URLS.FASTAPI}/api/v1/live-branch/${profile}/heartbeat`,
+    liveBranchRelease: (profile: "wall" | "fullscreen") => `${BASE_URLS.FASTAPI}/api/v1/live-branch/${profile}/release`,
     sourceBySourceUri: (sourceUri: string) => `${BASE_URLS.FASTAPI}/api/v1/sources/${encodeURIComponent(sourceUri)}`,
     sourceById: (sourceId: string | number) => `${BASE_URLS.FASTAPI}/api/v1/sources/${encodeURIComponent(String(sourceId))}`,
     enableSourceById: (sourceId: string | number) => `${BASE_URLS.FASTAPI}/api/v1/sources/${encodeURIComponent(String(sourceId))}/enable`,

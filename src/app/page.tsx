@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import PersonPanel from "./components/panels/PersonPanel";
-import VideoPlayer from "./components/video/VideoPlayer";
+import NormalVideoPlayer from "./components/video/NormalVideoPlayer";
 import Layout from "./components/layout/Layout";
 import { useDetections, type DetectionPerson } from "./components/hooks/useDetections";
 import {
@@ -26,7 +26,7 @@ import {
   updateLogPerson,
 } from "./utils/logReclassification";
 import { matchLogPersonToPersonnel } from "./utils/logPersonSelection";
-import { fetchSourceVideoRecords } from "./services/sourceVideoApi";
+import { fetchBroadcastGpuSources } from "./services/liveBranchApi";
 import styles from "./Dashboard.module.css";
 import modalStyles from "./components/modals/AppModal.module.css";
 
@@ -101,23 +101,25 @@ export default function Home() {
     try {
       setIsLoadingCameras(true);
       setCameraError(null);
-      const data = (await fetchSourceVideoRecords({ cache: "no-store" })).filter(
-        (source) => source.enabled,
-      );
-      if (data.length > 0) {
-        const selectorCameras = data.map((source) => ({
-          id: String(source.id),
-          wsId: source.source_id,
-          name: source.name || `منبع ${source.id}`,
-          location:
-            source.tasks.length > 0
-              ? source.tasks.join("، ")
-              : `${source.frame_width}×${source.frame_height}`,
+      const result = await fetchBroadcastGpuSources();
+      if (!result.enabled) {
+        setCameraError("قابلیت پخش ویدیوی عادی در سرور فعال نیست");
+        setCameras([]);
+        setIsLoadingStorage(false);
+        return;
+      }
+
+      if (result.sources.length > 0) {
+        const selectorCameras = result.sources.map((source) => ({
+          id: source.source_id,
+          wsId: source.source_uri,
+          name: source.name,
+          location: `ویدیوی عادی بدون پردازش · ${source.frame_width || "--"}×${source.frame_height || "--"}`,
         }));
         setCameras(selectorCameras);
         loadSavedSelections(selectorCameras);
       } else {
-        setCameraError("هیچ منبع ویدیویی فعالی یافت نشد");
+        setCameraError("هیچ منبع ویدیویی عادی فعالی یافت نشد");
         setCameras([]);
         setIsLoadingStorage(false);
       }
@@ -332,7 +334,7 @@ export default function Home() {
   } as CSSProperties;
 
   return (
-    <Layout title="🧠 هوش مصنوعی نیکان" subtitle="پایش زنده تشخیص‌های قطعی، احتمالی و ناشناس" showHeader showFooter>
+    <Layout title="🧠 هوش مصنوعی نیکان" subtitle="نمایش زنده ویدیوهای عادی بدون پردازش در کنار تشخیص‌ها" showHeader showFooter>
       <div className={styles.dashboard} style={dashboardVariables}>
         <aside className={`${styles.sideRail} ${styles.knownRail}`} onDragOver={(event) => dragState && event.preventDefault()} onDrop={(event) => handleDrop(event, "left")}>
           {isKnownPanelVisible ? (
@@ -419,19 +421,19 @@ export default function Home() {
                   <div className={`${styles.cameraRail} ${styles.leftCameraRail}`} aria-label="پیش‌نمایش دوربین‌های سمت چپ">
                     {leftPreviewCameras.map((camera) => (
                       <div className={styles.cameraTile} key={camera.id}>
-                        <VideoPlayer cameraId={camera.wsId} title={camera.name} compact onClick={() => setSpotlightCameraId(camera.id)} />
+                        <NormalVideoPlayer sourceUri={camera.wsId} title={camera.name} compact onClick={() => setSpotlightCameraId(camera.id)} />
                       </div>
                     ))}
                   </div>
                 )}
                 <div className={styles.spotlight}>
-                  <VideoPlayer cameraId={spotlightCamera.wsId} title={`${spotlightCamera.name} - ${spotlightCamera.location}`} isSpotlight />
+                  <NormalVideoPlayer sourceUri={spotlightCamera.wsId} title={`${spotlightCamera.name} - ${spotlightCamera.location}`} isSpotlight />
                 </div>
                 {hasRightPreviewCameras && (
                   <div className={`${styles.cameraRail} ${styles.rightCameraRail}`} aria-label="پیش‌نمایش دوربین‌های سمت راست">
                     {rightPreviewCameras.map((camera) => (
                       <div className={styles.cameraTile} key={camera.id}>
-                        <VideoPlayer cameraId={camera.wsId} title={camera.name} compact onClick={() => setSpotlightCameraId(camera.id)} />
+                        <NormalVideoPlayer sourceUri={camera.wsId} title={camera.name} compact onClick={() => setSpotlightCameraId(camera.id)} />
                       </div>
                     ))}
                   </div>
@@ -439,7 +441,7 @@ export default function Home() {
               </div>
             ) : spotlightCamera ? (
               <div className={styles.singleCameraStage}>
-                <VideoPlayer cameraId={spotlightCamera.wsId} title={`${spotlightCamera.name} - ${spotlightCamera.location}`} isSpotlight />
+                <NormalVideoPlayer sourceUri={spotlightCamera.wsId} title={`${spotlightCamera.name} - ${spotlightCamera.location}`} isSpotlight />
               </div>
             ) : null}
 

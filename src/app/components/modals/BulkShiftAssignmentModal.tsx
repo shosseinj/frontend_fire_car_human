@@ -51,11 +51,19 @@ type PersonnelOption = {
   selected?: boolean;
 };
 
+type BulkShiftAssignmentFailedRecord = {
+  personnel_id?: number | null;
+  national_code?: string | null;
+  reason: string;
+};
+
 type BulkShiftAssignmentResponse = {
   shift_id: number;
   start_date: string;
   end_date: string;
+  skip_failed_records: boolean;
   assigned_count: number;
+  failed_count: number;
   assignments: Array<{
     id: number;
     personnel_id: number;
@@ -63,6 +71,12 @@ type BulkShiftAssignmentResponse = {
     start_date: string;
     end_date: string;
   }>;
+  failed_records: BulkShiftAssignmentFailedRecord[];
+};
+
+type BulkShiftAssignmentResultRow = BulkShiftAssignmentFailedRecord & {
+  rowNumber: number;
+  fullName: string;
 };
 
 const PAGE_SIZE = 1000;
@@ -74,6 +88,17 @@ const normalizeJalaliDate = (value: string): string =>
 const formatClock = (value: string | null | undefined): string => {
   if (!value) return "—";
   return value.slice(0, 5);
+};
+
+const formatFailureReason = (reason: string): string => {
+  switch (reason) {
+    case "personnel_not_found":
+      return "پرسنل یافت نشد";
+    case "date_overlap":
+      return "بازه تاریخ با شیفت ثبت‌شده دیگری هم‌پوشانی دارد";
+    default:
+      return reason.trim() || "خطای نامشخص";
+  }
 };
 
 const readApiError = async (
@@ -129,9 +154,12 @@ export default function BulkShiftAssignmentModal({
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
+  const [skipFailedRecords, setSkipFailedRecords] = useState(false);
   const [selectedPersonnelIds, setSelectedPersonnelIds] = useState<Set<number>>(
     () => new Set(),
   );
+  const [assignmentResult, setAssignmentResult] =
+    useState<BulkShiftAssignmentResponse | null>(null);
 
   const [loadingInitialData, setLoadingInitialData] = useState(false);
   const [loadingSectionPersonnel, setLoadingSectionPersonnel] = useState(false);
@@ -277,7 +305,9 @@ export default function BulkShiftAssignmentModal({
     setStartDate("");
     setEndDate("");
     setSearchTerm("");
+    setSkipFailedRecords(false);
     setSelectedPersonnelIds(new Set());
+    setAssignmentResult(null);
     setSectionPersonnel({});
     setError("");
     void fetchInitialData();
@@ -540,6 +570,7 @@ export default function BulkShiftAssignmentModal({
           start_date: normalizedStartDate,
           end_date: normalizedEndDate,
           personnel_ids: [...selectedPersonnelIds],
+          skip_failed_records: skipFailedRecords,
         }),
       });
 
@@ -550,12 +581,31 @@ export default function BulkShiftAssignmentModal({
       }
 
       const payload = (await response.json()) as BulkShiftAssignmentResponse;
-      const assignedCount = Number(payload.assigned_count) || selectedPersonnelIds.size;
-      toastSuccess(
-        `شیفت برای ${assignedCount.toLocaleString("fa-IR")} پرسنل ثبت شد`,
-      );
-      await onAssigned?.();
-      onClose();
+      const assignedCount = Number(payload.assigned_count) || 0;
+      const failedCount = Number(payload.failed_count) || 0;
+
+      if (assignedCount > 0) {
+        toastSuccess(
+          `شیفت برای ${assignedCount.toLocaleString("fa-IR")} پرسنل ثبت شد`,
+        );
+        await onAssigned?.();
+      }
+
+      if (failedCount > 0) {
+        toastError(
+          `${failedCount.toLocaleString("fa-IR")} مورد به‌دلیل خطا ثبت نشد`,
+          "نتیجه تخصیص گروهی",
+        );
+      }
+
+      setAssignmentResult({
+        ...payload,
+        assigned_count: assignedCount,
+        failed_count: failedCount,
+        failed_records: Array.isArray(payload.failed_records)
+          ? payload.failed_records
+          : [],
+      });
     } catch (requestError) {
       const message =
         requestError instanceof Error
@@ -568,7 +618,271 @@ export default function BulkShiftAssignmentModal({
     }
   };
 
+  const resultRows = useMemo<BulkShiftAssignmentResultRow[]>(() => {
+    if (!assignmentResult) return [];
+
+    const personnelById = new Map(
+      allPersonnel.map((person) => [person.id, person] as const),
+    );
+    const personnelByNationalCode = new Map(
+      allPersonnel.map((person) => [person.national_code, person] as const),
+    );
+
+    return assignmentResult.failed_records.map((failedRecord, index) => {
+      const person =
+        (typeof failedRecord.personnel_id === "number"
+          ? personnelById.get(failedRecord.personnel_id)
+          : undefined) ??
+        (failedRecord.national_code
+          ? personnelByNationalCode.get(failedRecord.national_code)
+          : undefined);
+
+      return {
+        ...failedRecord,
+        rowNumber: index + 1,
+        fullName: person
+          ? `${person.fname} ${person.lname}`.trim()
+          : "—",
+      };
+    });
+  }, [allPersonnel, assignmentResult]);
+
   if (!isOpen) return null;
+
+  if (assignmentResult) {
+    const selectedCount =
+      assignmentResult.assigned_count + assignmentResult.failed_count;
+
+    return (
+      <div
+        className={styles.overlay}
+        role="presentation"
+        onMouseDown={onClose}
+        style={{ padding: "clamp(8px, 1.2vw, 18px)" }}
+      >
+        <section
+          className={`${styles.modalCard} ${styles.modalExtraLarge} app-modal-card`}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="bulk-shift-assignment-result-title"
+          onMouseDown={(event) => event.stopPropagation()}
+          style={{
+            width: "min(96vw, 1120px)",
+            maxWidth: "96vw",
+            maxHeight: "92dvh",
+            display: "flex",
+            flexDirection: "column",
+            overflow: "hidden",
+          }}
+        >
+          <header className={styles.header} style={{ flex: "0 0 auto" }}>
+            <div className={styles.headerCopy}>
+              <span className={styles.eyebrow}>نتیجه عملیات</span>
+              <h2
+                id="bulk-shift-assignment-result-title"
+                className={styles.title}
+              >
+                نتیجه تخصیص گروهی شیفت
+              </h2>
+              <p className={styles.description}>
+                نتیجه ثبت شیفت برای پرسنل انتخاب‌شده و جزئیات موارد ناموفق را بررسی کنید.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              className={styles.closeButton}
+              onClick={onClose}
+              aria-label="بستن"
+            >
+              ×
+            </button>
+          </header>
+
+          <div
+            className={styles.body}
+            style={{
+              flex: "1 1 auto",
+              minHeight: 0,
+              overflow: "auto",
+              display: "flex",
+              flexDirection: "column",
+              gap: "16px",
+              padding: "clamp(14px, 1.7vw, 24px)",
+            }}
+          >
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))",
+                gap: "12px",
+              }}
+            >
+              {[
+                ["تعداد انتخاب‌شده", selectedCount],
+                ["ثبت موفق", assignmentResult.assigned_count],
+                ["ثبت ناموفق", assignmentResult.failed_count],
+              ].map(([label, value]) => (
+                <div
+                  key={String(label)}
+                  style={{
+                    padding: "14px 16px",
+                    border: "1px solid var(--modal-border)",
+                    borderRadius: "14px",
+                    background: "var(--modal-panel)",
+                  }}
+                >
+                  <span
+                    style={{
+                      display: "block",
+                      color: "var(--text-secondary)",
+                      fontSize: "var(--app-font-size-sm)",
+                      marginBottom: "6px",
+                    }}
+                  >
+                    {label}
+                  </span>
+                  <strong
+                    style={{
+                      color: "var(--text-primary)",
+                      fontSize: "var(--app-font-size-xl)",
+                    }}
+                  >
+                    {Number(value).toLocaleString("fa-IR")}
+                  </strong>
+                </div>
+              ))}
+            </div>
+
+            <section
+              style={{
+                border: "1px solid var(--modal-border)",
+                borderRadius: "16px",
+                background: "var(--modal-panel)",
+                overflow: "hidden",
+              }}
+            >
+              <div
+                style={{
+                  padding: "14px 16px",
+                  borderBottom: "1px solid var(--modal-border)",
+                }}
+              >
+                <strong style={{ color: "var(--text-primary)" }}>
+                  جزئیات خطاها
+                </strong>
+                <span
+                  style={{
+                    display: "block",
+                    marginTop: "4px",
+                    color: "var(--text-secondary)",
+                    fontSize: "var(--app-font-size-sm)",
+                  }}
+                >
+                  {resultRows.length > 0
+                    ? `${resultRows.length.toLocaleString("fa-IR")} رکورد ثبت نشد`
+                    : "همه تخصیص‌ها با موفقیت ثبت شدند"}
+                </span>
+              </div>
+
+              {resultRows.length > 0 ? (
+                <div style={{ overflowX: "auto" }}>
+                  <table
+                    style={{
+                      width: "100%",
+                      minWidth: "760px",
+                      borderCollapse: "collapse",
+                      color: "var(--text-primary)",
+                    }}
+                  >
+                    <thead>
+                      <tr style={{ background: "var(--modal-surface)" }}>
+                        {["ردیف", "نام پرسنل", "کد ملی", "شناسه پرسنل", "علت خطا"].map(
+                          (title) => (
+                            <th
+                              key={title}
+                              style={{
+                                padding: "12px 14px",
+                                borderBottom: "1px solid var(--modal-border)",
+                                textAlign: "right",
+                                fontWeight: 700,
+                                whiteSpace: "nowrap",
+                              }}
+                            >
+                              {title}
+                            </th>
+                          ),
+                        )}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {resultRows.map((row) => (
+                        <tr
+                          key={`${row.personnel_id ?? "none"}-${row.national_code ?? "none"}-${row.rowNumber}`}
+                        >
+                          <td style={{ padding: "12px 14px", borderBottom: "1px solid var(--modal-border)" }}>
+                            {row.rowNumber.toLocaleString("fa-IR")}
+                          </td>
+                          <td style={{ padding: "12px 14px", borderBottom: "1px solid var(--modal-border)" }}>
+                            {row.fullName}
+                          </td>
+                          <td
+                            style={{
+                              padding: "12px 14px",
+                              borderBottom: "1px solid var(--modal-border)",
+                              direction: "ltr",
+                              textAlign: "center",
+                            }}
+                          >
+                            {row.national_code || "—"}
+                          </td>
+                          <td
+                            style={{
+                              padding: "12px 14px",
+                              borderBottom: "1px solid var(--modal-border)",
+                              direction: "ltr",
+                              textAlign: "center",
+                            }}
+                          >
+                            {typeof row.personnel_id === "number"
+                              ? row.personnel_id.toLocaleString("fa-IR")
+                              : "—"}
+                          </td>
+                          <td style={{ padding: "12px 14px", borderBottom: "1px solid var(--modal-border)" }}>
+                            {formatFailureReason(row.reason)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <div
+                  style={{
+                    padding: "28px 18px",
+                    textAlign: "center",
+                    color: "var(--text-secondary)",
+                  }}
+                >
+                  خطایی برای نمایش وجود ندارد.
+                </div>
+              )}
+            </section>
+          </div>
+
+          <footer className={styles.footer} style={{ flex: "0 0 auto" }}>
+            <button
+              type="button"
+              className={styles.primaryAction}
+              onClick={onClose}
+            >
+              بستن
+            </button>
+          </footer>
+        </section>
+      </div>
+    );
+  }
 
   const isLoadingPersonnel = loadingInitialData || loadingSectionPersonnel;
   const allVisibleSelected =
@@ -685,6 +999,56 @@ export default function BulkShiftAssignmentModal({
               />
             </div>
           </div>
+
+          <label
+            style={{
+              flex: "0 0 auto",
+              display: "flex",
+              alignItems: "flex-start",
+              gap: "10px",
+              padding: "12px 14px",
+              border: "1px solid var(--modal-border)",
+              borderRadius: "14px",
+              background: "var(--modal-panel)",
+              cursor: submitting ? "not-allowed" : "pointer",
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={skipFailedRecords}
+              disabled={submitting}
+              onChange={(event) => setSkipFailedRecords(event.target.checked)}
+              style={{
+                width: "18px",
+                height: "18px",
+                marginTop: "2px",
+                flex: "0 0 auto",
+                accentColor: "var(--accent)",
+                cursor: submitting ? "not-allowed" : "pointer",
+              }}
+            />
+            <span>
+              <strong
+                style={{
+                  display: "block",
+                  color: "var(--text-primary)",
+                  fontSize: "var(--app-font-size-md)",
+                  marginBottom: "3px",
+                }}
+              >
+                ادامه عملیات با نادیده گرفتن رکوردهای خطادار
+              </strong>
+              <span
+                style={{
+                  color: "var(--text-secondary)",
+                  fontSize: "var(--app-font-size-sm)",
+                  lineHeight: 1.7,
+                }}
+              >
+                در صورت فعال بودن، تخصیص برای پرسنل معتبر انجام می‌شود و موارد ناموفق در جدول نتیجه نمایش داده می‌شوند. در حالت غیرفعال، وجود یک خطا کل عملیات را متوقف می‌کند.
+              </span>
+            </span>
+          </label>
 
           {error && (
             <div
