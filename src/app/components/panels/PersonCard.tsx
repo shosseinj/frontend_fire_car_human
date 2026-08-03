@@ -306,8 +306,8 @@ const PersonCard: React.FC<PersonCardProps> = ({
               ref={handleImageNode}
               src={displayImageUrl}
               alt={displayName}
-              loading="eager"
-              fetchPriority={isLatest ? "high" : "auto"}
+              loading={isLatest ? "eager" : "lazy"}
+              fetchPriority={isLatest ? "high" : "low"}
               decoding="async"
               style={{
                 width: "100%",

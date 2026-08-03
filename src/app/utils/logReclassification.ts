@@ -43,8 +43,6 @@ export function buildOptimisticDetectionPatch(
       person: "unknown",
       full_name: undefined,
       personnel_id: null,
-      confidence: 0,
-      classification: "unknown",
       access_granted: false,
     };
   }
@@ -58,14 +56,11 @@ export function buildOptimisticDetectionPatch(
     person: nationalCode,
     full_name: options.fullName?.trim() || options.fallback.full_name,
     personnel_id: options.personnelId ?? null,
-    confidence: 1,
-    classification: "known",
   };
 }
 
 export type BuildDetectionPatchOptions = {
   fallback: Detection;
-  classification: LogConfidenceGroup;
   personnelId?: number | null;
   fullNameFallback?: string;
   mutationCompletedAt?: number;
@@ -115,7 +110,6 @@ export function buildDetectionPatchFromLogResponse(
   const patch: Partial<Detection> = {
     person: responsePerson ?? fallback.person,
     confidence: responseConfidence ?? fallback.confidence,
-    classification: options.classification,
     personnel_id:
       responsePersonnelId !== undefined
         ? responsePersonnelId

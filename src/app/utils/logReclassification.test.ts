@@ -34,7 +34,6 @@ describe("buildDetectionPatchFromLogResponse", () => {
       },
       {
         fallback,
-        classification: "known",
         personnelId: 99,
       },
     );
@@ -44,7 +43,6 @@ describe("buildDetectionPatchFromLogResponse", () => {
       full_name: "New Person",
       personnel_id: 2,
       confidence: 1,
-      classification: "known",
       ref_img_id: "42",
       area: "New Room",
       face_image_url: "/api/v1/logs/9/face",
@@ -63,7 +61,6 @@ describe("buildDetectionPatchFromLogResponse", () => {
       },
       {
         fallback,
-        classification: "unknown",
         personnelId: null,
       },
     );
@@ -85,29 +82,29 @@ describe("buildOptimisticDetectionPatch", () => {
       person: "unknown",
       full_name: undefined,
       personnel_id: null,
-      confidence: 0,
-      classification: "unknown",
       access_granted: false,
     });
     expect(patch).not.toHaveProperty("face_image_base64");
+    expect(patch).not.toHaveProperty("confidence");
+    expect(patch).not.toHaveProperty("classification");
   });
 
   it("uses selected personnel values for an immediate known-card move", () => {
-    expect(
-      buildOptimisticDetectionPatch({
-        fallback,
-        classification: "known",
-        nationalCode: " 002 ",
-        personnelId: 2,
-        fullName: " Person Two ",
-      }),
-    ).toMatchObject({
+    const patch = buildOptimisticDetectionPatch({
+      fallback,
+      classification: "known",
+      nationalCode: " 002 ",
+      personnelId: 2,
+      fullName: " Person Two ",
+    });
+
+    expect(patch).toMatchObject({
       person: "002",
       full_name: "Person Two",
       personnel_id: 2,
-      confidence: 1,
-      classification: "known",
     });
+    expect(patch).not.toHaveProperty("confidence");
+    expect(patch).not.toHaveProperty("classification");
   });
 });
 

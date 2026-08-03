@@ -1,8 +1,5 @@
 import type { Detection } from "./detectionStore";
-import {
-  categoryToConfidenceGroup,
-  type LogConfidenceGroup,
-} from "../../utils/logConfidence";
+import type { LogConfidenceGroup } from "../../utils/logConfidence";
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -39,7 +36,7 @@ const asNullableBoolean = (value: unknown): boolean | null | undefined => {
 
 const normalizeClassification = (
   record: UnknownRecord,
-): LogConfidenceGroup | undefined => {
+): LogConfidenceGroup => {
   if (
     record.classification === "known" ||
     record.classification === "unsure" ||
@@ -47,14 +44,10 @@ const normalizeClassification = (
   ) {
     return record.classification;
   }
-  if (
-    record.side === "left" ||
-    record.side === "middle" ||
-    record.side === "right"
-  ) {
-    return categoryToConfidenceGroup(record.side);
-  }
-  return undefined;
+  // The backend owns classification because it resolves camera-specific and
+  // general thresholds. Legacy `side` and confidence values are intentionally
+  // ignored so the frontend never invents a panel.
+  return "unknown";
 };
 
 const copyNullableString = (
@@ -110,8 +103,7 @@ export const normalizeDetectionPayload = (value: unknown): Detection | null => {
     confidence,
     detection_time: detectionTime,
   };
-  const classification = normalizeClassification(value);
-  if (classification) detection.classification = classification;
+  detection.classification = normalizeClassification(value);
 
   const canonicalStringFields: Array<keyof Detection> = [
     "face_image_base64",

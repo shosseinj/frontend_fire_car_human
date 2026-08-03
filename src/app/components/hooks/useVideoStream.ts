@@ -1,5 +1,5 @@
 // src/app/components/hooks/useVideoStream.ts
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   dashboardDetectionsManager,
   simpleVideoWallManager,
@@ -55,14 +55,17 @@ export const rollbackDetectionStoreMutation = (
 ): boolean => rollbackDetectionMutation(token);
 
 export function useDetectionSubscriber() {
-  // Never hydrate cards from a previous mount/socket session. The manager keeps
-  // only the latest payload received by the currently active WebSocket.
-  const [detections, setDetections] = useState<Detection[]>([]);
+  // Reuse the store only while the same dashboard WebSocket session is still
+  // connected. This makes React remounts and quick page returns instant without
+  // restoring stale data from an older socket session.
+  const [detections, setDetections] = useState<Detection[]>(() =>
+    dashboardDetectionsManager.isConnected() ? [...getDetectionSnapshot()] : [],
+  );
   const [isLoading, setIsLoading] = useState(true);
   const [isConnected, setIsConnected] = useState(false);
   const [connectionError, setConnectionError] = useState<string | null>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const unsubscribeFromStore = subscribeToDetections((newDetections) => {
       setDetections([...newDetections]);
       setIsLoading(false);

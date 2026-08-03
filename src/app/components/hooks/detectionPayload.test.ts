@@ -12,6 +12,7 @@ describe("detection payload normalization", () => {
       area: "بدون ناحیه",
       confidence: 0,
       detection_time: "",
+      classification: "unknown",
     });
   });
 
@@ -35,6 +36,20 @@ describe("detection payload normalization", () => {
       body_image_base64: "composed-body",
       face_image_base64: "face",
       image_kind: "body",
+    });
+  });
+
+  it("ignores legacy side and confidence when classification is missing", () => {
+    expect(
+      normalizeDetectionPayload({
+        id: 10,
+        confidence: 0.99,
+        side: "left",
+      }),
+    ).toMatchObject({
+      id: 10,
+      confidence: 0.99,
+      classification: "unknown",
     });
   });
 

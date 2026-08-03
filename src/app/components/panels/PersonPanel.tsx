@@ -500,6 +500,10 @@ const PersonPanel: React.FC<PersonPanelProps> = ({
                   position: "relative" as const,
                   zIndex: hoveredCard === person.id ? 10 : 1,
                   cursor: draggableCards ? "grab" : undefined,
+                  contentVisibility: index < 2 ? "visible" : "auto",
+                  containIntrinsicSize: orientation === "horizontal"
+                    ? NORMAL_CARD_HEIGHT
+                    : `0 ${CARD_MIN_HEIGHT}px`,
                 }}
               >
                 {index === 0 && (

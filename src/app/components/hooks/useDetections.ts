@@ -2,13 +2,8 @@
 
 import { useMemo } from "react";
 import { useDetectionSubscriber } from "./useVideoStream";
-import { base64ToDataUrl } from "../../utils/logMedia";
-import { compareDateTimeValues } from "../../utils/dateUtils";
 import {
   confidenceGroupToCategory,
-  confidenceToCategory,
-  normalizeConfidenceThresholds,
-  type ConfidenceThresholds,
   type LogCategory,
   type LogConfidenceGroup,
 } from "../../utils/logConfidence";
@@ -61,23 +56,7 @@ type RawDetection = Detection & {
   classification?: LogConfidenceGroup;
 };
 
-type UseDetectionsOptions = {
-  fallbackThresholds?: ConfidenceThresholds;
-  preferEffectiveThresholds?: boolean;
-};
-
-const getFaceImage = (item: RawDetection): string =>
-  base64ToDataUrl(item.face_image_base64) || "";
-
-const getBodyImage = (item: RawDetection): string =>
-  base64ToDataUrl(item.body_image_base64) ||
-  base64ToDataUrl(item.body_image_64) ||
-  "";
-
-const isValidSide = (value: unknown): value is LogCategory =>
-  value === "left" || value === "middle" || value === "right";
-
-export function useDetections(options: UseDetectionsOptions = {}) {
+export function useDetections() {
   const {
     detections: rawDetections,
     isLoading,
@@ -85,17 +64,6 @@ export function useDetections(options: UseDetectionsOptions = {}) {
     isConnected,
     refresh,
   } = useDetectionSubscriber();
-  const fallbackLowLevel = options.fallbackThresholds?.lowLevel;
-  const fallbackHighLevel = options.fallbackThresholds?.highLevel;
-  const thresholds = useMemo(
-    () =>
-      normalizeConfidenceThresholds({
-        lowLevel: fallbackLowLevel,
-        highLevel: fallbackHighLevel,
-      }),
-    [fallbackLowLevel, fallbackHighLevel],
-  );
-
   const grouped = useMemo(() => {
     const leftLogs: DetectionPerson[] = [];
     const middleLogs: DetectionPerson[] = [];
@@ -118,16 +86,13 @@ export function useDetections(options: UseDetectionsOptions = {}) {
         ? Number(item.confidence)
         : 0;
 
-      // The backend classification is authoritative because it is resolved with the
-      // effective per-camera thresholds. REST-only bootstrap data keeps the frontend
-      // threshold calculation as a compatibility fallback.
-      const side: LogCategory = item.classification
-        ? confidenceGroupToCategory(item.classification)
-        : isValidSide((item as unknown as { side?: unknown }).side)
-          ? (item as unknown as { side: LogCategory }).side
-          : confidenceToCategory(confidence, thresholds);
+      // The backend classification is the only routing source. It already applies
+      // the effective general or per-camera thresholds, which the frontend cannot
+      // resolve reliably on its own. Never infer a panel from confidence here.
+      const side: LogCategory = confidenceGroupToCategory(
+        item.classification ?? "unknown",
+      );
 
-      const mediaLike = { ...item, id: item.id, logId: item.id };
       const personData: DetectionPerson = {
         id: item.id,
         person: backendPerson,
@@ -136,7 +101,7 @@ export function useDetections(options: UseDetectionsOptions = {}) {
         full_name: item.full_name || undefined,
         confidence,
         detection_time: item.detection_time || "",
-        face_image_url: getFaceImage(mediaLike),
+        face_image_url: item.face_image_url || "",
         face_image_base64: item.face_image_base64 ?? null,
         face_thumbnail: item.face_thumbnail || null,
         // Preserve the raw live-detection body payload. PersonCard uses
@@ -144,7 +109,7 @@ export function useDetections(options: UseDetectionsOptions = {}) {
         // derived body_image_url value that can lose the original field.
         body_image_64: item.body_image_64 ?? null,
         body_image_base64: item.body_image_base64 ?? null,
-        body_image_url: item.body_image_url || getBodyImage(mediaLike),
+        body_image_url: item.body_image_url || null,
         body_thumbnail: item.body_thumbnail || null,
         snapshot_image_url: item.snapshot_image_url || null,
         video_url: item.video_url || null,
@@ -187,17 +152,10 @@ export function useDetections(options: UseDetectionsOptions = {}) {
       else middleLogs.push(personData);
     });
 
-    const sortByTime = (first: DetectionPerson, second: DetectionPerson) =>
-      compareDateTimeValues(second.detection_time, first.detection_time);
-
-    leftLogs.sort(sortByTime);
-    middleLogs.sort(sortByTime);
-    rightLogs.sort(sortByTime);
-    guests.sort(sortByTime);
-    employees.sort(sortByTime);
-
+    // detectionStore already maintains newest-first ordering, so grouping can
+    // preserve that order without parsing and sorting every timestamp again.
     return { leftLogs, middleLogs, rightLogs, guests, employees };
-  }, [rawDetections, thresholds, options.preferEffectiveThresholds]);
+  }, [rawDetections]);
 
   return {
     ...grouped,

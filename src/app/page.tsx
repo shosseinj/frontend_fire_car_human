@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import PersonPanel from "./components/panels/PersonPanel";
 import NormalVideoPlayer from "./components/video/NormalVideoPlayer";
@@ -12,13 +12,12 @@ import {
   rollbackDetectionStoreMutation,
   type Detection,
 } from "./components/hooks/useVideoStream";
-import { useEffectiveConfidenceThresholds } from "./components/hooks/useEffectiveConfidenceThresholds";
 import CameraSelector from "./components/ui/CameraSelector";
 import ComboBox from "./components/ui/ComboBox";
 import { URLs } from "./config/urls";
 import { authFetch } from "./providers/AuthProvider";
 import { toastError, toastInfo, toastSuccess } from "./utils/alerts";
-import { formatConfidenceThreshold, type LogCategory } from "./utils/logConfidence";
+import type { LogCategory } from "./utils/logConfidence";
 import {
   buildDetectionPatchFromLogResponse,
   buildLogCategoryUpdatePayload,
@@ -63,6 +62,8 @@ export default function Home() {
   const [isLoadingCameras, setIsLoadingCameras] = useState(true);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [personnelList, setPersonnelList] = useState<PersonnelOptionSource[]>([]);
+  const [isPersonnelLoading, setIsPersonnelLoading] = useState(false);
+  const personnelRequestRef = useRef<Promise<PersonnelOptionSource[]> | null>(null);
   const [selectedPersonnelId, setSelectedPersonnelId] = useState<number>(0);
   const [pendingKnownLog, setPendingKnownLog] = useState<DetectionPerson | null>(null);
   const [dragState, setDragState] = useState<DragState>(null);
@@ -134,23 +135,35 @@ export default function Home() {
   }, [loadSavedSelections]);
 
   useEffect(() => {
-    let active = true;
     void fetchCameras();
-    void (async () => {
+  }, [fetchCameras]);
+
+  const loadPersonnelList = useCallback(async (): Promise<PersonnelOptionSource[]> => {
+    if (personnelList.length > 0) return personnelList;
+    if (personnelRequestRef.current) return personnelRequestRef.current;
+
+    setIsPersonnelLoading(true);
+    const request = (async () => {
       try {
         const response = await authFetch(`${URLs.fastapi.personnel}/?skip=0&limit=1000`, {
           cache: "no-store",
         });
-        if (!response.ok) return;
+        if (!response.ok) {
+          throw new Error(`خطا در دریافت فهرست پرسنل (${response.status})`);
+        }
         const data = (await response.json()) as PersonnelOptionSource[];
-        if (active) setPersonnelList(Array.isArray(data) ? data : []);
-      } catch (error) {
-        console.error("Failed to preload personnel for dashboard moves:", error);
+        const normalized = Array.isArray(data) ? data : [];
+        setPersonnelList(normalized);
+        return normalized;
+      } finally {
+        personnelRequestRef.current = null;
+        setIsPersonnelLoading(false);
       }
     })();
 
-    return () => { active = false; };
-  }, [fetchCameras]);
+    personnelRequestRef.current = request;
+    return request;
+  }, [personnelList]);
 
   useEffect(() => {
     if (!isLoadingStorage && selectedCameraIds.length > 0 && cameras.length > 0) {
@@ -172,8 +185,6 @@ export default function Home() {
   const hasRightPreviewCameras = rightPreviewCameras.length > 0;
   const videoGridLayoutClass = hasLeftPreviewCameras && hasRightPreviewCameras ? styles.videoGridBoth : hasLeftPreviewCameras ? styles.videoGridLeftOnly : styles.videoGridRightOnly;
 
-  const { thresholds } = useEffectiveConfidenceThresholds(spotlightCamera?.wsId ?? null);
-
   const {
     leftLogs,
     rightLogs,
@@ -181,10 +192,7 @@ export default function Home() {
     isLoading: personsLoading,
     error: personsError,
     refresh: refreshPersons,
-  } = useDetections({
-    fallbackThresholds: thresholds,
-    preferEffectiveThresholds: selectedCameraCount === 1,
-  });
+  } = useDetections();
 
   const personnelOptions = useMemo(
     () =>
@@ -215,15 +223,30 @@ export default function Home() {
     }
   };
 
-  const openKnownLogModal = (person: DetectionPerson) => {
-    const currentPersonnelId = matchLogPersonToPersonnel(person, personnelList);
-    setSelectedPersonnelId(currentPersonnelId);
+  const openKnownLogModal = async (person: DetectionPerson) => {
     setPendingKnownLog(person);
+    setSelectedPersonnelId(0);
+    try {
+      const availablePersonnel = await loadPersonnelList();
+      if (availablePersonnel.length === 0) {
+        toastInfo("فهرست پرسنل خالی است.");
+        return;
+      }
+      setSelectedPersonnelId(
+        matchLogPersonToPersonnel(person, availablePersonnel),
+      );
+    } catch (error) {
+      console.error("Failed to load personnel for dashboard move:", error);
+      toastError(
+        error instanceof Error ? error.message : "فهرست پرسنل دریافت نشد.",
+        "خطا در دریافت پرسنل",
+      );
+    }
   };
 
   const applyMove = async (person: DetectionPerson, target: ManualTarget, selectedPerson?: PersonnelOptionSource) => {
     if (target === "left" && !selectedPerson) {
-      openKnownLogModal(person);
+      void openKnownLogModal(person);
       return;
     }
 
@@ -249,9 +272,8 @@ export default function Home() {
       fallback,
     );
 
-    // The optimistic store mutation has already moved the card. Close the
-    // personnel picker immediately so the user sees the result without waiting
-    // for the HTTP response or a socket round-trip.
+    // Update only identity fields optimistically. The card remains in its current
+    // panel until the backend WebSocket publishes the authoritative classification.
     if (target === "left") {
       setPendingKnownLog(null);
       setSelectedPersonnelId(0);
@@ -269,7 +291,6 @@ export default function Home() {
         mutationToken,
         buildDetectionPatchFromLogResponse(updated, {
           fallback,
-          classification,
           personnelId: retainedPersonnelId,
           fullNameFallback: selectedFullName,
         }),
@@ -280,8 +301,8 @@ export default function Home() {
       // here caused an older initial snapshot to flash for a couple of seconds.
 
       const successMessages: Record<ManualTarget, string> = {
-        left: "لاگ به بخش افراد شناخته‌شده منتقل شد.",
-        right: "لاگ به بخش افراد ناشناس منتقل شد.",
+        left: "تغییر فرد ثبت شد؛ جایگاه لاگ با طبقه‌بندی سرور به‌روزرسانی می‌شود.",
+        right: "تغییر لاگ ثبت شد؛ جایگاه آن با طبقه‌بندی سرور به‌روزرسانی می‌شود.",
       };
       toastSuccess(successMessages[target]);
     } catch (error) {
@@ -301,11 +322,7 @@ export default function Home() {
   const requestMove = (person: DetectionPerson, target: ManualTarget) => {
     setDragState(null);
     if (target === "left") {
-      if (personnelList.length === 0) {
-        toastInfo("لیست پرسنل هنوز آماده نیست. چند لحظه بعد دوباره تلاش کنید.");
-        return;
-      }
-      openKnownLogModal(person);
+      void openKnownLogModal(person);
       return;
     }
     void applyMove(person, target);
@@ -341,7 +358,7 @@ export default function Home() {
             <div className={`${styles.panelFrame} ${dragState && dragState.category !== "left" ? styles.dropReady : ""}`} data-drop-label="رها کنید تا به شناخته‌شده منتقل شود">
               <PersonPanel
                 title="شناخته‌شده‌ها"
-                subtitle={`${leftLogs.length} مورد · اطمینان ≥ ${formatConfidenceThreshold(thresholds.highLevel)}`}
+                subtitle={`${leftLogs.length} مورد · طبقه‌بندی‌شده توسط سرور`}
                 persons={leftLogs}
                 isLoading={personsLoading && leftLogs.length === 0}
                 error={personsError}
@@ -459,7 +476,7 @@ export default function Home() {
           >
             <PersonPanel
               title="لاگ‌های نامطمئن"
-              subtitle={`${formatConfidenceThreshold(thresholds.lowLevel)} < اطمینان < ${formatConfidenceThreshold(thresholds.highLevel)}`}
+              subtitle="طبقه‌بندی نامطمئن بر اساس تنظیمات مؤثر دوربین"
               persons={middleLogs}
               isLoading={personsLoading && middleLogs.length === 0}
               error={personsError}
@@ -490,7 +507,7 @@ export default function Home() {
             <div className={`${styles.panelFrame} ${dragState && dragState.category !== "right" ? styles.dropReady : ""}`} data-drop-label="رها کنید تا به ناشناس منتقل شود">
               <PersonPanel
                 title="ناشناس‌ها"
-                subtitle={`${rightLogs.length} مورد · اطمینان ≤ ${formatConfidenceThreshold(thresholds.lowLevel)}`}
+                subtitle={`${rightLogs.length} مورد · طبقه‌بندی‌شده توسط سرور`}
                 persons={rightLogs}
                 isLoading={personsLoading && rightLogs.length === 0}
                 error={personsError}
@@ -560,7 +577,15 @@ export default function Home() {
             </header>
 
             <div className={`${modalStyles.body} ${styles.knownLogModalBody}`}>
-              <ComboBox options={personnelOptions} value={selectedPersonnelId} onChange={setSelectedPersonnelId} placeholder="انتخاب پرسنل..." icon="👤" width="100%" />
+              <ComboBox
+                options={personnelOptions}
+                value={selectedPersonnelId}
+                onChange={setSelectedPersonnelId}
+                placeholder={isPersonnelLoading ? "در حال دریافت پرسنل..." : "انتخاب پرسنل..."}
+                icon="👤"
+                width="100%"
+                disabled={isPersonnelLoading}
+              />
             </div>
 
             <footer className={modalStyles.footer}>
@@ -586,9 +611,9 @@ export default function Home() {
                   }
                   void applyMove(pendingKnownLog, "left", selectedPerson);
                 }}
-                disabled={moveBusyId !== null}
+                disabled={moveBusyId !== null || isPersonnelLoading}
               >
-                {moveBusyId !== null ? "در حال ثبت…" : "تأیید انتقال"}
+                {isPersonnelLoading ? "در حال دریافت پرسنل…" : moveBusyId !== null ? "در حال ثبت…" : "تأیید انتقال"}
               </button>
             </footer>
           </section>
