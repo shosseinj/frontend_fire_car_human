@@ -7,10 +7,12 @@ import Layout from "../components/layout/Layout";
 import AGGridTable from "../components/ui/ag-grid-table";
 import { TableActionButton } from "../components/ui/TableActionButton";
 import { AGGridColumn } from "../components/ui/ag-grid-table/types";
+import type { AGGridServerSideFetch } from "../components/ui/ag-grid-table/serverSideData";
 import { useTheme } from "../providers/ThemeProvider";
 import { authFetch } from "../providers/AuthProvider";
 import { alertSuccess, confirmApp, toastError } from "../utils/alerts";
-import { URLs } from "../config/urls";
+import { buildUrl, URLs } from "../config/urls";
+import { normalizeApiPage } from "../utils/apiResponse";
 import { formatBrowserLocalDateTime } from "../utils/dateUtils";
 import { isSuperuserRole, roleLabel } from "../utils/permissions";
 
@@ -30,28 +32,41 @@ type User = {
 export default function UsersPage() {
   const { theme } = useTheme();
   const [users, setUsers] = useState<User[]>([]);
+  const [totalUsers, setTotalUsers] = useState(0);
+  const [serverSideRefreshKey, setServerSideRefreshKey] = useState(0);
   const usersById = useMemo(() => new Map(users.map((user: User) => [user.id, user] as const)), [users]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isChangePasswordModalOpen, setIsChangePasswordModalOpen] = useState(false); // Add this state
 
-  const fetchUsers = useCallback(async () => {
+  const fetchUsers = useCallback<AGGridServerSideFetch<User>>(async (request) => {
     try {
       setLoading(true);
-      const response = await authFetch(URLs.fastapi.auth.users);
+      const response = await authFetch(
+        buildUrl(URLs.fastapi.auth.users, {
+          search: request.quickFilter || undefined,
+          skip: request.offset,
+          limit: request.pageSize,
+        }),
+        { signal: request.signal },
+      );
       if (!response.ok) throw new Error("Failed to fetch users");
-      const data = await response.json();
-      setUsers(Array.isArray(data) ? data : []);
-    } catch (err) {
+      const page = normalizeApiPage<User>(response, await response.json(), ["users"]);
+      setUsers(page.items);
+      setTotalUsers(page.total);
+      return { rows: page.items, totalRows: page.total };
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") throw error;
       toastError("خطا در دریافت لیست کاربران", "خطا");
+      throw error;
     } finally {
-      setLoading(false);
+      if (!request.signal?.aborted) setLoading(false);
     }
   }, []);
 
-  useEffect(() => {
-    fetchUsers();
-  }, [fetchUsers]);
+  const refreshUsers = useCallback(async () => {
+    setServerSideRefreshKey((current) => current + 1);
+  }, []);
 
   const handleCreateUser = async (formData: any) => {
     try {
@@ -66,7 +81,7 @@ export default function UsersPage() {
         throw err;
       }
 
-      await fetchUsers();
+      await refreshUsers();
       void alertSuccess("کاربر با موفقیت ایجاد شد!", "ثبت موفق");
       return true;
     } catch (err: any) {
@@ -116,7 +131,7 @@ export default function UsersPage() {
         method: "PUT",
       });
       if (!response.ok) throw new Error("Failed to update role");
-      await fetchUsers();
+      await refreshUsers();
       void alertSuccess(`نقش کاربر "${user.username}" به ${newRole} تغییر کرد!`, "تغییر نقش موفق");
     } catch (err) {
       toastError("خطا در تغییر نقش کاربر", "خطا");
@@ -131,7 +146,7 @@ export default function UsersPage() {
         method: "DELETE",
       });
       if (!response.ok) throw new Error("Failed to delete user");
-      await fetchUsers();
+      await refreshUsers();
       void alertSuccess(`کاربر "${username}" با موفقیت حذف شد!`, "حذف موفق");
     } catch (err) {
       toastError("خطا در حذف کاربر", "خطا");
@@ -379,7 +394,7 @@ export default function UsersPage() {
                     marginTop: "4px",
                   }}
                 >
-                  مجموعاً {users.length} کاربر در سیستم ثبت شده است
+                  مجموعاً {totalUsers} کاربر در سیستم ثبت شده است
                 </p>
               </div>
 
@@ -448,6 +463,13 @@ export default function UsersPage() {
                 lang="fa"
                 withPagination={true}
                 pageSize={20}
+                rowModelType="serverSide"
+                serverSideFetch={fetchUsers}
+                serverSideOptions={{ pageSize: 20, maxPageSize: 200 }}
+                serverSideRefreshKey={serverSideRefreshKey}
+                estimatedRowCount={totalUsers}
+                cacheBlockSize={20}
+                maxBlocksInCache={2}
                 pageSizeOptions={[10, 20, 50, 100]}
                 withSearch={true}
                 withExcelExport={true}
@@ -461,7 +483,7 @@ export default function UsersPage() {
                 rowHeight={42}
                 headerHeight={34}
                 className="flex-1 min-h-0"
-                onRefresh={fetchUsers}
+                onRefresh={refreshUsers}
                 storageKey="users-table"
                 autoPersistColumnState={true}
                 autoRestoreColumnState={true}

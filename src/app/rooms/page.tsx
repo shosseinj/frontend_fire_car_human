@@ -6,6 +6,7 @@ import type { ICellRendererParams } from "ag-grid-community";
 import Layout from "../components/layout/Layout";
 import AGGridTable from "../components/ui/ag-grid-table";
 import type { AGGridColumn } from "../components/ui/ag-grid-table/types";
+import type { AGGridServerSideFetch } from "../components/ui/ag-grid-table/serverSideData";
 import { TableActionButton, TableActionGroup } from "../components/ui/TableActionButton";
 import CreateAreaRoomModal, { type RoomFormData } from "../components/modals/CreateAreaRoomModal";
 import GrantMultipleAccessModal from "../components/modals/GrantMultipleAccessModal";
@@ -17,7 +18,7 @@ import { useTheme } from "../providers/ThemeProvider";
 import { readApiResponseError } from "../utils/apiError";
 import { alertSuccess, confirmApp, toastError } from "../utils/alerts";
 import { formatLocalDateTime, formatNullableText } from "../utils/locationGrid";
-import { parsePaginatedResponse, parsePolygonJson, parsePolygonPoints } from "../utils/locationApi";
+import { parsePaginatedHttpResponse, parsePaginatedResponse, parsePolygonJson, parsePolygonPoints } from "../utils/locationApi";
 import { fetchCameraRecords } from "../services/cameraApi";
 import type { CameraResponse } from "../types/camera";
 import {
@@ -50,9 +51,10 @@ export default function RoomsPage() {
 
   const [rooms, setRooms] = useState<RoomRow[]>([]);
   const [totalRooms, setTotalRooms] = useState(0);
+  const [serverSideRefreshKey, setServerSideRefreshKey] = useState(0);
   const [sections, setSections] = useState<SectionResponse[]>([]);
   const [cameras, setCameras] = useState<CameraResponse[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [modalMode, setModalMode] = useState<"create" | "edit">("create");
   const [editingRoom, setEditingRoom] = useState<RoomResponse | null>(null);
@@ -62,46 +64,63 @@ export default function RoomsPage() {
   const [polygonRoom, setPolygonRoom] = useState<RoomResponse | null>(null);
   const [polygonSaving, setPolygonSaving] = useState(false);
 
-  const fetchData = useCallback(async () => {
-    setLoading(true);
+  const loadOptions = useCallback(async (signal?: AbortSignal) => {
     try {
-      const [roomResponse, sectionResponse, cameraRows] = await Promise.all([
-        authFetch(buildUrl(`${URLs.fastapi.rooms}/`, { skip: 0, limit: 1000 })),
-        authFetch(buildUrl(`${URLs.fastapi.sections}/`, { skip: 0, limit: 1000 })),
-        fetchCameraRecords().catch(() => [] as CameraResponse[]),
+      const [sectionResponse, cameraRows] = await Promise.all([
+        authFetch(buildUrl(`${URLs.fastapi.sections}/`, { skip: 0, limit: 1000 }), { signal }),
+        fetchCameraRecords({ signal }).catch(() => [] as CameraResponse[]),
       ]);
-      if (!roomResponse.ok) throw await readApiResponseError(roomResponse, "خطا در دریافت اماکن");
       if (!sectionResponse.ok) throw await readApiResponseError(sectionResponse, "خطا در دریافت بخش‌ها");
-      const [roomPayload, sectionPayload] = await Promise.all([
-        roomResponse.json(),
-        sectionResponse.json(),
-      ]);
-      const sectionRows = parsePaginatedResponse(sectionPayload, parseSectionResponse).items;
-      const names = new Map(sectionRows.map((section) => [section.id, section.name]));
-      setSections(sectionRows);
+      setSections(parsePaginatedResponse(await sectionResponse.json(), parseSectionResponse).items);
       setCameras(cameraRows);
-      const roomPage = parsePaginatedResponse(roomPayload, parseRoomResponse);
-      setTotalRooms(roomPage.total);
-      setRooms(
-        roomPage.items.map((room) => ({
-          ...room,
-          section_name: room.section_id ? names.get(room.section_id) ?? null : null,
-        })),
-      );
     } catch (error) {
-      setRooms([]);
-      setTotalRooms(0);
-      setSections([]);
-      setCameras([]);
-      toastError(error instanceof Error ? error.message : "خطا در دریافت اماکن", "خطا");
-    } finally {
-      setLoading(false);
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      toastError(error instanceof Error ? error.message : "خطا در دریافت اطلاعات کمکی اماکن", "خطا");
     }
   }, []);
 
+  const fetchData = useCallback<AGGridServerSideFetch<RoomRow>>(async (request) => {
+    setLoading(true);
+    try {
+      const response = await authFetch(
+        buildUrl(`${URLs.fastapi.rooms}/`, {
+          search: request.quickFilter || undefined,
+          skip: request.offset,
+          limit: request.pageSize,
+        }),
+        { signal: request.signal },
+      );
+      if (!response.ok) throw await readApiResponseError(response, "خطا در دریافت اماکن");
+      const page = parsePaginatedHttpResponse(response, await response.json(), parseRoomResponse);
+      const names = new Map(sections.map((section) => [section.id, section.name]));
+      const rows = page.items.map((room) => ({
+        ...room,
+        section_name: room.section_id ? names.get(room.section_id) ?? null : null,
+      }));
+      setRooms(rows);
+      setTotalRooms(page.total);
+      return { rows, totalRows: page.total };
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") throw error;
+      setRooms([]);
+      setTotalRooms(0);
+      toastError(error instanceof Error ? error.message : "خطا در دریافت اماکن", "خطا");
+      throw error;
+    } finally {
+      if (!request.signal?.aborted) setLoading(false);
+    }
+  }, [sections]);
+
+  const refreshData = useCallback(async () => {
+    setServerSideRefreshKey((current) => current + 1);
+    await loadOptions();
+  }, [loadOptions]);
+
   useEffect(() => {
-    void fetchData();
-  }, [fetchData]);
+    const controller = new AbortController();
+    void loadOptions(controller.signal);
+    return () => controller.abort();
+  }, [loadOptions]);
 
   const submitRoom = async (formData: RoomFormData) => {
     if (!canWrite) throw new Error(adminOnlyMessage);
@@ -146,7 +165,7 @@ export default function RoomsPage() {
       }
       setModalOpen(false);
       setEditingRoom(null);
-      await fetchData();
+      await refreshData();
     } finally {
       setSubmitting(false);
     }
@@ -171,11 +190,7 @@ export default function RoomsPage() {
       if (!updatedRoom) {
         throw new Error("پاسخ ذخیره چندضلعی از سرور معتبر نیست.");
       }
-      setRooms((current) => current.map((item) =>
-        item.id === updatedRoom.id
-          ? { ...item, ...updatedRoom, section_name: item.section_name }
-          : item,
-      ));
+      await refreshData();
       setPolygonRoom(null);
       await alertSuccess("مختصات چندضلعی با موفقیت ذخیره شد", "ذخیره موفق");
     } catch (error) {
@@ -197,7 +212,7 @@ export default function RoomsPage() {
       toastError((await readApiResponseError(response, "خطا در حذف اماکن")).message, "خطا");
       return;
     }
-    await fetchData();
+    await refreshData();
     await alertSuccess("اماکن حذف شد", "حذف موفق");
   };
 
@@ -297,10 +312,7 @@ export default function RoomsPage() {
     [canDelete, canWrite],
   );
 
-  const tableDataVersion = useMemo(
-    () => rooms.map((room) => `${room.id}:${room.updated_at_utc}`).join("|"),
-    [rooms],
-  );
+
 
   return (
     <Layout
@@ -493,9 +505,7 @@ export default function RoomsPage() {
           }}
         >
           <AGGridTable<RoomRow>
-            key={`rooms-grid-${tableDataVersion || "empty"}`}
             data={rooms}
-            dataVersion={tableDataVersion}
             columns={columns}
             title=""
             loading={loading}
@@ -504,6 +514,13 @@ export default function RoomsPage() {
             minGridHeight={420}
             withPagination={true}
             pageSize={50}
+            rowModelType="serverSide"
+            serverSideFetch={fetchData}
+            serverSideOptions={{ pageSize: 50, maxPageSize: 1000 }}
+            serverSideRefreshKey={serverSideRefreshKey}
+            estimatedRowCount={totalRooms}
+            cacheBlockSize={50}
+            maxBlocksInCache={2}
             pageSizeOptions={[10, 20, 50, 100]}
             withSearch={true}
             withExcelExport={true}
@@ -521,7 +538,7 @@ export default function RoomsPage() {
             rowHeight={42}
             headerHeight={34}
             className="w-full flex-1 min-h-0"
-            onRefresh={fetchData}
+            onRefresh={refreshData}
             storageKey="rooms-table-page-v4"
             autoPersistColumnState={false}
             autoRestoreColumnState={false}
@@ -563,12 +580,12 @@ export default function RoomsPage() {
       <GrantMultipleAccessModal
         isOpen={grantModalOpen}
         onClose={() => setGrantModalOpen(false)}
-        onAccessChange={fetchData}
+        onAccessChange={refreshData}
       />
       <RoomAccessManagerModal
         isOpen={roomAccessModalOpen}
         onClose={() => setRoomAccessModalOpen(false)}
-        onAccessChange={fetchData}
+        onAccessChange={refreshData}
       />
     </Layout>
   );

@@ -41,3 +41,34 @@ export function normalizeApiList<T>(
 
   return [];
 }
+
+export type ApiPaginatedList<T> = {
+  items: T[];
+  total: number;
+};
+
+const toFiniteCount = (value: unknown): number | null => {
+  const parsed = typeof value === "number" ? value : typeof value === "string" ? Number(value) : NaN;
+  return Number.isFinite(parsed) ? Math.max(0, Math.trunc(parsed)) : null;
+};
+
+/**
+ * Normalizes list payloads while preserving existing array contracts.
+ * Paginated array endpoints expose their filtered total through X-Total-Count;
+ * envelope endpoints can continue returning total/count in the JSON body.
+ */
+export function normalizeApiPage<T>(
+  response: Response,
+  payload: unknown,
+  preferredKeys: Array<keyof ApiListEnvelope<T>> = [],
+): ApiPaginatedList<T> {
+  const items = normalizeApiList<T>(payload, preferredKeys);
+  const record = isRecord(payload) ? payload : null;
+  const total =
+    toFiniteCount(response.headers.get("x-total-count")) ??
+    toFiniteCount(record?.total) ??
+    toFiniteCount(record?.total_count) ??
+    toFiniteCount(record?.count) ??
+    items.length;
+  return { items, total };
+}

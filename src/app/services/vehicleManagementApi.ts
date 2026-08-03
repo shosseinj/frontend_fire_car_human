@@ -11,7 +11,7 @@ import type {
   PlateLog,
   PlateLogPayload,
 } from "../types/vehicleManagement";
-import { normalizeApiList } from "../utils/apiResponse";
+import { normalizeApiList, normalizeApiPage, type ApiPaginatedList } from "../utils/apiResponse";
 import { readApiResponseError } from "../utils/apiError";
 import { fetchCameraRecords } from "./cameraApi";
 
@@ -20,6 +20,20 @@ async function request<T>(url: string, init?: RequestInit, fallback = "خطا د
   if (!response.ok) throw await readApiResponseError(response, fallback);
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
+}
+
+async function requestPage<T>(
+  url: string,
+  init: RequestInit | undefined,
+  preferredKeys: Array<"items" | "data" | "results" | "records">,
+  normalize: (value: unknown) => T,
+  fallback: string,
+): Promise<ApiPaginatedList<T>> {
+  const response = await authFetch(url, init);
+  if (!response.ok) throw await readApiResponseError(response, fallback);
+  const payload = await response.json();
+  const page = normalizeApiPage<unknown>(response, payload, preferredKeys);
+  return { items: page.items.map(normalize), total: page.total };
 }
 
 async function requestMediaBlob(
@@ -161,14 +175,33 @@ export const modelExportsApi = {
 };
 
 export const carPlatesApi = {
-  list: async (signal?: AbortSignal) => {
-    const payload = await request<unknown>(
-      buildUrl(`${URLs.fastapi.carPlates}/`, { active_only: true, skip: 0, limit: 500 }),
+  listPage: ({
+    skip = 0,
+    limit = 50,
+    search,
+    activeOnly = true,
+    signal,
+  }: {
+    skip?: number;
+    limit?: number;
+    search?: string;
+    activeOnly?: boolean;
+    signal?: AbortSignal;
+  } = {}) =>
+    requestPage<CarPlate>(
+      buildUrl(`${URLs.fastapi.carPlates}/`, {
+        active_only: activeOnly,
+        search: search || undefined,
+        skip,
+        limit,
+      }),
       { signal },
+      ["items"],
+      (value) => normalizeCarPlate(value as CarPlate),
       "خطا در دریافت پلاک‌ها",
-    );
-    return normalizeApiList<CarPlate>(payload, ["items"]).map(normalizeCarPlate);
-  },
+    ),
+  list: async (signal?: AbortSignal) =>
+    (await carPlatesApi.listPage({ skip: 0, limit: 500, signal })).items,
   create: async (payload: CarPlatePayload) =>
     normalizeCarPlate(await request<CarPlate>(
       `${URLs.fastapi.carPlates}/`,
@@ -186,14 +219,30 @@ export const carPlatesApi = {
 };
 
 export const plateLogsApi = {
-  list: async (signal?: AbortSignal) => {
-    const payload = await request<unknown>(
-      buildUrl(URLs.fastapi.plateLogs, { skip: 0, limit: 500 }),
+  listPage: ({
+    skip = 0,
+    limit = 50,
+    search,
+    signal,
+  }: {
+    skip?: number;
+    limit?: number;
+    search?: string;
+    signal?: AbortSignal;
+  } = {}) =>
+    requestPage<PlateLog>(
+      buildUrl(URLs.fastapi.plateLogs, {
+        search: search || undefined,
+        skip,
+        limit,
+      }),
       { signal },
+      ["items"],
+      normalizePlateLog,
       "خطا در دریافت لاگ‌های پلاک",
-    );
-    return normalizeApiList<unknown>(payload, ["items"]).map(normalizePlateLog);
-  },
+    ),
+  list: async (signal?: AbortSignal) =>
+    (await plateLogsApi.listPage({ skip: 0, limit: 500, signal })).items,
   create: async (payload: PlateLogPayload) =>
     normalizePlateLog(await request<unknown>(
       `${URLs.fastapi.plateLogs}/`,
@@ -211,22 +260,28 @@ export const plateLogsApi = {
 };
 
 export const fireLogsApi = {
-  list: async (filters: FireLogListFilters = {}, signal?: AbortSignal) => {
-    const payload = await request<unknown>(
+  listPage: async (
+    filters: FireLogListFilters & { search?: string } = {},
+    signal?: AbortSignal,
+  ) =>
+    requestPage<FireLog>(
       buildUrl(`${URLs.fastapi.fireLogs}/`, {
         camera_id: filters.camera_id,
         hazard_type: filters.hazard_type,
         severity: filters.severity,
         detected_from: filters.detected_from,
         detected_to: filters.detected_to,
+        search: filters.search || undefined,
         skip: filters.skip ?? 0,
-        limit: filters.limit ?? 500,
+        limit: filters.limit ?? 50,
       }),
       { signal },
+      ["items"],
+      normalizeFireLog,
       "خطا در دریافت لاگ‌های حریق و دود",
-    );
-    return normalizeApiList<unknown>(payload, ["items"]).map(normalizeFireLog);
-  },
+    ),
+  list: async (filters: FireLogListFilters = {}, signal?: AbortSignal) =>
+    (await fireLogsApi.listPage({ ...filters, limit: filters.limit ?? 500 }, signal)).items,
   read: async (id: number, signal?: AbortSignal) =>
     normalizeFireLog(await request<unknown>(URLs.fastapi.fireLogById(id), { signal }, "خطا در دریافت جزئیات لاگ حریق و دود")),
   create: async (payload: FireLogPayload) =>

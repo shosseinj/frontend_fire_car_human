@@ -292,7 +292,7 @@ export default function LogsTablePage() {
     try {
       const query = buildDetectionLogFilterQuery(appliedFilters, {
         skip,
-        limit: pageSize + 1,
+        limit: pageSize,
       });
 
       if (debouncedNationalCode) {
@@ -313,27 +313,28 @@ export default function LogsTablePage() {
       const payload: unknown = await response.json();
       if (requestId !== requestIdRef.current) return;
 
-      const receivedRows = Array.isArray(payload)
+      const pageRows = Array.isArray(payload)
         ? (payload as DetectionLog[])
         : [];
-      const nextPageExists = receivedRows.length > pageSize;
-      const pageRows = receivedRows.slice(0, pageSize);
+      const rawTotalHeader = response.headers.get("X-Total-Count");
+      const totalHeader = rawTotalHeader === null ? Number.NaN : Number(rawTotalHeader);
+      const total = Number.isFinite(totalHeader)
+        ? Math.max(0, totalHeader)
+        : skip + pageRows.length;
+      const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
-      if (page > 1 && pageRows.length === 0) {
-        setPage((current) => Math.max(1, current - 1));
+      if (page > totalPages) {
+        setPage(totalPages);
         return;
       }
 
       setRows(pageRows);
-      setHasNextPage(nextPageExists);
+      setKnownTotal(total);
+      setHasNextPage(skip + pageRows.length < total);
       setLoadedRange({
         start: pageRows.length ? skip + 1 : 0,
         end: skip + pageRows.length,
       });
-
-      if (!nextPageExists) {
-        setKnownTotal(skip + pageRows.length);
-      }
     } catch (fetchError) {
       if (controller.signal.aborted) return;
       const message =

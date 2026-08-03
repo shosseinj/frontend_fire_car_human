@@ -8,21 +8,17 @@ import {
   Suspense,
   useMemo,
   useCallback,
-  useRef,
 } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Layout from "../../components/layout/Layout";
 import AGGridTable from "../../components/ui/ag-grid-table";
 import type { AGGridColumn } from "../../components/ui/ag-grid-table/types";
+import type { AGGridServerSideFetch } from "../../components/ui/ag-grid-table/serverSideData";
 import { URLs, buildUrl } from "../../config/urls";
 import { authFetch } from "@/app/providers/AuthProvider";
 import { useTheme } from "../../providers/ThemeProvider";
 import { alertSuccess, toastError, toastInfo } from "../../utils/alerts";
-import {
-  compareDateTimeValues,
-  formatBrowserLocalDateTime,
-  parseDateTimeValue,
-} from "../../utils/dateUtils";
+import { formatBrowserLocalDateTime } from "../../utils/dateUtils";
 import { logFaceUrl } from "../../utils/logMedia";
 import pageStyles from "./PersonDetailsPage.module.css";
 
@@ -208,9 +204,6 @@ function PersonDetailsContent() {
     decodeURIComponent(params.name as string),
   );
 
-  // Use ref to track if this is the first mount
-  const isFirstMount = useRef(true);
-
   const logIdFromQuery = searchParams.get("logId");
   const personnelIdParam = Number(searchParams.get("personnel_id"));
   const personnelIdFromQuery =
@@ -221,10 +214,15 @@ function PersonDetailsContent() {
     logIdFromQuery ? parseInt(logIdFromQuery) : null,
   );
   const [logs, setLogs] = useState<DetectionLog[]>([]);
+  const [resolvedPersonnelId, setResolvedPersonnelId] = useState<number | null>(null);
+  const [totalLogs, setTotalLogs] = useState(0);
+  const [bestLogId, setBestLogId] = useState<number | null>(null);
+  const [serverSideRefreshKey, setServerSideRefreshKey] = useState(0);
   const [personnelInfo, setPersonnelInfo] = useState<PersonnelInfo | null>(
     null,
   );
   const [isLoading, setIsLoading] = useState(true);
+  const [isGridLoading, setIsGridLoading] = useState(false);
   const [error, setError] = useState("");
   const [saveError, setSaveError] = useState("");
   const [isSaving, setIsSaving] = useState(false);
@@ -381,39 +379,46 @@ function PersonDetailsContent() {
         }
       }
 
-      const logsResponse = await authFetch(
-        buildUrl(`${URLs.fastapi.logs}/filter`, {
-          include_thumbnails: true,
-          skip: 0,
-          limit: 1000,
+      const statsResponse = await authFetch(
+        buildUrl(`${URLs.fastapi.logs}/filter-stats`, {
           period: "last_month",
           personnel_id: resolvedPersonnelId,
         }),
-        {
-          method: "GET",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          cache: "no-store",
-        },
+        { cache: "no-store" },
       );
 
-      if (!logsResponse.ok) {
-        throw new Error(`خطا در دریافت لاگ‌های شخص (${logsResponse.status})`);
+      if (!statsResponse.ok) {
+        throw new Error(`خطا در دریافت آمار لاگ‌های شخص (${statsResponse.status})`);
       }
 
-      const logsPayload = await logsResponse.json();
-      const logsArray = Array.isArray(logsPayload)
-        ? logsPayload
-        : Array.isArray((logsPayload as { items?: unknown[] })?.items)
-          ? (logsPayload as { items: DetectionLog[] }).items
-          : [];
-      const sortedLogs = logsArray.sort((a, b) =>
-        compareDateTimeValues(b.detection_time, a.detection_time),
+      const statsPayload = (await statsResponse.json()) as {
+        total?: unknown;
+        average_confidence?: unknown;
+        first_detection?: unknown;
+        last_detection?: unknown;
+        best_log_id?: unknown;
+      };
+      const total = Math.max(0, Number(statsPayload.total) || 0);
+      setResolvedPersonnelId(resolvedPersonnelId);
+      setTotalLogs(total);
+      setBestLogId(
+        Number.isInteger(Number(statsPayload.best_log_id))
+          ? Number(statsPayload.best_log_id)
+          : null,
       );
-
-      setLogs(sortedLogs);
-      calculateStats(sortedLogs);
+      setStats({
+        total,
+        averageConfidence: Number(statsPayload.average_confidence) || 0,
+        firstDetection:
+          typeof statsPayload.first_detection === "string"
+            ? statsPayload.first_detection
+            : "",
+        lastDetection:
+          typeof statsPayload.last_detection === "string"
+            ? statsPayload.last_detection
+            : "",
+      });
+      setServerSideRefreshKey((current) => current + 1);
     } catch (error) {
       console.error("Error fetching person logs:", error);
       const message =
@@ -434,51 +439,14 @@ function PersonDetailsContent() {
     }
   };
 
-  const calculateStats = (logsArray: DetectionLog[]) => {
-    if (logsArray.length > 0) {
-      const totalConfidence = logsArray.reduce(
-        (sum, log) => sum + (log.confidence || 0),
-        0,
-      );
-      const averageConfidence = totalConfidence / logsArray.length;
-      const detectionTimes = logsArray
-        .map((log) => parseDateTimeValue(log.detection_time))
-        .filter((date): date is Date => Boolean(date));
-      const timestamps = detectionTimes.map((date) => date.getTime());
-      const firstDetection = timestamps.length
-        ? new Date(Math.min(...timestamps))
-        : null;
-      const lastDetection = timestamps.length
-        ? new Date(Math.max(...timestamps))
-        : null;
-
-      setStats({
-        total: logsArray.length,
-        averageConfidence,
-        firstDetection: formatBrowserLocalDateTime(firstDetection, {
-          placeholder: "—",
-          options: { year: "numeric", month: "numeric", day: "numeric" },
-        }),
-        lastDetection: formatBrowserLocalDateTime(lastDetection, {
-          placeholder: "—",
-          options: { year: "numeric", month: "numeric", day: "numeric" },
-        }),
-      });
-    } else {
-      setStats({
-        total: 0,
-        averageConfidence: 0,
-        firstDetection: "",
-        lastDetection: "",
-      });
-    }
-  };
-
   // Reset state when national code changes
   useEffect(() => {
     // Reset all state when navigating to a new person
     setPersonnelInfo(null);
+    setResolvedPersonnelId(null);
     setLogs([]);
+    setTotalLogs(0);
+    setBestLogId(null);
     setError("");
     setSaveError("");
     setNewName("");
@@ -534,25 +502,7 @@ function PersonDetailsContent() {
     }
   };
 
-  const getBestLogId = (): number | null => {
-    if (logs.length === 0) return null;
-
-    if (selectedLogId && logs.some((log) => log.id === selectedLogId)) {
-      return selectedLogId;
-    }
-
-    let bestLog = logs[0];
-    let highestConfidence = logs[0].confidence;
-
-    for (const log of logs) {
-      if (log.confidence > highestConfidence) {
-        highestConfidence = log.confidence;
-        bestLog = log;
-      }
-    }
-
-    return bestLog.id;
-  };
+  const getBestLogId = (): number | null => bestLogId;
 
   const handleSavePerson = async () => {
     if (!newName.trim()) {
@@ -615,6 +565,49 @@ function PersonDetailsContent() {
       setIsSaving(false);
     }
   };
+
+  const fetchPersonLogRows = useCallback<AGGridServerSideFetch<DetectionLog>>(
+    async (request) => {
+      if (!resolvedPersonnelId) return { rows: [], totalRows: 0 };
+
+      setIsGridLoading(true);
+      try {
+        const response = await authFetch(
+          buildUrl(`${URLs.fastapi.logs}/filter`, {
+            include_thumbnails: true,
+            skip: request.offset,
+            limit: request.pageSize,
+            period: "last_month",
+            personnel_id: resolvedPersonnelId,
+            search: request.quickFilter || undefined,
+          }),
+          { cache: "no-store", signal: request.signal },
+        );
+        if (!response.ok) {
+          throw new Error(`خطا در دریافت لاگ‌های شخص (${response.status})`);
+        }
+        const payload: unknown = await response.json();
+        const rows = Array.isArray(payload) ? (payload as DetectionLog[]) : [];
+        const rawTotalHeader = response.headers.get("X-Total-Count");
+        const totalHeader = rawTotalHeader === null ? Number.NaN : Number(rawTotalHeader);
+        const total = Number.isFinite(totalHeader)
+          ? Math.max(0, totalHeader)
+          : request.offset + rows.length;
+        setLogs(rows);
+        return { rows, totalRows: total };
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") throw error;
+        toastError(
+          error instanceof Error ? error.message : "خطا در دریافت لاگ‌های شخص",
+          "خطا",
+        );
+        throw error;
+      } finally {
+        if (!request.signal?.aborted) setIsGridLoading(false);
+      }
+    },
+    [resolvedPersonnelId],
+  );
 
   const formatConfidence = (confidence: number) => {
     return `${(confidence * 100).toFixed(1)}%`;
@@ -1106,7 +1099,7 @@ function PersonDetailsContent() {
                   </button>
                 </div>
               </div>
-            ) : logs.length === 0 ? (
+            ) : totalLogs === 0 ? (
               <div className={pageStyles.stateCard}>
                 <div className={pageStyles.stateContent}>
                   <div className={pageStyles.stateIcon} aria-hidden="true">
@@ -1122,7 +1115,19 @@ function PersonDetailsContent() {
               <AGGridTable<PersonReportRow>
                 data={reportData}
                 columns={reportColumns}
-                loading={isLoading}
+                rowModelType="serverSide"
+                serverSideFetch={fetchPersonLogRows}
+                serverSideOptions={{
+                  pageSize: 20,
+                  minPageSize: 1,
+                  maxPageSize: 100,
+                  abortPreviousRequests: true,
+                }}
+                serverSideRefreshKey={serverSideRefreshKey}
+                estimatedRowCount={totalLogs}
+                cacheBlockSize={20}
+                maxBlocksInCache={2}
+                loading={isGridLoading}
                 lang="fa"
                 withPagination
                 pageSize={20}

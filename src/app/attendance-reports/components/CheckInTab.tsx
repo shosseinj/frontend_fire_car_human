@@ -14,6 +14,7 @@ import dynamic from "next/dynamic";
 import AGGridTable from "../../components/ui/ag-grid-table";
 import { TableActionButton } from "../../components/ui/TableActionButton";
 import { type AGGridColumn } from "../../components/ui/ag-grid-table/types";
+import type { AGGridServerSideFetch } from "../../components/ui/ag-grid-table/serverSideData";
 import { type AGGridTableController } from "../../components/ui/ag-grid-table/gridActions";
 import { formatBrowserLocalDateTime } from "../../utils/dateUtils";
 import { URLs, buildUrl } from "../../config/urls";
@@ -31,8 +32,7 @@ import {
   type CheckInFilters,
 } from "../utils/checkInFilters";
 import {
-  getCachedCheckInReports,
-  loadCheckInReports,
+  loadCheckInReportsPage,
   type ReportData,
 } from "../services/checkInReports";
 
@@ -50,9 +50,10 @@ type ReportsTabProps = {
 const ReportsTab = memo(({ embedded = true }: ReportsTabProps) => {
   const { isDark } = useContext(ThemeCtx);
 
-  const initialCache = getCachedCheckInReports(DEFAULT_CHECK_IN_FILTERS);
-  const [reportsData, setReportsData] = useState<ReportData[]>(initialCache ?? []);
-  const [isLoading, setIsLoading] = useState(!initialCache);
+  const [reportsData, setReportsData] = useState<ReportData[]>([]);
+  const [totalReports, setTotalReports] = useState(0);
+  const [serverSideRefreshKey, setServerSideRefreshKey] = useState(0);
+  const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
   const [appliedFilters, setAppliedFilters] = useState<CheckInFilters>(
     () => ({ ...DEFAULT_CHECK_IN_FILTERS }),
@@ -71,8 +72,6 @@ const ReportsTab = memo(({ embedded = true }: ReportsTabProps) => {
     [reportsData],
   );
 
-  const latestRequestIdRef = useRef(0);
-  const activeRequestControllerRef = useRef<AbortController | null>(null);
   const gridControllerRef = useRef<AGGridTableController<ReportData> | null>(null);
 
   const handleApplyFilters = useCallback((filters: CheckInFilters) => {
@@ -85,63 +84,37 @@ const ReportsTab = memo(({ embedded = true }: ReportsTabProps) => {
     setAppliedFilters({ ...DEFAULT_CHECK_IN_FILTERS });
   }, []);
 
-  // ============================================================
-  // Fetch function — cache-first with in-flight request de-duplication
-  // ============================================================
-  const fetchData = useCallback(async (force = false) => {
-    activeRequestControllerRef.current?.abort();
-    const controller = new AbortController();
-    activeRequestControllerRef.current = controller;
-    const requestId = ++latestRequestIdRef.current;
-    const cached = getCachedCheckInReports(appliedFilters);
-
-    if (cached) {
-      setReportsData(cached);
-      setIsLoading(false);
-    } else {
+  const fetchRows = useCallback<AGGridServerSideFetch<ReportData>>(
+    async (request) => {
       setIsLoading(true);
-    }
-    setError("");
-
-    try {
-      const reports = await loadCheckInReports(appliedFilters, {
-        force,
-        signal: controller.signal,
-        source: force ? "refresh" : "page",
-      });
-      if (requestId !== latestRequestIdRef.current) return;
-      setReportsData(reports);
-    } catch (err) {
-      if (controller.signal.aborted || (err instanceof DOMException && err.name === "AbortError")) {
-        return;
+      setError("");
+      try {
+        const page = await loadCheckInReportsPage(appliedFilters, {
+          offset: request.offset,
+          limit: request.pageSize,
+          signal: request.signal,
+          search: request.quickFilter,
+        });
+        setReportsData(page.rows);
+        setTotalReports(page.total);
+        return { rows: page.rows, totalRows: page.total };
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") throw err;
+        console.error("Fetch error:", err);
+        const message = err instanceof Error ? err.message : "خطا در دریافت اطلاعات";
+        toastError(message, "خطا");
+        setError(message);
+        throw err;
+      } finally {
+        if (!request.signal?.aborted) setIsLoading(false);
       }
-      if (requestId !== latestRequestIdRef.current) return;
-      console.error("Fetch error:", err);
-      const message = err instanceof Error ? err.message : "خطا در دریافت اطلاعات";
-      toastError(message, "خطا");
-      setError(message);
-      if (!cached) setReportsData([]);
-    } finally {
-      if (activeRequestControllerRef.current === controller) {
-        activeRequestControllerRef.current = null;
-      }
-      if (requestId === latestRequestIdRef.current) setIsLoading(false);
-    }
-  }, [appliedFilters]);
+    },
+    [appliedFilters],
+  );
 
-  useEffect(() => {
-    const cached = getCachedCheckInReports(appliedFilters);
-    if (cached) {
-      setReportsData(cached);
-      setIsLoading(false);
-    }
-    void fetchData(false);
-    return () => {
-      latestRequestIdRef.current += 1;
-      activeRequestControllerRef.current?.abort();
-      activeRequestControllerRef.current = null;
-    };
-  }, [appliedFilters, fetchData]);
+  const fetchData = useCallback(async (_force = false) => {
+    setServerSideRefreshKey((current) => current + 1);
+  }, []);
 
   const handleDeleteLog = useCallback(async (logId: number) => {
     const confirmed = await confirmApp(
@@ -692,8 +665,20 @@ const ReportsTab = memo(({ embedded = true }: ReportsTabProps) => {
         <AGGridTable<ReportData>
           data={reportsData}
           columns={columns}
+          rowModelType="serverSide"
+          serverSideFetch={fetchRows}
+          serverSideOptions={{
+            pageSize: 20,
+            minPageSize: 1,
+            maxPageSize: 100,
+            abortPreviousRequests: true,
+          }}
+          serverSideRefreshKey={serverSideRefreshKey}
+          estimatedRowCount={totalReports}
+          cacheBlockSize={20}
+          maxBlocksInCache={2}
           getRowId={(row) => row.id}
-          title={`ثبت تردد · ${reportsData.length.toLocaleString("fa-IR")} رکورد`}
+          title={`ثبت تردد · ${totalReports.toLocaleString("fa-IR")} رکورد`}
           loading={isLoading}
           lang="fa"
           withPagination

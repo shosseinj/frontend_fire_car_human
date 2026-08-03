@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import type { ICellRendererParams } from "ag-grid-community";
 import Layout from "../components/layout/Layout";
 import AGGridTable from "../components/ui/ag-grid-table";
 import type { AGGridColumn } from "../components/ui/ag-grid-table/types";
+import type { AGGridServerSideFetch } from "../components/ui/ag-grid-table/serverSideData";
 import { TableActionButton } from "../components/ui/TableActionButton";
 import { URLs, buildUrl } from "../config/urls";
 import { authFetch, useAuth } from "../providers/AuthProvider";
@@ -13,7 +14,7 @@ import { useTheme } from "../providers/ThemeProvider";
 import { readApiResponseError } from "../utils/apiError";
 import { alertSuccess, confirmApp, toastError } from "../utils/alerts";
 import { formatLocalDateTime, formatNullableText } from "../utils/locationGrid";
-import { nullableTrimmed, parsePaginatedResponse } from "../utils/locationApi";
+import { nullableTrimmed, parsePaginatedHttpResponse, parsePaginatedResponse } from "../utils/locationApi";
 import {
   adminOnlyMessage,
   canDeleteBuildings,
@@ -35,7 +36,7 @@ import {
 const BuildingModal = dynamic(() => import("../components/modals/BuildingModal"), { ssr: false });
 const SectionModal = dynamic(() => import("../components/modals/SectionModal"), { ssr: false });
 
-type BuildingRow = BuildingResponse & { sections: SectionResponse[] };
+type BuildingRow = BuildingResponse;
 
 export default function BuildingsPage() {
   const { theme } = useTheme();
@@ -47,67 +48,53 @@ export default function BuildingsPage() {
 
   const [buildings, setBuildings] = useState<BuildingRow[]>([]);
   const [totalBuildings, setTotalBuildings] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const [serverSideRefreshKey, setServerSideRefreshKey] = useState(0);
+  const [loading, setLoading] = useState(false);
   const [modalMode, setModalMode] = useState<"create" | "edit">("create");
   const [editingBuilding, setEditingBuilding] = useState<BuildingResponse | null>(null);
   const [isBuildingModalOpen, setIsBuildingModalOpen] = useState(false);
   const [isSectionModalOpen, setIsSectionModalOpen] = useState(false);
   const [selectedBuilding, setSelectedBuilding] = useState<BuildingResponse | null>(null);
 
-  const fetchBuildings = useCallback(async () => {
+  const fetchBuildings = useCallback<AGGridServerSideFetch<BuildingRow>>(async (request) => {
     setLoading(true);
     try {
-      const [buildingResponse, sectionResponse] = await Promise.all([
-        authFetch(
-          buildUrl(`${URLs.fastapi.buildings}/`, {
-            skip: 0,
-            limit: 1000,
-          }),
-        ),
-        authFetch(buildUrl(`${URLs.fastapi.sections}/`, { skip: 0, limit: 1000 })),
-      ]);
-
-      if (!buildingResponse.ok) {
-        throw await readApiResponseError(buildingResponse, "خطا در دریافت ساختمان‌ها");
-      }
-      if (!sectionResponse.ok) {
-        throw await readApiResponseError(sectionResponse, "خطا در دریافت بخش‌ها");
-      }
-
-      const [buildingPayload, sectionPayload] = await Promise.all([
-        buildingResponse.json(),
-        sectionResponse.json(),
-      ]);
-      const buildingPage = parsePaginatedResponse(buildingPayload, parseBuildingResponse);
-      const sections = parsePaginatedResponse(sectionPayload, parseSectionResponse).items;
-
-      const sectionsByBuilding = new Map<number, SectionResponse[]>();
-      for (const section of sections) {
-        if (!section.building_id) continue;
-        const group = sectionsByBuilding.get(section.building_id);
-        if (group) group.push(section);
-        else sectionsByBuilding.set(section.building_id, [section]);
-      }
-
-      setTotalBuildings(buildingPage.total);
-      setBuildings(
-        buildingPage.items.map((building) => ({
-          ...building,
-          sections: sectionsByBuilding.get(building.id) ?? [],
-        })),
+      const response = await authFetch(
+        buildUrl(`${URLs.fastapi.buildings}/`, {
+          search: request.quickFilter || undefined,
+          skip: request.offset,
+          limit: request.pageSize,
+        }),
+        { signal: request.signal },
       );
+      if (!response.ok) throw await readApiResponseError(response, "خطا در دریافت ساختمان‌ها");
+      const payload = await response.json();
+      const page = parsePaginatedHttpResponse(response, payload, parseBuildingResponse);
+      setBuildings(page.items);
+      setTotalBuildings(page.total);
+      return { rows: page.items, totalRows: page.total };
     } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") throw error;
       setBuildings([]);
       setTotalBuildings(0);
       toastError(error instanceof Error ? error.message : "خطا در دریافت ساختمان‌ها", "خطا");
+      throw error;
     } finally {
-      setLoading(false);
+      if (!request.signal?.aborted) setLoading(false);
     }
   }, []);
 
-  useEffect(() => {
-    void fetchBuildings();
-  }, [fetchBuildings]);
+  const refreshBuildings = useCallback(async () => {
+    setServerSideRefreshKey((current) => current + 1);
+  }, []);
+
+  const fetchBuildingSections = useCallback(async (building: BuildingRow) => {
+    const response = await authFetch(
+      buildUrl(`${URLs.fastapi.sections}/`, { building_id: building.id, skip: 0, limit: 1000 }),
+    );
+    if (!response.ok) throw await readApiResponseError(response, "خطا در دریافت بخش‌های ساختمان");
+    return parsePaginatedResponse(await response.json(), parseSectionResponse).items;
+  }, []);
 
   const createBuilding = async (formData: FormData) => {
     if (!canWrite) throw new Error(adminOnlyMessage);
@@ -123,7 +110,7 @@ export default function BuildingsPage() {
     });
     if (!response.ok) throw await readApiResponseError(response, "خطا در ایجاد ساختمان");
     setIsBuildingModalOpen(false);
-    await fetchBuildings();
+    await refreshBuildings();
     await alertSuccess("ساختمان با موفقیت ایجاد شد", "ثبت موفق");
   };
 
@@ -143,7 +130,7 @@ export default function BuildingsPage() {
     if (!response.ok) throw await readApiResponseError(response, "خطا در ویرایش ساختمان");
     setIsBuildingModalOpen(false);
     setEditingBuilding(null);
-    await fetchBuildings();
+    await refreshBuildings();
     await alertSuccess("ساختمان با موفقیت ویرایش شد", "ویرایش موفق");
   };
 
@@ -167,7 +154,7 @@ export default function BuildingsPage() {
     if (!response.ok) throw await readApiResponseError(response, "خطا در ایجاد بخش");
     setIsSectionModalOpen(false);
     setSelectedBuilding(null);
-    await fetchBuildings();
+    await refreshBuildings();
     await alertSuccess("بخش با موفقیت ایجاد شد", "ثبت موفق");
   };
 
@@ -187,7 +174,7 @@ export default function BuildingsPage() {
       toastError((await readApiResponseError(response, "خطا در حذف ساختمان")).message, "خطا");
       return;
     }
-    await fetchBuildings();
+    await refreshBuildings();
     await alertSuccess("ساختمان حذف شد", "حذف موفق");
   };
 
@@ -326,10 +313,7 @@ export default function BuildingsPage() {
     [],
   );
 
-  const tableDataVersion = useMemo(
-    () => buildings.map((building) => `${building.id}:${building.updated_at_utc}`).join("|"),
-    [buildings],
-  );
+
 
   return (
     <Layout
@@ -463,7 +447,6 @@ export default function BuildingsPage() {
             <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
               <AGGridTable<BuildingRow, SectionResponse>
                 data={buildings}
-                dataVersion={tableDataVersion}
                 columns={columns}
                 title=""
                 loading={loading}
@@ -472,6 +455,13 @@ export default function BuildingsPage() {
                 minGridHeight={420}
                 withPagination={true}
                 pageSize={20}
+                rowModelType="serverSide"
+                serverSideFetch={fetchBuildings}
+                serverSideOptions={{ pageSize: 20, maxPageSize: 1000 }}
+                serverSideRefreshKey={serverSideRefreshKey}
+                estimatedRowCount={totalBuildings}
+                cacheBlockSize={20}
+                maxBlocksInCache={2}
                 pageSizeOptions={[10, 20, 50, 100]}
                 withSearch={true}
                 withExcelExport={true}
@@ -489,7 +479,7 @@ export default function BuildingsPage() {
                 rowHeight={42}
                 headerHeight={34}
                 className="w-full flex-1 min-h-0"
-                onRefresh={fetchBuildings}
+                onRefresh={refreshBuildings}
                 storageKey="buildings-table-page-v4"
                 autoPersistColumnState={false}
                 autoRestoreColumnState={false}
@@ -500,7 +490,7 @@ export default function BuildingsPage() {
                 masterDetail={{
                   enabled: true,
                   detailColumns: sectionColumns,
-                  getDetailRows: (building) => building.sections,
+                  getDetailRows: fetchBuildingSections,
                   isRowMaster: () => true,
                   getDetailRowId: (section) => section.id,
                   emptyMessage: "برای این ساختمان بخشی ثبت نشده است",
@@ -510,7 +500,7 @@ export default function BuildingsPage() {
                       ? `فهرست بخش‌های ثبت‌شده در ${building.address}`
                       : "فهرست بخش‌های وابسته به این ساختمان",
                   detailEntityLabel: "بخش",
-                  getDetailCount: (building) => building.sections.length,
+                  
                   detailIcon: "layers",
                   detailRowAutoHeight: true,
                 }}

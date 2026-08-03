@@ -33,6 +33,20 @@ export const parsePaginatedResponse = <T>(
   return { items, count, total };
 };
 
+
+export const parsePaginatedHttpResponse = <T>(
+  response: Response,
+  value: unknown,
+  parser: ItemParser<T> | ((item: unknown) => item is T),
+): PaginatedResponse<T> => {
+  const page = parsePaginatedResponse(value, parser);
+  const rawHeaderTotal = response.headers.get("x-total-count");
+  const headerTotal = rawHeaderTotal === null ? Number.NaN : Number(rawHeaderTotal);
+  return Number.isFinite(headerTotal)
+    ? { ...page, total: Math.max(0, Math.trunc(headerTotal)) }
+    : page;
+};
+
 const isPolygonTuple = (value: unknown): value is [number, number] =>
   Array.isArray(value) &&
   value.length === 2 &&

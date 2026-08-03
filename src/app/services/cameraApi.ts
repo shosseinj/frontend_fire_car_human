@@ -11,7 +11,63 @@ export interface FetchCameraRecordsOptions {
   cache?: RequestCache;
 }
 
+export interface FetchCameraPageOptions extends FetchCameraRecordsOptions {
+  skip?: number;
+  limit?: number;
+  search?: string;
+}
+
 let cameraRecordsInflight: Promise<CameraResponse[]> | null = null;
+let cameraPreviewPayload: unknown | undefined;
+let cameraPreviewInflight: Promise<unknown> | null = null;
+
+async function fetchCameraPreviewPayload(): Promise<unknown> {
+  if (cameraPreviewPayload !== undefined) return cameraPreviewPayload;
+  if (cameraPreviewInflight) return cameraPreviewInflight;
+
+  cameraPreviewInflight = authFetch(URLs.fastapi.sourcePreviewConfig, {
+    cache: "no-store",
+  })
+    .then(async (response) => (response.ok ? response.json() : null))
+    .catch(() => null)
+    .then((payload) => {
+      cameraPreviewPayload = payload;
+      return payload;
+    })
+    .finally(() => {
+      cameraPreviewInflight = null;
+    });
+
+  return cameraPreviewInflight;
+}
+
+export async function fetchCameraPage(
+  options: FetchCameraPageOptions = {},
+): Promise<{ items: CameraResponse[]; total: number }> {
+  const requestInit: RequestInit = {
+    cache: options.cache ?? "no-store",
+    signal: options.signal,
+  };
+  const [cameraResponse, previewPayload] = await Promise.all([
+    authFetch(
+      buildUrl(URLs.fastapi.cameras, {
+        skip: options.skip ?? 0,
+        limit: options.limit ?? 100,
+        search: options.search || undefined,
+      }),
+      requestInit,
+    ),
+    fetchCameraPreviewPayload(),
+  ]);
+  if (!cameraResponse.ok) {
+    throw new Error(`Camera request failed with status ${cameraResponse.status}`);
+  }
+  const cameraPayload = (await cameraResponse.json()) as unknown;
+  const items = mergeCameraSourceState(parseCameraResponseList(cameraPayload), previewPayload);
+  const record = cameraPayload && typeof cameraPayload === "object" ? cameraPayload as Record<string, unknown> : null;
+  const totalValue = Number(record?.total);
+  return { items, total: Number.isFinite(totalValue) ? Math.max(0, Math.trunc(totalValue)) : items.length };
+}
 
 /**
  * Loads camera records and resolves their runtime source key.
@@ -29,12 +85,12 @@ export async function fetchCameraRecords(
       signal: options.signal,
     };
 
-    const [cameraResponse, previewResponse] = await Promise.all([
+    const [cameraResponse, previewPayload] = await Promise.all([
       authFetch(
         buildUrl(URLs.fastapi.cameras, { skip: 0, limit: 1000 }),
         requestInit,
       ),
-      authFetch(URLs.fastapi.sourcePreviewConfig, requestInit).catch(() => null),
+      fetchCameraPreviewPayload(),
     ]);
 
     if (!cameraResponse.ok) {
@@ -42,11 +98,6 @@ export async function fetchCameraRecords(
     }
 
     const cameraPayload = (await cameraResponse.json()) as unknown;
-    let previewPayload: unknown = null;
-    if (previewResponse?.ok) {
-      previewPayload = (await previewResponse.json()) as unknown;
-    }
-
     return mergeCameraSourceState(
       parseCameraResponseList(cameraPayload),
       previewPayload,

@@ -1,13 +1,14 @@
 "use client";
 
 import { CarFront, Plus, RefreshCw } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useMemo, useState, type FormEvent } from "react";
 import dynamic from "next/dynamic";
 import Layout from "../components/layout/Layout";
 import AGGridTable from "../components/ui/ag-grid-table";
 import ComboBox from "../components/ui/ComboBox";
 import { TableActionButton, TableActionGroup } from "../components/ui/TableActionButton";
 import type { AGGridColumn } from "../components/ui/ag-grid-table/types";
+import type { AGGridServerSideFetch } from "../components/ui/ag-grid-table/serverSideData";
 import styles from "../components/management/management.module.css";
 import { carPlatesApi } from "../services/vehicleManagementApi";
 import type { CarPlate, CarPlatePayload, PlateFormat, PlateUsageType, VehicleType } from "../types/vehicleManagement";
@@ -127,7 +128,9 @@ export default function CarPlatesPage() {
   const canDelete = canDeleteCarPlates(user);
 
   const [rows, setRows] = useState<CarPlate[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [totalRows, setTotalRows] = useState(0);
+  const [serverSideRefreshKey, setServerSideRefreshKey] = useState(0);
+  const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<CarPlate | null>(null);
@@ -137,27 +140,33 @@ export default function CarPlatesPage() {
   const [plateFormat, setPlateFormat] = useState<PlateFormat>("standard");
   const [vehicleType, setVehicleType] = useState<VehicleType>("sedan");
 
-  const fetchRows = useCallback(async (signal?: AbortSignal) => {
+  const fetchRows = useCallback<AGGridServerSideFetch<CarPlate>>(async (request) => {
     setLoading(true);
     setLoadError(null);
     try {
-      setRows(await carPlatesApi.list(signal));
+      const page = await carPlatesApi.listPage({
+        skip: request.offset,
+        limit: request.pageSize,
+        search: request.quickFilter,
+        signal: request.signal,
+      });
+      setRows(page.items);
+      setTotalRows(page.total);
+      return { rows: page.items, totalRows: page.total };
     } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") return;
+      if (error instanceof DOMException && error.name === "AbortError") throw error;
       const message = error instanceof Error ? error.message : "خطا در دریافت پلاک‌ها";
       setLoadError(message);
-      setRows([]);
       toastError(message, "خطا");
+      throw error;
     } finally {
-      if (!signal?.aborted) setLoading(false);
+      if (!request.signal?.aborted) setLoading(false);
     }
   }, []);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    void fetchRows(controller.signal);
-    return () => controller.abort();
-  }, [fetchRows]);
+  const refreshRows = useCallback(async () => {
+    setServerSideRefreshKey((current) => current + 1);
+  }, []);
 
   const openCreate = () => {
     if (!canWrite) {
@@ -202,12 +211,12 @@ export default function CarPlatesPage() {
 
     try {
       await carPlatesApi.remove(row.id);
-      setRows((current) => current.filter((item) => item.id !== row.id));
+      await refreshRows();
       await alertSuccess("پلاک خودرو با موفقیت حذف شد.", "حذف موفق");
     } catch (error) {
       toastApiError(error, "خطا در حذف پلاک");
     }
-  }, [canDelete]);
+  }, [canDelete, refreshRows]);
 
   const columns = useMemo<AGGridColumn<CarPlate>[]>(() => [
     { field: "id", headerName: "شناسه", width: 88, fieldType: "number" },
@@ -319,12 +328,12 @@ export default function CarPlatesPage() {
     setSubmitting(true);
     try {
       if (editing) {
-        const updated = await carPlatesApi.update(editing.id, payload);
-        setRows((current) => current.map((item) => item.id === updated.id ? updated : item));
+        await carPlatesApi.update(editing.id, payload);
+        await refreshRows();
         toastSuccess("اطلاعات پلاک با موفقیت ویرایش شد.", "ویرایش موفق");
       } else {
-        const created = await carPlatesApi.create(payload);
-        setRows((current) => [created, ...current]);
+        await carPlatesApi.create(payload);
+        await refreshRows();
         toastSuccess("پلاک خودرو با موفقیت ثبت شد.", "ثبت موفق");
       }
       setModalOpen(false);
@@ -356,7 +365,7 @@ export default function CarPlatesPage() {
             </div>
           </div>
           <div className={styles.heroActions}>
-            <button type="button" className={styles.secondaryButton} onClick={() => void fetchRows()} disabled={loading}>
+            <button type="button" className={styles.secondaryButton} onClick={() => void refreshRows()} disabled={loading}>
               <RefreshCw size={16} /> بروزرسانی
             </button>
             <button type="button" className={styles.primaryButton} onClick={openCreate} disabled={!canWrite} title={canWrite ? "ثبت پلاک جدید" : adminOnlyMessage}>
@@ -372,14 +381,21 @@ export default function CarPlatesPage() {
             loading={loading}
             error={loadError}
             title="پلاک‌های خودرو"
-            description={`${rows.length.toLocaleString("fa-IR")} پلاک فعال`}
+            description={`${totalRows.toLocaleString("fa-IR")} پلاک فعال`}
             lang="fa"
             withSearch
             withPagination
             pageSize={50}
+            rowModelType="serverSide"
+            serverSideFetch={fetchRows}
+            serverSideOptions={{ pageSize: 50, maxPageSize: 500 }}
+            serverSideRefreshKey={serverSideRefreshKey}
+            estimatedRowCount={totalRows}
+            cacheBlockSize={50}
+            maxBlocksInCache={2}
             pageSizeOptions={[10, 20, 50, 100]}
             withRefresh
-            onRefresh={fetchRows}
+            onRefresh={refreshRows}
             withColumnFit
             withSidebar
             withGrouping

@@ -273,6 +273,8 @@ export interface AGGridTableProps<T = any, TDetail = any> {
   serverSideFetch?: AGGridServerSideFetch<T>;
   /** Adapter options for serverSideFetch, including request hooks and page-size caps. */
   serverSideOptions?: AGGridServerSideOptions;
+  /** Changing this key purges the server-side cache without remounting or changing the table design. */
+  serverSideRefreshKey?: string | number;
   /** Estimated total rows, used for diagnostics/telemetry before backend data is loaded. */
   estimatedRowCount?: number;
   /** AG Grid server-side cache block size. Keep aligned with pageSize for most APIs. */

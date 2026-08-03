@@ -8,6 +8,7 @@ import AGGridTable from "../components/ui/ag-grid-table";
 import ComboBox from "../components/ui/ComboBox";
 import { TableActionButton, TableActionGroup } from "../components/ui/TableActionButton";
 import type { AGGridColumn } from "../components/ui/ag-grid-table/types";
+import type { AGGridServerSideFetch } from "../components/ui/ag-grid-table/serverSideData";
 import styles from "../components/management/management.module.css";
 import { cameraOptionsApi, carPlatesApi, plateLogsApi } from "../services/vehicleManagementApi";
 import type { CameraOption, CarPlate, PlateLog, PlateLogDirection, PlateLogPayload, PlateLogSourceType } from "../types/vehicleManagement";
@@ -255,10 +256,12 @@ export default function PlateLogsPage() {
   const canManage = canManagePlateLogs(user);
 
   const [rows, setRows] = useState<PlateLog[]>([]);
+  const [totalRows, setTotalRows] = useState(0);
+  const [serverSideRefreshKey, setServerSideRefreshKey] = useState(0);
   const [selectedLogDetail, setSelectedLogDetail] = useState<PlateLog | null>(null);
   const [plates, setPlates] = useState<CarPlate[]>([]);
   const [cameras, setCameras] = useState<CameraOption[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<PlateLog | null>(null);
@@ -269,33 +272,55 @@ export default function PlateLogsPage() {
   const [direction, setDirection] = useState<PlateLogDirection>("unknown");
   const [sourceType, setSourceType] = useState<PlateLogSourceType>("manual");
 
-  const fetchRows = useCallback(async (signal?: AbortSignal) => {
-    setLoading(true);
-    setLoadError(null);
+  const loadOptions = useCallback(async (signal?: AbortSignal) => {
     try {
-      const [logRows, plateRows, cameraRows] = await Promise.all([plateLogsApi.list(signal), carPlatesApi.list(signal), cameraOptionsApi.list(signal)]);
-      setRows(logRows.map(normalizePlateLog));
+      const [plateRows, cameraRows] = await Promise.all([
+        carPlatesApi.list(signal),
+        cameraOptionsApi.list(signal),
+      ]);
       setPlates(plateRows);
       setCameras(cameraRows);
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") return;
-      const message = error instanceof Error ? error.message : "خطا در دریافت لاگ‌های پلاک";
-      setLoadError(message);
-      setRows([]);
-      toastError(message, "خطا");
-    } finally {
-      if (!signal?.aborted) setLoading(false);
+      toastApiError(error, "خطا در دریافت اطلاعات کمکی لاگ‌های پلاک");
     }
   }, []);
 
+  const fetchRows = useCallback<AGGridServerSideFetch<PlateLog>>(async (request) => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const page = await plateLogsApi.listPage({
+        skip: request.offset,
+        limit: request.pageSize,
+        search: request.quickFilter,
+        signal: request.signal,
+      });
+      const normalizedRows = page.items.map(normalizePlateLog);
+      setRows(normalizedRows);
+      setTotalRows(page.total);
+      return { rows: normalizedRows, totalRows: page.total };
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") throw error;
+      const message = error instanceof Error ? error.message : "خطا در دریافت لاگ‌های پلاک";
+      setLoadError(message);
+      toastError(message, "خطا");
+      throw error;
+    } finally {
+      if (!request.signal?.aborted) setLoading(false);
+    }
+  }, []);
+
+  const refreshRows = useCallback(async () => {
+    setServerSideRefreshKey((current) => current + 1);
+    await loadOptions();
+  }, [loadOptions]);
+
   useEffect(() => {
     const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => void fetchRows(controller.signal), 0);
-    return () => {
-      window.clearTimeout(timeoutId);
-      controller.abort();
-    };
-  }, [fetchRows]);
+    void loadOptions(controller.signal);
+    return () => controller.abort();
+  }, [loadOptions]);
 
   const plateById = useMemo(() => new Map(plates.map((plate) => [plate.id, plate])), [plates]);
   const cameraById = useMemo(() => buildCameraLogLookup(cameras), [cameras]);
@@ -349,13 +374,13 @@ export default function PlateLogsPage() {
 
       try {
         await plateLogsApi.remove(row.id);
-        setRows((current) => current.filter((item) => item.id !== row.id));
+        await refreshRows();
         await alertSuccess("لاگ تشخیص پلاک با موفقیت حذف شد.", "حذف موفق");
       } catch (error) {
         toastApiError(error, "خطا در حذف لاگ پلاک");
       }
     },
-    [canManage],
+    [canManage, refreshRows],
   );
 
   const mediaRenderer = useCallback((value?: string | null, title = "مشاهده رسانه") => {
@@ -524,7 +549,7 @@ export default function PlateLogsPage() {
     setSubmitting(true);
     try {
       if (editing) {
-        const updated = normalizePlateLog(await plateLogsApi.update(editing.id, {
+        await plateLogsApi.update(editing.id, {
           plate_id: payload.plate_id,
           plate_full_number: payload.plate_full_number,
           raw_plate_text: payload.raw_plate_text,
@@ -537,12 +562,12 @@ export default function PlateLogsPage() {
           plate_crop_path: payload.plate_crop_path,
           notes: payload.notes,
           is_verified: data.get("is_verified") === "on",
-        }));
-        setRows((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+        });
+        await refreshRows();
         toastSuccess("لاگ تشخیص پلاک با موفقیت ویرایش شد.", "ویرایش موفق");
       } else {
-        const created = normalizePlateLog(await plateLogsApi.create(payload));
-        setRows((current) => [created, ...current]);
+        await plateLogsApi.create(payload);
+        await refreshRows();
         toastSuccess("لاگ تشخیص پلاک با موفقیت ثبت شد.", "ثبت موفق");
       }
       setModalOpen(false);
@@ -568,7 +593,7 @@ export default function PlateLogsPage() {
             </div>
           </div>
           <div className={styles.heroActions}>
-            <button type="button" className={styles.secondaryButton} onClick={() => void fetchRows()} disabled={loading}>
+            <button type="button" className={styles.secondaryButton} onClick={() => void refreshRows()} disabled={loading}>
               <RefreshCw size={16} /> بروزرسانی
             </button>
             <button type="button" className={styles.primaryButton} onClick={openCreate} disabled={!canCreate} title={canCreate ? "ثبت لاگ دستی" : adminOnlyMessage}>
@@ -584,14 +609,21 @@ export default function PlateLogsPage() {
             loading={loading}
             error={loadError}
             title="لاگ‌های تشخیص پلاک"
-            description={`${rows.length.toLocaleString("fa-IR")} رویداد — برای مشاهده جزئیات روی ردیف کلیک کنید`}
+            description={`${totalRows.toLocaleString("fa-IR")} رویداد — برای مشاهده جزئیات روی ردیف کلیک کنید`}
             lang="fa"
             withSearch
             withPagination
             pageSize={50}
+            rowModelType="serverSide"
+            serverSideFetch={fetchRows}
+            serverSideOptions={{ pageSize: 50, maxPageSize: 500 }}
+            serverSideRefreshKey={serverSideRefreshKey}
+            estimatedRowCount={totalRows}
+            cacheBlockSize={50}
+            maxBlocksInCache={2}
             pageSizeOptions={[10, 20, 50, 100]}
             withRefresh
-            onRefresh={fetchRows}
+            onRefresh={refreshRows}
             withColumnFit
             withSidebar
             withGrouping

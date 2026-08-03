@@ -7,6 +7,7 @@ import type { ICellRendererParams } from "ag-grid-community";
 import Layout from "../components/layout/Layout";
 import AGGridTable from "../components/ui/ag-grid-table";
 import type { AGGridColumn } from "../components/ui/ag-grid-table/types";
+import type { AGGridServerSideFetch } from "../components/ui/ag-grid-table/serverSideData";
 import { TableActionButton } from "../components/ui/TableActionButton";
 import { URLs, buildUrl } from "../config/urls";
 import { authFetch, useAuth } from "../providers/AuthProvider";
@@ -14,17 +15,15 @@ import { useTheme } from "../providers/ThemeProvider";
 import { readApiResponseError } from "../utils/apiError";
 import { alertSuccess, confirmApp, toastError } from "../utils/alerts";
 import { formatLocalDateTime, formatNullableText, maskCameraUrl } from "../utils/locationGrid";
-import { nullableTrimmed, parsePaginatedResponse } from "../utils/locationApi";
+import { nullableTrimmed, parsePaginatedHttpResponse, parsePaginatedResponse } from "../utils/locationApi";
 import { adminOnlyMessage, canDeleteSections, canManageSections, readOnlyRoleMessage } from "../utils/permissions";
 import { type BuildingResponse, type SectionCreateRequest, type SectionResponse, type SectionUpdateRequest, parseBuildingResponse, parseSectionResponse } from "../types/location";
-import { getCameraSectionId, type CameraResponse } from "../types/camera";
-import { fetchCameraRecords } from "../services/cameraApi";
+import { parseCameraResponseList, type CameraResponse } from "../types/camera";
 
 const SectionModal = dynamic(() => import("../components/modals/SectionModal"), { ssr: false });
 
 type SectionRow = SectionResponse & {
   building_name: string | null;
-  cameras: CameraResponse[];
 };
 
 function SectionsPageContent() {
@@ -38,9 +37,10 @@ function SectionsPageContent() {
   const initialBuildingId = Number(searchParams.get("building_id"));
   const [sections, setSections] = useState<SectionRow[]>([]);
   const [totalSections, setTotalSections] = useState(0);
+  const [serverSideRefreshKey, setServerSideRefreshKey] = useState(0);
   const [buildings, setBuildings] = useState<BuildingResponse[]>([]);
   const buildingsRef = useRef<BuildingResponse[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const buildingFilter = Number.isInteger(initialBuildingId) && initialBuildingId > 0 ? initialBuildingId : 0;
   const [modalOpen, setModalOpen] = useState(false);
   const [modalMode, setModalMode] = useState<"create" | "edit">("create");
@@ -56,62 +56,58 @@ function SectionsPageContent() {
     return items;
   }, []);
 
-  const fetchSections = useCallback(async (
-    buildingRows: BuildingResponse[] | Promise<BuildingResponse[]> = buildingsRef.current,
-  ) => {
+  const fetchSections = useCallback<AGGridServerSideFetch<SectionRow>>(async (request) => {
     setLoading(true);
     try {
-      const [sectionResponse, cameras, resolvedBuildings] = await Promise.all([
-        authFetch(
-          buildUrl(`${URLs.fastapi.sections}/`, {
-            skip: 0,
-            limit: 1000,
-            building_id: buildingFilter || undefined,
-          }),
-        ),
-        fetchCameraRecords(),
-        Promise.resolve(buildingRows),
-      ]);
-      if (!sectionResponse.ok) throw await readApiResponseError(sectionResponse, "خطا در دریافت بخش‌ها");
-
-      const sectionPayload = await sectionResponse.json();
-      const sectionPage = parsePaginatedResponse(sectionPayload, parseSectionResponse);
-      const buildingNames = new Map(resolvedBuildings.map((building) => [building.id, building.name]));
-      const camerasBySection = new Map<number, CameraResponse[]>();
-      for (const camera of cameras) {
-        const sectionId = getCameraSectionId(camera);
-        if (!sectionId) continue;
-        const group = camerasBySection.get(sectionId);
-        if (group) group.push(camera);
-        else camerasBySection.set(sectionId, [camera]);
-      }
-
-      setTotalSections(sectionPage.total);
-      setSections(
-        sectionPage.items.map((section) => ({
-          ...section,
-          building_name: section.building_id ? (buildingNames.get(section.building_id) ?? null) : null,
-          cameras: camerasBySection.get(section.id) ?? [],
-        })),
+      const response = await authFetch(
+        buildUrl(`${URLs.fastapi.sections}/`, {
+          search: request.quickFilter || undefined,
+          skip: request.offset,
+          limit: request.pageSize,
+          building_id: buildingFilter || undefined,
+        }),
+        { signal: request.signal },
       );
+      if (!response.ok) throw await readApiResponseError(response, "خطا در دریافت بخش‌ها");
+      const page = parsePaginatedHttpResponse(response, await response.json(), parseSectionResponse);
+      const buildingNames = new Map(buildingsRef.current.map((building) => [building.id, building.name]));
+      const rows = page.items.map((section) => ({
+        ...section,
+        building_name: section.building_id ? (buildingNames.get(section.building_id) ?? null) : null,
+      }));
+      setSections(rows);
+      setTotalSections(page.total);
+      return { rows, totalRows: page.total };
     } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") throw error;
       setSections([]);
       setTotalSections(0);
       toastError(error instanceof Error ? error.message : "خطا در دریافت بخش‌ها", "خطا");
+      throw error;
     } finally {
-      setLoading(false);
+      if (!request.signal?.aborted) setLoading(false);
     }
   }, [buildingFilter]);
 
+  const refreshSections = useCallback(async () => {
+    setServerSideRefreshKey((current) => current + 1);
+  }, []);
+
+  const fetchSectionCameras = useCallback(async (section: SectionRow) => {
+    const response = await authFetch(URLs.fastapi.sectionCameras(section.id));
+    if (!response.ok) throw await readApiResponseError(response, "خطا در دریافت دوربین‌های بخش");
+    return parseCameraResponseList(await response.json());
+  }, []);
+
   useEffect(() => {
-    const buildingRequest = fetchBuildings().catch((error: unknown) => {
-      buildingsRef.current = [];
-      toastError(error instanceof Error ? error.message : "خطا در دریافت ساختمان‌ها", "خطا");
-      setBuildings([]);
-      return [] as BuildingResponse[];
-    });
-    void fetchSections(buildingRequest);
-  }, [fetchBuildings, fetchSections]);
+    void fetchBuildings()
+      .then(() => setServerSideRefreshKey((current) => current + 1))
+      .catch((error: unknown) => {
+        buildingsRef.current = [];
+        toastError(error instanceof Error ? error.message : "خطا در دریافت ساختمان‌ها", "خطا");
+        setBuildings([]);
+      });
+  }, [fetchBuildings]);
 
   const createSection = async (formData: FormData) => {
     if (!canWrite) throw new Error(adminOnlyMessage);
@@ -133,7 +129,7 @@ function SectionsPageContent() {
     });
     if (!response.ok) throw await readApiResponseError(response, "خطا در ایجاد بخش");
     setModalOpen(false);
-    await fetchSections();
+    await refreshSections();
     await alertSuccess("بخش با موفقیت ایجاد شد", "ثبت موفق");
   };
 
@@ -155,7 +151,7 @@ function SectionsPageContent() {
     if (!response.ok) throw await readApiResponseError(response, "خطا در ویرایش بخش");
     setModalOpen(false);
     setEditingSection(null);
-    await fetchSections();
+    await refreshSections();
     await alertSuccess("بخش با موفقیت ویرایش شد", "ویرایش موفق");
   };
 
@@ -171,7 +167,7 @@ function SectionsPageContent() {
       toastError((await readApiResponseError(response, "خطا در حذف بخش")).message, "خطا");
       return;
     }
-    await fetchSections();
+    await refreshSections();
     await alertSuccess("بخش حذف شد", "حذف موفق");
   };
 
@@ -275,7 +271,7 @@ function SectionsPageContent() {
     [],
   );
 
-  const tableDataVersion = useMemo(() => sections.map((section) => `${section.id}:${section.updated_at_utc}`).join("|"), [sections]);
+
 
   return (
     <Layout title="📍 مدیریت بخش‌ها" subtitle="مدیریت بخش‌های ساختمان‌ها" showHeader={true} showFooter={true}>
@@ -379,21 +375,19 @@ function SectionsPageContent() {
             <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
               <AGGridTable<SectionRow, CameraResponse>
                 data={sections}
-                dataVersion={tableDataVersion}
                 columns={columns}
                 title=""
                 getRowId={(row) => row.id}
                 masterDetail={{
                   enabled: true,
                   detailColumns: cameraColumns,
-                  getDetailRows: (section) => section.cameras,
+                  getDetailRows: fetchSectionCameras,
                   isRowMaster: () => true,
                   getDetailRowId: (camera) => String(camera.id),
                   emptyMessage: "دوربینی به این بخش اختصاص داده نشده است",
                   detailTitle: (section) => `دوربین‌های بخش «${section.name}»`,
                   detailDescription: (section) => (section.building_name ? `دوربین‌های مرتبط در ساختمان ${section.building_name}` : "فهرست دوربین‌های وابسته به این بخش"),
                   detailEntityLabel: "دوربین",
-                  getDetailCount: (section) => section.cameras.length,
                   detailIcon: "camera",
                   detailRowAutoHeight: true,
                 }}
@@ -403,6 +397,13 @@ function SectionsPageContent() {
                 minGridHeight={420}
                 withPagination={true}
                 pageSize={20}
+                rowModelType="serverSide"
+                serverSideFetch={fetchSections}
+                serverSideOptions={{ pageSize: 20, maxPageSize: 1000 }}
+                serverSideRefreshKey={serverSideRefreshKey}
+                estimatedRowCount={totalSections}
+                cacheBlockSize={20}
+                maxBlocksInCache={2}
                 pageSizeOptions={[10, 20, 50, 100]}
                 withSearch={true}
                 withExcelExport={true}
@@ -420,7 +421,7 @@ function SectionsPageContent() {
                 rowHeight={42}
                 headerHeight={34}
                 className="flex-1 min-h-0"
-                onRefresh={fetchSections}
+                onRefresh={refreshSections}
                 storageKey="sections-table-page-v4"
                 autoPersistColumnState={false}
                 autoRestoreColumnState={false}

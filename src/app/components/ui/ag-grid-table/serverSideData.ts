@@ -30,6 +30,8 @@ export interface AGGridServerSideRequest {
   filterModel: Record<string, unknown>;
   /** Optional quick search text controlled by AGGridTable. */
   quickFilter?: string;
+  /** Abort signal for the current backend request. */
+  signal?: AbortSignal;
   /** Optional group keys emitted by AG Grid server-side row model. */
   groupKeys?: string[];
   /** Optional row group columns emitted by AG Grid server-side row model. */
@@ -67,6 +69,8 @@ export interface AGGridServerSideOptions {
   onResponse?: (request: AGGridServerSideRequest, response: AGGridServerSideResponse) => void;
   /** Called when a request fails. */
   onError?: (error: Error, request: AGGridServerSideRequest) => void;
+  /** Abort the previous block request when a newer pagination request starts. */
+  abortPreviousRequests?: boolean;
 }
 
 export type AGGridServerSideFetch<T = unknown> = (
@@ -180,22 +184,37 @@ export function createAGGridServerSideDatasource<T = unknown>(
   fetchRows: AGGridServerSideFetch<T>,
   options: AGGridServerSideOptions = {},
 ): IServerSideDatasource {
+  let activeController: AbortController | null = null;
   return {
     async getRows(params: IServerSideGetRowsParams) {
-      const request = normalizeAGGridServerSideRequest(params, options);
+      if (options.abortPreviousRequests !== false) activeController?.abort();
+      const controller = new AbortController();
+      activeController = controller;
+      const request = {
+        ...normalizeAGGridServerSideRequest(params, options),
+        signal: controller.signal,
+      };
       options.onRequest?.(request);
       try {
         const response = await fetchRows(request);
+        if (controller.signal.aborted) return;
         options.onResponse?.(request, response);
         params.success({
           rowData: response.rows,
           rowCount: response.totalRows,
         });
       } catch (error) {
+        if (controller.signal.aborted) return;
         const normalizedError = error instanceof Error ? error : new Error('Server-side row request failed');
         options.onError?.(normalizedError, request);
         params.fail();
+      } finally {
+        if (activeController === controller) activeController = null;
       }
+    },
+    destroy() {
+      activeController?.abort();
+      activeController = null;
     },
   };
 }

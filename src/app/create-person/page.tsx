@@ -9,7 +9,8 @@ import Layout from "../components/layout/Layout";
 import AGGridTable from "../components/ui/ag-grid-table";
 import { TableActionButton } from "../components/ui/TableActionButton";
 import { AGGridColumn } from "../components/ui/ag-grid-table/types";
-import { URLs } from "../config/urls";
+import type { AGGridServerSideFetch } from "../components/ui/ag-grid-table/serverSideData";
+import { buildUrl, URLs } from "../config/urls";
 import { useTheme } from "../providers/ThemeProvider";
 import { authFetch } from "../providers/AuthProvider";
 import {
@@ -19,6 +20,7 @@ import {
   toastSuccess,
 } from "../utils/alerts";
 import { formatBrowserLocalDateTime } from "../utils/dateUtils";
+import { normalizeApiPage } from "../utils/apiResponse";
 import {
   PERSONNEL_APPEND_IMAGE_FIELD,
   PERSONNEL_CREATE_IMAGE_FIELD,
@@ -163,8 +165,10 @@ export default function CreatePersonPage() {
 
   // State for personnel data
   const [personnel, setPersonnel] = useState<Personnel[]>([]);
+  const [totalPersonnel, setTotalPersonnel] = useState(0);
+  const [serverSideRefreshKey, setServerSideRefreshKey] = useState(0);
   const personnelById = useMemo(() => new Map(personnel.map((person: Personnel) => [person.id, person] as const)), [personnel]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
 
   // Modal state
   const [isPersonModalOpen, setIsPersonModalOpen] = useState(false);
@@ -176,35 +180,40 @@ export default function CreatePersonPage() {
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const BASE_URL = URLs.fastapi.api;
 
-  // Fetch all personnel
-  const fetchPersonnel = useCallback(async () => {
+  // Server-paginated personnel list
+  const fetchPersonnel = useCallback<AGGridServerSideFetch<Personnel>>(async (request) => {
     try {
       setLoading(true);
-      const response = await authFetch(`${URLs.fastapi.personnel}/`, {
-        method: "GET",
-        headers: {
-          "Content-Type": "application/json",
+      const response = await authFetch(
+        buildUrl(`${URLs.fastapi.personnel}/`, {
+          search: request.quickFilter || undefined,
+          skip: request.offset,
+          limit: request.pageSize,
+        }),
+        {
+          method: "GET",
+          headers: { "Content-Type": "application/json" },
+          signal: request.signal,
         },
-      });
-
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
-
-      const data = await response.json();
-      console.log("Personnel fetched:", data);
-      setPersonnel(data);
+      );
+      if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+      const page = normalizeApiPage<Personnel>(response, await response.json());
+      setPersonnel(page.items);
+      setTotalPersonnel(page.total);
+      return { rows: page.items, totalRows: page.total };
     } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") throw error;
       console.error("Error fetching personnel:", error);
       toastError("خطا در دریافت لیست افراد", "خطا");
+      throw error;
     } finally {
-      setLoading(false);
+      if (!request.signal?.aborted) setLoading(false);
     }
-  }, [BASE_URL]);
+  }, []);
 
-  useEffect(() => {
-    fetchPersonnel();
-  }, [fetchPersonnel]);
+  const refreshPersonnel = useCallback(async () => {
+    setServerSideRefreshKey((current) => current + 1);
+  }, []);
 
   // Fetch single personnel with images
   const fetchPersonnelWithImages = async (id: number) => {
@@ -234,7 +243,7 @@ export default function CreatePersonPage() {
   };
 
   const handleImportSuccess = () => {
-    fetchPersonnel();
+    void refreshPersonnel();
     toastSuccess("لیست اشخاص با موفقیت به‌روزرسانی شد!");
   };
 
@@ -266,7 +275,7 @@ export default function CreatePersonPage() {
       }
 
       const result = await response.json();
-      await fetchPersonnel();
+      await refreshPersonnel();
       return result;
     } catch (error) {
       console.error("Error creating personnel:", error);
@@ -317,7 +326,7 @@ export default function CreatePersonPage() {
 
       setIsPersonModalOpen(false);
       setEditingPerson(null);
-      await fetchPersonnel();
+      await refreshPersonnel();
       await alertSuccess("شخص با موفقیت به‌روزرسانی شد!", "ویرایش موفق");
     } catch (error) {
       console.error("Error updating personnel:", error);
@@ -352,7 +361,7 @@ export default function CreatePersonPage() {
         );
       }
 
-      fetchPersonnel();
+      void refreshPersonnel();
       await alertSuccess(
         `شخص "${personnelName}" با موفقیت حذف شد!`,
         "حذف موفق",
@@ -878,6 +887,13 @@ export default function CreatePersonPage() {
                 lang="fa"
                 withPagination={true}
                 pageSize={20}
+                rowModelType="serverSide"
+                serverSideFetch={fetchPersonnel}
+                serverSideOptions={{ pageSize: 20, maxPageSize: 1000 }}
+                serverSideRefreshKey={serverSideRefreshKey}
+                estimatedRowCount={totalPersonnel}
+                cacheBlockSize={20}
+                maxBlocksInCache={2}
                 pageSizeOptions={[10, 20, 50, 100]}
                 withSearch={true}
                 withExcelExport={true}
@@ -891,7 +907,7 @@ export default function CreatePersonPage() {
                 rowHeight={42}
                 headerHeight={34}
                 className="flex-1 min-h-0"
-                onRefresh={fetchPersonnel}
+                onRefresh={refreshPersonnel}
                 storageKey="personnel-table"
                 autoPersistColumnState={true}
                 autoRestoreColumnState={true}
@@ -917,7 +933,7 @@ export default function CreatePersonPage() {
           const isAddImagesOnly = formData.get("isAddImagesOnly") === "true";
 
           if (isAddImagesOnly) {
-            await fetchPersonnel();
+            await refreshPersonnel();
             const resultStr = formData.get("result");
             return resultStr ? JSON.parse(resultStr.toString()) : undefined;
           }

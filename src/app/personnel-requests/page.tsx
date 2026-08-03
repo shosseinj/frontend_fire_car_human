@@ -1,16 +1,18 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useCallback } from "react";
 import dynamic from "next/dynamic";
 import Layout from "../components/layout/Layout";
 import AGGridTable from "../components/ui/ag-grid-table";
 import { TableActionButton, TableActionGroup } from "../components/ui/TableActionButton";
 import { AGGridColumn } from "../components/ui/ag-grid-table/types";
-import { URLs } from "../config/urls";
+import type { AGGridServerSideFetch } from "../components/ui/ag-grid-table/serverSideData";
+import { buildUrl, URLs } from "../config/urls";
 import { useTheme } from "../providers/ThemeProvider";
 import { authFetch } from "../providers/AuthProvider";
 import { alertSuccess, confirmApp, toastError } from "../utils/alerts";
 import { formatBrowserLocalDateTime } from "../utils/dateUtils";
+import { normalizeApiPage } from "../utils/apiResponse";
 
 const RequestModal = dynamic(() => import("../components/modals/RequestModal"), { ssr: false });
 
@@ -125,7 +127,9 @@ export default function PersonnelRequestsPage() {
   const isDark = theme === "dark";
 
   const [requests, setRequests] = useState<PersonnelRequest[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [totalRequests, setTotalRequests] = useState(0);
+  const [serverSideRefreshKey, setServerSideRefreshKey] = useState(0);
+  const [loading, setLoading] = useState(false);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingRequest, setEditingRequest] = useState<PersonnelRequest | null>(
@@ -135,31 +139,36 @@ export default function PersonnelRequestsPage() {
 
   const BASE_URL = URLs.fastapi.api;
 
-  const fetchRequests = useCallback(async () => {
+  const fetchRequests = useCallback<AGGridServerSideFetch<PersonnelRequest>>(async (request) => {
     try {
       setLoading(true);
-      const response = await authFetch(`${BASE_URL}/personnel-requests/`);
-      if (!response.ok)
-        throw new Error(`HTTP error! status: ${response.status}`);
-      const data = (await response.json()) as unknown;
-      setRequests(
-        Array.isArray(data)
-          ? (data as PersonnelRequestApiResponse[]).map(
-              normalizePersonnelRequest,
-            )
-          : [],
+      const response = await authFetch(
+        buildUrl(`${BASE_URL}/personnel-requests/`, {
+          search: request.quickFilter || undefined,
+          skip: request.offset,
+          limit: request.pageSize,
+        }),
+        { signal: request.signal },
       );
+      if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+      const page = normalizeApiPage<PersonnelRequestApiResponse>(response, await response.json());
+      const rows = page.items.map(normalizePersonnelRequest);
+      setRequests(rows);
+      setTotalRequests(page.total);
+      return { rows, totalRows: page.total };
     } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") throw err;
       console.error("Error fetching requests:", err);
       toastError("خطا در دریافت لیست درخواست‌ها", "خطا");
+      throw err;
     } finally {
-      setLoading(false);
+      if (!request.signal?.aborted) setLoading(false);
     }
   }, [BASE_URL]);
 
-  useEffect(() => {
-    fetchRequests();
-  }, [fetchRequests]);
+  const refreshRequests = useCallback(async () => {
+    setServerSideRefreshKey((current) => current + 1);
+  }, []);
 
   const handleCreateRequest = async (formData: any) => {
     try {
@@ -175,7 +184,7 @@ export default function PersonnelRequestsPage() {
         );
       }
       setIsModalOpen(false);
-      await fetchRequests();
+      await refreshRequests();
       void alertSuccess("درخواست با موفقیت ثبت شد!", "ثبت موفق");
     } catch (err) {
       toastError(
@@ -205,7 +214,7 @@ export default function PersonnelRequestsPage() {
       }
       setIsModalOpen(false);
       setEditingRequest(null);
-      await fetchRequests();
+      await refreshRequests();
       void alertSuccess("درخواست با موفقیت به‌روزرسانی شد!", "ویرایش موفق");
     } catch (err) {
       toastError(
@@ -232,7 +241,7 @@ export default function PersonnelRequestsPage() {
           errorData.detail || `HTTP error! status: ${response.status}`,
         );
       }
-      await fetchRequests();
+      await refreshRequests();
       void alertSuccess("درخواست با موفقیت حذف شد!", "حذف موفق");
     } catch (err) {
       toastError(
@@ -257,7 +266,7 @@ export default function PersonnelRequestsPage() {
           errorData.detail || `HTTP error! status: ${response.status}`,
         );
       }
-      await fetchRequests();
+      await refreshRequests();
       void alertSuccess("درخواست تأیید شد!", "تأیید موفق");
     } catch (err) {
       toastError(
@@ -284,7 +293,7 @@ export default function PersonnelRequestsPage() {
           errorData.detail || `HTTP error! status: ${response.status}`,
         );
       }
-      await fetchRequests();
+      await refreshRequests();
       void alertSuccess("درخواست رد شد!", "ثبت موفق");
     } catch (err) {
       toastError(
@@ -777,6 +786,13 @@ export default function PersonnelRequestsPage() {
               lang="fa"
               withPagination={true}
               pageSize={20}
+              rowModelType="serverSide"
+              serverSideFetch={fetchRequests}
+              serverSideOptions={{ pageSize: 20, maxPageSize: 1000 }}
+              serverSideRefreshKey={serverSideRefreshKey}
+              estimatedRowCount={totalRequests}
+              cacheBlockSize={20}
+              maxBlocksInCache={2}
               pageSizeOptions={[10, 20, 50, 100]}
               withSearch={true}
               withExcelExport={true}
@@ -790,7 +806,7 @@ export default function PersonnelRequestsPage() {
               rowHeight={42}
               headerHeight={34}
               className="flex-1 min-h-0"
-              onRefresh={fetchRequests}
+              onRefresh={refreshRequests}
               storageKey="personnel-requests-table-v3"
               autoPersistColumnState={true}
               autoRestoreColumnState={true}

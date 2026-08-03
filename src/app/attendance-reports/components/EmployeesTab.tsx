@@ -7,13 +7,15 @@ import type { ICellRendererParams, ValueFormatterParams, ValueGetterParams } fro
 import AGGridTable from "../../components/ui/ag-grid-table";
 import { TableActionButton } from "../../components/ui/TableActionButton";
 import { AGGridColumn } from "../../components/ui/ag-grid-table/types";
+import type { AGGridServerSideFetch } from "../../components/ui/ag-grid-table/serverSideData";
 import type { PersonnelImage, PersonnelWithImages } from "../../components/modals/ImageModal";
 import Layout from "../../components/layout/Layout";
-import { URLs } from "../../config/urls";
+import { buildUrl, URLs } from "../../config/urls";
 import { authFetch } from "../../providers/AuthProvider";
 import { Card, ActionBtn, DeleteModal } from "./UI";
 import { token, topBarStyle } from "../utils/shared";
 import { toastError } from "../../utils/alerts";
+import { normalizeApiPage } from "../../utils/apiResponse";
 import { ThemeCtx } from "../utils/shared";
 import { useAlerts } from "../hooks";
 import { formatBrowserLocalDateTime } from "../../utils/dateUtils";
@@ -177,8 +179,10 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
   const { showSuccess, showError, AlertsUI } = useAlerts();
 
   const [personnel, setPersonnel] = useState<Personnel[]>([]);
+  const [totalPersonnel, setTotalPersonnel] = useState(0);
+  const [serverSideRefreshKey, setServerSideRefreshKey] = useState(0);
   const personnelById = useMemo(() => new Map(personnel.map((person: Personnel) => [person.id, person] as const)), [personnel]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
 
   const [isPersonModalOpen, setIsPersonModalOpen] = useState(false);
   const [isImageModalOpen, setIsImageModalOpen] = useState(false);
@@ -203,28 +207,41 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
 
   const BASE_URL = URLs.fastapi.api;
 
-  // Fetch all personnel
-  const fetchPersonnel = useCallback(async () => {
+  // Server-paginated personnel list
+  const fetchPersonnel = useCallback<AGGridServerSideFetch<Personnel>>(async (request) => {
     try {
       setLoading(true);
-      const response = await authFetch(`${BASE_URL}/personnel/`, {
-        method: "GET",
-        headers: { "Content-Type": "application/json" },
-      });
+      const response = await authFetch(
+        buildUrl(`${BASE_URL}/personnel/`, {
+          search: request.quickFilter || undefined,
+          skip: request.offset,
+          limit: request.pageSize,
+        }),
+        {
+          method: "GET",
+          headers: { "Content-Type": "application/json" },
+          signal: request.signal,
+        },
+      );
       if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
-      const data: unknown = await response.json();
-      setPersonnel(Array.isArray(data) ? (data as PersonnelApiResponse[]).map(normalizePersonnel) : []);
+      const page = normalizeApiPage<PersonnelApiResponse>(response, await response.json());
+      const rows = page.items.map(normalizePersonnel);
+      setPersonnel(rows);
+      setTotalPersonnel(page.total);
+      return { rows, totalRows: page.total };
     } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") throw err;
       console.error("Error fetching personnel:", err);
       toastError("خطا در دریافت لیست افراد", "خطا");
+      throw err;
     } finally {
-      setLoading(false);
+      if (!request.signal?.aborted) setLoading(false);
     }
   }, [BASE_URL]);
 
-  useEffect(() => {
-    fetchPersonnel();
-  }, [fetchPersonnel]);
+  const refreshPersonnel = useCallback(async () => {
+    setServerSideRefreshKey((current) => current + 1);
+  }, []);
 
   const fetchPersonnelWithImages = useCallback(
     async (id: number) => {
@@ -252,7 +269,7 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
   );
 
   const handleImportSuccess = () => {
-    fetchPersonnel();
+    void refreshPersonnel();
     showSuccess("لیست اشخاص با موفقیت به‌روزرسانی شد!");
   };
 
@@ -280,7 +297,7 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
       }
 
       const created = (await response.json()) as CreatedPersonnelResponse;
-      await fetchPersonnel();
+      await refreshPersonnel();
       return created;
     } catch (err: unknown) {
       showError(err instanceof Error ? err.message : "خطا در ایجاد شخص");
@@ -323,7 +340,7 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
       showSuccess("شخص با موفقیت به‌روزرسانی شد!");
       setIsPersonModalOpen(false);
       setEditingPerson(null);
-      await fetchPersonnel();
+      await refreshPersonnel();
       return true;
     } catch (err: unknown) {
       showError(err instanceof Error ? err.message : "خطا در به‌روزرسانی شخص");
@@ -377,7 +394,7 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
         personnelName: "",
         type: "person",
       });
-      fetchPersonnel();
+      void refreshPersonnel();
     } catch (err: unknown) {
       showError(err instanceof Error ? err.message : "خطا در حذف شخص");
       setDeleteConfirm({
@@ -857,6 +874,13 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
           lang="fa"
           withPagination
           pageSize={20}
+          rowModelType="serverSide"
+          serverSideFetch={fetchPersonnel}
+          serverSideOptions={{ pageSize: 20, maxPageSize: 1000 }}
+          serverSideRefreshKey={serverSideRefreshKey}
+          estimatedRowCount={totalPersonnel}
+          cacheBlockSize={20}
+          maxBlocksInCache={2}
           pageSizeOptions={[10, 20, 50, 100]}
           withSearch
           withExcelExport
@@ -870,7 +894,7 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
           rowHeight={56}
           headerHeight={40}
           className="h-full"
-          onRefresh={fetchPersonnel}
+          onRefresh={refreshPersonnel}
           storageKey="employees-tab-table"
           autoPersistColumnState
           autoRestoreColumnState
@@ -891,7 +915,7 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
         onSubmit={async (formData) => {
           const isAddImagesOnly = formData.get("isAddImagesOnly") === "true";
           if (isAddImagesOnly) {
-            await fetchPersonnel();
+            await refreshPersonnel();
             const resultStr = formData.get("result");
             return resultStr ? JSON.parse(resultStr.toString()) : undefined;
           }

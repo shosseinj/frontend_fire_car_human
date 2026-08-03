@@ -6,6 +6,7 @@ import dynamic from "next/dynamic";
 import Layout from "../components/layout/Layout";
 import AGGridTable from "../components/ui/ag-grid-table";
 import type { AGGridColumn } from "../components/ui/ag-grid-table/types";
+import type { AGGridServerSideFetch } from "../components/ui/ag-grid-table/serverSideData";
 import ComboBox from "../components/ui/ComboBox";
 import PersianDatePicker from "../components/ui/PersianDatePicker";
 import { TableActionButton, TableActionGroup } from "../components/ui/TableActionButton";
@@ -33,11 +34,13 @@ export default function FireLogsPage() {
   const isDark = theme === "dark";
 
   const [rows, setRows] = useState<FireLog[]>([]);
+  const [totalRows, setTotalRows] = useState(0);
+  const [serverSideRefreshKey, setServerSideRefreshKey] = useState(0);
   const [selectedLogDetail, setSelectedLogDetail] = useState<FireLog | null>(null);
   const [cameras, setCameras] = useState<CameraOption[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [appliedFilters, setAppliedFilters] = useState<FireLogListFilters>({ limit: 500 });
+  const [appliedFilters, setAppliedFilters] = useState<FireLogListFilters>({});
   const hazardOptions = (Object.entries(FIRE_HAZARD_LABELS) as [FireLogHazardType, string][]).map(([value, label]) => ({ value, label }));
   const severityOptions = (Object.entries(FIRE_SEVERITY_LABELS) as [FireLogSeverity, string][]).map(([value, label]) => ({ value, label }));
   const [modalOpen, setModalOpen] = useState(false);
@@ -51,21 +54,35 @@ export default function FireLogsPage() {
 
   const cameraById = useMemo(() => buildCameraLogLookup(cameras), [cameras]);
 
-  const fetchRows = useCallback(async (filters: FireLogListFilters, signal?: AbortSignal) => {
+  const fetchRows = useCallback<AGGridServerSideFetch<FireLog>>(async (request) => {
     setLoading(true);
     setLoadError(null);
     try {
-      const data = await fireLogsApi.list(filters, signal);
-      setRows(data);
+      const page = await fireLogsApi.listPage(
+        {
+          ...appliedFilters,
+          search: request.quickFilter,
+          skip: request.offset,
+          limit: request.pageSize,
+        },
+        request.signal,
+      );
+      setRows(page.items);
+      setTotalRows(page.total);
+      return { rows: page.items, totalRows: page.total };
     } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") return;
+      if (error instanceof DOMException && error.name === "AbortError") throw error;
       const message = error instanceof Error ? error.message : "خطا در دریافت لاگ‌های حریق و دود";
-      setRows([]);
       setLoadError(message);
       toastError(message, "خطا");
+      throw error;
     } finally {
-      if (!signal?.aborted) setLoading(false);
+      if (!request.signal?.aborted) setLoading(false);
     }
+  }, [appliedFilters]);
+
+  const refreshRows = useCallback(async () => {
+    setServerSideRefreshKey((current) => current + 1);
   }, []);
 
   useEffect(() => {
@@ -79,17 +96,9 @@ export default function FireLogsPage() {
     return () => controller.abort();
   }, []);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => void fetchRows({ skip: 0, limit: 500 }, controller.signal), 0);
-    return () => {
-      window.clearTimeout(timeoutId);
-      controller.abort();
-    };
-  }, []);
-
   const applyFilters = () => {
-    setAppliedFilters({ skip: 0, limit: 500 });
+    setAppliedFilters({});
+    void refreshRows();
   };
 
   const openCreate = () => {
@@ -141,13 +150,13 @@ export default function FireLogsPage() {
       if (!confirmed) return;
       try {
         const result = await fireLogsApi.remove(row.id);
-        setRows((current) => current.filter((item) => item.id !== row.id));
+        await refreshRows();
         await alertSuccess(result.message || "لاگ حریق و دود با موفقیت حذف شد.", "حذف موفق");
       } catch (error) {
         toastApiError(error, "خطا در حذف لاگ حریق و دود");
       }
     },
-    [cameraById, canManage],
+    [cameraById, canManage, refreshRows],
   );
 
   const columns = useMemo<AGGridColumn<FireLog>[]>(() => {
@@ -285,12 +294,12 @@ export default function FireLogsPage() {
     setSubmitting(true);
     try {
       if (editing) {
-        const updated = await fireLogsApi.update(editing.id, editablePayload);
-        setRows((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+        await fireLogsApi.update(editing.id, editablePayload);
+        await refreshRows();
         toastSuccess("لاگ حریق و دود با موفقیت ویرایش شد.", "ویرایش موفق");
       } else {
-        const created = await fireLogsApi.create({ ...editablePayload, snapshot_url: null, video_url: null });
-        setRows((current) => [created, ...current]);
+        await fireLogsApi.create({ ...editablePayload, snapshot_url: null, video_url: null });
+        await refreshRows();
         toastSuccess("لاگ حریق و دود با موفقیت ثبت شد.", "ثبت موفق");
       }
       setModalOpen(false);
@@ -331,7 +340,7 @@ export default function FireLogsPage() {
             </div>
           </div>
           <div className={styles.heroActions}>
-            <button type="button" className={styles.secondaryButton} onClick={() => void fetchRows({ skip: 0, limit: 500 })} disabled={loading}>
+            <button type="button" className={styles.secondaryButton} onClick={() => void refreshRows()} disabled={loading}>
               <RefreshCw size={16} /> بروزرسانی
             </button>
             {canCreate ? (
@@ -349,14 +358,21 @@ export default function FireLogsPage() {
             loading={loading}
             error={loadError}
             title="لاگ‌های حریق و دود"
-            description={`${rows.length.toLocaleString("fa-IR")} رویداد بارگذاری‌شده — برای مشاهده جزئیات روی ردیف کلیک کنید`}
+            description={`${totalRows.toLocaleString("fa-IR")} رویداد — برای مشاهده جزئیات روی ردیف کلیک کنید`}
             lang="fa"
             withSearch
             withPagination
             pageSize={50}
+            rowModelType="serverSide"
+            serverSideFetch={fetchRows}
+            serverSideOptions={{ pageSize: 50, maxPageSize: 500 }}
+            serverSideRefreshKey={serverSideRefreshKey}
+            estimatedRowCount={totalRows}
+            cacheBlockSize={50}
+            maxBlocksInCache={2}
             pageSizeOptions={[10, 20, 50, 100]}
             withRefresh
-            onRefresh={() => fetchRows(appliedFilters)}
+            onRefresh={refreshRows}
             withColumnFit
             withSidebar
             withGrouping

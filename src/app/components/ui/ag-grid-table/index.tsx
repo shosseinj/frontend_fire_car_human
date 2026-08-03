@@ -836,6 +836,7 @@ export default function AGGridTable<
   serverSideDatasource,
   serverSideFetch,
   serverSideOptions,
+  serverSideRefreshKey,
   estimatedRowCount,
   cacheBlockSize,
   maxBlocksInCache,
@@ -985,8 +986,31 @@ export default function AGGridTable<
         : "multiple";
   const isServerSideMode = rowModelType === "serverSide";
   const effectiveRowCountForDiagnostics = estimatedRowCount ?? data.length;
-  const effectiveCacheBlockSize =
-    cacheBlockSize ?? serverSideOptions?.pageSize ?? pageSize;
+  const configuredServerSidePageSize = Math.max(
+    1,
+    Math.floor(cacheBlockSize ?? serverSideOptions?.pageSize ?? pageSize),
+  );
+  const [serverSidePageSize, setServerSidePageSize] = useState(
+    configuredServerSidePageSize,
+  );
+  useEffect(() => {
+    if (!isServerSideMode) return;
+    setServerSidePageSize(configuredServerSidePageSize);
+  }, [configuredServerSidePageSize, isServerSideMode]);
+  const effectivePaginationPageSize = isServerSideMode
+    ? serverSidePageSize
+    : pageSize;
+  const effectiveCacheBlockSize = isServerSideMode
+    ? serverSidePageSize
+    : configuredServerSidePageSize;
+  const serverSideOptionsRef = useRef(serverSideOptions);
+  useEffect(() => {
+    serverSideOptionsRef.current = serverSideOptions;
+  }, [serverSideOptions]);
+  const serverSideMinPageSize = serverSideOptions?.minPageSize;
+  const serverSideMaxPageSize = serverSideOptions?.maxPageSize;
+  const serverSideAbortPreviousRequests =
+    serverSideOptions?.abortPreviousRequests;
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -1881,10 +1905,14 @@ export default function AGGridTable<
     if (!serverSideFetch) return undefined;
     return createAGGridServerSideDatasource<T>(serverSideFetch, {
       pageSize: effectiveCacheBlockSize,
+      minPageSize: serverSideMinPageSize,
+      maxPageSize: serverSideMaxPageSize,
+      abortPreviousRequests: serverSideAbortPreviousRequests,
       quickFilter: debouncedQuickFilter,
-      ...serverSideOptions,
+      getExtraRequestContext: () =>
+        serverSideOptionsRef.current?.getExtraRequestContext?.() ?? {},
       onRequest: (request) => {
-        serverSideOptions?.onRequest?.(request);
+        serverSideOptionsRef.current?.onRequest?.(request);
         emitTelemetry(
           "grid.server_side.requested" as any,
           {
@@ -1899,7 +1927,7 @@ export default function AGGridTable<
         );
       },
       onResponse: (request, response) => {
-        serverSideOptions?.onResponse?.(request, response);
+        serverSideOptionsRef.current?.onResponse?.(request, response);
         emitTelemetry(
           "grid.server_side.responded" as any,
           {
@@ -1911,7 +1939,7 @@ export default function AGGridTable<
         );
       },
       onError: (error, request) => {
-        serverSideOptions?.onError?.(error, request);
+        serverSideOptionsRef.current?.onError?.(error, request);
         emitTelemetry(
           "grid.server_side.failed" as any,
           {
@@ -1927,9 +1955,11 @@ export default function AGGridTable<
     effectiveCacheBlockSize,
     emitTelemetry,
     isServerSideMode,
+    serverSideAbortPreviousRequests,
     serverSideDatasource,
     serverSideFetch,
-    serverSideOptions,
+    serverSideMaxPageSize,
+    serverSideMinPageSize,
   ]);
 
   const largeDataReadinessResult = useMemo(
@@ -3058,18 +3088,25 @@ export default function AGGridTable<
     };
   }, [gridApi, isFa, withPivot]);
 
+  const onPaginationChanged = useCallback(
+    (event: { api: GridApi<T> }) => {
+      if (!isServerSideMode) return;
+      const nextPageSize = Number(event.api.paginationGetPageSize?.());
+      if (!Number.isFinite(nextPageSize) || nextPageSize < 1) return;
+      const normalizedPageSize = Math.floor(nextPageSize);
+      if (normalizedPageSize === serverSidePageSize) return;
+      event.api.paginationGoToFirstPage?.();
+      setServerSidePageSize(normalizedPageSize);
+    },
+    [isServerSideMode, serverSidePageSize],
+  );
+
   // ============================================================
   // ✅ OnGridReady - اصلاح‌شده
   // ============================================================
   const onGridReady = useCallback(
     (params: GridReadyEvent) => {
       setGridApi(params.api);
-      if (isServerSideMode && resolvedServerSideDatasource) {
-        params.api.setGridOption(
-          "serverSideDatasource",
-          resolvedServerSideDatasource,
-        );
-      }
       resetTransientGridStateForFreshMount(params.api);
       const readyAt = getRuntimeNow();
       const initialRenderMs = Math.max(0, readyAt - mountedAtRef.current);
@@ -3142,11 +3179,13 @@ export default function AGGridTable<
     ],
   );
 
+  const previousServerSideRefreshKeyRef = useRef(serverSideRefreshKey);
   useEffect(() => {
-    if (!gridApi || !isServerSideMode || !resolvedServerSideDatasource) return;
-    gridApi.setGridOption("serverSideDatasource", resolvedServerSideDatasource);
+    if (previousServerSideRefreshKeyRef.current === serverSideRefreshKey) return;
+    previousServerSideRefreshKeyRef.current = serverSideRefreshKey;
+    if (!gridApi || !isServerSideMode) return;
     gridApi.refreshServerSide({ purge: true });
-  }, [gridApi, isServerSideMode, resolvedServerSideDatasource]);
+  }, [gridApi, isServerSideMode, serverSideRefreshKey]);
 
   const syncGroupColumns = useCallback(() => {
     try {
@@ -3199,7 +3238,8 @@ export default function AGGridTable<
     try {
       if (onRefresh) await onRefresh();
       setTimeout(() => {
-        gridApi?.refreshCells({ force: false });
+        if (isServerSideMode) gridApi?.refreshServerSide({ purge: true });
+        else gridApi?.refreshCells({ force: false });
       }, 100);
       const durationMs = Math.round(getRuntimeNow() - startedAt);
       emitTelemetry("grid.refresh.succeeded" as any, {}, { durationMs });
@@ -3215,7 +3255,7 @@ export default function AGGridTable<
     } finally {
       setIsRefreshing(false);
     }
-  }, [emitTelemetry, onRefresh, gridApi, fitVisibleColumns]);
+  }, [emitTelemetry, onRefresh, gridApi, fitVisibleColumns, isServerSideMode]);
 
   const exportToCsv = useCallback(() => {
     const fileName = createDatedExportFileName(exportBaseName, "csv");
@@ -4808,7 +4848,7 @@ export default function AGGridTable<
     );
   }
 
-  if (loading) {
+  if (loading && !isServerSideMode) {
     if (loadingState) return <>{loadingState}</>;
     return (
       <div
@@ -4864,7 +4904,7 @@ export default function AGGridTable<
     );
   }
 
-  if (!data.length && !showGridWhenEmpty) {
+  if (!isServerSideMode && !data.length && !showGridWhenEmpty) {
     if (emptyState) return <>{emptyState}</>;
     return (
       <div
@@ -6085,7 +6125,9 @@ export default function AGGridTable<
                 isServerSideMode ? blockLoadDebounceMs : undefined
               }
               serverSideInitialRowCount={
-                isServerSideMode ? effectiveRowCountForDiagnostics : undefined
+                isServerSideMode
+                  ? Math.max(1, effectiveRowCountForDiagnostics)
+                  : undefined
               }
               columnDefs={columnDefs}
               defaultColDef={defaultColDef}
@@ -6100,8 +6142,9 @@ export default function AGGridTable<
               onSelectionChanged={onSelectionChanged}
               onRowClicked={onRowClicked}
               pagination={withPagination}
-              paginationPageSize={pageSize}
+              paginationPageSize={effectivePaginationPageSize}
               paginationPageSizeSelector={pageSizeOptions}
+              onPaginationChanged={onPaginationChanged}
               sortingOrder={["asc", "desc", null]}
               multiSortKey="ctrl"
               rowGroupPanelShow={withGrouping ? "always" : "never"}

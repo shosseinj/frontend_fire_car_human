@@ -315,6 +315,63 @@ export const loadCheckInReports = async (
   }
 };
 
+
+export type CheckInReportsPage = {
+  rows: ReportData[];
+  total: number;
+};
+
+export const loadCheckInReportsPage = async (
+  filters: CheckInFilters,
+  pagination: { offset: number; limit: number; signal?: AbortSignal; search?: string },
+): Promise<CheckInReportsPage> => {
+  const url = buildUrl(
+    `${URLs.fastapi.logs}/filter`,
+    {
+      ...buildDetectionLogFilterQuery(filters, {
+        skip: pagination.offset,
+        limit: pagination.limit,
+      }),
+      search: pagination.search || undefined,
+    },
+  );
+  const response = await authFetch(url, {
+    cache: "no-store",
+    signal: pagination.signal,
+  });
+
+  let payload: unknown = [];
+  try {
+    payload = await response.json();
+  } catch {
+    payload = [];
+  }
+
+  if (!response.ok) {
+    let errorDetail = "خطا در دریافت اطلاعات";
+    if (
+      payload &&
+      typeof payload === "object" &&
+      typeof (payload as { detail?: unknown }).detail === "string"
+    ) {
+      errorDetail = (payload as { detail: string }).detail;
+    }
+    throw new Error(errorDetail);
+  }
+
+  const sourceRows = Array.isArray(payload) ? (payload as DetectionLog[]) : [];
+  const rows = sourceRows.map(convertToReportData);
+  const rawTotalHeader = response.headers.get("X-Total-Count");
+  const totalHeader = rawTotalHeader === null ? Number.NaN : Number(rawTotalHeader);
+
+  return {
+    rows,
+    total: Number.isFinite(totalHeader)
+      ? Math.max(0, totalHeader)
+      : pagination.offset + rows.length,
+  };
+};
+
 let defaultPrefetchPromise: Promise<ReportData[]> | null = null;
 
 export const prefetchDefaultCheckInReports = (): Promise<ReportData[]> => {

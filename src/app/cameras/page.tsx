@@ -6,6 +6,7 @@ import type { ICellRendererParams } from "ag-grid-community";
 import Layout from "../components/layout/Layout";
 import AGGridTable from "../components/ui/ag-grid-table";
 import type { AGGridColumn } from "../components/ui/ag-grid-table/types";
+import type { AGGridServerSideFetch } from "../components/ui/ag-grid-table/serverSideData";
 import { TableActionButton } from "../components/ui/TableActionButton";
 import CameraModal from "../components/modals/CameraModal";
 import StaticVideoModal from "../components/modals/StaticVideoModal";
@@ -19,7 +20,7 @@ import { parsePaginatedResponse } from "../utils/locationApi";
 import { adminOnlyMessage, canDeleteCameras, canManageCameras, readOnlyRoleMessage } from "../utils/permissions";
 import { parseSectionResponse, type SectionResponse } from "../types/location";
 import { getCameraSectionId, parseCameraHealthCheckResponse, parseCameraResponse, type CameraCreateRequest, type CameraHealthCheckResponse, type CameraResponse, type CameraUpdateRequest } from "../types/camera";
-import { fetchCameraRecords } from "../services/cameraApi";
+import { fetchCameraPage } from "../services/cameraApi";
 import { parseStaticVideoResponse, parseStaticVideoResponseList, staticVideoFilename, staticVideoMediaUrl, type StaticVideoResponse } from "../types/staticVideo";
 import {
   createProcessingSourceTaskConfig,
@@ -112,6 +113,8 @@ export default function CamerasPage() {
 
   const [activeTable, setActiveTable] = useState<TableTab>("cameras");
   const [cameras, setCameras] = useState<CameraResponse[]>([]);
+  const [totalCameras, setTotalCameras] = useState(0);
+  const [serverSideRefreshKey, setServerSideRefreshKey] = useState(0);
   const [staticVideos, setStaticVideos] = useState<StaticVideoResponse[]>([]);
   const [sections, setSections] = useState<SectionResponse[]>([]);
   const [processingSources, setProcessingSources] = useState<ProcessingSource[]>([]);
@@ -123,67 +126,63 @@ export default function CamerasPage() {
   const [editingStaticVideo, setEditingStaticVideo] = useState<StaticVideoResponse | null>(null);
   const [previewStaticVideo, setPreviewStaticVideo] = useState<StaticVideoResponse | null>(null);
 
-  const fetchData = useCallback(async () => {
+  const loadAuxiliaryData = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
     const errors: string[] = [];
-
     try {
-      const [cameraResult, sourceResult, staticVideoResponse, sectionResponse] = await Promise.all([
-        fetchCameraRecords()
-          .then((items) => ({ ok: true as const, items }))
-          .catch((error: unknown) => ({ ok: false as const, error })),
+      const [sourceResult, staticVideoResponse, sectionResponse] = await Promise.all([
         fetchProcessingSources()
           .then((items) => ({ ok: true as const, items }))
           .catch((error: unknown) => ({ ok: false as const, error })),
-        authFetch(URLs.fastapi.staticVideos),
-        authFetch(buildUrl(`${URLs.fastapi.sections}/`, { skip: 0, limit: 1000 })),
+        authFetch(URLs.fastapi.staticVideos, { signal }),
+        authFetch(buildUrl(`${URLs.fastapi.sections}/`, { skip: 0, limit: 1000 }), { signal }),
       ]);
-
-      if (cameraResult.ok) {
-        setCameras(cameraResult.items);
-      } else {
-        setCameras([]);
-        errors.push(cameraResult.error instanceof Error ? cameraResult.error.message : "خطا در دریافت دوربین‌ها");
-      }
-
-      if (sourceResult.ok) {
-        setProcessingSources(sourceResult.items);
-      } else {
+      if (sourceResult.ok) setProcessingSources(sourceResult.items);
+      else {
         setProcessingSources([]);
         errors.push(sourceResult.error instanceof Error ? sourceResult.error.message : "خطا در دریافت تنظیمات منابع پردازشی");
       }
-
-      if (staticVideoResponse.ok) {
-        const payload: unknown = await staticVideoResponse.json();
-        setStaticVideos(parseStaticVideoResponseList(payload));
-      } else {
+      if (staticVideoResponse.ok) setStaticVideos(parseStaticVideoResponseList(await staticVideoResponse.json()));
+      else {
         setStaticVideos([]);
         errors.push((await readApiResponseError(staticVideoResponse, "خطا در دریافت ویدیوهای ثابت")).message);
       }
-
-      if (sectionResponse.ok) {
-        const payload: unknown = await sectionResponse.json();
-        setSections(parsePaginatedResponse(payload, parseSectionResponse).items);
-      } else {
+      if (sectionResponse.ok) setSections(parsePaginatedResponse(await sectionResponse.json(), parseSectionResponse).items);
+      else {
         setSections([]);
         errors.push((await readApiResponseError(sectionResponse, "خطا در دریافت بخش‌ها")).message);
       }
-
       if (errors.length) toastError(errors.join("\n"), "خطا در همگام‌سازی");
     } catch (error) {
-      setCameras([]);
-      setStaticVideos([]);
-      setSections([]);
-      setProcessingSources([]);
+      if (error instanceof DOMException && error.name === "AbortError") return;
       toastError(error instanceof Error ? error.message : "خطا در دریافت منابع ویدیویی", "خطا");
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, []);
 
+  const fetchCameras = useCallback<AGGridServerSideFetch<CameraResponse>>(async (request) => {
+    const page = await fetchCameraPage({
+      skip: request.offset,
+      limit: request.pageSize,
+      search: request.quickFilter,
+      signal: request.signal,
+    });
+    setCameras(page.items);
+    setTotalCameras(page.total);
+    return { rows: page.items, totalRows: page.total };
+  }, []);
+
+  const refreshData = useCallback(async () => {
+    setServerSideRefreshKey((current) => current + 1);
+    await loadAuxiliaryData();
+  }, [loadAuxiliaryData]);
+
   useEffect(() => {
-    void fetchData();
-  }, [fetchData]);
+    const controller = new AbortController();
+    void loadAuxiliaryData(controller.signal);
+    return () => controller.abort();
+  }, [loadAuxiliaryData]);
 
   const checkCameraHealth = async (sourceUri: string): Promise<CameraHealthCheckResponse> => {
     const response = await authFetch(URLs.fastapi.cameraHealthCheck, {
@@ -427,7 +426,7 @@ export default function CamerasPage() {
 
     setCameraModalOpen(false);
     setActiveTable("cameras");
-    await fetchData();
+    await refreshData();
     if (warnings.length > 0) {
       toastWarning(`دوربین ساخته شد، اما ${warnings.join("؛ ")}. می‌توانید source را بعداً از مدیریت وظایف اختصاص دهید.`, "ثبت ناقص");
       return;
@@ -481,7 +480,7 @@ export default function CamerasPage() {
 
     setStaticVideoModalOpen(false);
     setActiveTable("static-videos");
-    await fetchData();
+    await refreshData();
     if (warnings.length > 0) {
       toastWarning(`ویدیو آپلود شد، اما ${warnings.join("؛ ")}. می‌توانید source را بعداً از مدیریت وظایف تنظیم کنید.`, "ثبت ناقص");
       return;
@@ -544,7 +543,7 @@ export default function CamerasPage() {
 
     setCameraModalOpen(false);
     setEditingCamera(null);
-    await fetchData();
+    await refreshData();
     if (warnings.length > 0) {
       toastWarning(`دوربین ویرایش شد، اما ${warnings.join("؛ ")}.`, "ویرایش ناقص");
       return;
@@ -584,7 +583,7 @@ export default function CamerasPage() {
 
     setStaticVideoModalOpen(false);
     setEditingStaticVideo(null);
-    await fetchData();
+    await refreshData();
     if (warnings.length > 0) {
       toastWarning(`ویدیو ویرایش شد، اما ${warnings.join("؛ ")}.`, "ویرایش ناقص");
       return;
@@ -613,7 +612,7 @@ export default function CamerasPage() {
       return;
     }
 
-    await fetchData();
+    await refreshData();
     await alertSuccess("دوربین حذف شد", "حذف موفق");
   };
 
@@ -635,7 +634,7 @@ export default function CamerasPage() {
     }
 
     if (previewStaticVideo?.source_uri === video.source_uri) setPreviewStaticVideo(null);
-    await fetchData();
+    await refreshData();
     await alertSuccess("ویدیوی ثابت حذف شد", "حذف موفق");
   };
 
@@ -875,7 +874,6 @@ export default function CamerasPage() {
     [editingStaticVideo, processingSources],
   );
 
-  const cameraDataVersion = useMemo(() => cameras.map((camera) => `${camera.id}:${camera.updated_at_utc}`).join("|"), [cameras]);
   const staticVideoDataVersion = useMemo(
     () => staticVideos.map((video) => `${video.id}:${video.name}:${video.loop ? 1 : 0}:${video.processing_status}`).join("|"),
     [staticVideos],
@@ -1008,7 +1006,6 @@ export default function CamerasPage() {
               {isCameraTable ? (
                 <AGGridTable<CameraResponse>
                   data={cameras}
-                  dataVersion={cameraDataVersion}
                   columns={cameraColumns}
                   title=""
                   getRowId={(row) => row.id}
@@ -1018,6 +1015,13 @@ export default function CamerasPage() {
                   minGridHeight={420}
                   withPagination={true}
                   pageSize={20}
+                  rowModelType="serverSide"
+                  serverSideFetch={fetchCameras}
+                  serverSideOptions={{ pageSize: 20, maxPageSize: 1000 }}
+                  serverSideRefreshKey={serverSideRefreshKey}
+                  estimatedRowCount={totalCameras}
+                  cacheBlockSize={20}
+                  maxBlocksInCache={2}
                   pageSizeOptions={[10, 20, 50, 100]}
                   withSearch={true}
                   withExcelExport={true}
@@ -1035,7 +1039,7 @@ export default function CamerasPage() {
                   rowHeight={42}
                   headerHeight={34}
                   className="flex-1 min-h-0"
-                  onRefresh={fetchData}
+                  onRefresh={refreshData}
                   storageKey="cameras-table-page-v5"
                   autoPersistColumnState={false}
                   autoRestoreColumnState={false}
@@ -1073,7 +1077,7 @@ export default function CamerasPage() {
                   rowHeight={42}
                   headerHeight={34}
                   className="flex-1 min-h-0"
-                  onRefresh={fetchData}
+                  onRefresh={loadAuxiliaryData}
                   storageKey="static-videos-table-page-v1"
                   autoPersistColumnState={false}
                   autoRestoreColumnState={false}
