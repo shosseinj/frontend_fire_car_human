@@ -17,6 +17,7 @@ type SubMenuItem = {
   path: string;
   label: string;
   icon: string;
+  requiredRole?: RequiredRole;
 };
 
 type RequiredRole = "user" | "admin" | "superadmin";
@@ -86,46 +87,71 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
     () => [
       { path: "/", label: "داشبورد", icon: "⌘" },
       {
-        label: "دیوارهای ویدیویی",
+        label: "نظارت تصویری",
         icon: "▦",
         subItems: [
           { path: "/videos", label: "دیوار ویدیویی هوشمند", icon: "▣" },
           { path: "/simple-video-wall", label: "دیوار ویدیویی ساده", icon: "▦" },
+          { path: "/cameras", label: "مدیریت دوربین‌ها", icon: "▰" },
+          { path: "/visual-map", label: "نقشه بصری", icon: "◎" },
         ],
       },
-      { path: "/logs", label: "گزارشات و لاگ‌ها", icon: "▤" },
-      { path: "/logs-table", label: "جدول رویدادها", icon: "▥" },
-      { path: "/users", label: "مدیریت کاربران", icon: "♙", requiredRole: "admin" },
       {
-        label: "مدیریت مکان‌ها",
-        icon: "⌖",
+        label: "رویدادها و تشخیص",
+        icon: "▤",
         subItems: [
-          { path: "/buildings", label: "ساختمان‌ها", icon: "▥" },
-          { path: "/section", label: "بخش‌ها", icon: "▱" },
-        ],
-      },
-      { path: "/cameras", label: "مدیریت دوربین‌ها", icon: "▰" },
-      { path: "/task-management", label: "مدیریت وظایف", icon: "☷" },
-      { path: "/fire-logs", label: "لاگ‌های حریق و دود", icon: "♨" },
-      {
-        label: "مدیریت پلاک خودرو",
-        icon: "▦",
-        subItems: [
+          { path: "/logs", label: "گزارشات و لاگ‌ها", icon: "▤" },
+          { path: "/logs-table", label: "جدول رویدادها", icon: "▥" },
+          { path: "/fire-logs", label: "لاگ‌های حریق و دود", icon: "♨" },
           { path: "/car-plates", label: "پلاک‌های خودرو", icon: "▭" },
           { path: "/plate-logs", label: "لاگ‌های تشخیص پلاک", icon: "≣" },
+          { path: "/model-exports", label: "خروجی مدل‌ها", icon: "⇩", requiredRole: "superadmin" },
         ],
       },
-      { path: "/model-exports", label: "خروجی مدل‌ها", icon: "⇩", requiredRole: "superadmin" },
-      { path: "/rooms", label: "مدیریت نواحی", icon: "◇" },
-      { path: "/visual-map", label: "نقشه بصری", icon: "◎" },
-      { path: "/attendance-reports", label: "حضور و غیاب", icon: "◷" },
-      { path: "/holidays", label: "تعطیلی‌ها", icon: "☼" },
-      { path: "/developer", label: "مرکز توسعه‌دهندگان", icon: "⌘", requiredRole: "admin" },
+      {
+        label: "ساختار و دسترسی",
+        icon: "⌖",
+        subItems: [
+          { path: "/users", label: "مدیریت کاربران", icon: "♙", requiredRole: "admin" },
+          { path: "/buildings", label: "ساختمان‌ها", icon: "▥" },
+          { path: "/section", label: "بخش‌ها", icon: "▱" },
+          { path: "/rooms", label: "مدیریت نواحی", icon: "◇" },
+        ],
+      },
+      {
+        label: "حضور و برنامه‌ریزی",
+        icon: "◷",
+        subItems: [
+          { path: "/attendance-reports", label: "حضور و غیاب", icon: "◷" },
+          { path: "/holidays", label: "تعطیلی‌ها", icon: "☼" },
+          { path: "/task-management", label: "مدیریت وظایف", icon: "☷" },
+        ],
+      },
+      {
+        label: "توسعه سامانه",
+        icon: "⌘",
+        subItems: [{ path: "/developer", label: "مرکز توسعه‌دهندگان", icon: "⌘", requiredRole: "admin" }],
+      },
     ],
     [],
   );
 
-  const visibleNavGroups = useMemo(() => navGroups.filter((group) => !group.requiredRole || hasRoleAtLeast(user?.role, group.requiredRole)), [navGroups, user?.role]);
+  const visibleNavGroups = useMemo(
+    () =>
+      navGroups.flatMap((group) => {
+        if (group.requiredRole && !hasRoleAtLeast(user?.role, group.requiredRole)) {
+          return [];
+        }
+
+        if (!group.subItems) {
+          return [group];
+        }
+
+        const subItems = group.subItems.filter((item) => !item.requiredRole || hasRoleAtLeast(user?.role, item.requiredRole));
+        return subItems.length ? [{ ...group, subItems }] : [];
+      }),
+    [navGroups, user?.role],
+  );
 
   const filteredNavGroups = useMemo(() => {
     const query = normalizeMenuSearch(menuSearch);
@@ -153,12 +179,42 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
   };
 
   const isGroupExpanded = (group: NavGroup): boolean => {
-    return Boolean(menuSearch.trim() || expandedMenus[menuKey(group.label)] || isGroupActive(group));
+    if (menuSearch.trim()) return true;
+
+    const key = menuKey(group.label);
+    if (Object.prototype.hasOwnProperty.call(expandedMenus, key)) {
+      return Boolean(expandedMenus[key]);
+    }
+
+    return isGroupActive(group);
   };
 
-  const toggleMenu = (menuLabel: string) => {
-    const key = menuKey(menuLabel);
-    setExpandedMenus((prev) => ({ ...prev, [key]: !prev[key] }));
+  const expandableGroups = useMemo(
+    () => visibleNavGroups.filter((group) => Boolean(group.subItems?.length)),
+    [visibleNavGroups],
+  );
+
+  const areAllGroupsExpanded =
+    expandableGroups.length > 0 && expandableGroups.every((group) => isGroupExpanded(group));
+
+  const toggleMenu = (group: NavGroup) => {
+    const key = menuKey(group.label);
+    setExpandedMenus((prev) => {
+      const current = Object.prototype.hasOwnProperty.call(prev, key)
+        ? Boolean(prev[key])
+        : isGroupActive(group);
+
+      return { ...prev, [key]: !current };
+    });
+  };
+
+  const toggleAllMenus = () => {
+    const nextExpanded = !areAllGroupsExpanded;
+    setExpandedMenus(
+      Object.fromEntries(
+        expandableGroups.map((group) => [menuKey(group.label), nextExpanded]),
+      ),
+    );
   };
 
   useEffect(() => {
@@ -284,7 +340,20 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
           </button>
         </header>
 
-        <div className="ai-menu-title">منوی اصلی</div>
+        <div className="ai-menu-heading">
+          <div className="ai-menu-title">منوی اصلی</div>
+          <button
+            type="button"
+            className="ai-menu-toggle-all"
+            onClick={toggleAllMenus}
+            disabled={Boolean(menuSearch.trim()) || expandableGroups.length === 0}
+            aria-label={areAllGroupsExpanded ? "بستن همه بخش‌های منو" : "بازکردن همه بخش‌های منو"}
+            title={menuSearch.trim() ? "در زمان جستجو، بخش‌ها به‌صورت خودکار باز هستند" : undefined}
+          >
+            <span aria-hidden="true">{areAllGroupsExpanded ? "−" : "+"}</span>
+            <span>{areAllGroupsExpanded ? "بستن همه" : "بازکردن همه"}</span>
+          </button>
+        </div>
 
         <div className="ai-menu-search">
           <span className="ai-menu-search__icon" aria-hidden="true">
@@ -326,7 +395,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
 
               return (
                 <div key={group.label} className={`ai-nav-group ${expanded ? "ai-nav-group--open" : ""}`}>
-                  <button type="button" className={`ai-nav-item ai-nav-item--group ${groupActive ? "ai-nav-item--active" : ""}`} onClick={() => toggleMenu(group.label)} aria-expanded={expanded}>
+                  <button type="button" className={`ai-nav-item ai-nav-item--group ${groupActive ? "ai-nav-item--active" : ""}`} onClick={() => toggleMenu(group)} aria-expanded={expanded}>
                     <span className="ai-nav-item__beam" />
                     <span className="ai-nav-item__label">{group.label}</span>
                     <span className="ai-nav-item__chevron">⌄</span>
@@ -343,6 +412,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
                             key={subItem.path}
                             type="button"
                             className={`ai-subitem ${active ? "ai-subitem--active" : ""}`}
+                            tabIndex={expanded ? 0 : -1}
                             onClick={() => handleNavigation(subItem.path)}
                             onPointerDown={() => prefetchPath(subItem.path)}
                             onMouseEnter={() => prefetchPath(subItem.path)}
@@ -644,13 +714,75 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
           transform: rotate(90deg);
         }
 
-        .ai-menu-title {
+        .ai-menu-heading {
           position: relative;
           z-index: 2;
-          margin: 20px 26px 14px;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          margin: 20px 20px 14px;
+          padding-inline: 6px;
+        }
+
+        .ai-menu-title {
+          min-width: 0;
           color: var(--text-secondary);
           font-size: 0.86rem;
           font-weight: 850;
+        }
+
+        .ai-menu-toggle-all {
+          min-height: 34px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 7px;
+          padding: 6px 11px;
+          border: 1px solid rgba(var(--accent-rgb, 99, 102, 241), 0.2);
+          border-radius: 11px;
+          cursor: pointer;
+          color: var(--accent);
+          background: rgba(var(--accent-rgb, 99, 102, 241), 0.09);
+          font-family: inherit;
+          font-size: 0.76rem;
+          font-weight: 850;
+          white-space: nowrap;
+          transition:
+            color 180ms ease,
+            background 180ms ease,
+            border-color 180ms ease,
+            transform 180ms ease,
+            box-shadow 180ms ease;
+        }
+
+        .ai-menu-toggle-all:hover:not(:disabled) {
+          color: ${isDark ? "#ffffff" : "var(--accent)"};
+          border-color: rgba(var(--accent-rgb, 99, 102, 241), 0.42);
+          background: rgba(var(--accent-rgb, 99, 102, 241), 0.16);
+          transform: translateY(-1px);
+        }
+
+        .ai-menu-toggle-all:focus-visible {
+          outline: none;
+          box-shadow: 0 0 0 3px rgba(var(--accent-rgb, 99, 102, 241), 0.17);
+        }
+
+        .ai-menu-toggle-all:disabled {
+          cursor: not-allowed;
+          opacity: 0.45;
+          transform: none;
+        }
+
+        .ai-menu-toggle-all > span:first-child {
+          width: 17px;
+          height: 17px;
+          display: grid;
+          place-items: center;
+          border-radius: 6px;
+          background: rgba(var(--accent-rgb, 99, 102, 241), 0.13);
+          font-size: 1rem;
+          line-height: 1;
         }
 
         .ai-menu-search {
@@ -847,9 +979,10 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
           place-items: center;
           border-radius: 9px;
           color: currentColor;
+          transform-origin: center;
           transition:
-            transform 180ms ease,
-            background 180ms ease;
+            transform 320ms cubic-bezier(0.22, 1, 0.36, 1),
+            background 220ms ease;
         }
 
         .ai-nav-group--open .ai-nav-item__chevron {
@@ -861,17 +994,27 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
           display: grid;
           grid-template-rows: 0fr;
           opacity: 0;
-          transform: translateY(-4px);
+          transform: translateY(-8px) scaleY(0.985);
+          transform-origin: top center;
+          visibility: hidden;
+          will-change: grid-template-rows, opacity, transform;
           transition:
-            grid-template-rows 220ms ease,
-            opacity 160ms ease,
-            transform 220ms ease;
+            grid-template-rows 420ms cubic-bezier(0.22, 1, 0.36, 1),
+            opacity 240ms ease,
+            transform 420ms cubic-bezier(0.22, 1, 0.36, 1),
+            visibility 0s linear 420ms;
         }
 
         .ai-nav-group--open .ai-submenu {
           grid-template-rows: 1fr;
           opacity: 1;
-          transform: translateY(0);
+          transform: translateY(0) scaleY(1);
+          visibility: visible;
+          transition:
+            grid-template-rows 420ms cubic-bezier(0.22, 1, 0.36, 1),
+            opacity 260ms ease 40ms,
+            transform 420ms cubic-bezier(0.22, 1, 0.36, 1),
+            visibility 0s linear 0s;
         }
 
         .ai-submenu__inner {
@@ -880,6 +1023,9 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
           margin-right: 28px;
           padding: 0 14px 0 0;
           border-right: 1px solid rgba(var(--accent-rgb, 99, 102, 241), 0.2);
+          transition:
+            padding-top 360ms cubic-bezier(0.22, 1, 0.36, 1),
+            padding-bottom 360ms cubic-bezier(0.22, 1, 0.36, 1);
         }
 
         .ai-nav-group--open .ai-submenu__inner {
@@ -1025,6 +1171,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
           .sidebar-overlay,
           .ai-sidebar,
           .ai-sidebar__close,
+          .ai-menu-toggle-all,
           .ai-nav-item,
           .ai-nav-item__beam,
           .ai-nav-item__chevron,
@@ -1047,7 +1194,8 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
           .circuit-node,
           .ai-nav-item,
           .ai-subitem,
-          .ai-sidebar__close {
+          .ai-sidebar__close,
+          .ai-menu-toggle-all {
             animation: none !important;
             transition-duration: 1ms !important;
           }

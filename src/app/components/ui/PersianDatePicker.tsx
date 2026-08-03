@@ -9,6 +9,8 @@ import React, {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { URLs } from "../../config/urls";
+import { authFetch } from "../../providers/AuthProvider";
 import { useTheme } from "../../providers/ThemeProvider";
 
 type JalaliDate = [year: number, month: number, day: number];
@@ -29,6 +31,26 @@ export interface PersianDatePickerProps {
   label?: string;
   disabled?: boolean;
 }
+
+interface HolidayCalendarIndex {
+  exactDates: ReadonlySet<string>;
+  annualDates: ReadonlySet<string>;
+}
+
+interface HolidayApiRecord {
+  date?: unknown;
+  every_year?: unknown;
+  is_active?: unknown;
+}
+
+const EMPTY_HOLIDAY_INDEX: HolidayCalendarIndex = {
+  exactDates: new Set<string>(),
+  annualDates: new Set<string>(),
+};
+const HOLIDAY_CACHE_TTL_MS = 60_000;
+let holidayIndexCache = EMPTY_HOLIDAY_INDEX;
+let holidayIndexCachedAt = 0;
+let holidayIndexRequest: Promise<HolidayCalendarIndex> | null = null;
 
 const PERSIAN_MONTHS = [
   "فروردین",
@@ -86,6 +108,83 @@ function gregorianToJalali(gy: number, gm: number, gd: number): JalaliDate {
   }
 
   return [jy, jm + 1, days + 1];
+}
+
+function buildHolidayCalendarIndex(payload: unknown): HolidayCalendarIndex {
+  const records = Array.isArray(payload)
+    ? payload
+    : payload && typeof payload === "object" && Array.isArray((payload as { items?: unknown }).items)
+      ? (payload as { items: unknown[] }).items
+      : [];
+  const exactDates = new Set<string>();
+  const annualDates = new Set<string>();
+
+  records.forEach((record) => {
+    if (!record || typeof record !== "object") return;
+    const holiday = record as HolidayApiRecord;
+    if (holiday.is_active === false || typeof holiday.date !== "string") return;
+
+    const datePart = holiday.date.trim().split(/[T ]/, 1)[0];
+    const match = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(datePart);
+    if (!match) return;
+
+    const [jy, jm, jd] = gregorianToJalali(Number(match[1]), Number(match[2]), Number(match[3]));
+    if (holiday.every_year === true) {
+      annualDates.add(`${String(jm).padStart(2, "0")}/${String(jd).padStart(2, "0")}`);
+      return;
+    }
+    exactDates.add(formatJalaliDate(jy, jm, jd));
+  });
+
+  return { exactDates, annualDates };
+}
+
+async function loadHolidayCalendarIndex(): Promise<HolidayCalendarIndex> {
+  const now = Date.now();
+  if (holidayIndexCachedAt > 0 && now - holidayIndexCachedAt < HOLIDAY_CACHE_TTL_MS) {
+    return holidayIndexCache;
+  }
+  if (holidayIndexRequest) return holidayIndexRequest;
+
+  holidayIndexRequest = (async () => {
+    try {
+      const response = await authFetch(`${URLs.fastapi.holidays}/?is_active=true`, { cache: "no-store" });
+      if (!response.ok) return holidayIndexCache;
+      const nextIndex = buildHolidayCalendarIndex(await response.json());
+      holidayIndexCache = nextIndex;
+      holidayIndexCachedAt = Date.now();
+      return nextIndex;
+    } catch {
+      return holidayIndexCache;
+    } finally {
+      holidayIndexRequest = null;
+    }
+  })();
+
+  return holidayIndexRequest;
+}
+
+function useHolidayCalendarIndex(enabled: boolean): HolidayCalendarIndex {
+  const [holidayIndex, setHolidayIndex] = useState<HolidayCalendarIndex>(holidayIndexCache);
+
+  useEffect(() => {
+    if (!enabled) return;
+    let active = true;
+    void loadHolidayCalendarIndex().then((nextIndex) => {
+      if (active) setHolidayIndex(nextIndex);
+    });
+    return () => {
+      active = false;
+    };
+  }, [enabled]);
+
+  return holidayIndex;
+}
+
+function isHolidayDate(date: JalaliDate, index: HolidayCalendarIndex): boolean {
+  const exactKey = formatJalaliDate(...date);
+  const annualKey = `${String(date[1]).padStart(2, "0")}/${String(date[2]).padStart(2, "0")}`;
+  return index.exactDates.has(exactKey) || index.annualDates.has(annualKey);
 }
 
 function jalaliToGregorian(jy: number, jm: number, jd: number): JalaliDate {
@@ -339,6 +438,7 @@ const CALENDAR_STYLES = `
   .pdp-day[data-outside='true'] { color: var(--pdp-muted); opacity: .66; }
   .pdp-day[data-friday='true']:not([data-selected='true']) { color: var(--pdp-holiday); }
   .pdp-day[data-today='true']:not([data-selected='true']) { border-color: rgba(var(--accent-rgb), .72); background: rgba(var(--accent-rgb), .08); color: var(--accent); font-weight: 750; }
+  .pdp-day[data-holiday='true']:not([data-selected='true']) { color: var(--pdp-holiday); }
   .pdp-day[data-selected='true'] { color: #fff; border-color: transparent; background: var(--accent-gradient); font-weight: 800; box-shadow: 0 5px 14px rgba(var(--accent-rgb), .24); }
   .pdp-footer { display: flex; justify-content: center; margin-top: 12px; padding-top: 11px; border-top: 1px solid var(--pdp-border); }
   .pdp-today { border: 1px solid rgba(var(--accent-rgb), .22); border-radius: 999px; background: rgba(var(--accent-rgb), .08); color: var(--accent); padding: 7px 18px; font: inherit; font-size: .83rem; font-weight: 750; cursor: pointer; transition: background .15s ease, border-color .15s ease; }
@@ -455,6 +555,7 @@ interface MonthGridProps {
   month: number;
   today: JalaliDate;
   selectedDate?: JalaliDate | null;
+  holidayIndex: HolidayCalendarIndex;
   focusedDate: JalaliDate | null;
   dayRefs: React.MutableRefObject<Map<string, HTMLButtonElement>>;
   onSelect: (date: JalaliDate) => void;
@@ -467,6 +568,7 @@ function MonthGrid({
   month,
   today,
   selectedDate = null,
+  holidayIndex,
   focusedDate,
   dayRefs,
   onSelect,
@@ -489,6 +591,7 @@ function MonthGrid({
         {days.map((day) => {
           const selected = isSameDate(day.date, selectedDate);
           const todayFlag = isSameDate(day.date, today);
+          const holidayFlag = isHolidayDate(day.date, holidayIndex);
 
           return (
             <div className="pdp-day-wrap" role="presentation" key={day.dateKey}>
@@ -506,6 +609,7 @@ function MonthGrid({
                 aria-current={todayFlag ? "date" : undefined}
                 data-outside={!day.isCurrentMonth}
                 data-friday={day.isFriday}
+                data-holiday={holidayFlag}
                 data-today={todayFlag}
                 data-selected={selected}
                 onClick={(event) => {
@@ -639,6 +743,7 @@ const PersianDatePicker: React.FC<PersianDatePickerProps> = ({
   const [viewMonth, setViewMonth] = useState(selectedDate?.[1] ?? today[1]);
   const [panelView, setPanelView] = useState<CalendarView>("calendar");
   const [focusedDate, setFocusedDate] = useState<JalaliDate | null>(null);
+  const holidayIndex = useHolidayCalendarIndex(isOpen);
 
   const inputId = useId();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -837,6 +942,7 @@ const PersianDatePicker: React.FC<PersianDatePickerProps> = ({
             month={viewMonth}
             today={today}
             selectedDate={selectedDate}
+            holidayIndex={holidayIndex}
             focusedDate={focusedDate}
             dayRefs={dayRefs}
             onSelect={selectDate}
