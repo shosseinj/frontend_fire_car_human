@@ -320,17 +320,25 @@ export default function LogsTablePage() {
       const totalHeader = rawTotalHeader === null ? Number.NaN : Number(rawTotalHeader);
       const total = Number.isFinite(totalHeader)
         ? Math.max(0, totalHeader)
-        : skip + pageRows.length;
-      const totalPages = Math.max(1, Math.ceil(total / pageSize));
+        : pageRows.length < pageSize
+          ? skip + pageRows.length
+          : null;
 
-      if (page > totalPages) {
-        setPage(totalPages);
-        return;
+      if (total !== null) {
+        const totalPages = Math.max(1, Math.ceil(total / pageSize));
+        if (page > totalPages) {
+          setPage(totalPages);
+          return;
+        }
       }
 
       setRows(pageRows);
       setKnownTotal(total);
-      setHasNextPage(skip + pageRows.length < total);
+      setHasNextPage(
+        total === null
+          ? pageRows.length === pageSize
+          : skip + pageRows.length < total,
+      );
       setLoadedRange({
         start: pageRows.length ? skip + 1 : 0,
         end: skip + pageRows.length,
@@ -678,21 +686,6 @@ export default function LogsTablePage() {
               <h2>گزارش ترددها</h2>
               <p>{rangeText}</p>
             </div>
-            <div className={styles.pageSizeControl}>
-              <label htmlFor="logs-page-size">تعداد در صفحه</label>
-              <select
-                id="logs-page-size"
-                value={pageSize}
-                onChange={(event) => handlePageSizeChange(event.target.value)}
-                disabled={loading}
-              >
-                {PAGE_SIZE_OPTIONS.map((size) => (
-                  <option key={size} value={size}>
-                    {size.toLocaleString("fa-IR")}
-                  </option>
-                ))}
-              </select>
-            </div>
           </div>
 
           <div className={styles.tableShell}>
@@ -742,16 +735,7 @@ export default function LogsTablePage() {
           </div>
 
           <footer className={styles.pagination} aria-label="صفحه‌بندی رویدادها">
-            <button
-              type="button"
-              onClick={() => setPage((current) => Math.max(1, current - 1))}
-              disabled={loading || page === 1}
-            >
-              <ChevronRight size={18} />
-              صفحه قبل
-            </button>
-
-            <div>
+            <div className={styles.paginationSummary}>
               <span>صفحه</span>
               <strong>{page.toLocaleString("fa-IR")}</strong>
               {knownTotal !== null && (
@@ -761,14 +745,40 @@ export default function LogsTablePage() {
               )}
             </div>
 
-            <button
-              type="button"
-              onClick={() => setPage((current) => current + 1)}
-              disabled={loading || !hasNextPage}
-            >
-              صفحه بعد
-              <ChevronLeft size={18} />
-            </button>
+            <div className={styles.pageSizeControl}>
+              <label htmlFor="logs-page-size">تعداد در صفحه</label>
+              <select
+                id="logs-page-size"
+                value={pageSize}
+                onChange={(event) => handlePageSizeChange(event.target.value)}
+                disabled={loading}
+              >
+                {PAGE_SIZE_OPTIONS.map((size) => (
+                  <option key={size} value={size}>
+                    {size.toLocaleString("fa-IR")}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className={styles.paginationActions}>
+              <button
+                type="button"
+                onClick={() => setPage((current) => Math.max(1, current - 1))}
+                disabled={loading || page === 1}
+              >
+                <ChevronRight size={18} />
+                صفحه قبل
+              </button>
+              <button
+                type="button"
+                onClick={() => setPage((current) => current + 1)}
+                disabled={loading || !hasNextPage}
+              >
+                صفحه بعد
+                <ChevronLeft size={18} />
+              </button>
+            </div>
           </footer>
         </section>
       </main>

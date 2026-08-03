@@ -163,14 +163,14 @@ export default function CamerasPage() {
 
   const fetchCameras = useCallback<AGGridServerSideFetch<CameraResponse>>(async (request) => {
     const page = await fetchCameraPage({
-      skip: request.offset,
-      limit: request.pageSize,
+      skip: request.skip,
+      limit: request.limit,
       search: request.quickFilter,
       signal: request.signal,
     });
     setCameras(page.items);
     setTotalCameras(page.total);
-    return { rows: page.items, totalRows: page.total };
+    return { rows: page.items, totalRows: page.total, meta: { totalRowsExact: page.totalKnown } };
   }, []);
 
   const refreshData = useCallback(async () => {

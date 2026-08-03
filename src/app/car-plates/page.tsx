@@ -145,14 +145,14 @@ export default function CarPlatesPage() {
     setLoadError(null);
     try {
       const page = await carPlatesApi.listPage({
-        skip: request.offset,
-        limit: request.pageSize,
+        skip: request.skip,
+        limit: request.limit,
         search: request.quickFilter,
         signal: request.signal,
       });
       setRows(page.items);
       setTotalRows(page.total);
-      return { rows: page.items, totalRows: page.total };
+      return { rows: page.items, totalRows: page.total, meta: { totalRowsExact: page.totalKnown } };
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") throw error;
       const message = error instanceof Error ? error.message : "خطا در دریافت پلاک‌ها";

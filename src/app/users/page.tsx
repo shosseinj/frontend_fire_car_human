@@ -45,8 +45,8 @@ export default function UsersPage() {
       const response = await authFetch(
         buildUrl(URLs.fastapi.auth.users, {
           search: request.quickFilter || undefined,
-          skip: request.offset,
-          limit: request.pageSize,
+          skip: request.skip,
+          limit: request.limit,
         }),
         { signal: request.signal },
       );
@@ -54,7 +54,7 @@ export default function UsersPage() {
       const page = normalizeApiPage<User>(response, await response.json(), ["users"]);
       setUsers(page.items);
       setTotalUsers(page.total);
-      return { rows: page.items, totalRows: page.total };
+      return { rows: page.items, totalRows: page.total, meta: { totalRowsExact: page.totalKnown } };
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") throw error;
       toastError("خطا در دریافت لیست کاربران", "خطا");

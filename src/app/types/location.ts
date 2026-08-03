@@ -2,6 +2,8 @@ export interface PaginatedResponse<T> {
   items: T[];
   count: number;
   total: number;
+  /** True only when the backend supplied count/total in the body or header. */
+  totalKnown?: boolean;
 }
 
 /**

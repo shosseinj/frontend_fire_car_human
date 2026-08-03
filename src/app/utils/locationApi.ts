@@ -24,13 +24,11 @@ export const parsePaginatedResponse = <T>(
   const items = sourceItems
     .map(parseItem)
     .filter((item): item is T => item !== null);
-  const count = isRecord(value) && typeof value.count === "number" && Number.isFinite(value.count)
-    ? Math.max(0, Math.trunc(value.count))
-    : items.length;
-  const total = isRecord(value) && typeof value.total === "number" && Number.isFinite(value.total)
-    ? Math.max(0, Math.trunc(value.total))
-    : count;
-  return { items, count, total };
+  const hasCount = isRecord(value) && typeof value.count === "number" && Number.isFinite(value.count);
+  const hasTotal = isRecord(value) && typeof value.total === "number" && Number.isFinite(value.total);
+  const count = hasCount ? Math.max(0, Math.trunc(value.count as number)) : items.length;
+  const total = hasTotal ? Math.max(0, Math.trunc(value.total as number)) : count;
+  return { items, count, total, totalKnown: hasTotal || hasCount };
 };
 
 
@@ -43,7 +41,7 @@ export const parsePaginatedHttpResponse = <T>(
   const rawHeaderTotal = response.headers.get("x-total-count");
   const headerTotal = rawHeaderTotal === null ? Number.NaN : Number(rawHeaderTotal);
   return Number.isFinite(headerTotal)
-    ? { ...page, total: Math.max(0, Math.trunc(headerTotal)) }
+    ? { ...page, total: Math.max(0, Math.trunc(headerTotal)), totalKnown: true }
     : page;
 };
 

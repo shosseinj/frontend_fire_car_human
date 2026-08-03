@@ -43,7 +43,7 @@ async function fetchCameraPreviewPayload(): Promise<unknown> {
 
 export async function fetchCameraPage(
   options: FetchCameraPageOptions = {},
-): Promise<{ items: CameraResponse[]; total: number }> {
+): Promise<{ items: CameraResponse[]; total: number; totalKnown: boolean }> {
   const requestInit: RequestInit = {
     cache: options.cache ?? "no-store",
     signal: options.signal,
@@ -65,8 +65,19 @@ export async function fetchCameraPage(
   const cameraPayload = (await cameraResponse.json()) as unknown;
   const items = mergeCameraSourceState(parseCameraResponseList(cameraPayload), previewPayload);
   const record = cameraPayload && typeof cameraPayload === "object" ? cameraPayload as Record<string, unknown> : null;
-  const totalValue = Number(record?.total);
-  return { items, total: Number.isFinite(totalValue) ? Math.max(0, Math.trunc(totalValue)) : items.length };
+  const rawHeaderTotal = cameraResponse.headers.get("x-total-count");
+  const headerTotalValue = rawHeaderTotal === null ? Number.NaN : Number(rawHeaderTotal);
+  const bodyTotalValue = Number(record?.total ?? record?.total_count ?? record?.count);
+  const suppliedTotal = Number.isFinite(headerTotalValue)
+    ? headerTotalValue
+    : Number.isFinite(bodyTotalValue)
+      ? bodyTotalValue
+      : null;
+  return {
+    items,
+    total: suppliedTotal === null ? items.length : Math.max(0, Math.trunc(suppliedTotal)),
+    totalKnown: suppliedTotal !== null,
+  };
 }
 
 /**

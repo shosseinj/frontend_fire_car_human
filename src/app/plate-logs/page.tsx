@@ -6,6 +6,7 @@ import dynamic from "next/dynamic";
 import Layout from "../components/layout/Layout";
 import AGGridTable from "../components/ui/ag-grid-table";
 import ComboBox from "../components/ui/ComboBox";
+import DateTime24Input from "../components/ui/DateTime24Input";
 import { TableActionButton, TableActionGroup } from "../components/ui/TableActionButton";
 import type { AGGridColumn } from "../components/ui/ag-grid-table/types";
 import type { AGGridServerSideFetch } from "../components/ui/ag-grid-table/serverSideData";
@@ -291,15 +292,15 @@ export default function PlateLogsPage() {
     setLoadError(null);
     try {
       const page = await plateLogsApi.listPage({
-        skip: request.offset,
-        limit: request.pageSize,
+        skip: request.skip,
+        limit: request.limit,
         search: request.quickFilter,
         signal: request.signal,
       });
       const normalizedRows = page.items.map(normalizePlateLog);
       setRows(normalizedRows);
       setTotalRows(page.total);
-      return { rows: normalizedRows, totalRows: page.total };
+      return { rows: normalizedRows, totalRows: page.total, meta: { totalRowsExact: page.totalKnown } };
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") throw error;
       const message = error instanceof Error ? error.message : "خطا در دریافت لاگ‌های پلاک";
@@ -686,7 +687,7 @@ export default function PlateLogsPage() {
             </div>
             <div className={styles.field}>
               <label className={styles.required}>زمان تشخیص</label>
-              <input name="detection_time" type="datetime-local" defaultValue={toDateTimeLocal(editing?.detection_time)} required />
+              <DateTime24Input name="detection_time" defaultValue={toDateTimeLocal(editing?.detection_time)} required dateAriaLabel="تاریخ تشخیص" timeAriaLabel="ساعت تشخیص به فرمت ۲۴ ساعته" />
             </div>
             <div className={styles.field}>
               <label className={styles.required}>دوربین</label>

@@ -7,6 +7,7 @@ import logStyles from "./LogModal.module.css";
 import { authFetch } from "../../providers/AuthProvider";
 import ComboBox, { type ComboBoxOption } from "../ui/ComboBox";
 import PersianDatePicker from "../ui/PersianDatePicker";
+import Time24Input from "../ui/Time24Input";
 import { URLs, buildUrl } from "../../config/urls";
 import { toastError } from "../../utils/alerts";
 import { buildEditModalTitle } from "../../utils/editModalTitle";
@@ -695,15 +696,11 @@ const LogModal: React.FC<LogModalProps> = ({
                       زمان تشخیص
                       <span className={logStyles.optional}>اختیاری</span>
                     </label>
-                    <input
+                    <Time24Input
                       id="detection-time"
                       className={`${appStyles.input} ${logStyles.input}`}
-                      type="time"
                       value={detectionTime}
-                      onChange={(event) =>
-                        setDetectionTime(event.target.value)
-                      }
-                      dir="ltr"
+                      onValueChange={setDetectionTime}
                       disabled={isSubmitting}
                     />
                   </div>

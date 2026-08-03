@@ -85,8 +85,8 @@ export default function RoomsPage() {
       const response = await authFetch(
         buildUrl(`${URLs.fastapi.rooms}/`, {
           search: request.quickFilter || undefined,
-          skip: request.offset,
-          limit: request.pageSize,
+          skip: request.skip,
+          limit: request.limit,
         }),
         { signal: request.signal },
       );
@@ -99,7 +99,7 @@ export default function RoomsPage() {
       }));
       setRooms(rows);
       setTotalRooms(page.total);
-      return { rows, totalRows: page.total };
+      return { rows, totalRows: page.total, meta: { totalRowsExact: page.totalKnown } };
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") throw error;
       setRooms([]);

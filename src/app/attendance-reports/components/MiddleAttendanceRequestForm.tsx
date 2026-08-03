@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { URLs } from "../../config/urls";
 import { authFetch } from "../../providers/AuthProvider";
 import { alertSuccess, toastError } from "../../utils/alerts";
+import Time24Input from "../../components/ui/Time24Input";
 
 export type MiddleAttendanceRequestInterval = {
   rowNumber: number;
@@ -309,12 +310,10 @@ export default function MiddleAttendanceRequestForm({
 
                 <label style={{ display: "grid", gap: 5 }}>
                   <span style={fieldLabelStyle}>زمان شروع</span>
-                  <input
-                    type="time"
+                  <Time24Input
                     value={item.startTime}
-                    onChange={(event) => updateTime(item.rowNumber, "startTime", event.target.value)}
+                    onValueChange={(value) => updateTime(item.rowNumber, "startTime", value)}
                     disabled={submitting}
-                    dir="ltr"
                     aria-label={`زمان شروع ردیف ${item.rowNumber}`}
                     style={controlStyle}
                   />
@@ -322,12 +321,10 @@ export default function MiddleAttendanceRequestForm({
 
                 <label style={{ display: "grid", gap: 5 }}>
                   <span style={fieldLabelStyle}>زمان پایان</span>
-                  <input
-                    type="time"
+                  <Time24Input
                     value={item.endTime}
-                    onChange={(event) => updateTime(item.rowNumber, "endTime", event.target.value)}
+                    onValueChange={(value) => updateTime(item.rowNumber, "endTime", value)}
                     disabled={submitting}
-                    dir="ltr"
                     aria-label={`زمان پایان ردیف ${item.rowNumber}`}
                     style={controlStyle}
                   />

@@ -62,8 +62,8 @@ function SectionsPageContent() {
       const response = await authFetch(
         buildUrl(`${URLs.fastapi.sections}/`, {
           search: request.quickFilter || undefined,
-          skip: request.offset,
-          limit: request.pageSize,
+          skip: request.skip,
+          limit: request.limit,
           building_id: buildingFilter || undefined,
         }),
         { signal: request.signal },
@@ -77,7 +77,7 @@ function SectionsPageContent() {
       }));
       setSections(rows);
       setTotalSections(page.total);
-      return { rows, totalRows: page.total };
+      return { rows, totalRows: page.total, meta: { totalRowsExact: page.totalKnown } };
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") throw error;
       setSections([]);

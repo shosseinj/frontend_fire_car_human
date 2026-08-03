@@ -1,6 +1,7 @@
 "use client";
 import React, { useState, useEffect } from "react";
 import ComboBox from "../ui/ComboBox";
+import Time24Input from "../ui/Time24Input";
 import styles from "./AppModal.module.css";
 import { toastError } from "../../utils/alerts";
 import { buildEditModalTitle } from "../../utils/editModalTitle";
@@ -238,11 +239,11 @@ export default function ShiftModal({ isOpen, onClose, onSubmit, mode, initialDat
           <div className={styles.gridTwo}>
             <div className={styles.fieldGroup}>
               <label className={styles.label}>ساعت شروع *</label>
-              <input type="time" name="start_time" value={formData.start_time} onChange={handleChange} className={styles.input} disabled={loading} />
+              <Time24Input name="start_time" value={formData.start_time} onValueChange={(value) => setFormData((current) => ({ ...current, start_time: value }))} className={styles.input} disabled={loading} required aria-label="ساعت شروع" />
             </div>
             <div className={styles.fieldGroup}>
               <label className={styles.label}>ساعت پایان *</label>
-              <input type="time" name="end_time" value={formData.end_time} onChange={handleChange} className={styles.input} disabled={loading} />
+              <Time24Input name="end_time" value={formData.end_time} onValueChange={(value) => setFormData((current) => ({ ...current, end_time: value }))} className={styles.input} disabled={loading} required aria-label="ساعت پایان" />
             </div>
           </div>
 

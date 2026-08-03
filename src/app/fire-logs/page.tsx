@@ -9,6 +9,7 @@ import type { AGGridColumn } from "../components/ui/ag-grid-table/types";
 import type { AGGridServerSideFetch } from "../components/ui/ag-grid-table/serverSideData";
 import ComboBox from "../components/ui/ComboBox";
 import PersianDatePicker from "../components/ui/PersianDatePicker";
+import Time24Input from "../components/ui/Time24Input";
 import { TableActionButton, TableActionGroup } from "../components/ui/TableActionButton";
 import styles from "../components/management/management.module.css";
 import { cameraOptionsApi, fireLogsApi } from "../services/vehicleManagementApi";
@@ -62,14 +63,14 @@ export default function FireLogsPage() {
         {
           ...appliedFilters,
           search: request.quickFilter,
-          skip: request.offset,
-          limit: request.pageSize,
+          skip: request.skip,
+          limit: request.limit,
         },
         request.signal,
       );
       setRows(page.items);
       setTotalRows(page.total);
-      return { rows: page.items, totalRows: page.total };
+      return { rows: page.items, totalRows: page.total, meta: { totalRowsExact: page.totalKnown } };
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") throw error;
       const message = error instanceof Error ? error.message : "خطا در دریافت لاگ‌های حریق و دود";
@@ -421,7 +422,7 @@ export default function FireLogsPage() {
             </div>
             <div className={styles.field}>
               <label className={styles.required}>ساعت تشخیص</label>
-              <input type="time" value={detectionTime} onChange={(event) => setDetectionTime(event.target.value)} required />
+              <Time24Input value={detectionTime} onValueChange={setDetectionTime} required aria-label="ساعت تشخیص" />
             </div>
             <div className={styles.field}>
               <label className={styles.required}>دوربین</label>

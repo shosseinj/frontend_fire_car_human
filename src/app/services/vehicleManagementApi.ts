@@ -33,7 +33,7 @@ async function requestPage<T>(
   if (!response.ok) throw await readApiResponseError(response, fallback);
   const payload = await response.json();
   const page = normalizeApiPage<unknown>(response, payload, preferredKeys);
-  return { items: page.items.map(normalize), total: page.total };
+  return { items: page.items.map(normalize), total: page.total, totalKnown: page.totalKnown };
 }
 
 async function requestMediaBlob(

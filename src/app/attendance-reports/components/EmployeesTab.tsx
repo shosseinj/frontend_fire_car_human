@@ -214,8 +214,8 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
       const response = await authFetch(
         buildUrl(`${BASE_URL}/personnel/`, {
           search: request.quickFilter || undefined,
-          skip: request.offset,
-          limit: request.pageSize,
+          skip: request.skip,
+          limit: request.limit,
         }),
         {
           method: "GET",
@@ -228,7 +228,7 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
       const rows = page.items.map(normalizePersonnel);
       setPersonnel(rows);
       setTotalPersonnel(page.total);
-      return { rows, totalRows: page.total };
+      return { rows, totalRows: page.total, meta: { totalRowsExact: page.totalKnown } };
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") throw err;
       console.error("Error fetching personnel:", err);

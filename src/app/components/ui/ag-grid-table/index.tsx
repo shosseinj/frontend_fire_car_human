@@ -1376,6 +1376,11 @@ export default function AGGridTable<
     ],
   );
 
+  const emitTelemetryRef = useRef(emitTelemetry);
+  useEffect(() => {
+    emitTelemetryRef.current = emitTelemetry;
+  }, [emitTelemetry]);
+
   const backendIntegrationReadinessResult = useMemo(
     () =>
       evaluateAGGridBackendIntegrationReadiness({
@@ -1913,7 +1918,7 @@ export default function AGGridTable<
         serverSideOptionsRef.current?.getExtraRequestContext?.() ?? {},
       onRequest: (request) => {
         serverSideOptionsRef.current?.onRequest?.(request);
-        emitTelemetry(
+        emitTelemetryRef.current(
           "grid.server_side.requested" as any,
           {
             startRow: request.startRow,
@@ -1928,7 +1933,7 @@ export default function AGGridTable<
       },
       onResponse: (request, response) => {
         serverSideOptionsRef.current?.onResponse?.(request, response);
-        emitTelemetry(
+        emitTelemetryRef.current(
           "grid.server_side.responded" as any,
           {
             page: request.page,
@@ -1940,7 +1945,7 @@ export default function AGGridTable<
       },
       onError: (error, request) => {
         serverSideOptionsRef.current?.onError?.(error, request);
-        emitTelemetry(
+        emitTelemetryRef.current(
           "grid.server_side.failed" as any,
           {
             page: request.page,
@@ -1953,7 +1958,6 @@ export default function AGGridTable<
   }, [
     debouncedQuickFilter,
     effectiveCacheBlockSize,
-    emitTelemetry,
     isServerSideMode,
     serverSideAbortPreviousRequests,
     serverSideDatasource,
@@ -6124,11 +6128,7 @@ export default function AGGridTable<
               blockLoadDebounceMillis={
                 isServerSideMode ? blockLoadDebounceMs : undefined
               }
-              serverSideInitialRowCount={
-                isServerSideMode
-                  ? Math.max(1, effectiveRowCountForDiagnostics)
-                  : undefined
-              }
+              serverSideInitialRowCount={undefined}
               columnDefs={columnDefs}
               defaultColDef={defaultColDef}
               autoGroupColumnDef={autoGroupColumnDef}

@@ -62,8 +62,8 @@ export default function BuildingsPage() {
       const response = await authFetch(
         buildUrl(`${URLs.fastapi.buildings}/`, {
           search: request.quickFilter || undefined,
-          skip: request.offset,
-          limit: request.pageSize,
+          skip: request.skip,
+          limit: request.limit,
         }),
         { signal: request.signal },
       );
@@ -72,7 +72,7 @@ export default function BuildingsPage() {
       const page = parsePaginatedHttpResponse(response, payload, parseBuildingResponse);
       setBuildings(page.items);
       setTotalBuildings(page.total);
-      return { rows: page.items, totalRows: page.total };
+      return { rows: page.items, totalRows: page.total, meta: { totalRowsExact: page.totalKnown } };
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") throw error;
       setBuildings([]);

@@ -90,14 +90,14 @@ const ReportsTab = memo(({ embedded = true }: ReportsTabProps) => {
       setError("");
       try {
         const page = await loadCheckInReportsPage(appliedFilters, {
-          offset: request.offset,
-          limit: request.pageSize,
+          skip: request.skip,
+          limit: request.limit,
           signal: request.signal,
           search: request.quickFilter,
         });
         setReportsData(page.rows);
         setTotalReports(page.total);
-        return { rows: page.rows, totalRows: page.total };
+        return { rows: page.rows, totalRows: page.total, meta: { totalRowsExact: page.totalKnown } };
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") throw err;
         console.error("Fetch error:", err);

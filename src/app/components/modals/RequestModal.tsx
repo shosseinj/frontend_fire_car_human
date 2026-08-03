@@ -9,6 +9,7 @@ import { buildEditModalTitle } from "@/app/utils/editModalTitle";
 import styles from "./AppModal.module.css";
 import ComboBox from "../ui/ComboBox";
 import PersianDatePicker from "../ui/PersianDatePicker";
+import Time24Input from "../ui/Time24Input";
 
 export type RequestType = "earned_leave" | "sick_leave" | "unpaid_leave" | "mission" | "overtime";
 
@@ -881,40 +882,30 @@ export default function RequestModal({ isOpen, onClose, onSubmit, mode = "create
                         <label className={styles.label} htmlFor="request-start-time">
                           ساعت شروع *
                         </label>
-                        <input
+                        <Time24Input
                           id="request-start-time"
-                          type="time"
                           name="start_time"
                           value={formData.start_time}
-                          onChange={(event) =>
-                            handleHourlyTimeChange(
-                              "start_time",
-                              event.target.value,
-                            )
-                          }
+                          onValueChange={(value) => handleHourlyTimeChange("start_time", value)}
                           onBlur={showHourlyRangeWarning}
                           aria-invalid={Boolean(hourlyTimeRangeError)}
                           className={styles.input}
+                          required
                         />
                       </div>
                       <div className={styles.field}>
                         <label className={styles.label} htmlFor="request-end-time">
                           ساعت پایان *
                         </label>
-                        <input
+                        <Time24Input
                           id="request-end-time"
-                          type="time"
                           name="end_time"
                           value={formData.end_time}
-                          onChange={(event) =>
-                            handleHourlyTimeChange(
-                              "end_time",
-                              event.target.value,
-                            )
-                          }
+                          onValueChange={(value) => handleHourlyTimeChange("end_time", value)}
                           onBlur={showHourlyRangeWarning}
                           aria-invalid={Boolean(hourlyTimeRangeError)}
                           className={styles.input}
+                          required
                         />
                       </div>
                       <div className={styles.field}>

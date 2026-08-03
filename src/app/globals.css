@@ -1011,6 +1011,482 @@ select:focus {
   }
 }
 
+/* Browser-independent 24-hour inputs. Existing page/module styles still own
+   colors, borders, sizing and themes. */
+.app-time-input-24-shell {
+  position: relative;
+  display: inline-grid;
+  width: 100%;
+  min-width: 0;
+}
+
+.app-time-input-24 {
+  direction: ltr;
+  font-variant-numeric: tabular-nums;
+  padding-inline-end: 2.45rem !important;
+}
+
+.app-time-input-24-picker-button {
+  position: absolute;
+  right: 0.35rem;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 1.9rem;
+  height: 1.9rem;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 0.45rem;
+  color: var(--text-secondary, currentColor);
+  background: transparent;
+  cursor: pointer;
+  transition: color var(--transition-fast, 150ms ease), background var(--transition-fast, 150ms ease);
+}
+
+.app-time-input-24-picker-button:hover:not(:disabled),
+.app-time-input-24-picker-button:focus-visible {
+  color: var(--accent, currentColor);
+  background: var(--hover-bg, rgba(127, 127, 127, 0.12));
+  outline: none;
+}
+
+.app-time-input-24-picker-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.app-time-picker-24 {
+  position: fixed;
+  z-index: 12000;
+  min-width: 0;
+  max-width: calc(100vw - 16px);
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--card-border, rgba(127, 127, 127, 0.3)) 80%, var(--accent, #4a6cf7) 20%);
+  border-radius: 1rem;
+  color: var(--text-primary, inherit);
+  background: var(--card-bg, Canvas);
+  box-shadow:
+    0 24px 60px -28px rgba(15, 23, 42, 0.62),
+    0 10px 28px -20px rgba(var(--accent-rgb, 74, 108, 247), 0.42),
+    inset 0 1px 0 color-mix(in srgb, white 18%, transparent);
+  isolation: isolate;
+  animation: app-time-picker-24-in 140ms ease-out;
+}
+
+.app-time-picker-24,
+.app-time-picker-24 * {
+  box-sizing: border-box;
+}
+
+@keyframes app-time-picker-24-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.app-time-picker-24-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 2rem;
+  align-items: start;
+  gap: 0.75rem;
+  padding: 0.9rem 1rem 0.78rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--card-border, rgba(127, 127, 127, 0.3)) 72%, transparent);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--card-bg, Canvas) 94%, var(--accent, #4a6cf7) 6%),
+    var(--card-bg, Canvas)
+  );
+}
+
+.app-time-picker-24-header > div {
+  min-width: 0;
+  display: grid;
+  gap: 0.22rem;
+}
+
+.app-time-picker-24-header strong {
+  color: var(--text-primary, inherit);
+  font-size: 0.94rem;
+  font-weight: 900;
+  line-height: 1.45;
+}
+
+.app-time-picker-24-header span {
+  max-width: 25ch;
+  color: var(--text-secondary, inherit);
+  font-size: 0.71rem;
+  line-height: 1.65;
+}
+
+.app-time-picker-24-close {
+  width: 2rem;
+  height: 2rem;
+  min-width: 2rem;
+  display: grid;
+  place-items: center;
+  align-self: start;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  border: 1px solid transparent;
+  border-radius: 0.62rem;
+  color: var(--text-secondary, inherit);
+  background: transparent;
+  cursor: pointer;
+}
+
+.app-time-picker-24-close:hover,
+.app-time-picker-24-close:focus-visible {
+  border-color: var(--card-border, rgba(127, 127, 127, 0.3));
+  color: var(--text-primary, inherit);
+  background: var(--hover-bg, rgba(127, 127, 127, 0.12));
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb, 74, 108, 247), 0.13);
+}
+
+.app-time-picker-24-fields {
+  direction: rtl;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 1.15rem minmax(0, 1fr);
+  align-items: start;
+  gap: 0.62rem;
+  padding: 1rem 1rem 0.8rem;
+}
+
+.app-time-picker-24-field {
+  min-width: 0;
+  width: 100%;
+  display: grid;
+  grid-template-rows: auto auto auto;
+  gap: 0.4rem;
+  color: var(--text-secondary, inherit);
+  text-align: center;
+}
+
+.app-time-picker-24-field > label {
+  display: block;
+  min-width: 0;
+  margin: 0;
+  color: var(--text-secondary, inherit);
+  font-size: 0.73rem;
+  font-weight: 850;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.app-time-picker-24-field small {
+  display: block;
+  min-height: 1em;
+  color: var(--text-tertiary, var(--text-secondary, inherit));
+  font-size: 0.64rem;
+  font-weight: 650;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.app-time-picker-24-stepper {
+  direction: ltr;
+  width: 100%;
+  min-width: 0;
+  display: grid;
+  grid-template-rows: 3.15rem 1.9rem;
+  overflow: hidden;
+  border: 1px solid var(--card-border, rgba(127, 127, 127, 0.3));
+  border-radius: 0.78rem;
+  background: color-mix(in srgb, var(--card-bg, Canvas) 90%, var(--hover-bg, rgba(127, 127, 127, 0.12)) 10%);
+  transition: border-color 140ms ease, box-shadow 140ms ease, background 140ms ease;
+}
+
+.app-time-picker-24-stepper:focus-within {
+  border-color: var(--accent, #4a6cf7);
+  background: var(--card-bg, Canvas);
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb, 74, 108, 247), 0.14);
+}
+
+.app-time-picker-24-stepper input {
+  position: static !important;
+  inset: auto !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  height: 3.15rem !important;
+  margin: 0 !important;
+  padding: 0.35rem 0.5rem !important;
+  appearance: textfield;
+  -moz-appearance: textfield;
+  border: 0 !important;
+  border-radius: 0 !important;
+  outline: 0 !important;
+  color: var(--text-primary, inherit);
+  background: transparent !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  font-size: 1.42rem !important;
+  font-weight: 900;
+  line-height: 1 !important;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.app-time-picker-24-stepper input:hover,
+.app-time-picker-24-stepper input:focus,
+.app-time-picker-24-stepper input:focus-visible {
+  border: 0 !important;
+  outline: 0 !important;
+  box-shadow: none !important;
+}
+
+.app-time-picker-24-stepper input[aria-invalid="true"] {
+  color: var(--danger, #dc2626);
+}
+
+.app-time-picker-24-stepper-buttons {
+  direction: rtl;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-top: 1px solid var(--card-border, rgba(127, 127, 127, 0.3));
+  background: color-mix(in srgb, var(--hover-bg, rgba(127, 127, 127, 0.12)) 56%, transparent);
+}
+
+.app-time-picker-24-stepper-buttons button {
+  position: static;
+  width: 100%;
+  min-width: 0;
+  height: 1.9rem;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  color: var(--text-secondary, inherit);
+  background: transparent;
+  cursor: pointer;
+}
+
+.app-time-picker-24-stepper-buttons button + button {
+  border-inline-start: 1px solid var(--card-border, rgba(127, 127, 127, 0.3));
+}
+
+.app-time-picker-24-stepper-buttons button:hover,
+.app-time-picker-24-stepper-buttons button:focus-visible {
+  color: var(--accent, #4a6cf7);
+  background: var(--accent-soft, rgba(var(--accent-rgb, 74, 108, 247), 0.12));
+  outline: none;
+}
+
+.app-time-picker-24-stepper-buttons button:active {
+  background: color-mix(in srgb, var(--accent-soft, rgba(var(--accent-rgb, 74, 108, 247), 0.12)) 82%, var(--accent, #4a6cf7) 18%);
+}
+
+.app-time-picker-24-separator {
+  align-self: center;
+  margin-top: 1.9rem;
+  color: var(--text-primary, inherit);
+  font-size: 1.5rem;
+  font-weight: 950;
+  line-height: 1;
+  text-align: center;
+}
+
+.app-time-picker-24-quick {
+  display: grid;
+  gap: 0.55rem;
+  margin: 0 1rem 0.9rem;
+  padding: 0.72rem;
+  border: 1px solid color-mix(in srgb, var(--card-border, rgba(127, 127, 127, 0.3)) 74%, transparent);
+  border-radius: 0.78rem;
+  background: color-mix(in srgb, var(--hover-bg, rgba(127, 127, 127, 0.12)) 52%, transparent);
+}
+
+.app-time-picker-24-quick > span {
+  color: var(--text-secondary, inherit);
+  font-size: 0.69rem;
+  font-weight: 850;
+  line-height: 1.4;
+}
+
+.app-time-picker-24-quick > div {
+  direction: ltr;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.42rem;
+}
+
+.app-time-picker-24-quick button {
+  width: 100%;
+  min-width: 0;
+  min-height: 2rem;
+  margin: 0;
+  padding: 0.25rem 0.35rem;
+  overflow: visible;
+  border: 1px solid var(--card-border, rgba(127, 127, 127, 0.3));
+  border-radius: 0.58rem;
+  color: var(--text-secondary, inherit);
+  background: var(--card-bg, Canvas);
+  cursor: pointer;
+  font-size: 0.76rem;
+  font-weight: 850;
+  font-variant-numeric: tabular-nums;
+}
+
+.app-time-picker-24-quick button:hover,
+.app-time-picker-24-quick button:focus-visible,
+.app-time-picker-24-quick button.is-selected {
+  border-color: color-mix(in srgb, var(--accent, #4a6cf7) 62%, var(--card-border, transparent));
+  color: var(--accent, #4a6cf7);
+  background: var(--accent-soft, rgba(var(--accent-rgb, 74, 108, 247), 0.12));
+  outline: none;
+}
+
+.app-time-picker-24-quick button:focus-visible {
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb, 74, 108, 247), 0.13);
+}
+
+.app-time-picker-24-actions {
+  direction: rtl;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+  padding: 0.75rem 1rem 0.9rem;
+  border-top: 1px solid color-mix(in srgb, var(--card-border, rgba(127, 127, 127, 0.3)) 72%, transparent);
+  background: color-mix(in srgb, var(--card-bg, Canvas) 94%, var(--hover-bg, rgba(127, 127, 127, 0.12)) 6%);
+}
+
+.app-time-picker-24-actions button {
+  min-width: 0;
+  min-height: 2.2rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.32rem;
+  margin: 0;
+  padding: 0.38rem 0.76rem;
+  overflow: visible;
+  border-radius: 0.62rem;
+  font-size: 0.76rem;
+  font-weight: 850;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 120ms ease, border-color 140ms ease, color 140ms ease, background 140ms ease, box-shadow 140ms ease;
+}
+
+.app-time-picker-24-actions button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.app-time-picker-24-actions button:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb, 74, 108, 247), 0.16);
+}
+
+.app-time-picker-24-action-spacer {
+  flex: 1 1 auto;
+  min-width: 0.25rem;
+}
+
+.app-time-picker-24-clear,
+.app-time-picker-24-cancel {
+  border: 1px solid var(--card-border, rgba(127, 127, 127, 0.3));
+  color: var(--text-secondary, inherit);
+  background: transparent;
+}
+
+.app-time-picker-24-clear:hover,
+.app-time-picker-24-cancel:hover {
+  color: var(--text-primary, inherit);
+  background: var(--hover-bg, rgba(127, 127, 127, 0.12));
+}
+
+.app-time-picker-24-clear:hover {
+  border-color: color-mix(in srgb, var(--danger, #dc2626) 45%, var(--card-border, transparent));
+  color: var(--danger, #dc2626);
+}
+
+.app-time-picker-24-confirm {
+  min-width: 4.6rem !important;
+  border: 1px solid transparent;
+  color: var(--accent-foreground, #fff);
+  background: var(--accent, #4a6cf7);
+  box-shadow: 0 8px 18px -10px rgba(var(--accent-rgb, 74, 108, 247), 0.65);
+}
+
+.app-time-picker-24-confirm:hover:not(:disabled) {
+  filter: brightness(1.04);
+}
+
+.app-time-picker-24-confirm:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+  box-shadow: none;
+}
+
+@media (max-width: 420px) {
+  .app-time-picker-24-header,
+  .app-time-picker-24-fields,
+  .app-time-picker-24-actions {
+    padding-inline: 0.78rem;
+  }
+
+  .app-time-picker-24-fields {
+    grid-template-columns: minmax(0, 1fr) 0.8rem minmax(0, 1fr);
+    gap: 0.42rem;
+  }
+
+  .app-time-picker-24-separator {
+    font-size: 1.28rem;
+  }
+
+  .app-time-picker-24-quick {
+    margin-inline: 0.78rem;
+  }
+
+  .app-time-picker-24-actions {
+    flex-wrap: wrap;
+  }
+
+  .app-time-picker-24-action-spacer {
+    display: none;
+  }
+
+  .app-time-picker-24-actions button {
+    flex: 1 1 auto;
+  }
+
+  .app-time-picker-24-clear {
+    flex-basis: 100% !important;
+  }
+}
+
+.app-datetime-input-24 {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(104px, 0.65fr);
+  gap: 8px;
+  width: 100%;
+}
+
+.app-datetime-input-24 > input,
+.app-datetime-input-24 > .app-time-input-24-shell {
+  min-width: 0;
+}
+
+@media (max-width: 560px) {
+  .app-datetime-input-24 {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Reduced motion support */
 @media (prefers-reduced-motion: reduce) {
   * {

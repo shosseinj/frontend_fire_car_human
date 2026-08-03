@@ -342,8 +342,8 @@ export default function PersonnelRequestsTab({
           buildUrl(`${BASE_URL}/personnel-requests/`, {
             duration_type: durationFilter,
             search: request.quickFilter || undefined,
-            skip: request.offset,
-            limit: request.pageSize,
+            skip: request.skip,
+            limit: request.limit,
           }),
           { cache: "no-store", signal: request.signal },
         );
@@ -364,7 +364,7 @@ export default function PersonnelRequestsTab({
         setDailyRequestsCount(Number(response.headers.get("X-Daily-Count")) || 0);
         setHourlyRequestsCount(Number(response.headers.get("X-Hourly-Count")) || 0);
         setAllRequestsCount(Number(response.headers.get("X-All-Count")) || page.total);
-        return { rows, totalRows: page.total };
+        return { rows, totalRows: page.total, meta: { totalRowsExact: page.totalKnown } };
       } catch (error: unknown) {
         if (error instanceof DOMException && error.name === "AbortError") throw error;
         console.error("Error fetching personnel requests:", error);

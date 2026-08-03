@@ -7358,3 +7358,169 @@ body.dark .ag-grid-table-root .ag-details-grid,
 .ag-grid-table-column-search-appearance-group > .ag-grid-table-font-controls {
   margin: 0 !important;
 }
+
+/* =========================================================
+  Pagination footer — scoped visual polish only.
+  Keeps AG Grid paging behavior, row model and requests unchanged.
+  ========================================================= */
+.ag-grid-table-root .ag-theme-alpine-custom .ag-paging-panel {
+  min-height: 50px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  flex-wrap: wrap !important;
+  gap: 7px 11px !important;
+  padding: 7px 10px !important;
+  border-top: 1px solid var(--ag-grid-table-theme-border) !important;
+  color: var(--ag-grid-table-theme-text) !important;
+  background:
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--ag-grid-table-theme-muted-surface) 52%, var(--ag-grid-table-theme-surface) 48%),
+      var(--ag-grid-table-theme-surface)
+    ) !important;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ag-grid-table-theme-accent) 7%, transparent) !important;
+}
+
+.ag-grid-table-root .ag-theme-alpine-custom .ag-paging-panel > * {
+  margin: 0 !important;
+}
+
+.ag-grid-table-root .ag-theme-alpine-custom .ag-paging-button {
+  width: 34px !important;
+  min-width: 34px !important;
+  height: 34px !important;
+  display: inline-grid !important;
+  place-items: center !important;
+  margin-inline: 1px !important;
+  padding: 0 !important;
+  border: 1px solid color-mix(in srgb, var(--ag-grid-table-theme-accent) 30%, var(--ag-grid-table-theme-border) 70%) !important;
+  border-radius: 10px !important;
+  color: var(--ag-grid-table-theme-accent) !important;
+  background: color-mix(in srgb, var(--ag-grid-table-theme-accent-soft) 58%, var(--ag-grid-table-theme-surface) 42%) !important;
+  box-shadow:
+    0 4px 10px -8px var(--ag-grid-table-theme-accent-glow),
+    inset 0 1px 0 color-mix(in srgb, white 22%, transparent) !important;
+  cursor: pointer !important;
+  opacity: 1 !important;
+  transition:
+    transform 120ms ease,
+    border-color 150ms ease,
+    color 150ms ease,
+    background-color 150ms ease,
+    box-shadow 150ms ease !important;
+}
+
+.ag-grid-table-root .ag-theme-alpine-custom .ag-paging-button:not(.ag-disabled):hover {
+  transform: translateY(-1px) !important;
+  border-color: var(--ag-grid-table-theme-accent) !important;
+  color: var(--ag-grid-table-theme-accent-foreground) !important;
+  background: var(--ag-grid-table-theme-accent) !important;
+  box-shadow: 0 8px 16px -10px var(--ag-grid-table-theme-accent-glow) !important;
+}
+
+.ag-grid-table-root .ag-theme-alpine-custom .ag-paging-button:not(.ag-disabled):active {
+  transform: translateY(0) !important;
+}
+
+.ag-grid-table-root .ag-theme-alpine-custom .ag-paging-button:focus-visible {
+  outline: none !important;
+  border-color: var(--ag-grid-table-theme-accent) !important;
+  box-shadow:
+    0 0 0 3px var(--ag-grid-table-theme-accent-soft),
+    0 0 0 1px var(--ag-grid-table-theme-accent) !important;
+}
+
+.ag-grid-table-root .ag-theme-alpine-custom .ag-paging-button.ag-disabled,
+.ag-grid-table-root .ag-theme-alpine-custom .ag-paging-button[aria-disabled="true"] {
+  border-color: var(--ag-grid-table-theme-border) !important;
+  color: var(--ag-grid-table-theme-muted-text) !important;
+  background: color-mix(in srgb, var(--ag-grid-table-theme-muted-surface) 72%, var(--ag-grid-table-theme-surface) 28%) !important;
+  box-shadow: none !important;
+  cursor: not-allowed !important;
+  opacity: 0.48 !important;
+  transform: none !important;
+}
+
+.ag-grid-table-root .ag-theme-alpine-custom .ag-paging-button .ag-icon {
+  color: inherit !important;
+  font-size: 15px !important;
+  opacity: 1 !important;
+}
+
+.ag-grid-table-root .ag-theme-alpine-custom .ag-paging-page-size,
+.ag-grid-table-root .ag-theme-alpine-custom .ag-paging-row-summary-panel,
+.ag-grid-table-root .ag-theme-alpine-custom .ag-paging-page-summary-panel {
+  min-height: 34px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  color: var(--ag-grid-table-theme-muted-text) !important;
+  font-size: max(0.76rem, calc(var(--ag-font-size) * 0.86)) !important;
+  font-weight: 700 !important;
+  white-space: nowrap !important;
+}
+
+.ag-grid-table-root .ag-theme-alpine-custom .ag-paging-page-summary-panel {
+  padding-inline: 4px !important;
+  color: var(--ag-grid-table-theme-text) !important;
+  font-variant-numeric: tabular-nums !important;
+}
+
+.ag-grid-table-root .ag-theme-alpine-custom .ag-paging-description,
+.ag-grid-table-root .ag-theme-alpine-custom .ag-paging-number {
+  color: inherit !important;
+  font-weight: 800 !important;
+}
+
+.ag-grid-table-root .ag-theme-alpine-custom .ag-paging-page-size .ag-picker-field-wrapper,
+.ag-grid-table-root .ag-theme-alpine-custom .ag-paging-page-size .ag-select {
+  min-width: 76px !important;
+  min-height: 34px !important;
+  border: 1px solid var(--ag-grid-table-theme-border) !important;
+  border-radius: 10px !important;
+  color: var(--ag-grid-table-theme-text) !important;
+  background: var(--ag-grid-table-theme-surface) !important;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, white 15%, transparent) !important;
+}
+
+.ag-grid-table-root .ag-theme-alpine-custom .ag-paging-page-size .ag-picker-field-wrapper:hover {
+  border-color: color-mix(in srgb, var(--ag-grid-table-theme-accent) 52%, var(--ag-grid-table-theme-border) 48%) !important;
+}
+
+.ag-grid-table-root .ag-theme-alpine-custom .ag-paging-page-size .ag-picker-field-wrapper:focus-within {
+  border-color: var(--ag-grid-table-theme-accent) !important;
+  box-shadow: 0 0 0 3px var(--ag-grid-table-theme-accent-soft) !important;
+}
+
+.ag-grid-table-root .ag-theme-alpine-custom .ag-paging-page-size .ag-picker-field-display,
+.ag-grid-table-root .ag-theme-alpine-custom .ag-paging-page-size .ag-select-value {
+  color: var(--ag-grid-table-theme-text) !important;
+  font-weight: 800 !important;
+  font-variant-numeric: tabular-nums !important;
+}
+
+@media (max-width: 720px) {
+  .ag-grid-table-root .ag-theme-alpine-custom .ag-paging-panel {
+    justify-content: center !important;
+    gap: 6px 8px !important;
+    padding: 8px !important;
+  }
+
+  .ag-grid-table-root .ag-theme-alpine-custom .ag-paging-row-summary-panel {
+    flex: 1 0 100% !important;
+    justify-content: center !important;
+    order: -1 !important;
+    min-height: 24px !important;
+  }
+
+  .ag-grid-table-root .ag-theme-alpine-custom .ag-paging-page-size,
+  .ag-grid-table-root .ag-theme-alpine-custom .ag-paging-page-summary-panel {
+    flex: 0 1 auto !important;
+  }
+}
+
+.ag-grid-table-root .ag-theme-alpine-custom .ag-paging-button:focus-visible::after {
+  border-color: transparent !important;
+  border-radius: inherit !important;
+}

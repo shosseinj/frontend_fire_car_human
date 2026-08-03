@@ -45,6 +45,8 @@ export function normalizeApiList<T>(
 export type ApiPaginatedList<T> = {
   items: T[];
   total: number;
+  /** True only when the response body/header supplied an authoritative total. */
+  totalKnown: boolean;
 };
 
 const toFiniteCount = (value: unknown): number | null => {
@@ -64,11 +66,14 @@ export function normalizeApiPage<T>(
 ): ApiPaginatedList<T> {
   const items = normalizeApiList<T>(payload, preferredKeys);
   const record = isRecord(payload) ? payload : null;
-  const total =
+  const suppliedTotal =
     toFiniteCount(response.headers.get("x-total-count")) ??
     toFiniteCount(record?.total) ??
     toFiniteCount(record?.total_count) ??
-    toFiniteCount(record?.count) ??
-    items.length;
-  return { items, total };
+    toFiniteCount(record?.count);
+  return {
+    items,
+    total: suppliedTotal ?? items.length,
+    totalKnown: suppliedTotal !== null,
+  };
 }

@@ -319,17 +319,18 @@ export const loadCheckInReports = async (
 export type CheckInReportsPage = {
   rows: ReportData[];
   total: number;
+  totalKnown: boolean;
 };
 
 export const loadCheckInReportsPage = async (
   filters: CheckInFilters,
-  pagination: { offset: number; limit: number; signal?: AbortSignal; search?: string },
+  pagination: { skip: number; limit: number; signal?: AbortSignal; search?: string },
 ): Promise<CheckInReportsPage> => {
   const url = buildUrl(
     `${URLs.fastapi.logs}/filter`,
     {
       ...buildDetectionLogFilterQuery(filters, {
-        skip: pagination.offset,
+        skip: pagination.skip,
         limit: pagination.limit,
       }),
       search: pagination.search || undefined,
@@ -364,11 +365,13 @@ export const loadCheckInReportsPage = async (
   const rawTotalHeader = response.headers.get("X-Total-Count");
   const totalHeader = rawTotalHeader === null ? Number.NaN : Number(rawTotalHeader);
 
+  const totalKnown = Number.isFinite(totalHeader) || rows.length < pagination.limit;
   return {
     rows,
     total: Number.isFinite(totalHeader)
       ? Math.max(0, totalHeader)
-      : pagination.offset + rows.length,
+      : pagination.skip + rows.length,
+    totalKnown,
   };
 };
 

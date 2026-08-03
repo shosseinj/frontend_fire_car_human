@@ -568,15 +568,15 @@ function PersonDetailsContent() {
 
   const fetchPersonLogRows = useCallback<AGGridServerSideFetch<DetectionLog>>(
     async (request) => {
-      if (!resolvedPersonnelId) return { rows: [], totalRows: 0 };
+      if (!resolvedPersonnelId) return { rows: [], totalRows: 0, meta: { totalRowsExact: true } };
 
       setIsGridLoading(true);
       try {
         const response = await authFetch(
           buildUrl(`${URLs.fastapi.logs}/filter`, {
             include_thumbnails: true,
-            skip: request.offset,
-            limit: request.pageSize,
+            skip: request.skip,
+            limit: request.limit,
             period: "last_month",
             personnel_id: resolvedPersonnelId,
             search: request.quickFilter || undefined,
@@ -592,9 +592,11 @@ function PersonDetailsContent() {
         const totalHeader = rawTotalHeader === null ? Number.NaN : Number(rawTotalHeader);
         const total = Number.isFinite(totalHeader)
           ? Math.max(0, totalHeader)
-          : request.offset + rows.length;
+          : request.skip + rows.length;
+        const totalKnown = Number.isFinite(totalHeader) || rows.length < request.limit;
         setLogs(rows);
-        return { rows, totalRows: total };
+        setTotalLogs(total);
+        return { rows, totalRows: total, meta: { totalRowsExact: totalKnown } };
       } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") throw error;
         toastError(

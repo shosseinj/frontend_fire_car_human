@@ -187,8 +187,8 @@ export default function CreatePersonPage() {
       const response = await authFetch(
         buildUrl(`${URLs.fastapi.personnel}/`, {
           search: request.quickFilter || undefined,
-          skip: request.offset,
-          limit: request.pageSize,
+          skip: request.skip,
+          limit: request.limit,
         }),
         {
           method: "GET",
@@ -200,7 +200,7 @@ export default function CreatePersonPage() {
       const page = normalizeApiPage<Personnel>(response, await response.json());
       setPersonnel(page.items);
       setTotalPersonnel(page.total);
-      return { rows: page.items, totalRows: page.total };
+      return { rows: page.items, totalRows: page.total, meta: { totalRowsExact: page.totalKnown } };
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") throw error;
       console.error("Error fetching personnel:", error);

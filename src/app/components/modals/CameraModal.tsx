@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { CarFront, Check, Flame, ScanFace, type LucideIcon } from "lucide-react";
 import ComboBox from "../ui/ComboBox";
+import Time24Input from "../ui/Time24Input";
 import styles from "./AppModal.module.css";
 import { toastError } from "../../utils/alerts";
 import { buildEditModalTitle } from "../../utils/editModalTitle";
@@ -474,8 +475,8 @@ export default function CameraModal({
                 <div className={styles.sectionHeader}><h3 className={styles.sectionTitle}>برنامه روشن و خاموش</h3><p className={styles.sectionDescription}>این داده‌ها فعلاً به سرویس آزمایشی فرانت‌اند ارسال می‌شوند.</p></div>
                 <div className={styles.cameraScheduleGrid}>
                   <label className={`${styles.cameraInlineToggle} ${styles.cameraScheduleMaster}`}><input type="checkbox" checked={schedule.enabled} onChange={(e) => setSchedule((c) => ({ ...c, enabled: e.target.checked }))} /><span>زمان‌بندی خودکار فعال باشد</span></label>
-                  <label className={styles.cameraFieldLabel}><span>زمان روشن‌شدن</span><input className={`${styles.input} ${styles.cameraFieldControl}`} type="time" value={schedule.turn_on_time} onChange={(e) => setSchedule((c) => ({ ...c, turn_on_time: e.target.value }))} disabled={!schedule.enabled} /></label>
-                  <label className={styles.cameraFieldLabel}><span>زمان خاموش‌شدن</span><input className={`${styles.input} ${styles.cameraFieldControl}`} type="time" value={schedule.turn_off_time} onChange={(e) => setSchedule((c) => ({ ...c, turn_off_time: e.target.value }))} disabled={!schedule.enabled} /></label>
+                  <label className={styles.cameraFieldLabel}><span>زمان روشن‌شدن</span><Time24Input className={`${styles.input} ${styles.cameraFieldControl}`} value={schedule.turn_on_time} onValueChange={(value) => setSchedule((current) => ({ ...current, turn_on_time: value }))} disabled={!schedule.enabled} aria-label="زمان روشن‌شدن" /></label>
+                  <label className={styles.cameraFieldLabel}><span>زمان خاموش‌شدن</span><Time24Input className={`${styles.input} ${styles.cameraFieldControl}`} value={schedule.turn_off_time} onValueChange={(value) => setSchedule((current) => ({ ...current, turn_off_time: value }))} disabled={!schedule.enabled} aria-label="زمان خاموش‌شدن" /></label>
                   <label className={styles.cameraFieldLabel}><span>خاموشی در بیکاری (دقیقه)</span><input className={`${styles.input} ${styles.cameraFieldControl}`} type="number" min={0} max={1440} value={schedule.idle_shutdown_minutes} onChange={(e) => setSchedule((c) => ({ ...c, idle_shutdown_minutes: Number(e.target.value) }))} /></label>
                   <label className={styles.cameraFieldLabel}><span>زمان آماده‌سازی (ثانیه)</span><input className={`${styles.input} ${styles.cameraFieldControl}`} type="number" min={0} max={600} value={schedule.warmup_seconds} onChange={(e) => setSchedule((c) => ({ ...c, warmup_seconds: Number(e.target.value) }))} /></label>
                   <label className={styles.cameraFieldLabel}><span>منطقه زمانی</span><select className={`${styles.input} ${styles.cameraFieldControl}`} value={schedule.timezone} onChange={(e) => setSchedule((c) => ({ ...c, timezone: e.target.value }))}><option value="Asia/Tehran">Asia/Tehran</option><option value="Asia/Baku">Asia/Baku</option><option value="UTC">UTC</option></select></label>

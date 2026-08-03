@@ -22,7 +22,11 @@ export interface AGGridServerSideRequest {
   page: number;
   /** Requested page size/block size. */
   pageSize: number;
-  /** Offset used by typical SQL/Prisma/REST APIs. */
+  /** Backend skip value. Equal to startRow. */
+  skip: number;
+  /** Backend limit value. Equal to the requested block size. */
+  limit: number;
+  /** Backwards-compatible offset alias. Equal to skip. */
   offset: number;
   /** Sort model normalized from AG Grid. */
   sortModel: AGGridServerSideSortModelItem[];
@@ -147,14 +151,18 @@ export function normalizeAGGridServerSideRequest(
     options.minPageSize ?? DEFAULT_MIN_PAGE_SIZE,
     options.maxPageSize ?? DEFAULT_MAX_PAGE_SIZE,
   );
-  const offset = startRow;
-  const page = Math.floor(offset / pageSize) + 1;
+  const skip = startRow;
+  const limit = pageSize;
+  const offset = skip;
+  const page = Math.floor(skip / limit) + 1;
 
   return {
     startRow,
     endRow: startRow + pageSize,
     page,
     pageSize,
+    skip,
+    limit,
     offset,
     sortModel: normalizeSortModel(request.sortModel),
     filterModel: normalizeFilterModel(request.filterModel),
@@ -170,7 +178,8 @@ export function normalizeAGGridServerSideRequest(
 
 export function createOffsetPaginationQuery(request: AGGridServerSideRequest) {
   return {
-    limit: request.pageSize,
+    skip: request.skip,
+    limit: request.limit,
     offset: request.offset,
     page: request.page,
     pageSize: request.pageSize,
@@ -178,6 +187,35 @@ export function createOffsetPaginationQuery(request: AGGridServerSideRequest) {
     filters: request.filterModel,
     q: request.quickFilter,
   };
+}
+
+export function resolveAGGridServerSideRowCount<T = unknown>(
+  request: AGGridServerSideRequest,
+  response: AGGridServerSideResponse<T>,
+): number | undefined {
+  const loadedEnd = request.skip + response.rows.length;
+  const suppliedTotal = Number(response.totalRows);
+  const hasSuppliedTotal = Number.isFinite(suppliedTotal) && suppliedTotal >= 0;
+  const totalRowsExact = response.meta?.totalRowsExact === true;
+
+  if (hasSuppliedTotal && totalRowsExact) {
+    return Math.max(0, Math.trunc(suppliedTotal));
+  }
+
+  // A short block proves that the backend reached the final row even when it
+  // does not expose an exact total count. This is the last row index required
+  // by AG Grid SSRM pagination.
+  if (response.rows.length < request.limit) {
+    return loadedEnd;
+  }
+
+  // A full block with a fallback total such as rows.length or skip + rows.length
+  // is not authoritative and must not disable the Next button.
+  if (hasSuppliedTotal && suppliedTotal > loadedEnd) {
+    return Math.trunc(suppliedTotal);
+  }
+
+  return undefined;
 }
 
 export function createAGGridServerSideDatasource<T = unknown>(
@@ -199,10 +237,12 @@ export function createAGGridServerSideDatasource<T = unknown>(
         const response = await fetchRows(request);
         if (controller.signal.aborted) return;
         options.onResponse?.(request, response);
-        params.success({
-          rowData: response.rows,
-          rowCount: response.totalRows,
-        });
+        const rowCount = resolveAGGridServerSideRowCount(request, response);
+        params.success(
+          rowCount === undefined
+            ? { rowData: response.rows }
+            : { rowData: response.rows, rowCount },
+        );
       } catch (error) {
         if (controller.signal.aborted) return;
         const normalizedError = error instanceof Error ? error : new Error('Server-side row request failed');
