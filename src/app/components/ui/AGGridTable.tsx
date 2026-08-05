@@ -4,8 +4,11 @@
 import React, { useState, useEffect, useRef } from "react";
 import { createGrid } from "ag-grid-community";
 import { registerAGGridTableModules } from "./ag-grid-table/agGridRuntime";
+import { configureAGGridEnterpriseLicense } from "./ag-grid-table/agGridLicense";
 import { useTheme } from "../../providers/ThemeProvider";
 import TableSearch from "./TableSearch";
+
+configureAGGridEnterpriseLicense();
 
 type AGGridTableProps = {
   rowData: any[];

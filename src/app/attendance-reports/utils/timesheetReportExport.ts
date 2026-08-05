@@ -13,6 +13,7 @@ export type TimesheetReportSourceRow = {
   last_detection: string | null;
   middle_detections: string[];
   first_last_span_time: string | null;
+  raw_worked_time: string | null;
   net_worked_time: string | null;
   net_worked_time_with_overtime: string | null;
   delay_minutes: string | null;
@@ -51,6 +52,7 @@ type ReportDailyRow = {
   firstDetection: string;
   middleDetections: string;
   lastDetection: string;
+  firstLastSpanTime: string;
   rawWorkedTime: string;
   netWorkedTime: string;
   netWorkedTimeWithOvertime: string;
@@ -64,9 +66,11 @@ type ReportDailyRow = {
   sickLeave: string;
   unpaidLeave: string;
   mission: string;
+  holiday_overtime: string;
 };
 
 type ReportTotals = {
+  firstLastSpanTime: number;
   rawWorkedTime: number;
   netWorkedTime: number;
   netWorkedTimeWithOvertime: number;
@@ -129,6 +133,7 @@ const EXCEL_HEADERS = [
   "اولین تردد",
   "ترددهای میانی",
   "آخرین تردد",
+  "فاصله اولین تا آخرین تردد",
   "کارکرد خام",
   "کارکرد خالص",
   "خالص با اضافه‌کاری",
@@ -144,7 +149,7 @@ const EXCEL_HEADERS = [
   "مأموریت ساعتی",
 ] as const;
 
-const EXCEL_COLUMN_WIDTHS = [15, 13, 19, 38, 13, 48, 13, 18, 18, 22, 15, 19, 17, 18, 21, 18, 24, 24, 26, 21];
+const EXCEL_COLUMN_WIDTHS = [15, 13, 19, 38, 13, 48, 13, 26, 18, 18, 22, 15, 19, 17, 18, 21, 18, 24, 24, 26, 21];
 
 const EXCEL_FONT_NAME = "Vazir";
 const BORDER_COLOR = "CBD5E1";
@@ -270,6 +275,7 @@ const uniqueDisplayValues = (rows: readonly TimesheetReportSourceRow[], field: "
 };
 
 const createEmptyTotals = (): ReportTotals => ({
+  firstLastSpanTime: 0,
   rawWorkedTime: 0,
   netWorkedTime: 0,
   netWorkedTimeWithOvertime: 0,
@@ -306,7 +312,8 @@ const buildReportModel = (rows: readonly TimesheetReportSourceRow[], metadata: T
     let incompleteDays = 0;
 
     const reportRows = sortedRows.map((row) => {
-      totals.rawWorkedTime += durationToMinutes(row.first_last_span_time);
+      totals.firstLastSpanTime += durationToMinutes(row.first_last_span_time);
+      totals.rawWorkedTime += durationToMinutes(row.raw_worked_time);
       totals.netWorkedTime += durationToMinutes(row.net_worked_time);
       totals.netWorkedTimeWithOvertime += durationToMinutes(row.net_worked_time_with_overtime);
       totals.delay += durationToMinutes(row.delay_minutes);
@@ -333,7 +340,8 @@ const buildReportModel = (rows: readonly TimesheetReportSourceRow[], metadata: T
         firstDetection: options.formatClock(row.first_detection),
         middleDetections: options.formatMiddleDetections(row.middle_detections),
         lastDetection: options.formatClock(row.last_detection),
-        rawWorkedTime: formatReportDuration(row.first_last_span_time),
+        firstLastSpanTime: formatReportDuration(row.first_last_span_time),
+        rawWorkedTime: formatReportDuration(row.raw_worked_time),
         netWorkedTime: formatReportDuration(row.net_worked_time),
         netWorkedTimeWithOvertime: formatReportDuration(row.net_worked_time_with_overtime),
         delay: formatReportDuration(row.delay_minutes),
@@ -394,6 +402,7 @@ const rowToExcelValues = (row: ReportDailyRow): string[] => [
   sanitizeExcelText(row.firstDetection),
   toPersianDigits(sanitizeExcelText(row.middleDetections)),
   sanitizeExcelText(row.lastDetection),
+  sanitizeExcelText(row.firstLastSpanTime),
   sanitizeExcelText(row.rawWorkedTime),
   sanitizeExcelText(row.netWorkedTime),
   sanitizeExcelText(row.netWorkedTimeWithOvertime),
@@ -529,6 +538,7 @@ const buildExcelRows = async (report: TimesheetReportModel): Promise<{ rows: Exc
         "",
         "",
         "",
+        formatReportDurationMinutes(group.summary.totals.firstLastSpanTime),
         formatReportDurationMinutes(group.summary.totals.rawWorkedTime),
         formatReportDurationMinutes(group.summary.totals.netWorkedTime),
         formatReportDurationMinutes(group.summary.totals.netWorkedTimeWithOvertime),
@@ -1275,39 +1285,40 @@ export async function exportTimesheetPdf(sourceRows: readonly TimesheetReportSou
   const workColumns: readonly TableColumn<ReportDailyRow>[] = [
     {
       title: "تاریخ",
-      width: 105,
+      width: 100,
       getValue: (row) => row.date,
       direction: "ltr",
     },
-    { title: "کارکرد خام", width: 115, getValue: (row) => row.rawWorkedTime },
-    { title: "کارکرد خالص", width: 115, getValue: (row) => row.netWorkedTime },
+    { title: "فاصله اولین تا آخرین تردد", width: 120, getValue: (row) => row.firstLastSpanTime },
+    { title: "کارکرد خام", width: 105, getValue: (row) => row.rawWorkedTime },
+    { title: "کارکرد خالص", width: 100, getValue: (row) => row.netWorkedTime },
     {
       title: "خالص با اضافه‌کاری",
-      width: 130,
+      width: 115,
       getValue: (row) => row.netWorkedTimeWithOvertime,
     },
-    { title: "تأخیر", width: 90, getValue: (row) => row.delay },
-    { title: "تعجیل", width: 115, getValue: (row) => row.earlyLeave },
-    { title: "اضافه‌کاری", width: 100, getValue: (row) => row.overtime },
+    { title: "تأخیر", width: 75, getValue: (row) => row.delay },
+    { title: "تعجیل", width: 90, getValue: (row) => row.earlyLeave },
+    { title: "اضافه‌کاری", width: 90, getValue: (row) => row.overtime },
     {
       title: "حضور غیرمجاز",
-      width: 105,
+      width: 95,
       getValue: (row) => row.illegalPresence,
     },
     {
       title: "غیبت بین ترددها",
-      width: 120,
+      width: 105,
       getValue: (row) => row.inBetweenAbsence,
     },
-    { title: "مجموع غیبت", width: 105, getValue: (row) => row.totalAbsence },
-    { title: "استحقاقی ساعتی", width: 115, getValue: (row) => row.earnedLeave },
-    { title: "استعلاجی ساعتی", width: 115, getValue: (row) => row.sickLeave },
+    { title: "مجموع غیبت", width: 90, getValue: (row) => row.totalAbsence },
+    { title: "استحقاقی ساعتی", width: 100, getValue: (row) => row.earnedLeave },
+    { title: "استعلاجی ساعتی", width: 100, getValue: (row) => row.sickLeave },
     {
       title: "بدون حقوق ساعتی",
-      width: 125,
+      width: 110,
       getValue: (row) => row.unpaidLeave,
     },
-    { title: "مأموریت ساعتی", width: 108, getValue: (row) => row.mission },
+    { title: "مأموریت ساعتی", width: 95, getValue: (row) => row.mission },
   ];
 
   for (let groupIndex = 0; groupIndex < report.groups.length; groupIndex += 1) {

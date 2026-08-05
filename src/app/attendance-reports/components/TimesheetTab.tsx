@@ -34,6 +34,7 @@ type DailySummary = {
   middle_detections: string[];
 
   first_last_span_time: string | null;
+  raw_worked_time: string | null;
   net_worked_time: string | null;
   net_worked_time_with_overtime: string | null;
 
@@ -59,6 +60,7 @@ type ReportExportKind = "excel" | "pdf";
 
 type DurationField =
   | "first_last_span_time"
+  | "raw_worked_time"
   | "net_worked_time"
   | "net_worked_time_with_overtime"
   | "delay_minutes"
@@ -241,6 +243,7 @@ const normalizeDailySummaryRows = (payload: unknown): DailySummary[] => {
       middle_detections: Array.isArray(row.middle_detections) ? row.middle_detections.map((value) => toNullableString(value)).filter((value): value is string => value !== null) : [],
 
       first_last_span_time: toNullableString(row.first_last_span_time),
+      raw_worked_time: toNullableString(row.raw_worked_time),
       net_worked_time: toNullableString(row.net_worked_time),
       net_worked_time_with_overtime: toNullableString(row.net_worked_time_with_overtime),
 
@@ -271,7 +274,8 @@ const FILTER_FIELD_LABELS: Record<string, string> = {
   first_detection: "اولین تردد",
   middle_detections: "ترددهای میانی",
   last_detection: "آخرین تردد",
-  first_last_span_time: "کارکرد خام",
+  first_last_span_time: "فاصله اولین تا آخرین تردد",
+  raw_worked_time: "کارکرد خام",
   net_worked_time: "کارکرد خالص مجاز",
   net_worked_time_with_overtime: "خالص با اضافه‌کاری",
   delay_minutes: "تأخیر",
@@ -306,6 +310,7 @@ const FILTER_OPERATOR_LABELS: Record<string, string> = {
 const DURATION_FILTER_FIELDS = new Set<string>([
   "middle_detections",
   "first_last_span_time",
+  "raw_worked_time",
   "net_worked_time",
   "net_worked_time_with_overtime",
   "delay_minutes",
@@ -1201,7 +1206,8 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
 
       clockColumn("last_detection", "آخرین تردد"),
 
-      durationColumn("first_last_span_time", "کارکرد خام", "#0ea5e9"),
+      durationColumn("first_last_span_time", "فاصله اولین تا آخرین تردد", "#0ea5e9", 180),
+      durationColumn("raw_worked_time", "کارکرد خام", "#0891b2", 120),
       durationColumn("net_worked_time", "کارکرد خالص مجاز", "#16a34a"),
       durationColumn("net_worked_time_with_overtime", "خالص با اضافه‌کاری", "#7c3aed", 155),
       durationColumn("delay_minutes", "تأخیر", "#dc2626", 105),
