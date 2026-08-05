@@ -251,58 +251,6 @@ export default function PersonnelRequestsPage() {
     }
   };
 
-  const handleApproveRequest = async (req: PersonnelRequest) => {
-    const notes = prompt("یادداشت مدیر (اختیاری):");
-    if (notes === null) return;
-
-    const url = new URL(`${BASE_URL}/personnel-requests/${req.id}/approve`);
-    if (notes) url.searchParams.append("admin_notes", notes);
-
-    try {
-      const response = await authFetch(url.toString(), { method: "PATCH" });
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(
-          errorData.detail || `HTTP error! status: ${response.status}`,
-        );
-      }
-      await refreshRequests();
-      void alertSuccess("درخواست تأیید شد!", "تأیید موفق");
-    } catch (err) {
-      toastError(
-        err instanceof Error ? err.message : "خطا در تأیید درخواست",
-        "خطا",
-      );
-    }
-  };
-
-  const handleRejectRequest = async (req: PersonnelRequest) => {
-    const reason = prompt("دلیل رد درخواست (الزامی):");
-    if (!reason) return;
-    const notes = prompt("یادداشت مدیر (اختیاری):") || "";
-
-    const url = new URL(`${BASE_URL}/personnel-requests/${req.id}/reject`);
-    url.searchParams.append("rejection_reason", reason);
-    if (notes) url.searchParams.append("admin_notes", notes);
-
-    try {
-      const response = await authFetch(url.toString(), { method: "PATCH" });
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(
-          errorData.detail || `HTTP error! status: ${response.status}`,
-        );
-      }
-      await refreshRequests();
-      void alertSuccess("درخواست رد شد!", "ثبت موفق");
-    } catch (err) {
-      toastError(
-        err instanceof Error ? err.message : "خطا در رد درخواست",
-        "خطا",
-      );
-    }
-  };
-
   const openCreateModal = () => {
     setModalMode("create");
     setEditingRequest(null);
@@ -521,9 +469,9 @@ export default function PersonnelRequestsPage() {
       {
         field: "actions",
         headerName: "عملیات",
-        width: 220,
-        minWidth: 220,
-        maxWidth: 220,
+        width: 112,
+        minWidth: 112,
+        maxWidth: 112,
         filter: false,
         sortable: false,
         pinned: "left",
@@ -531,8 +479,6 @@ export default function PersonnelRequestsPage() {
         cellRenderer: (params: any) => {
           const req = params.data as PersonnelRequest;
           if (!req) return null;
-          const isWaiting = req.status === "waiting";
-
           return (
             <TableActionGroup>
               <TableActionButton
@@ -542,62 +488,6 @@ export default function PersonnelRequestsPage() {
                 aria-label="ویرایش درخواست"
                 onClick={() => openEditModal(req)}
               />
-              {isWaiting && (
-                <>
-                  <button
-                    type="button"
-                    onClick={(event) => {
-                      event.preventDefault();
-                      event.stopPropagation();
-                      void handleApproveRequest(req);
-                    }}
-                    aria-label="تأیید درخواست"
-                    title="تأیید درخواست"
-                    data-grid-action="true"
-                    style={{
-                      width: 32,
-                      height: 32,
-                      display: "grid",
-                      placeItems: "center",
-                      background: "rgba(16, 185, 129, 0.1)",
-                      border: "1px solid rgba(16, 185, 129, 0.28)",
-                      borderRadius: "8px",
-                      color: "#10b981",
-                      cursor: "pointer",
-                      fontFamily: "var(--app-font-family)",
-                      fontSize: "var(--app-font-size-sm)",
-                    }}
-                  >
-                    ✓
-                  </button>
-                  <button
-                    type="button"
-                    onClick={(event) => {
-                      event.preventDefault();
-                      event.stopPropagation();
-                      void handleRejectRequest(req);
-                    }}
-                    aria-label="رد درخواست"
-                    title="رد درخواست"
-                    data-grid-action="true"
-                    style={{
-                      width: 32,
-                      height: 32,
-                      display: "grid",
-                      placeItems: "center",
-                      background: "rgba(245, 158, 11, 0.1)",
-                      border: "1px solid rgba(245, 158, 11, 0.28)",
-                      borderRadius: "8px",
-                      color: "#f59e0b",
-                      cursor: "pointer",
-                      fontFamily: "var(--app-font-family)",
-                      fontSize: "var(--app-font-size-sm)",
-                    }}
-                  >
-                    ✕
-                  </button>
-                </>
-              )}
               <TableActionButton
                 action="delete"
                 onClick={() => void handleDeleteRequest(req)}

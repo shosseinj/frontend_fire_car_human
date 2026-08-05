@@ -323,9 +323,6 @@ export default function PersonnelRequestsTab({
   const imageRequestCacheRef = useRef(
     new Map<number, Promise<PersonnelImagePreview[]>>(),
   );
-  const [reviewNotes, setReviewNotes] = useState("");
-  const [rejectionReason, setRejectionReason] = useState("");
-  const [reviewSubmitting, setReviewSubmitting] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState<{
     show: boolean;
     id: number | null;
@@ -528,86 +525,6 @@ export default function PersonnelRequestsTab({
     }
   }, [BASE_URL, deleteConfirm, refreshRequests, showError, showSuccess]);
 
-  const handleApproveRequest = useCallback(
-    async (request: PersonnelRequestRow, notes: string) => {
-      const url = new URL(
-        `${BASE_URL}/personnel-requests/${request.id}/approve`,
-      );
-      if (notes.trim()) url.searchParams.set("admin_notes", notes.trim());
-
-      try {
-        setReviewSubmitting(true);
-        const response = await authFetch(url.toString(), { method: "PATCH" });
-        if (!response.ok) {
-          throw new Error(
-            await readApiError(
-              response,
-              `خطا در تأیید درخواست (${response.status})`,
-            ),
-          );
-        }
-
-        showSuccess("درخواست تأیید شد");
-        setReviewRequest(null);
-        setReviewNotes("");
-        setRejectionReason("");
-        await refreshRequests();
-      } catch (error: unknown) {
-        showError(
-          error instanceof Error ? error.message : "خطا در تأیید درخواست",
-        );
-      } finally {
-        setReviewSubmitting(false);
-      }
-    },
-    [BASE_URL, refreshRequests, showError, showSuccess],
-  );
-
-  const handleRejectRequest = useCallback(
-    async (
-      request: PersonnelRequestRow,
-      reason: string,
-      notes: string,
-    ) => {
-      if (!reason.trim()) {
-        showError("وارد کردن دلیل رد درخواست الزامی است");
-        return;
-      }
-
-      const url = new URL(
-        `${BASE_URL}/personnel-requests/${request.id}/reject`,
-      );
-      url.searchParams.set("rejection_reason", reason.trim());
-      if (notes.trim()) url.searchParams.set("admin_notes", notes.trim());
-
-      try {
-        setReviewSubmitting(true);
-        const response = await authFetch(url.toString(), { method: "PATCH" });
-        if (!response.ok) {
-          throw new Error(
-            await readApiError(
-              response,
-              `خطا در رد درخواست (${response.status})`,
-            ),
-          );
-        }
-
-        showSuccess("درخواست رد شد");
-        setReviewRequest(null);
-        setReviewNotes("");
-        setRejectionReason("");
-        await refreshRequests();
-      } catch (error: unknown) {
-        showError(
-          error instanceof Error ? error.message : "خطا در رد درخواست",
-        );
-      } finally {
-        setReviewSubmitting(false);
-      }
-    },
-    [BASE_URL, refreshRequests, showError, showSuccess],
-  );
-
   const loadPersonnelImages = useCallback(
     async (personnelId: number): Promise<PersonnelImagePreview[]> => {
       const cachedImages = imageCacheRef.current.get(personnelId);
@@ -725,23 +642,17 @@ export default function PersonnelRequestsTab({
   const openReviewModal = useCallback(
     (request: PersonnelRequestRow) => {
       setReviewRequest(request);
-      setReviewNotes(request.admin_notes || "");
-      setRejectionReason(request.rejection_reason || "");
       void fetchReviewImages(request.personnel_id);
     },
     [fetchReviewImages],
   );
 
   const closeReviewModal = useCallback(() => {
-    if (reviewSubmitting) return;
-
     setReviewRequest(null);
     setReviewImages([]);
     setReviewImagesLoading(false);
     setExpandedImage(null);
-    setReviewNotes("");
-    setRejectionReason("");
-  }, [reviewSubmitting]);
+  }, []);
 
   const filteredRequests = requests;
 
@@ -901,8 +812,9 @@ export default function PersonnelRequestsTab({
       {
         field: "id",
         headerName: "عملیات",
-        width: 260,
-        minWidth: 240,
+        width: 168,
+        minWidth: 160,
+        maxWidth: 180,
         filter: false,
         sortable: false,
         pinned: "left",
@@ -950,54 +862,6 @@ export default function PersonnelRequestsTab({
                 مشاهده
               </button>
 
-              {request.status === "waiting" && (
-                <>
-                  <button
-                    type="button"
-                    className="approve-btn"
-                    data-id={request.id}
-                    title="تأیید درخواست"
-                    aria-label="تأیید درخواست"
-                    style={{
-                      height: "30px",
-                      padding: "0 9px",
-                      border: "1px solid rgba(16, 185, 129, 0.32)",
-                      borderRadius: "7px",
-                      background: "rgba(16, 185, 129, 0.1)",
-                      color: "#10b981",
-                      cursor: "pointer",
-                      fontSize: "var(--app-font-size-xs)",
-                      fontWeight: 900,
-                      whiteSpace: "nowrap",
-                    }}
-                  >
-                    تأیید
-                  </button>
-
-                  <button
-                    type="button"
-                    className="reject-btn"
-                    data-id={request.id}
-                    title="رد درخواست"
-                    aria-label="رد درخواست"
-                    style={{
-                      height: "30px",
-                      padding: "0 9px",
-                      border: "1px solid rgba(239, 68, 68, 0.32)",
-                      borderRadius: "7px",
-                      background: "rgba(239, 68, 68, 0.1)",
-                      color: "#ef4444",
-                      cursor: "pointer",
-                      fontSize: "var(--app-font-size-xs)",
-                      fontWeight: 900,
-                      whiteSpace: "nowrap",
-                    }}
-                  >
-                    رد
-                  </button>
-                </>
-              )}
-
               <TableActionButton
                 action="delete"
                 className="delete-btn"
@@ -1033,19 +897,6 @@ export default function PersonnelRequestsTab({
         openDeleteConfirm(request);
       } else if (button.classList.contains("review-btn")) {
         openReviewModal(request);
-      } else if (button.classList.contains("approve-btn")) {
-        const confirmed = window.confirm(
-          `درخواست «${request.request_type_display}» برای ${request.personnel_name_display} تأیید شود؟`,
-        );
-        if (confirmed) {
-          void handleApproveRequest(request, "");
-        }
-      } else if (button.classList.contains("reject-btn")) {
-        const reason = window.prompt("دلیل رد درخواست را وارد کنید:");
-        if (!reason?.trim()) return;
-
-        const notes = window.prompt("یادداشت مدیر (اختیاری):") || "";
-        void handleRejectRequest(request, reason, notes);
       }
     };
 
@@ -1071,8 +922,6 @@ export default function PersonnelRequestsTab({
       document.removeEventListener("pointerover", handleGridPointerOver);
     };
   }, [
-    handleApproveRequest,
-    handleRejectRequest,
     loadPersonnelImages,
     openDeleteConfirm,
     openReviewModal,
@@ -1269,7 +1118,7 @@ export default function PersonnelRequestsTab({
         <div
           role="presentation"
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget && !reviewSubmitting) {
+            if (event.target === event.currentTarget) {
               closeReviewModal();
             }
           }}
@@ -1335,7 +1184,6 @@ export default function PersonnelRequestsTab({
               <button
                 type="button"
                 onClick={closeReviewModal}
-                disabled={reviewSubmitting}
                 aria-label="بستن"
                 style={{
                   width: "34px",
@@ -1348,7 +1196,7 @@ export default function PersonnelRequestsTab({
                   borderRadius: "9px",
                   background: "transparent",
                   color: "inherit",
-                  cursor: reviewSubmitting ? "not-allowed" : "pointer",
+                  cursor: "pointer",
                   fontSize: "1rem",
                 }}
               >
@@ -1616,84 +1464,7 @@ export default function PersonnelRequestsTab({
                 </div>
               </div>
 
-              {reviewRequest.status === "waiting" ? (
-                <>
-                  <div style={{ marginTop: "14px" }}>
-                    <label
-                      htmlFor="request-admin-notes"
-                      style={{
-                        display: "block",
-                        marginBottom: "6px",
-                        fontSize: "var(--app-font-size-sm)",
-                        fontWeight: 800,
-                      }}
-                    >
-                      یادداشت مدیر (اختیاری)
-                    </label>
-                    <textarea
-                      id="request-admin-notes"
-                      value={reviewNotes}
-                      onChange={(event) => setReviewNotes(event.target.value)}
-                      rows={3}
-                      disabled={reviewSubmitting}
-                      style={{
-                        width: "100%",
-                        resize: "vertical",
-                        borderRadius: "10px",
-                        border: `1px solid ${
-                          isDark
-                            ? "rgba(148, 163, 184, 0.28)"
-                            : "rgba(15, 23, 42, 0.16)"
-                        }`,
-                        background: isDark ? "#0f172a" : "#ffffff",
-                        color: "inherit",
-                        padding: "10px 12px",
-                        outline: "none",
-                        font: "inherit",
-                      }}
-                    />
-                  </div>
-
-                  <div style={{ marginTop: "12px" }}>
-                    <label
-                      htmlFor="request-rejection-reason"
-                      style={{
-                        display: "block",
-                        marginBottom: "6px",
-                        fontSize: "var(--app-font-size-sm)",
-                        fontWeight: 800,
-                      }}
-                    >
-                      دلیل رد درخواست
-                    </label>
-                    <textarea
-                      id="request-rejection-reason"
-                      value={rejectionReason}
-                      onChange={(event) =>
-                        setRejectionReason(event.target.value)
-                      }
-                      rows={3}
-                      disabled={reviewSubmitting}
-                      placeholder="برای رد درخواست، وارد کردن دلیل الزامی است."
-                      style={{
-                        width: "100%",
-                        resize: "vertical",
-                        borderRadius: "10px",
-                        border: `1px solid ${
-                          isDark
-                            ? "rgba(248, 113, 113, 0.36)"
-                            : "rgba(239, 68, 68, 0.28)"
-                        }`,
-                        background: isDark ? "#0f172a" : "#ffffff",
-                        color: "inherit",
-                        padding: "10px 12px",
-                        outline: "none",
-                        font: "inherit",
-                      }}
-                    />
-                  </div>
-                </>
-              ) : (
+              {reviewRequest.status !== "waiting" && (
                 <div
                   style={{
                     display: "grid",
@@ -1753,7 +1524,6 @@ export default function PersonnelRequestsTab({
               <button
                 type="button"
                 onClick={closeReviewModal}
-                disabled={reviewSubmitting}
                 style={{
                   minWidth: "86px",
                   height: "38px",
@@ -1765,59 +1535,13 @@ export default function PersonnelRequestsTab({
                   }`,
                   background: "transparent",
                   color: "inherit",
-                  cursor: reviewSubmitting ? "not-allowed" : "pointer",
+                  cursor: "pointer",
                   fontWeight: 800,
                 }}
               >
                 بستن
               </button>
 
-              {reviewRequest.status === "waiting" && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void handleRejectRequest(
-                        reviewRequest,
-                        rejectionReason,
-                        reviewNotes,
-                      )
-                    }
-                    disabled={reviewSubmitting}
-                    style={{
-                      minWidth: "108px",
-                      height: "38px",
-                      border: "1px solid rgba(239, 68, 68, 0.3)",
-                      borderRadius: "9px",
-                      background: "rgba(239, 68, 68, 0.1)",
-                      color: "#ef4444",
-                      cursor: reviewSubmitting ? "not-allowed" : "pointer",
-                      fontWeight: 900,
-                    }}
-                  >
-                    رد درخواست
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void handleApproveRequest(reviewRequest, reviewNotes)
-                    }
-                    disabled={reviewSubmitting}
-                    style={{
-                      minWidth: "118px",
-                      height: "38px",
-                      border: "1px solid rgba(16, 185, 129, 0.3)",
-                      borderRadius: "9px",
-                      background: "rgba(16, 185, 129, 0.12)",
-                      color: "#10b981",
-                      cursor: reviewSubmitting ? "not-allowed" : "pointer",
-                      fontWeight: 900,
-                    }}
-                  >
-                    {reviewSubmitting ? "در حال ثبت..." : "تأیید درخواست"}
-                  </button>
-                </>
-              )}
             </footer>
           </section>
         </div>
