@@ -54,7 +54,6 @@ type PersonnelRequest = {
   // برای سازگاری با نسخه‌هایی که نام را مستقیماً برمی‌گردانند.
   full_name?: string | null;
   personnel_name?: string | null;
-  national_code?: string | null;
 };
 
 type PersonnelImagePreview = {
@@ -68,7 +67,6 @@ type PersonnelImagePreview = {
 
 type PersonnelRequestRow = PersonnelRequest & {
   personnel_name_display: string;
-  national_code_display: string;
   request_type_display: string;
   duration_type_display: string;
   duration_days_display: string;
@@ -271,7 +269,6 @@ const normalizeRequestRows = (
       ...request,
       personnel_name_display:
         responseName || `پرسنل ${formatPersianNumber(request.personnel_id)}`,
-      national_code_display: String(request.national_code || "").trim() || "—",
       request_type_display:
         REQUEST_TYPE_LABELS[request.request_type] || request.request_type || "—",
       duration_type_display:
@@ -333,9 +330,8 @@ export default function PersonnelRequestsTab({
 
   const fetchRequests = useCallback<AGGridServerSideFetch<PersonnelRequestRow>>(
     async (request) => {
-      const isDerivedRequest = request.purpose === "derived-cache";
       try {
-        if (!isDerivedRequest) setLoading(true);
+        setLoading(true);
         const response = await authFetch(
           buildUrl(`${BASE_URL}/personnel-requests/`, {
             duration_type: durationFilter,
@@ -358,24 +354,22 @@ export default function PersonnelRequestsTab({
         const payload: unknown = await response.json();
         const page = normalizeApiPage<PersonnelRequest>(response, payload);
         const rows = normalizeRequestRows(page.items);
-        if (!isDerivedRequest) {
-          setRequests(rows);
-          setDailyRequestsCount(Number(response.headers.get("X-Daily-Count")) || 0);
-          setHourlyRequestsCount(Number(response.headers.get("X-Hourly-Count")) || 0);
-          setAllRequestsCount(Number(response.headers.get("X-All-Count")) || page.total);
-        }
+        setRequests(rows);
+        setDailyRequestsCount(Number(response.headers.get("X-Daily-Count")) || 0);
+        setHourlyRequestsCount(Number(response.headers.get("X-Hourly-Count")) || 0);
+        setAllRequestsCount(Number(response.headers.get("X-All-Count")) || page.total);
         return { rows, totalRows: page.total, meta: { totalRowsExact: page.totalKnown } };
       } catch (error: unknown) {
         if (error instanceof DOMException && error.name === "AbortError") throw error;
-        if (!isDerivedRequest) console.error("Error fetching personnel requests:", error);
+        console.error("Error fetching personnel requests:", error);
         const message =
           error instanceof Error
             ? error.message
             : "خطا در دریافت لیست درخواست‌ها";
-        if (!isDerivedRequest) toastError(message, "خطا");
+        toastError(message, "خطا");
         throw error;
       } finally {
-        if (!isDerivedRequest && !request.signal?.aborted) setLoading(false);
+        if (!request.signal?.aborted) setLoading(false);
       }
     },
     [BASE_URL, durationFilter],
@@ -676,15 +670,6 @@ export default function PersonnelRequestsTab({
         minWidth: 170,
         filter: true,
         sortable: true,
-      },
-      {
-        field: "national_code_display",
-        headerName: "کد ملی",
-        width: 130,
-        minWidth: 120,
-        filter: true,
-        sortable: true,
-        cellStyle: { direction: "ltr", textAlign: "center" },
       },
       {
         field: "request_type_display",
@@ -1227,7 +1212,6 @@ export default function PersonnelRequestsTab({
                 >
                   {[
                     ["نام پرسنل", reviewRequest.personnel_name_display],
-                    ["کد ملی", reviewRequest.national_code_display],
                     ["نوع درخواست", reviewRequest.request_type_display],
                     ["نوع مدت", reviewRequest.duration_type_display],
                     [
