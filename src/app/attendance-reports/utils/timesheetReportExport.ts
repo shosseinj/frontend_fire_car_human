@@ -38,52 +38,55 @@ export type TimesheetReportMetadata = {
   activeFiltersLabel: string;
 };
 
-type ReportBuildOptions = {
+export type TimesheetReportBuildOptions = {
   getStatusLabel: (status: string) => string;
   formatClock: (value: string | null | undefined) => string;
   formatMiddleDetections: (values: string[]) => string;
 };
 
+export type TimesheetReportField = keyof TimesheetReportSourceRow;
+
 type ReportDailyRow = {
-  date: string;
-  dayType: string;
-  status: string;
-  message: string;
-  firstDetection: string;
-  middleDetections: string;
-  lastDetection: string;
-  firstLastSpanTime: string;
-  rawWorkedTime: string;
-  netWorkedTime: string;
-  netWorkedTimeWithOvertime: string;
-  delay: string;
-  earlyLeave: string;
-  overtime: string;
-  illegalPresence: string;
-  inBetweenAbsence: string;
-  totalAbsence: string;
-  earnedLeave: string;
-  sickLeave: string;
-  unpaidLeave: string;
-  mission: string;
-  holiday_overtime: string;
+  [Field in TimesheetReportField]: string;
 };
 
-type ReportTotals = {
-  firstLastSpanTime: number;
-  rawWorkedTime: number;
-  netWorkedTime: number;
-  netWorkedTimeWithOvertime: number;
-  delay: number;
-  earlyLeave: number;
-  overtime: number;
-  illegalPresence: number;
-  inBetweenAbsence: number;
-  totalAbsence: number;
-  earnedLeave: number;
-  sickLeave: number;
-  unpaidLeave: number;
-  mission: number;
+type DurationReportField =
+  | "first_last_span_time"
+  | "raw_worked_time"
+  | "net_worked_time"
+  | "net_worked_time_with_overtime"
+  | "delay_minutes"
+  | "early_leave_minutes"
+  | "overtime_minutes"
+  | "illegal_presence_minutes"
+  | "in_between_absence_minutes"
+  | "total_absence_time"
+  | "earned_leave_minutes"
+  | "sick_leave_minutes"
+  | "unpaid_leave_minutes"
+  | "mission_minutes"
+  | "holiday_overtime_minutes";
+
+type ReportTotals = Record<DurationReportField, number>;
+
+type PdfReportGroup = "attendance" | "work" | "absence";
+
+type PdfColumnPlacement = {
+  group: PdfReportGroup;
+  weight: number;
+};
+
+export type TimesheetReportColumnDefinition = {
+  field: TimesheetReportField;
+  headerName: string;
+  valueType: "text" | "date" | "clock" | "middle" | "duration";
+  excel: boolean;
+  excelWidth: number;
+  pdf?: readonly PdfColumnPlacement[];
+  total?: boolean;
+  align?: CanvasTextAlign;
+  direction?: CanvasDirection;
+  formatValue: (row: TimesheetReportSourceRow, options: TimesheetReportBuildOptions) => string;
 };
 
 type PersonnelReportSummary = {
@@ -124,32 +127,6 @@ type ExcelMergeRange = {
   endRow: number;
   endColumn: number;
 };
-
-const EXCEL_HEADERS = [
-  "تاریخ شمسی",
-  "نوع روز",
-  "وضعیت",
-  "توضیحات",
-  "اولین تردد",
-  "ترددهای میانی",
-  "آخرین تردد",
-  "فاصله اولین تا آخرین تردد",
-  "کارکرد خام",
-  "کارکرد خالص",
-  "خالص با اضافه‌کاری",
-  "تأخیر",
-  "تعجیل",
-  "اضافه‌کاری",
-  "حضور غیرمجاز",
-  "غیبت بین ترددها",
-  "مجموع غیبت",
-  "مرخصی استحقاقی ساعتی",
-  "مرخصی استعلاجی ساعتی",
-  "مرخصی بدون حقوق ساعتی",
-  "مأموریت ساعتی",
-] as const;
-
-const EXCEL_COLUMN_WIDTHS = [15, 13, 19, 38, 13, 48, 13, 26, 18, 18, 22, 15, 19, 17, 18, 21, 18, 24, 24, 26, 21];
 
 const EXCEL_FONT_NAME = "Vazir";
 const BORDER_COLOR = "CBD5E1";
@@ -265,6 +242,280 @@ export const formatReportDuration = (value: string | null | undefined): string =
   return formatReportDurationMinutes(durationToMinutes(value));
 };
 
+export const TIMESHEET_REPORT_COLUMNS: readonly TimesheetReportColumnDefinition[] = [
+  {
+    field: "full_name",
+    headerName: "پرسنل",
+    valueType: "text",
+    excel: false,
+    excelWidth: 24,
+    formatValue: (row) => row.full_name.trim() || "—",
+  },
+  {
+    field: "person",
+    headerName: "کد ملی",
+    valueType: "text",
+    excel: false,
+    excelWidth: 16,
+    direction: "ltr",
+    formatValue: (row) => row.person.trim() || "—",
+  },
+  {
+    field: "section_name",
+    headerName: "بخش",
+    valueType: "text",
+    excel: false,
+    excelWidth: 18,
+    formatValue: (row) => row.section_name?.trim() || "—",
+  },
+  {
+    field: "shift_name",
+    headerName: "شیفت",
+    valueType: "text",
+    excel: false,
+    excelWidth: 18,
+    formatValue: (row) => row.shift_name?.trim() || "—",
+  },
+  {
+    field: "date_jalali",
+    headerName: "تاریخ شمسی",
+    valueType: "date",
+    excel: true,
+    excelWidth: 15,
+    direction: "ltr",
+    pdf: [
+      { group: "attendance", weight: 1.1 },
+      { group: "work", weight: 1 },
+      { group: "absence", weight: 1 },
+    ],
+    formatValue: (row) => normalizeJalaliDate(row.date_jalali),
+  },
+  {
+    field: "is_workday",
+    headerName: "نوع روز",
+    valueType: "text",
+    excel: true,
+    excelWidth: 13,
+    pdf: [{ group: "attendance", weight: 1 }],
+    formatValue: (row) => (row.is_workday ? "روز کاری" : "غیرکاری"),
+  },
+  {
+    field: "status",
+    headerName: "وضعیت",
+    valueType: "text",
+    excel: true,
+    excelWidth: 19,
+    pdf: [{ group: "attendance", weight: 1.2 }],
+    formatValue: (row, options) => options.getStatusLabel(row.status),
+  },
+  {
+    field: "message",
+    headerName: "توضیحات",
+    valueType: "text",
+    excel: true,
+    excelWidth: 38,
+    align: "right",
+    pdf: [{ group: "attendance", weight: 4.2 }],
+    formatValue: (row) => row.message?.trim() || "—",
+  },
+  {
+    field: "first_detection",
+    headerName: "اولین تردد",
+    valueType: "clock",
+    excel: true,
+    excelWidth: 13,
+    direction: "ltr",
+    pdf: [{ group: "attendance", weight: 1 }],
+    formatValue: (row, options) => options.formatClock(row.first_detection),
+  },
+  {
+    field: "middle_detections",
+    headerName: "ترددهای میانی",
+    valueType: "middle",
+    excel: true,
+    excelWidth: 48,
+    align: "right",
+    pdf: [{ group: "attendance", weight: 3.5 }],
+    formatValue: (row, options) => options.formatMiddleDetections(row.middle_detections),
+  },
+  {
+    field: "last_detection",
+    headerName: "آخرین تردد",
+    valueType: "clock",
+    excel: true,
+    excelWidth: 13,
+    direction: "ltr",
+    pdf: [{ group: "attendance", weight: 1 }],
+    formatValue: (row, options) => options.formatClock(row.last_detection),
+  },
+  {
+    field: "first_last_span_time",
+    headerName: "فاصله اولین تا آخرین تردد",
+    valueType: "duration",
+    excel: true,
+    excelWidth: 26,
+    pdf: [{ group: "work", weight: 1.4 }],
+    total: true,
+    formatValue: (row) => formatReportDuration(row.first_last_span_time),
+  },
+  {
+    field: "raw_worked_time",
+    headerName: "کارکرد خام",
+    valueType: "duration",
+    excel: true,
+    excelWidth: 18,
+    pdf: [{ group: "work", weight: 1.2 }],
+    total: true,
+    formatValue: (row) => formatReportDuration(row.raw_worked_time),
+  },
+  {
+    field: "net_worked_time",
+    headerName: "کارکرد خالص مجاز",
+    valueType: "duration",
+    excel: true,
+    excelWidth: 20,
+    pdf: [{ group: "work", weight: 1.3 }],
+    total: true,
+    formatValue: (row) => formatReportDuration(row.net_worked_time),
+  },
+  {
+    field: "net_worked_time_with_overtime",
+    headerName: "خالص با اضافه‌کاری",
+    valueType: "duration",
+    excel: true,
+    excelWidth: 22,
+    pdf: [{ group: "work", weight: 1.4 }],
+    total: true,
+    formatValue: (row) => formatReportDuration(row.net_worked_time_with_overtime),
+  },
+  {
+    field: "delay_minutes",
+    headerName: "تأخیر",
+    valueType: "duration",
+    excel: true,
+    excelWidth: 15,
+    pdf: [{ group: "work", weight: 0.9 }],
+    total: true,
+    formatValue: (row) => formatReportDuration(row.delay_minutes),
+  },
+  {
+    field: "early_leave_minutes",
+    headerName: "تعجیل",
+    valueType: "duration",
+    excel: true,
+    excelWidth: 19,
+    pdf: [{ group: "work", weight: 0.9 }],
+    total: true,
+    formatValue: (row) => formatReportDuration(row.early_leave_minutes),
+  },
+  {
+    field: "overtime_minutes",
+    headerName: "اضافه‌کاری",
+    valueType: "duration",
+    excel: true,
+    excelWidth: 17,
+    pdf: [{ group: "work", weight: 1 }],
+    total: true,
+    formatValue: (row) => formatReportDuration(row.overtime_minutes),
+  },
+  {
+    field: "illegal_presence_minutes",
+    headerName: "حضور غیرمجاز",
+    valueType: "duration",
+    excel: true,
+    excelWidth: 18,
+    pdf: [{ group: "absence", weight: 1.2 }],
+    total: true,
+    formatValue: (row) => formatReportDuration(row.illegal_presence_minutes),
+  },
+  {
+    field: "in_between_absence_minutes",
+    headerName: "غیبت بین ترددها",
+    valueType: "duration",
+    excel: true,
+    excelWidth: 21,
+    pdf: [{ group: "absence", weight: 1.3 }],
+    total: true,
+    formatValue: (row) => formatReportDuration(row.in_between_absence_minutes),
+  },
+  {
+    field: "total_absence_time",
+    headerName: "مجموع غیبت",
+    valueType: "duration",
+    excel: true,
+    excelWidth: 18,
+    pdf: [{ group: "absence", weight: 1.1 }],
+    total: true,
+    formatValue: (row) => formatReportDuration(row.total_absence_time),
+  },
+  {
+    field: "earned_leave_minutes",
+    headerName: "استحقاقی ساعتی",
+    valueType: "duration",
+    excel: true,
+    excelWidth: 21,
+    pdf: [{ group: "absence", weight: 1.1 }],
+    total: true,
+    formatValue: (row) => formatReportDuration(row.earned_leave_minutes),
+  },
+  {
+    field: "sick_leave_minutes",
+    headerName: "استعلاجی ساعتی",
+    valueType: "duration",
+    excel: true,
+    excelWidth: 21,
+    pdf: [{ group: "absence", weight: 1.1 }],
+    total: true,
+    formatValue: (row) => formatReportDuration(row.sick_leave_minutes),
+  },
+  {
+    field: "unpaid_leave_minutes",
+    headerName: "بدون حقوق ساعتی",
+    valueType: "duration",
+    excel: true,
+    excelWidth: 23,
+    pdf: [{ group: "absence", weight: 1.2 }],
+    total: true,
+    formatValue: (row) => formatReportDuration(row.unpaid_leave_minutes),
+  },
+  {
+    field: "mission_minutes",
+    headerName: "مأموریت ساعتی",
+    valueType: "duration",
+    excel: true,
+    excelWidth: 21,
+    pdf: [{ group: "absence", weight: 1.1 }],
+    total: true,
+    formatValue: (row) => formatReportDuration(row.mission_minutes),
+  },
+  {
+    field: "holiday_overtime_minutes",
+    headerName: "اضافه‌کاری تعطیل",
+    valueType: "duration",
+    excel: true,
+    excelWidth: 20,
+    pdf: [{ group: "work", weight: 1.1 }],
+    total: true,
+    formatValue: (row) => formatReportDuration(row.holiday_overtime_minutes),
+  },
+];
+
+export const TIMESHEET_REPORT_COLUMN_LABELS = Object.freeze(
+  Object.fromEntries(TIMESHEET_REPORT_COLUMNS.map((column) => [column.field, column.headerName])) as Readonly<Record<TimesheetReportField, string>>,
+);
+
+const EXCEL_COLUMNS = TIMESHEET_REPORT_COLUMNS.filter((column) => column.excel);
+const TOTAL_COLUMNS = TIMESHEET_REPORT_COLUMNS.filter((column) => column.total) as readonly (TimesheetReportColumnDefinition & {
+  field: DurationReportField;
+  total: true;
+})[];
+
+const PDF_SECTION_DEFINITIONS: readonly { group: PdfReportGroup; title: string }[] = [
+  { group: "attendance", title: "بخش اول: اطلاعات حضور و تردد" },
+  { group: "work", title: "بخش دوم: کارکرد و اضافه‌کاری" },
+  { group: "absence", title: "بخش سوم: غیبت، مرخصی و مأموریت" },
+];
+
 const uniqueDisplayValues = (rows: readonly TimesheetReportSourceRow[], field: "section_name" | "shift_name"): string[] => {
   const values = new Set<string>();
   rows.forEach((row) => {
@@ -274,24 +525,18 @@ const uniqueDisplayValues = (rows: readonly TimesheetReportSourceRow[], field: "
   return values.size ? Array.from(values) : ["—"];
 };
 
-const createEmptyTotals = (): ReportTotals => ({
-  firstLastSpanTime: 0,
-  rawWorkedTime: 0,
-  netWorkedTime: 0,
-  netWorkedTimeWithOvertime: 0,
-  delay: 0,
-  earlyLeave: 0,
-  overtime: 0,
-  illegalPresence: 0,
-  inBetweenAbsence: 0,
-  totalAbsence: 0,
-  earnedLeave: 0,
-  sickLeave: 0,
-  unpaidLeave: 0,
-  mission: 0,
-});
+const createEmptyTotals = (): ReportTotals =>
+  Object.fromEntries(TOTAL_COLUMNS.map((column) => [column.field, 0])) as ReportTotals;
 
-const buildReportModel = (rows: readonly TimesheetReportSourceRow[], metadata: TimesheetReportMetadata, options: ReportBuildOptions): TimesheetReportModel => {
+const createReportDailyRow = (row: TimesheetReportSourceRow, options: TimesheetReportBuildOptions): ReportDailyRow => {
+  const result: Partial<ReportDailyRow> = {};
+  TIMESHEET_REPORT_COLUMNS.forEach((column) => {
+    result[column.field] = column.formatValue(row, options);
+  });
+  return result as ReportDailyRow;
+};
+
+const buildReportModel = (rows: readonly TimesheetReportSourceRow[], metadata: TimesheetReportMetadata, options: TimesheetReportBuildOptions): TimesheetReportModel => {
   const groupedRows = new Map<string, TimesheetReportSourceRow[]>();
 
   rows.forEach((row) => {
@@ -312,50 +557,16 @@ const buildReportModel = (rows: readonly TimesheetReportSourceRow[], metadata: T
     let incompleteDays = 0;
 
     const reportRows = sortedRows.map((row) => {
-      totals.firstLastSpanTime += durationToMinutes(row.first_last_span_time);
-      totals.rawWorkedTime += durationToMinutes(row.raw_worked_time);
-      totals.netWorkedTime += durationToMinutes(row.net_worked_time);
-      totals.netWorkedTimeWithOvertime += durationToMinutes(row.net_worked_time_with_overtime);
-      totals.delay += durationToMinutes(row.delay_minutes);
-      totals.earlyLeave += durationToMinutes(row.early_leave_minutes);
-      totals.overtime += durationToMinutes(row.overtime_minutes);
-      totals.illegalPresence += durationToMinutes(row.illegal_presence_minutes);
-      totals.inBetweenAbsence += durationToMinutes(row.in_between_absence_minutes);
-      totals.totalAbsence += durationToMinutes(row.total_absence_time);
-      totals.earnedLeave += durationToMinutes(row.earned_leave_minutes);
-      totals.sickLeave += durationToMinutes(row.sick_leave_minutes);
-      totals.unpaidLeave += durationToMinutes(row.unpaid_leave_minutes);
-      totals.mission += durationToMinutes(row.mission_minutes);
+      TOTAL_COLUMNS.forEach((column) => {
+        totals[column.field] += durationToMinutes(row[column.field]);
+      });
 
       if (row.is_workday) workdays += 1;
       if (row.status === "present") presentDays += 1;
       if (row.status === "absent") absentDays += 1;
       if (row.status === "absence") incompleteDays += 1;
 
-      return {
-        date: normalizeJalaliDate(row.date_jalali),
-        dayType: row.is_workday ? "روز کاری" : "غیرکاری",
-        status: options.getStatusLabel(row.status),
-        message: row.message?.trim() || "—",
-        firstDetection: options.formatClock(row.first_detection),
-        middleDetections: options.formatMiddleDetections(row.middle_detections),
-        lastDetection: options.formatClock(row.last_detection),
-        firstLastSpanTime: formatReportDuration(row.first_last_span_time),
-        rawWorkedTime: formatReportDuration(row.raw_worked_time),
-        netWorkedTime: formatReportDuration(row.net_worked_time),
-        netWorkedTimeWithOvertime: formatReportDuration(row.net_worked_time_with_overtime),
-        delay: formatReportDuration(row.delay_minutes),
-        earlyLeave: formatReportDuration(row.early_leave_minutes),
-        overtime: formatReportDuration(row.overtime_minutes),
-        illegalPresence: formatReportDuration(row.illegal_presence_minutes),
-        inBetweenAbsence: formatReportDuration(row.in_between_absence_minutes),
-        totalAbsence: formatReportDuration(row.total_absence_time),
-        earnedLeave: formatReportDuration(row.earned_leave_minutes),
-        sickLeave: formatReportDuration(row.sick_leave_minutes),
-        unpaidLeave: formatReportDuration(row.unpaid_leave_minutes),
-        mission: formatReportDuration(row.mission_minutes),
-        holiday_overtime: formatReportDuration(row.holiday_overtime_minutes),
-      } satisfies ReportDailyRow;
+      return createReportDailyRow(row, options);
     });
 
     groups.push({
@@ -394,29 +605,13 @@ const buildReportModel = (rows: readonly TimesheetReportSourceRow[], metadata: T
   };
 };
 
-const rowToExcelValues = (row: ReportDailyRow): string[] => [
-  toExcelDateDisplay(row.date),
-  sanitizeExcelText(row.dayType),
-  sanitizeExcelText(row.status),
-  sanitizeExcelText(row.message),
-  sanitizeExcelText(row.firstDetection),
-  toPersianDigits(sanitizeExcelText(row.middleDetections)),
-  sanitizeExcelText(row.lastDetection),
-  sanitizeExcelText(row.firstLastSpanTime),
-  sanitizeExcelText(row.rawWorkedTime),
-  sanitizeExcelText(row.netWorkedTime),
-  sanitizeExcelText(row.netWorkedTimeWithOvertime),
-  sanitizeExcelText(row.delay),
-  sanitizeExcelText(row.earlyLeave),
-  sanitizeExcelText(row.overtime),
-  sanitizeExcelText(row.illegalPresence),
-  sanitizeExcelText(row.inBetweenAbsence),
-  sanitizeExcelText(row.totalAbsence),
-  sanitizeExcelText(row.earnedLeave),
-  sanitizeExcelText(row.sickLeave),
-  sanitizeExcelText(row.unpaidLeave),
-  sanitizeExcelText(row.mission),
-];
+const rowToExcelValues = (row: ReportDailyRow): string[] =>
+  EXCEL_COLUMNS.map((column) => {
+    const value = row[column.field];
+    if (column.valueType === "date") return toExcelDateDisplay(value);
+    if (column.valueType === "middle") return toPersianDigits(sanitizeExcelText(value));
+    return sanitizeExcelText(value);
+  });
 
 const yieldToBrowser = async (): Promise<void> => {
   await new Promise<void>((resolve) => globalThis.setTimeout(resolve, 0));
@@ -424,16 +619,65 @@ const yieldToBrowser = async (): Promise<void> => {
 
 const xmlEscape = (value: string): string => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
 
+type ExcelColumnSegment = {
+  start: number;
+  end: number;
+};
+
+const createExcelColumnSegments = (columnCount: number, segmentCount: number): ExcelColumnSegment[] => {
+  const safeSegmentCount = Math.max(1, Math.min(segmentCount, columnCount));
+  const baseSize = Math.floor(columnCount / safeSegmentCount);
+  const remainder = columnCount % safeSegmentCount;
+  const segments: ExcelColumnSegment[] = [];
+  let start = 0;
+
+  for (let index = 0; index < safeSegmentCount; index += 1) {
+    const size = baseSize + (index < remainder ? 1 : 0);
+    segments.push({ start, end: start + size - 1 });
+    start += size;
+  }
+
+  return segments;
+};
+
+const addSegmentMerges = (merges: ExcelMergeRange[], row: number, segments: readonly ExcelColumnSegment[]) => {
+  segments.forEach((segment) => {
+    if (segment.end <= segment.start) return;
+    merges.push({
+      startRow: row,
+      startColumn: segment.start,
+      endRow: row,
+      endColumn: segment.end,
+    });
+  });
+};
+
 const buildExcelRows = async (report: TimesheetReportModel): Promise<{ rows: ExcelRowDefinition[]; merges: ExcelMergeRange[] }> => {
   const rows: ExcelRowDefinition[] = [];
   const merges: ExcelMergeRange[] = [];
-  const lastColumn = EXCEL_HEADERS.length - 1;
+  const columnCount = EXCEL_COLUMNS.length;
+  const lastColumn = columnCount - 1;
+  const headers = EXCEL_COLUMNS.map((column) => column.headerName);
+  const metadataSegments = createExcelColumnSegments(columnCount, 3);
+  const personnelSegments = createExcelColumnSegments(columnCount, 4);
+  const firstTotalColumnIndex = EXCEL_COLUMNS.findIndex((column) => column.total);
+
   const pushRow = (values: string[], kind: ExcelRowKind, dataIndex?: number) => {
     rows.push({
-      values: Array.from({ length: EXCEL_HEADERS.length }, (_, index) => sanitizeExcelText(values[index] ?? "")),
+      values: Array.from({ length: columnCount }, (_, index) => sanitizeExcelText(values[index] ?? "")),
       kind,
       dataIndex,
     });
+  };
+
+  const pushSegmentedRow = (values: readonly string[], kind: ExcelRowKind) => {
+    const target = Array<string>(columnCount).fill("");
+    metadataSegments.forEach((segment, index) => {
+      target[segment.start] = values[index] ?? "";
+    });
+    const rowIndex = rows.length;
+    pushRow(target, kind);
+    addSegmentMerges(merges, rowIndex, metadataSegments);
   };
 
   pushRow(["گزارش کارکرد روزانه پرسنل"], "title");
@@ -444,19 +688,23 @@ const buildExcelRows = async (report: TimesheetReportModel): Promise<{ rows: Exc
     endColumn: lastColumn,
   });
 
-  const firstMetadata = Array<string>(EXCEL_HEADERS.length).fill("");
-  firstMetadata[0] = `بازه گزارش: ${toExcelMetadataDisplay(report.metadata.periodLabel)}`;
-  firstMetadata[9] = `تعداد پرسنل: ${toPersianDigits(report.groups.length)}`;
-  firstMetadata[14] = `روزهای غیرکاری: ${report.metadata.includeNonWorkdays ? "نمایش داده شده" : "نمایش داده نشده"}`;
-  pushRow(firstMetadata, "metadata");
-  merges.push({ startRow: 1, startColumn: 0, endRow: 1, endColumn: 8 }, { startRow: 1, startColumn: 9, endRow: 1, endColumn: 13 }, { startRow: 1, startColumn: 14, endRow: 1, endColumn: lastColumn });
+  pushSegmentedRow(
+    [
+      `بازه گزارش: ${toExcelMetadataDisplay(report.metadata.periodLabel)}`,
+      `تعداد پرسنل: ${toPersianDigits(report.groups.length)}`,
+      `روزهای غیرکاری: ${report.metadata.includeNonWorkdays ? "نمایش داده شده" : "نمایش داده نشده"}`,
+    ],
+    "metadata",
+  );
 
-  const secondMetadata = Array<string>(EXCEL_HEADERS.length).fill("");
-  secondMetadata[0] = `تاریخ تولید: ${toExcelDateDisplay(report.metadata.generatedAtJalali)}`;
-  secondMetadata[9] = `تعداد رکوردهای روزانه: ${toPersianDigits(report.totalRows)}`;
-  secondMetadata[14] = `افراد غایب: ${report.metadata.includeAbsent ? "نمایش داده شده" : "نمایش داده نشده"}`;
-  pushRow(secondMetadata, "metadata");
-  merges.push({ startRow: 2, startColumn: 0, endRow: 2, endColumn: 8 }, { startRow: 2, startColumn: 9, endRow: 2, endColumn: 13 }, { startRow: 2, startColumn: 14, endRow: 2, endColumn: lastColumn });
+  pushSegmentedRow(
+    [
+      `تاریخ تولید: ${toExcelDateDisplay(report.metadata.generatedAtJalali)}`,
+      `تعداد رکوردهای روزانه: ${toPersianDigits(report.totalRows)}`,
+      `افراد غایب: ${report.metadata.includeAbsent ? "نمایش داده شده" : "نمایش داده نشده"}`,
+    ],
+    "metadata",
+  );
 
   pushRow([toExcelMetadataDisplay(report.metadata.activeFiltersLabel)], "filters");
   merges.push({
@@ -469,44 +717,29 @@ const buildExcelRows = async (report: TimesheetReportModel): Promise<{ rows: Exc
 
   for (let groupIndex = 0; groupIndex < report.groups.length; groupIndex += 1) {
     const group = report.groups[groupIndex];
-    const personnelRow = rows.length;
     const nationalCode = toPersianDigits(sanitizeExcelText(group.nationalCode));
-    pushRow([`نام پرسنل: ${group.fullName}`, "", "", `کد ملی: ${nationalCode}`, "", "", `بخش: ${group.sections.join("، ")}`, "", "", "", `شیفت: ${group.shifts.join("، ")}`], "person");
-    merges.push(
-      {
-        startRow: personnelRow,
-        startColumn: 0,
-        endRow: personnelRow,
-        endColumn: 2,
-      },
-      {
-        startRow: personnelRow,
-        startColumn: 3,
-        endRow: personnelRow,
-        endColumn: 5,
-      },
-      {
-        startRow: personnelRow,
-        startColumn: 6,
-        endRow: personnelRow,
-        endColumn: 9,
-      },
-      {
-        startRow: personnelRow,
-        startColumn: 10,
-        endRow: personnelRow,
-        endColumn: lastColumn,
-      },
-    );
+    const personnelValues = [
+      `${TIMESHEET_REPORT_COLUMN_LABELS.full_name}: ${group.fullName}`,
+      `${TIMESHEET_REPORT_COLUMN_LABELS.person}: ${nationalCode}`,
+      `${TIMESHEET_REPORT_COLUMN_LABELS.section_name}: ${group.sections.join("، ")}`,
+      `${TIMESHEET_REPORT_COLUMN_LABELS.shift_name}: ${group.shifts.join("، ")}`,
+    ];
+    const personnelRowValues = Array<string>(columnCount).fill("");
+    personnelSegments.forEach((segment, index) => {
+      personnelRowValues[segment.start] = personnelValues[index] ?? "";
+    });
+    const personnelRow = rows.length;
+    pushRow(personnelRowValues, "person");
+    addSegmentMerges(merges, personnelRow, personnelSegments);
 
-    pushRow([...EXCEL_HEADERS], "header");
+    pushRow(headers, "header");
     for (let dataIndex = 0; dataIndex < group.rows.length; dataIndex += 1) {
       pushRow(rowToExcelValues(group.rows[dataIndex]), "data", dataIndex);
       if (dataIndex > 0 && dataIndex % 300 === 0) await yieldToBrowser();
     }
 
     const summaryTitleRow = rows.length;
-    pushRow([`جمع‌بندی پرسنل: ${group.fullName} ـ کد ملی: ${nationalCode}`], "summaryTitle");
+    pushRow([`جمع‌بندی پرسنل: ${group.fullName} ـ ${TIMESHEET_REPORT_COLUMN_LABELS.person}: ${nationalCode}`], "summaryTitle");
     merges.push({
       startRow: summaryTitleRow,
       startColumn: 0,
@@ -514,59 +747,54 @@ const buildExcelRows = async (report: TimesheetReportModel): Promise<{ rows: Exc
       endColumn: lastColumn,
     });
 
-    const summaryRow = Array<string>(EXCEL_HEADERS.length).fill("");
-    summaryRow[0] = "خلاصه روزها";
-    summaryRow[1] = `روزهای گزارش: ${toPersianDigits(group.summary.totalDays)}`;
-    summaryRow[2] = `روزهای کاری: ${toPersianDigits(group.summary.workdays)}`;
-    summaryRow[3] = `حضور: ${toPersianDigits(group.summary.presentDays)}`;
-    summaryRow[4] = `غیبت: ${toPersianDigits(group.summary.absentDays)}`;
-    summaryRow[5] = `تردد ناقص: ${toPersianDigits(group.summary.incompleteDays)}`;
+    const summaryValues = [
+      "خلاصه روزها",
+      `روزهای گزارش: ${toPersianDigits(group.summary.totalDays)}`,
+      `روزهای کاری: ${toPersianDigits(group.summary.workdays)}`,
+      `حضور: ${toPersianDigits(group.summary.presentDays)}`,
+      `غیبت: ${toPersianDigits(group.summary.absentDays)}`,
+      `تردد ناقص: ${toPersianDigits(group.summary.incompleteDays)}`,
+    ];
+    const summaryRow = Array<string>(columnCount).fill("");
+    summaryValues.slice(0, columnCount).forEach((value, index) => {
+      summaryRow[index] = value;
+    });
     pushRow(summaryRow, "summary");
-    merges.push({
-      startRow: rows.length - 1,
-      startColumn: 6,
-      endRow: rows.length - 1,
-      endColumn: lastColumn,
-    });
+    if (columnCount > summaryValues.length) {
+      merges.push({
+        startRow: rows.length - 1,
+        startColumn: summaryValues.length,
+        endRow: rows.length - 1,
+        endColumn: lastColumn,
+      });
+    }
 
-    pushRow(
-      [
-        "جمع مدت‌ها",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        formatReportDurationMinutes(group.summary.totals.firstLastSpanTime),
-        formatReportDurationMinutes(group.summary.totals.rawWorkedTime),
-        formatReportDurationMinutes(group.summary.totals.netWorkedTime),
-        formatReportDurationMinutes(group.summary.totals.netWorkedTimeWithOvertime),
-        formatReportDurationMinutes(group.summary.totals.delay),
-        formatReportDurationMinutes(group.summary.totals.earlyLeave),
-        formatReportDurationMinutes(group.summary.totals.overtime),
-        formatReportDurationMinutes(group.summary.totals.illegalPresence),
-        formatReportDurationMinutes(group.summary.totals.inBetweenAbsence),
-        formatReportDurationMinutes(group.summary.totals.totalAbsence),
-        formatReportDurationMinutes(group.summary.totals.earnedLeave),
-        formatReportDurationMinutes(group.summary.totals.sickLeave),
-        formatReportDurationMinutes(group.summary.totals.unpaidLeave),
-        formatReportDurationMinutes(group.summary.totals.mission),
-      ],
-      "totals",
-    );
-    merges.push({
-      startRow: rows.length - 1,
-      startColumn: 0,
-      endRow: rows.length - 1,
-      endColumn: 6,
+    const totalsRow = EXCEL_COLUMNS.map((column, index) => {
+      if (column.total) {
+        return formatReportDurationMinutes(group.summary.totals[column.field as DurationReportField]);
+      }
+      return index === 0 ? "جمع مدت‌ها" : "";
     });
+    pushRow(totalsRow, "totals");
+    if (firstTotalColumnIndex > 1) {
+      merges.push({
+        startRow: rows.length - 1,
+        startColumn: 0,
+        endRow: rows.length - 1,
+        endColumn: firstTotalColumnIndex - 1,
+      });
+    }
+
     pushRow([], "spacer");
     if (groupIndex > 0 && groupIndex % 20 === 0) await yieldToBrowser();
   }
 
   return { rows, merges };
 };
+
+const EXCEL_CLOCK_COLUMN_INDEXES = new Set(
+  EXCEL_COLUMNS.map((column, index) => (column.valueType === "clock" ? index : -1)).filter((index) => index >= 0),
+);
 
 const getExcelStyleId = (row: ExcelRowDefinition, columnIndex: number): number => {
   switch (row.kind) {
@@ -581,7 +809,7 @@ const getExcelStyleId = (row: ExcelRowDefinition, columnIndex: number): number =
       return 4;
     case "data": {
       const isAlternate = (row.dataIndex ?? 0) % 2 === 1;
-      const isClockColumn = columnIndex === 4 || columnIndex === 6;
+      const isClockColumn = EXCEL_CLOCK_COLUMN_INDEXES.has(columnIndex);
       if (isClockColumn) return isAlternate ? 8 : 7;
       return isAlternate ? 6 : 5;
     }
@@ -673,10 +901,10 @@ const buildStylesXml = (): string => {
 };
 
 const buildWorksheetXml = (rows: readonly ExcelRowDefinition[], merges: readonly ExcelMergeRange[], encodeColumn: (column: number) => string): string => {
-  const lastColumn = encodeColumn(EXCEL_HEADERS.length - 1);
+  const lastColumn = encodeColumn(EXCEL_COLUMNS.length - 1);
   const rowXml = rows
     .map((row, rowIndex) => {
-      const cells = Array.from({ length: EXCEL_HEADERS.length }, (_, columnIndex) => {
+      const cells = Array.from({ length: EXCEL_COLUMNS.length }, (_, columnIndex) => {
         const reference = `${encodeColumn(columnIndex)}${rowIndex + 1}`;
         const styleId = getExcelStyleId(row, columnIndex);
         const value = xmlEscape(sanitizeExcelText(row.values[columnIndex] ?? ""));
@@ -685,7 +913,7 @@ const buildWorksheetXml = (rows: readonly ExcelRowDefinition[], merges: readonly
       return `<row r="${rowIndex + 1}" ht="${getExcelRowHeight(row.kind)}" customHeight="1">${cells}</row>`;
     })
     .join("");
-  const columnXml = EXCEL_COLUMN_WIDTHS.map((width, index) => `<col min="${index + 1}" max="${index + 1}" width="${width}" customWidth="1"/>`).join("");
+  const columnXml = EXCEL_COLUMNS.map((column, index) => `<col min="${index + 1}" max="${index + 1}" width="${column.excelWidth}" customWidth="1"/>`).join("");
   const mergeXml = merges.map((merge) => `<mergeCell ref="${encodeColumn(merge.startColumn)}${merge.startRow + 1}:${encodeColumn(merge.endColumn)}${merge.endRow + 1}"/>`).join("");
 
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -845,7 +1073,7 @@ const createXlsxPackage = (worksheetXml: string, generatedAt: Date): Uint8Array 
   return buildStoredZip(files);
 };
 
-export async function buildTimesheetExcelWorkbook(sourceRows: readonly TimesheetReportSourceRow[], metadata: TimesheetReportMetadata, options: ReportBuildOptions): Promise<ArrayBuffer> {
+export async function buildTimesheetExcelWorkbook(sourceRows: readonly TimesheetReportSourceRow[], metadata: TimesheetReportMetadata, options: TimesheetReportBuildOptions): Promise<ArrayBuffer> {
   if (!sourceRows.length) throw new Error("داده‌ای برای خروجی اکسل وجود ندارد.");
   const report = buildReportModel(sourceRows, metadata, options);
   const xlsxModule = (await import("xlsx")) as typeof import("xlsx") & {
@@ -860,7 +1088,7 @@ export async function buildTimesheetExcelWorkbook(sourceRows: readonly Timesheet
   return buffer;
 }
 
-export async function exportTimesheetExcel(sourceRows: readonly TimesheetReportSourceRow[], metadata: TimesheetReportMetadata, options: ReportBuildOptions): Promise<void> {
+export async function exportTimesheetExcel(sourceRows: readonly TimesheetReportSourceRow[], metadata: TimesheetReportMetadata, options: TimesheetReportBuildOptions): Promise<void> {
   const workbookData = await buildTimesheetExcelWorkbook(sourceRows, metadata, options);
   downloadBlob(
     new Blob([workbookData], {
@@ -1180,46 +1408,73 @@ const drawTableRow = <T>(page: CanvasPage, row: T, columns: readonly TableColumn
   page.y += height;
 };
 
+const createPdfTableColumns = (group: PdfReportGroup): readonly TableColumn<ReportDailyRow>[] => {
+  const placedColumns = TIMESHEET_REPORT_COLUMNS.flatMap((column) =>
+    (column.pdf ?? [])
+      .filter((placement) => placement.group === group)
+      .map((placement) => ({ column, placement })),
+  );
+  const totalWeight = placedColumns.reduce((sum, item) => sum + item.placement.weight, 0);
+  let usedWidth = 0;
+
+  return placedColumns.map((item, index) => {
+    const isLast = index === placedColumns.length - 1;
+    const width = isLast ? CONTENT_WIDTH - usedWidth : Math.round((CONTENT_WIDTH * item.placement.weight) / totalWeight);
+    usedWidth += width;
+
+    return {
+      title: item.column.headerName,
+      width,
+      getValue: (row) => row[item.column.field],
+      align: item.column.align,
+      direction: item.column.direction,
+    };
+  });
+};
+
+const createSummaryItems = (group: PersonnelReportGroup): string[] => [
+  `روزهای گزارش: ${toPersianDigits(group.summary.totalDays)}`,
+  `روزهای کاری: ${toPersianDigits(group.summary.workdays)}`,
+  `روزهای حضور: ${toPersianDigits(group.summary.presentDays)}`,
+  `روزهای غیبت: ${toPersianDigits(group.summary.absentDays)}`,
+  `تردد ناقص: ${toPersianDigits(group.summary.incompleteDays)}`,
+  ...TOTAL_COLUMNS.map((column) => `${column.headerName}: ${formatReportDurationMinutes(group.summary.totals[column.field])}`),
+];
+
+const getSummaryHeight = (group: PersonnelReportGroup): number => {
+  const columns = 3;
+  const rowCount = Math.ceil(createSummaryItems(group).length / columns);
+  return 82 + rowCount * 30;
+};
+
 const drawSummary = (page: CanvasPage, group: PersonnelReportGroup) => {
   const { context } = page;
-  const summaryHeight = 185;
+  const items = createSummaryItems(group);
+  const summaryHeight = getSummaryHeight(group);
   drawRoundedRect(context, PAGE_MARGIN, page.y, CONTENT_WIDTH, summaryHeight, 14, "#F0F7EC", "#A7C68A");
   context.fillStyle = "#365314";
   context.textAlign = "right";
   context.font = `bold 22px ${FONT_FAMILY}`;
-  context.fillText(`جمع‌بندی پرسنل: ${group.fullName} ـ کد ملی: ${isolateLtr(group.nationalCode)}`, PAGE_WIDTH - PAGE_MARGIN - 18, page.y + 27);
+  context.fillText(
+    `جمع‌بندی پرسنل: ${group.fullName} ـ ${TIMESHEET_REPORT_COLUMN_LABELS.person}: ${isolateLtr(group.nationalCode)}`,
+    PAGE_WIDTH - PAGE_MARGIN - 18,
+    page.y + 27,
+  );
 
-  const leaveTotal = group.summary.totals.earnedLeave + group.summary.totals.sickLeave + group.summary.totals.unpaidLeave;
-  const items = [
-    `روزهای گزارش: ${toPersianDigits(group.summary.totalDays)}`,
-    `روزهای کاری: ${toPersianDigits(group.summary.workdays)}`,
-    `روزهای حضور: ${toPersianDigits(group.summary.presentDays)}`,
-    `روزهای غیبت: ${toPersianDigits(group.summary.absentDays)}`,
-    `تردد ناقص: ${toPersianDigits(group.summary.incompleteDays)}`,
-    `کارکرد خالص: ${formatReportDurationMinutes(group.summary.totals.netWorkedTime)}`,
-    `اضافه‌کاری: ${formatReportDurationMinutes(group.summary.totals.overtime)}`,
-    `حضور غیرمجاز: ${formatReportDurationMinutes(group.summary.totals.illegalPresence)}`,
-    `تأخیر: ${formatReportDurationMinutes(group.summary.totals.delay)}`,
-    `تعجیل: ${formatReportDurationMinutes(group.summary.totals.earlyLeave)}`,
-    `مجموع غیبت: ${formatReportDurationMinutes(group.summary.totals.totalAbsence)}`,
-    `مرخصی‌های ساعتی: ${formatReportDurationMinutes(leaveTotal)}`,
-    `مأموریت ساعتی: ${formatReportDurationMinutes(group.summary.totals.mission)}`,
-  ];
-
-  const columns = 4;
+  const columns = 3;
   const itemWidth = CONTENT_WIDTH / columns;
-  context.font = `18px ${FONT_FAMILY}`;
+  context.font = `16px ${FONT_FAMILY}`;
   items.forEach((item, index) => {
     const column = index % columns;
     const row = Math.floor(index / columns);
     const x = PAGE_WIDTH - PAGE_MARGIN - 18 - column * itemWidth;
-    const y = page.y + 65 + row * 32;
+    const y = page.y + 65 + row * 30;
     context.fillText(item, x, y);
   });
   page.y += summaryHeight + 18;
 };
 
-export async function exportTimesheetPdf(sourceRows: readonly TimesheetReportSourceRow[], metadata: TimesheetReportMetadata, options: ReportBuildOptions): Promise<void> {
+export async function exportTimesheetPdf(sourceRows: readonly TimesheetReportSourceRow[], metadata: TimesheetReportMetadata, options: TimesheetReportBuildOptions): Promise<void> {
   if (!sourceRows.length) throw new Error("داده‌ای برای خروجی PDF وجود ندارد.");
   if (typeof window === "undefined" || typeof document === "undefined") {
     throw new Error("خروجی PDF فقط در مرورگر قابل تولید است.");
@@ -1247,79 +1502,10 @@ export async function exportTimesheetPdf(sourceRows: readonly TimesheetReportSou
 
   drawReportHeader(page, report);
 
-  const attendanceColumns: readonly TableColumn<ReportDailyRow>[] = [
-    {
-      title: "تاریخ شمسی",
-      width: 125,
-      getValue: (row) => row.date,
-      direction: "ltr",
-    },
-    { title: "نوع روز", width: 115, getValue: (row) => row.dayType },
-    { title: "وضعیت", width: 155, getValue: (row) => row.status },
-    {
-      title: "اولین تردد",
-      width: 105,
-      getValue: (row) => row.firstDetection,
-      direction: "ltr",
-    },
-    {
-      title: "ترددهای میانی",
-      width: 440,
-      getValue: (row) => row.middleDetections,
-      align: "right",
-    },
-    {
-      title: "آخرین تردد",
-      width: 105,
-      getValue: (row) => row.lastDetection,
-      direction: "ltr",
-    },
-    {
-      title: "توضیحات",
-      width: 523,
-      getValue: (row) => row.message,
-      align: "right",
-    },
-  ];
-
-  const workColumns: readonly TableColumn<ReportDailyRow>[] = [
-    {
-      title: "تاریخ",
-      width: 100,
-      getValue: (row) => row.date,
-      direction: "ltr",
-    },
-    { title: "فاصله اولین تا آخرین تردد", width: 120, getValue: (row) => row.firstLastSpanTime },
-    { title: "کارکرد خام", width: 105, getValue: (row) => row.rawWorkedTime },
-    { title: "کارکرد خالص", width: 100, getValue: (row) => row.netWorkedTime },
-    {
-      title: "خالص با اضافه‌کاری",
-      width: 115,
-      getValue: (row) => row.netWorkedTimeWithOvertime,
-    },
-    { title: "تأخیر", width: 75, getValue: (row) => row.delay },
-    { title: "تعجیل", width: 90, getValue: (row) => row.earlyLeave },
-    { title: "اضافه‌کاری", width: 90, getValue: (row) => row.overtime },
-    {
-      title: "حضور غیرمجاز",
-      width: 95,
-      getValue: (row) => row.illegalPresence,
-    },
-    {
-      title: "غیبت بین ترددها",
-      width: 105,
-      getValue: (row) => row.inBetweenAbsence,
-    },
-    { title: "مجموع غیبت", width: 90, getValue: (row) => row.totalAbsence },
-    { title: "استحقاقی ساعتی", width: 100, getValue: (row) => row.earnedLeave },
-    { title: "استعلاجی ساعتی", width: 100, getValue: (row) => row.sickLeave },
-    {
-      title: "بدون حقوق ساعتی",
-      width: 110,
-      getValue: (row) => row.unpaidLeave,
-    },
-    { title: "مأموریت ساعتی", width: 95, getValue: (row) => row.mission },
-  ];
+  const pdfSections = PDF_SECTION_DEFINITIONS.map((section) => ({
+    ...section,
+    columns: createPdfTableColumns(section.group),
+  }));
 
   for (let groupIndex = 0; groupIndex < report.groups.length; groupIndex += 1) {
     const group = report.groups[groupIndex];
@@ -1347,10 +1533,11 @@ export async function exportTimesheetPdf(sourceRows: readonly TimesheetReportSou
       page.y += 24;
     };
 
-    await drawTable("بخش اول: اطلاعات حضور و تردد", attendanceColumns);
-    await drawTable("بخش دوم: محاسبات کارکرد", workColumns);
+    for (const section of pdfSections) {
+      await drawTable(section.title, section.columns);
+    }
 
-    if (page.y + 168 > PAGE_HEIGHT - FOOTER_HEIGHT - PAGE_MARGIN) {
+    if (page.y + getSummaryHeight(group) > PAGE_HEIGHT - FOOTER_HEIGHT - PAGE_MARGIN) {
       nextPage(`جمع‌بندی گزارش ـ ${group.fullName}`);
     }
     drawSummary(page, group);
