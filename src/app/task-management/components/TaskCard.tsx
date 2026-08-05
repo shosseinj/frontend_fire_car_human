@@ -1,5 +1,6 @@
 "use client";
 
+import { memo } from "react";
 import {
   AlertTriangle,
   Camera,
@@ -39,7 +40,7 @@ type TaskCardProps = {
   onSelect: (selected: boolean) => void;
 };
 
-export default function TaskCard({
+function TaskCard({
   task,
   taskNumber,
   source,
@@ -183,3 +184,12 @@ export default function TaskCard({
     </article>
   );
 }
+
+const areTaskCardPropsEqual = (previous: TaskCardProps, next: TaskCardProps): boolean =>
+  previous.task === next.task
+  && previous.source === next.source
+  && previous.taskNumber === next.taskNumber
+  && previous.statusChanging === next.statusChanging
+  && previous.selected === next.selected;
+
+export default memo(TaskCard, areTaskCardPropsEqual);

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import {
   Camera,
   CheckSquare,
@@ -15,7 +16,6 @@ import {
 import Layout from "../components/layout/Layout";
 import { confirmApp, toastApiError, toastSuccess, toastWarning } from "../utils/alerts";
 import TaskCard from "./components/TaskCard";
-import TaskConfigModal from "./components/TaskConfigModal";
 import {
   createProcessingSourceTaskConfig,
   deleteProcessingSource,
@@ -27,13 +27,14 @@ import styles from "./TaskManagementPage.module.css";
 import {
   DEFAULT_DRAW_OPTIONS,
   DEFAULT_THRESHOLDS,
-  matchesProcessingSourceIdentifier,
   processingSourceToTaskItem,
   type ProcessingSource,
   type TaskDraft,
   type TaskItem,
   type TaskSourceCandidate,
 } from "./types";
+
+const TaskConfigModal = dynamic(() => import("./components/TaskConfigModal"), { ssr: false });
 
 const createTaskId = () => {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") return crypto.randomUUID();
@@ -83,6 +84,26 @@ export default function TaskManagementPage() {
     [sources],
   );
 
+  const sourceByIdentifier = useMemo(() => {
+    const index = new Map<string, ProcessingSource>();
+    const add = (identifier: string | null | undefined, source: ProcessingSource) => {
+      // Preserve Array.find semantics when legacy rows accidentally share an identifier.
+      if (identifier && !index.has(identifier)) index.set(identifier, source);
+    };
+
+    sources.forEach((source) => {
+      add(source.id, source);
+      add(source.cameraApiId, source);
+      add(source.cameraApiId ? `camera:${source.cameraApiId}` : undefined, source);
+      add(source.sourceApiId, source);
+      add(source.sourceApiId ? `source:${source.sourceApiId}` : undefined, source);
+      add(source.sourceUri, source);
+      add(source.runtimeSourceId, source);
+    });
+
+    return index;
+  }, [sources]);
+
   const loadSources = useCallback(async () => {
     setIsLoadingSources(true);
     setSourceError("");
@@ -105,11 +126,33 @@ export default function TaskManagementPage() {
     void loadSources();
   }, [loadSources]);
 
-  const configuredTaskCount = sources.filter((source) => source.tasks.length > 0).length;
-  const cameraCount = candidates.filter((candidate) => candidate.type === "camera").length;
-  const staticVideoCount = candidates.filter((candidate) => candidate.type === "static-video").length;
-  const assignableCount = candidates.filter((candidate) => !candidate.locked).length;
-  const selectedTasks = tasks.filter((task) => selectedTaskIds.has(task.id));
+  const { configuredTaskCount, cameraCount, staticVideoCount, assignableCount } = useMemo(() => {
+    let configured = 0;
+    for (const source of sources) {
+      if (source.tasks.length > 0) configured += 1;
+    }
+
+    let cameras = 0;
+    let staticVideos = 0;
+    let assignable = 0;
+    for (const candidate of candidates) {
+      if (candidate.type === "camera") cameras += 1;
+      else if (candidate.type === "static-video") staticVideos += 1;
+      if (!candidate.locked) assignable += 1;
+    }
+
+    return {
+      configuredTaskCount: configured,
+      cameraCount: cameras,
+      staticVideoCount: staticVideos,
+      assignableCount: assignable,
+    };
+  }, [candidates, sources]);
+
+  const selectedTasks = useMemo(
+    () => tasks.filter((task) => selectedTaskIds.has(task.id)),
+    [selectedTaskIds, tasks],
+  );
   const allTasksSelected = tasks.length > 0 && selectedTaskIds.size === tasks.length;
 
   const addTask = () => {
@@ -127,7 +170,7 @@ export default function TaskManagementPage() {
     );
     if (!confirmed) return;
 
-    const taskSource = sources.find((source) => matchesProcessingSourceIdentifier(source, task.sourceId));
+    const taskSource = task.sourceId ? sourceByIdentifier.get(task.sourceId) : undefined;
     if (!taskSource) {
       toastWarning("منبع مربوط به این کارت پیدا نشد.", "نیاز به تازه‌سازی");
       return;
@@ -211,7 +254,7 @@ export default function TaskManagementPage() {
     if (!confirmed) return;
 
     const selectedSources = selectedTasks.flatMap((task) => {
-      const source = sources.find((item) => matchesProcessingSourceIdentifier(item, task.sourceId));
+      const source = task.sourceId ? sourceByIdentifier.get(task.sourceId) : undefined;
       return source ? [source] : [];
     });
 
@@ -252,9 +295,7 @@ export default function TaskManagementPage() {
     try {
       let processingSource: ProcessingSource;
       if (task.sourceId) {
-        const existingSource = sources.find((source) =>
-          matchesProcessingSourceIdentifier(source, task.sourceId),
-        );
+        const existingSource = task.sourceId ? sourceByIdentifier.get(task.sourceId) : undefined;
         if (!existingSource?.sourceApiId) throw new Error("منبع پردازشی انتخاب‌شده معتبر نیست");
         processingSource = await updateProcessingSourceTaskConfig(
           existingSource,
@@ -366,7 +407,7 @@ export default function TaskManagementPage() {
           <section className={styles.taskGrid} aria-label="کارت‌های منابع پردازشی">
             {tasks.map((task, index) => {
               const source = task.sourceId
-                ? sources.find((item) => matchesProcessingSourceIdentifier(item, task.sourceId))
+                ? sourceByIdentifier.get(task.sourceId)
                 : undefined;
               return (
                 <TaskCard

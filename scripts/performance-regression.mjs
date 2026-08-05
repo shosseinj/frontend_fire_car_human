@@ -15,6 +15,7 @@ const personModal = await read("src/app/components/modals/PersonModal.tsx");
 const authProvider = await read("src/app/providers/AuthProvider.tsx");
 const runtime = await read("src/app/components/ui/ag-grid-table/agGridRuntime.ts");
 const taskPage = await read("src/app/task-management/page.tsx");
+const taskCard = await read("src/app/task-management/components/TaskCard.tsx");
 const dashboard = await read("src/app/page.tsx");
 const modelExports = await read("src/app/model-exports/page.tsx");
 const timesheet = await read("src/app/attendance-reports/components/TimesheetTab.tsx");
@@ -41,12 +42,13 @@ check("Token refresh is shared", authProvider.includes("refreshPromise") && auth
 check("Charts are registered before grid creation", runtime.includes("IntegratedChartsModule.with(AgChartsEnterpriseModule)") && !runtime.includes("import('ag-charts-enterprise')"), "Integrated Charts must be registered before AG Grid instances are created.");
 check("Task sources use an identifier index", taskPage.includes("sourceByIdentifier") && !taskPage.includes("sources.find("), "Cards should not scan all sources per render.");
 check("Task editor is lazy", taskPage.includes('dynamic(() => import("./components/TaskConfigModal")') && taskPage.includes("{editingTask && ("), "Task configuration should load only when opened.");
+check("Task cards are memoized", taskCard.includes("export default memo(TaskCard, areTaskCardPropsEqual)"), "Unchanged video/source cards should not rerender when another card is selected.");
 check("Dashboard initialization is immediate", !dashboard.includes("initializationTimer") && dashboard.includes("void fetchCameras()"), "Do not add a zero-delay task before first API calls.");
 check("Legacy grid supports stable row identity", legacyGrid.includes("getRowId?:") && legacyGrid.includes("getRowId(params.data)"), "Old report tables should update rows incrementally.");
 check("Model export formatter is shared", modelExports.includes("modelExportDateTimeFormatter") && !/return new Intl\.DateTimeFormat/.test(modelExports), "Date formatter should not be recreated per cell.");
 check("Timesheet number formatter is shared", timesheet.includes("timesheetNumberFormatter") && !timesheet.includes('const numberFormatter = new Intl.NumberFormat("fa-IR")'), "Duration formatting should reuse Intl instances.");
 check("Closed management form is not rendered", carPlates.includes("{modalOpen && (") && modelExports.includes("{modalOpen && ("), "Large form trees should not exist while the modal is closed.");
-check("Camera forms are lazy", cameras.includes('dynamic(() => import("../components/modals/CameraModal")') && cameras.includes("{cameraModalOpen &&"), "Camera editors should not enter the initial page chunk.");
+check("Camera forms are lazy", cameras.includes('dynamic(() => import("../components/modals/CameraModal")') && cameras.includes('dynamic(() => import("../components/modals/StaticVideoModal")') && cameras.includes("{cameraModalOpen &&") && cameras.includes("{staticVideoModalOpen &&"), "Camera and static-video editors should not enter the initial page chunk.");
 
 for (const file of ["src/app/buildings/page.tsx", "src/app/section/page.tsx", "src/app/rooms/page.tsx"]) {
   const text = await read(file);
