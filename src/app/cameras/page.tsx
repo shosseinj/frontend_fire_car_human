@@ -431,7 +431,7 @@ export default function CamerasPage() {
     setActiveTable("cameras");
     await refreshData();
     if (warnings.length > 0) {
-      toastWarning(`دوربین ساخته شد، اما ${warnings.join("؛ ")}. می‌توانید source را بعداً از مدیریت وظایف اختصاص دهید.`, "ثبت ناقص");
+      toastWarning(`دوربین ساخته شد، اما ${warnings.join("؛ ")}. می‌توانید source را بعداً از مدیریت منابع تصویری اختصاص دهید.`, "ثبت ناقص");
       return;
     }
     await alertSuccess(
@@ -485,7 +485,7 @@ export default function CamerasPage() {
     setActiveTable("static-videos");
     await refreshData();
     if (warnings.length > 0) {
-      toastWarning(`ویدیو آپلود شد، اما ${warnings.join("؛ ")}. می‌توانید source را بعداً از مدیریت وظایف تنظیم کنید.`, "ثبت ناقص");
+      toastWarning(`ویدیو آپلود شد، اما ${warnings.join("؛ ")}. می‌توانید source را بعداً از مدیریت منابع تصویری تنظیم کنید.`, "ثبت ناقص");
       return;
     }
     await alertSuccess(

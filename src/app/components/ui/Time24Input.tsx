@@ -370,61 +370,6 @@ const Time24Input = forwardRef<HTMLInputElement, Time24InputProps>(
 
               <div className="app-time-picker-24-fields">
                 <div className="app-time-picker-24-field">
-                  <label htmlFor={`${pickerId}-hour`}>ساعت</label>
-                  <div className="app-time-picker-24-stepper">
-                    <input
-                      id={`${pickerId}-hour`}
-                      ref={hourInputRef}
-                      value={pickerHour}
-                      onChange={(event) =>
-                        setPickerHour(sanitizePickerPart(event.target.value, 23))
-                      }
-                      onBlur={() =>
-                        setPickerHour(normalizePickerPart(pickerHour, 23))
-                      }
-                      onKeyDown={(event) =>
-                        handlePickerInputKeyDown(event, "hour")
-                      }
-                      inputMode="numeric"
-                      maxLength={2}
-                      aria-describedby={`${pickerId}-hour-range`}
-                      aria-invalid={!isValidPickerPart(pickerHour, 23)}
-                      dir="ltr"
-                    />
-                    <span
-                      className="app-time-picker-24-stepper-buttons"
-                      role="group"
-                      aria-label="تنظیم ساعت"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => adjustPickerPart("hour", 1)}
-                        aria-label="یک ساعت افزایش"
-                        tabIndex={-1}
-                      >
-                        <ChevronUp size={15} aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => adjustPickerPart("hour", -1)}
-                        aria-label="یک ساعت کاهش"
-                        tabIndex={-1}
-                      >
-                        <ChevronDown size={15} aria-hidden="true" />
-                      </button>
-                    </span>
-                  </div>
-                  <small id={`${pickerId}-hour-range`}>از ۰۰ تا ۲۳</small>
-                </div>
-
-                <span
-                  className="app-time-picker-24-separator"
-                  aria-hidden="true"
-                >
-                  :
-                </span>
-
-                <div className="app-time-picker-24-field">
                   <label htmlFor={`${pickerId}-minute`}>دقیقه</label>
                   <div className="app-time-picker-24-stepper">
                     <input
@@ -471,6 +416,61 @@ const Time24Input = forwardRef<HTMLInputElement, Time24InputProps>(
                     </span>
                   </div>
                   <small id={`${pickerId}-minute-range`}>از ۰۰ تا ۵۹</small>
+                </div>
+
+                <span
+                  className="app-time-picker-24-separator"
+                  aria-hidden="true"
+                >
+                  :
+                </span>
+
+                <div className="app-time-picker-24-field">
+                  <label htmlFor={`${pickerId}-hour`}>ساعت</label>
+                  <div className="app-time-picker-24-stepper">
+                    <input
+                      id={`${pickerId}-hour`}
+                      ref={hourInputRef}
+                      value={pickerHour}
+                      onChange={(event) =>
+                        setPickerHour(sanitizePickerPart(event.target.value, 23))
+                      }
+                      onBlur={() =>
+                        setPickerHour(normalizePickerPart(pickerHour, 23))
+                      }
+                      onKeyDown={(event) =>
+                        handlePickerInputKeyDown(event, "hour")
+                      }
+                      inputMode="numeric"
+                      maxLength={2}
+                      aria-describedby={`${pickerId}-hour-range`}
+                      aria-invalid={!isValidPickerPart(pickerHour, 23)}
+                      dir="ltr"
+                    />
+                    <span
+                      className="app-time-picker-24-stepper-buttons"
+                      role="group"
+                      aria-label="تنظیم ساعت"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => adjustPickerPart("hour", 1)}
+                        aria-label="یک ساعت افزایش"
+                        tabIndex={-1}
+                      >
+                        <ChevronUp size={15} aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => adjustPickerPart("hour", -1)}
+                        aria-label="یک ساعت کاهش"
+                        tabIndex={-1}
+                      >
+                        <ChevronDown size={15} aria-hidden="true" />
+                      </button>
+                    </span>
+                  </div>
+                  <small id={`${pickerId}-hour-range`}>از ۰۰ تا ۲۳</small>
                 </div>
               </div>
 

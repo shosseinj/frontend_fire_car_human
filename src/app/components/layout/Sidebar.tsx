@@ -93,6 +93,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
           { path: "/videos", label: "دیوار ویدیویی هوشمند", icon: "▣" },
           { path: "/simple-video-wall", label: "دیوار ویدیویی ساده", icon: "▦" },
           { path: "/cameras", label: "مدیریت دوربین‌ها", icon: "▰" },
+          { path: "/task-management", label: "مدیریت منابع تصویری", icon: "☷" },
           { path: "/visual-map", label: "نقشه بصری", icon: "◎" },
         ],
       },
@@ -103,8 +104,14 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
           { path: "/logs", label: "گزارشات و لاگ‌ها", icon: "▤" },
           { path: "/logs-table", label: "جدول رویدادها", icon: "▥" },
           { path: "/fire-logs", label: "لاگ‌های حریق و دود", icon: "♨" },
-          { path: "/car-plates", label: "پلاک‌های خودرو", icon: "▭" },
           { path: "/plate-logs", label: "لاگ‌های تشخیص پلاک", icon: "≣" },
+        ],
+      },
+      {
+        label: "داده‌ها و خروجی‌ها",
+        icon: "◫",
+        subItems: [
+          { path: "/car-plates", label: "پلاک‌های خودرو", icon: "▭" },
           { path: "/model-exports", label: "خروجی مدل‌ها", icon: "⇩", requiredRole: "superadmin" },
         ],
       },
@@ -124,7 +131,6 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
         subItems: [
           { path: "/attendance-reports", label: "حضور و غیاب", icon: "◷" },
           { path: "/holidays", label: "تعطیلی‌ها", icon: "☼" },
-          { path: "/task-management", label: "مدیریت وظایف", icon: "☷" },
         ],
       },
       {

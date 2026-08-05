@@ -1,37 +1,14 @@
 // src/components/ui/ag-grid-table/utils.ts
 import { IAggFunc, IAggFuncParams, GridApi } from 'ag-grid-community';
 import { JalaliFilterState, SelectionAggregationMetrics, PivotConfig, PivotResult } from './types';
-import { parseDateTimeValue } from '../../../utils/dateUtils';
+import { gregorianToJalali, parseDateTimeValue } from '../../../utils/dateUtils';
 
 // ------------------------------------------------------------
 // Jalali Date Helpers
 // ------------------------------------------------------------
 export function toJalali(gy: number, gm: number, gd: number) {
-  const g_d_no = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-  if (gy > 1600) gy -= 1600;
-  else gy -= 621;
-  const gy2 = gy - 1;
-  let g_day_no =
-    365 * gy2 +
-    Math.floor((gy2 + 3) / 4) -
-    Math.floor((gy2 + 99) / 100) +
-    Math.floor((gy2 + 399) / 400);
-  if (gy % 4 === 0 && (gy % 100 !== 0 || gy % 400 === 0)) g_d_no[1] = 29;
-  for (let i = 0; i < gm - 1; ++i) g_day_no += g_d_no[i];
-  g_day_no += gd - 1;
-  let j_day_no = g_day_no - 79;
-  const j_np = Math.floor(j_day_no / 12053);
-  j_day_no %= 12053;
-  let jy = 979 + 33 * j_np + 4 * Math.floor(j_day_no / 1461);
-  j_day_no %= 1461;
-  if (j_day_no >= 366) {
-    jy += Math.floor((j_day_no - 1) / 365);
-    j_day_no = (j_day_no - 1) % 365;
-  }
-  const j_d_no = [31, 31, 31, 31, 31, 31, 30, 30, 30, 30, 30, 29];
-  let jm = 0;
-  for (jm = 0; jm < 11 && j_day_no >= j_d_no[jm]; ++jm) j_day_no -= j_d_no[jm];
-  return { jy, jm: jm + 1, jd: j_day_no + 1 };
+  const [jy, jm, jd] = gregorianToJalali(gy, gm, gd);
+  return { jy, jm, jd };
 }
 
 export function fromJalali(jy: number, jm: number, jd: number): Date {
@@ -70,6 +47,58 @@ export function fromJalali(jy: number, jm: number, jd: number): Date {
 export function formatJalali(date: Date): string {
   const j = toJalali(date.getFullYear(), date.getMonth() + 1, date.getDate());
   return `${j.jy}/${String(j.jm).padStart(2, '0')}/${String(j.jd).padStart(2, '0')}`;
+}
+
+const normalizeDateDigits = (value: string): string =>
+  value
+    .replace(/[۰-۹]/g, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
+    .replace(/[٠-٩]/g, (digit) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)));
+
+/**
+ * Parses both backend Gregorian values and already-formatted Jalali values.
+ * Some AG Grid columns expose ISO/Gregorian timestamps while others expose
+ * display-ready Jalali strings (for example the holidays table). The date
+ * filter must compare both representations against the same calendar day.
+ */
+export function parseJalaliAwareDateValue(value: unknown): Date | null {
+  const gregorianDate = parseDateTimeValue(value);
+  if (gregorianDate) return gregorianDate;
+  if (typeof value !== 'string') return null;
+
+  const normalized = normalizeDateDigits(value.trim());
+  const match = normalized.match(
+    /^(1[2-5]\d{2})[\/-](\d{1,2})[\/-](\d{1,2})(?:[ T](\d{1,2}):(\d{1,2})(?::(\d{1,2})(?:\.(\d{1,3}))?)?)?$/,
+  );
+  if (!match) return null;
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = Number(match[4] ?? 0);
+  const minute = Number(match[5] ?? 0);
+  const second = Number(match[6] ?? 0);
+  const millisecond = Number(String(match[7] ?? '0').padEnd(3, '0'));
+
+  if (
+    month < 1 || month > 12 || day < 1 || day > 31 ||
+    hour < 0 || hour > 23 || minute < 0 || minute > 59 ||
+    second < 0 || second > 59
+  ) return null;
+
+  const date = fromJalali(year, month, day);
+  const convertedBack = toJalali(
+    date.getFullYear(),
+    date.getMonth() + 1,
+    date.getDate(),
+  );
+  if (
+    convertedBack.jy !== year ||
+    convertedBack.jm !== month ||
+    convertedBack.jd !== day
+  ) return null;
+
+  date.setHours(hour, minute, second, millisecond);
+  return Number.isNaN(date.getTime()) ? null : date;
 }
 
 export const toPersianDigits = (num: number | string): string => {
@@ -143,8 +172,62 @@ export function createJalaliDateFilter() {
     init(params: any) {
       this.params = params;
       this.gui = document.createElement('div');
-      this.gui.style.cssText = 'padding:12px;min-width:280px;direction:rtl';
+      this.gui.style.cssText = 'padding:12px;min-width:320px;direction:rtl';
       this.renderUI();
+    }
+
+    formatFilterDate(year: number, month: number, day: number): string {
+      return `${year}/${String(month).padStart(2, '0')}/${String(day).padStart(2, '0')}`;
+    }
+
+    parseFilterDate(value: string): Date | null {
+      const [year, month, day] = value.split('/').map(Number);
+      if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return null;
+      if (year < 1300 || year > 1499 || month < 1 || month > 12 || day < 1 || day > 31) return null;
+
+      const date = fromJalali(year, month, day);
+      const convertedBack = toJalali(date.getFullYear(), date.getMonth() + 1, date.getDate());
+      if (convertedBack.jy !== year || convertedBack.jm !== month || convertedBack.jd !== day) return null;
+      date.setHours(0, 0, 0, 0);
+      return date;
+    }
+
+    readDateFromInputs(suffix = ''): string | null {
+      const year = Number((this.gui.querySelector(`#jf-year${suffix}`) as HTMLInputElement | null)?.value);
+      const month = Number((this.gui.querySelector(`#jf-month${suffix}`) as HTMLSelectElement | null)?.value);
+      const day = Number((this.gui.querySelector(`#jf-day${suffix}`) as HTMLInputElement | null)?.value);
+      const value = this.formatFilterDate(year, month, day);
+      return this.parseFilterDate(value) ? value : null;
+    }
+
+    setInputDate(value: string, suffix = '') {
+      const parsed = value ? value.split('/').map(Number) : [];
+      const fallback = toJalali(new Date().getFullYear(), new Date().getMonth() + 1, new Date().getDate());
+      const [year, month, day] = parsed.length === 3 && parsed.every(Number.isFinite)
+        ? parsed
+        : [fallback.jy, fallback.jm, fallback.jd];
+
+      const yearEl = this.gui.querySelector(`#jf-year${suffix}`) as HTMLInputElement | null;
+      const monthEl = this.gui.querySelector(`#jf-month${suffix}`) as HTMLSelectElement | null;
+      const dayEl = this.gui.querySelector(`#jf-day${suffix}`) as HTMLInputElement | null;
+      if (yearEl) yearEl.value = String(year);
+      if (monthEl) monthEl.value = String(month);
+      if (dayEl) dayEl.value = String(day);
+    }
+
+    syncUiFromState() {
+      if (!this.gui) return;
+      const typeEl = this.gui.querySelector('#jf-type') as HTMLSelectElement | null;
+      const singleLabel = this.gui.querySelector('#jf-single-label') as HTMLLabelElement | null;
+      const rangeRow = this.gui.querySelector('#jf-range-row') as HTMLDivElement | null;
+      const type = this.state.type || 'equals';
+      const isRange = type === 'inRange';
+
+      if (typeEl) typeEl.value = type;
+      if (singleLabel) singleLabel.textContent = isRange ? 'تاریخ شروع (شمسی)' : 'تاریخ (شمسی)';
+      if (rangeRow) rangeRow.style.display = isRange ? 'block' : 'none';
+      this.setInputDate(this.state.dateFrom, '');
+      this.setInputDate(this.state.dateTo || this.state.dateFrom, '2');
     }
 
     renderUI() {
@@ -157,8 +240,10 @@ export function createJalaliDateFilter() {
 .jf-select,.jf-input{width:100%;padding:6px 8px;border:1px solid #e2e8f0;border-radius:6px;font-size:0.8125rem;outline:none;background:#fff;color:#1e293b}
 .jf-select:focus,.jf-input:focus{border-color:#6366f1}
 .jf-row{margin-bottom:12px}
-.jf-mini{display:flex;gap:4px}
-.jf-mini input{width:60px;text-align:center;padding:4px;border:1px solid #e2e8f0;border-radius:6px;font-size:0.8125rem}
+.jf-mini{display:flex;align-items:center;gap:6px}
+.jf-mini input{width:58px;min-width:58px;text-align:center;padding:4px;border:1px solid #e2e8f0;border-radius:6px;font-size:0.8125rem;box-sizing:border-box}
+.jf-mini #jf-year,.jf-mini #jf-year2{width:92px;min-width:92px;flex:0 0 92px}
+.jf-mini select{min-width:112px}
 .jf-btn{padding:6px 12px;border-radius:6px;font-size: var(--app-font-size-xs);cursor:pointer;border:none}
 .jf-apply{background:#6366f1;color:#fff}
 .jf-reset{background:#f1f5f9;color:#475569}
@@ -174,23 +259,23 @@ export function createJalaliDateFilter() {
   </select>
 </div>
 <div class="jf-row" id="jf-single-row">
-  <label class="jf-label">تاریخ (شمسی)</label>
+  <label class="jf-label" id="jf-single-label">تاریخ (شمسی)</label>
   <div class="jf-mini">
-    <input id="jf-year" type="number" placeholder="سال" value="${j.jy}" min="1300" max="1499"/>
+    <input id="jf-year" type="number" inputmode="numeric" placeholder="سال" value="${j.jy}" min="1300" max="1499"/>
     <select id="jf-month" style="flex:1;padding:4px;border:1px solid #e2e8f0;border-radius:6px;font-size: var(--app-font-size-2xs)">
       ${months.map((m, i) => `<option value="${i + 1}"${i + 1 === j.jm ? ' selected' : ''}>${m}</option>`).join('')}
     </select>
-    <input id="jf-day" type="number" placeholder="روز" value="${j.jd}" min="1" max="31"/>
+    <input id="jf-day" type="number" inputmode="numeric" placeholder="روز" value="${j.jd}" min="1" max="31"/>
   </div>
 </div>
 <div class="jf-row" id="jf-range-row" style="display:none">
   <label class="jf-label">تاریخ پایان (شمسی)</label>
   <div class="jf-mini">
-    <input id="jf-year2" type="number" placeholder="سال" value="${j.jy}" min="1300" max="1499"/>
+    <input id="jf-year2" type="number" inputmode="numeric" placeholder="سال" value="${j.jy}" min="1300" max="1499"/>
     <select id="jf-month2" style="flex:1;padding:4px;border:1px solid #e2e8f0;border-radius:6px;font-size: var(--app-font-size-2xs)">
       ${months.map((m, i) => `<option value="${i + 1}"${i + 1 === j.jm ? ' selected' : ''}>${m}</option>`).join('')}
     </select>
-    <input id="jf-day2" type="number" placeholder="روز" value="${j.jd}" min="1" max="31"/>
+    <input id="jf-day2" type="number" inputmode="numeric" placeholder="روز" value="${j.jd}" min="1" max="31"/>
   </div>
 </div>
 <div class="jf-btns">
@@ -198,57 +283,85 @@ export function createJalaliDateFilter() {
   <button class="jf-btn jf-reset" id="jf-reset">پاک کردن</button>
 </div>`;
       const typeEl = this.gui.querySelector('#jf-type') as HTMLSelectElement;
-      const singleRow = this.gui.querySelector('#jf-single-row') as HTMLDivElement;
+      const singleLabel = this.gui.querySelector('#jf-single-label') as HTMLLabelElement;
       const rangeRow = this.gui.querySelector('#jf-range-row') as HTMLDivElement;
 
       typeEl.addEventListener('change', () => {
         const isRange = typeEl.value === 'inRange';
-        singleRow.style.display = isRange ? 'none' : 'block';
+        singleLabel.textContent = isRange ? 'تاریخ شروع (شمسی)' : 'تاریخ (شمسی)';
         rangeRow.style.display = isRange ? 'block' : 'none';
       });
 
       this.gui.querySelector('#jf-apply')?.addEventListener('click', () => {
-        const y = parseInt((this.gui.querySelector('#jf-year') as HTMLInputElement).value);
-        const m = parseInt((this.gui.querySelector('#jf-month') as HTMLSelectElement).value);
-        const d = parseInt((this.gui.querySelector('#jf-day') as HTMLInputElement).value);
-        if (isNaN(y) || isNaN(m) || isNaN(d)) return;
-        this.state.type = typeEl.value as JalaliFilterState['type'];
-        this.state.dateFrom = `${y}/${m}/${d}`;
-        if (this.state.type === 'inRange') {
-          const y2 = parseInt((this.gui.querySelector('#jf-year2') as HTMLInputElement).value);
-          const m2 = parseInt((this.gui.querySelector('#jf-month2') as HTMLSelectElement).value);
-          const d2 = parseInt((this.gui.querySelector('#jf-day2') as HTMLInputElement).value);
-          if (!isNaN(y2) && !isNaN(m2) && !isNaN(d2)) this.state.dateTo = `${y2}/${m2}/${d2}`;
+        const dateFrom = this.readDateFromInputs();
+        if (!dateFrom) return;
+
+        const type = typeEl.value as JalaliFilterState['type'];
+        let normalizedDateFrom = dateFrom;
+        let dateTo = '';
+        if (type === 'inRange') {
+          const rangeEnd = this.readDateFromInputs('2');
+          if (!rangeEnd) return;
+          const startDate = this.parseFilterDate(dateFrom);
+          const endDate = this.parseFilterDate(rangeEnd);
+          if (!startDate || !endDate) return;
+          if (startDate.getTime() <= endDate.getTime()) {
+            dateTo = rangeEnd;
+          } else {
+            // کاربر اگر بازه را برعکس وارد کند، تاریخ‌ها را خودکار مرتب می‌کنیم.
+            normalizedDateFrom = rangeEnd;
+            dateTo = dateFrom;
+          }
         }
+
+        this.state = {
+          type,
+          dateFrom: normalizedDateFrom,
+          dateTo: type === 'inRange' ? dateTo : '',
+        };
+        this.syncUiFromState();
         this.params.filterChangedCallback();
       });
 
       this.gui.querySelector('#jf-reset')?.addEventListener('click', () => {
         this.state = { type: 'equals', dateFrom: '', dateTo: '' };
+        this.syncUiFromState();
         this.params.filterChangedCallback();
       });
+
+      this.syncUiFromState();
     }
 
     getGui() { return this.gui; }
     isFilterActive() { return !!this.state.dateFrom; }
     doesFilterPass(params: any) {
+      if (!this.state.dateFrom) return true;
+
       const rawValue = this.params.getValue(params.node);
-      if (!rawValue) return false;
-      const cellDate = parseDateTimeValue(rawValue);
-      if (!cellDate) return false;
-      const [fy, fm, fd] = this.state.dateFrom.split('/').map(Number);
-      const filterFrom = fromJalali(fy, fm, fd);
-      if (this.state.type === 'equals') return formatJalali(cellDate) === this.state.dateFrom;
-      if (this.state.type === 'before') return cellDate < filterFrom;
-      if (this.state.type === 'after') return cellDate > filterFrom;
+      if (rawValue === null || rawValue === undefined || rawValue === '') return false;
+      const parsedCellDate = parseJalaliAwareDateValue(rawValue);
+      if (!parsedCellDate) return false;
+
+      const cellDate = new Date(parsedCellDate.getFullYear(), parsedCellDate.getMonth(), parsedCellDate.getDate());
+      const filterFrom = this.parseFilterDate(this.state.dateFrom);
+      if (!filterFrom) return true;
+
+      const cellTime = cellDate.getTime();
+      const fromTime = filterFrom.getTime();
+      if (this.state.type === 'equals') return cellTime === fromTime;
+      if (this.state.type === 'before') return cellTime < fromTime;
+      if (this.state.type === 'after') return cellTime > fromTime;
       if (this.state.type === 'inRange' && this.state.dateTo) {
-        const [ty, tm, td] = this.state.dateTo.split('/').map(Number);
-        return cellDate >= filterFrom && cellDate <= fromJalali(ty, tm, td);
+        const filterTo = this.parseFilterDate(this.state.dateTo);
+        return !!filterTo && cellTime >= fromTime && cellTime <= filterTo.getTime();
       }
       return false;
     }
     getModel() { return this.state.dateFrom ? { ...this.state } : null; }
-    setModel(model: JalaliFilterState | null) { this.state = model || { type: 'equals', dateFrom: '', dateTo: '' }; }
+    setModel(model: JalaliFilterState | null) {
+      this.state = model ? { ...model } : { type: 'equals', dateFrom: '', dateTo: '' };
+      this.syncUiFromState();
+    }
   };
 }
 

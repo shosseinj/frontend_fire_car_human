@@ -3,7 +3,7 @@ import type {
   AGGridServerSideFetch,
   AGGridServerSideRequest,
 } from './serverSideData';
-import { formatJalali } from './utils';
+import { formatJalali, parseJalaliAwareDateValue } from './utils';
 import { parseDateTimeValue } from '../../../utils/dateUtils';
 
 export interface AGGridFilterColumnDescriptor<T = unknown> {
@@ -126,8 +126,8 @@ function parseFilterNumber(value: unknown): number | null {
 }
 
 function compareDates(value: unknown, filterValue: unknown): number | null {
-  const left = parseDateTimeValue(value);
-  const right = parseDateTimeValue(filterValue);
+  const left = parseJalaliAwareDateValue(value);
+  const right = parseJalaliAwareDateValue(filterValue);
   if (!left || !right) return null;
   const leftTime = left.getTime();
   const rightTime = right.getTime();
@@ -192,7 +192,7 @@ function matchesNumberFilter(value: unknown, model: Record<string, unknown>): bo
 }
 
 function normalizeJalaliDate(value: unknown): string | null {
-  const parsed = parseDateTimeValue(value);
+  const parsed = parseJalaliAwareDateValue(value);
   if (!parsed) return null;
   return formatJalali(parsed)
     .replace(/-/g, '/')

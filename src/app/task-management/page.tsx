@@ -295,7 +295,7 @@ export default function TaskManagementPage() {
   };
 
   return (
-    <Layout title="مدیریت وظایف" subtitle="مدیریت منابع و قابلیت‌های پردازشی" showHeader showFooter>
+    <Layout title="مدیریت منابع تصویری" subtitle="مدیریت منابع و قابلیت‌های پردازشی" showHeader showFooter>
       <main className={styles.page} dir="rtl">
         <div className={styles.container}>
           <header className={styles.hero}>
@@ -303,7 +303,7 @@ export default function TaskManagementPage() {
               <span className={styles.heroIcon}><ListTodo size={27} /></span>
               <div>
                 <span className={styles.eyebrow}>مرکز تخصیص پردازش</span>
-                <h1>مدیریت وظایف</h1>
+                <h1>مدیریت منابع تصویری</h1>
                 <p>هر کارت نماینده یک رکورد source است؛ دوربین‌ها و ویدئوهای بدون وظیفه را از اینجا به پردازش‌ها متصل کنید.</p>
               </div>
             </div>
