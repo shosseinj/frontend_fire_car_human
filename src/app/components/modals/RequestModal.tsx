@@ -81,7 +81,6 @@ type PersonnelApiItem = {
   fname?: string | null;
   lname?: string | null;
   full_name?: string | null;
-  national_code?: string | null;
 };
 
 type RequestCalculationPayload = Omit<RequestCreatePayload, "description">;
@@ -198,11 +197,10 @@ const extractApiError = async (response: Response, fallback: string): Promise<st
   return fallback;
 };
 
-const getPersonnelLabel = (person: PersonnelApiItem): string => {
-  const name = person.full_name?.trim() || `${person.fname ?? ""} ${person.lname ?? ""}`.trim() || `پرسنل شماره ${person.id.toLocaleString("fa-IR")}`;
-  const nationalCode = person.national_code?.trim();
-  return nationalCode ? `${name} - ${nationalCode}` : name;
-};
+const getPersonnelLabel = (person: PersonnelApiItem): string =>
+  person.full_name?.trim() ||
+  `${person.fname ?? ""} ${person.lname ?? ""}`.trim() ||
+  `پرسنل شماره ${person.id.toLocaleString("fa-IR")}`;
 
 const formatDailyDuration = (days: number | null): string => {
   if (days === null || !Number.isFinite(days)) return "—";
