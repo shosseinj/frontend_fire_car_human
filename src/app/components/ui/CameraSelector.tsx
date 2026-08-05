@@ -140,7 +140,7 @@ export default function CameraSelector({ availableCameras, selectedCameraIds, on
         <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
           <span>🎥</span>
           <span>
-            انتخاب دوربین‌ها ({selectedCameraIds.length}/{maxSelection})
+            انتخاب منابع ویدیویی ({selectedCameraIds.length}/{maxSelection})
           </span>
         </div>
         <span style={{ transform: isOpen ? "rotate(180deg)" : "none", transition: "transform 0.2s" }}>▼</span>
@@ -165,7 +165,7 @@ export default function CameraSelector({ availableCameras, selectedCameraIds, on
             pointerEvents: "none",
           }}
         >
-          ⚠️ حداکثر {maxSelection} دوربین قابل انتخاب است
+          ⚠️ حداکثر {maxSelection} منبع قابل انتخاب است
         </div>
       )}
 
@@ -200,7 +200,7 @@ export default function CameraSelector({ availableCameras, selectedCameraIds, on
               gap: "8px",
             }}
           >
-            <span style={{ color: textColors.primary, fontWeight: "600", fontSize: "0.9rem" }}>انتخاب دوربین‌ها (حداکثر {maxSelection})</span>
+            <span style={{ color: textColors.primary, fontWeight: "600", fontSize: "0.9rem" }}>انتخاب منابع ویدیویی (حداکثر {maxSelection})</span>
             <div style={{ display: "flex", gap: "8px" }}>
               <button
                 onClick={handleSelectAll}
@@ -306,7 +306,7 @@ export default function CameraSelector({ availableCameras, selectedCameraIds, on
                   </div>
                   {isSelected && <span style={{ color: textColors.success, fontSize: "0.8rem" }}>✓</span>}
                   {!isSelected && isAtMaxSelection && (
-                    <span style={{ color: textColors.warning, fontSize: "var(--app-font-size-sm)" }} title="حداکثر تعداد دوربین انتخاب شده">
+                    <span style={{ color: textColors.warning, fontSize: "var(--app-font-size-sm)" }} title="حداکثر تعداد منبع انتخاب شده">
                       🔒
                     </span>
                   )}
@@ -326,7 +326,7 @@ export default function CameraSelector({ availableCameras, selectedCameraIds, on
               textAlign: "center",
             }}
           >
-            {isAtMaxSelection ? <span>⚠️ حداکثر {maxSelection} دوربین انتخاب شده است. برای انتخاب جدید، یکی از دوربین‌های قبلی حذف می‌شود.</span> : <span>حداقل یک دوربین و حداکثر {maxSelection} دوربین قابل انتخاب است</span>}
+            {isAtMaxSelection ? <span>⚠️ حداکثر {maxSelection} منبع انتخاب شده است. برای انتخاب جدید، یکی از منابع قبلی حذف می‌شود.</span> : <span>حداقل یک منبع و حداکثر {maxSelection} منبع قابل انتخاب است</span>}
           </div>
         </div>
       )}

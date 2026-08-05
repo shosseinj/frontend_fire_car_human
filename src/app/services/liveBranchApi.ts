@@ -96,8 +96,15 @@ export async function fetchBroadcastGpuSources(signal?: AbortSignal): Promise<{
   const sources = sourceItems
     .map(parseSource)
     .filter((item): item is BroadcastGpuSource => item !== null)
-    .filter((item) => item.enabled && item.active)
-    .sort((left, right) => left.name.localeCompare(right.name, "fa"));
+    // The dashboard selector must expose the complete source registry, not only
+    // sources that already have an attached live GPU branch. A selected source
+    // is still opened through the normal (non-AI) live-branch player.
+    .sort((left, right) => {
+      const leftReady = left.enabled && left.active ? 1 : 0;
+      const rightReady = right.enabled && right.active ? 1 : 0;
+      if (leftReady !== rightReady) return rightReady - leftReady;
+      return left.name.localeCompare(right.name, "fa");
+    });
 
   return {
     enabled: Boolean(payload?.enabled),

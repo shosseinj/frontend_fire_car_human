@@ -1010,6 +1010,7 @@ export default function CamerasPage() {
             <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
               {isCameraTable ? (
                 <AGGridTable<CameraResponse>
+                  key="camera-sources-grid"
                   data={cameras}
                   columns={cameraColumns}
                   title=""
@@ -1054,6 +1055,7 @@ export default function CamerasPage() {
                 />
               ) : (
                 <AGGridTable<StaticVideoResponse>
+                  key="static-video-sources-grid"
                   data={staticVideos}
                   dataVersion={staticVideoDataVersion}
                   columns={staticVideoColumns}

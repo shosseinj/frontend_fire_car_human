@@ -90,8 +90,6 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
         label: "نظارت تصویری",
         icon: "▦",
         subItems: [
-          { path: "/videos", label: "دیوار ویدیویی هوشمند", icon: "▣" },
-          { path: "/simple-video-wall", label: "دیوار ویدیویی ساده", icon: "▦" },
           { path: "/cameras", label: "مدیریت دوربین‌ها", icon: "▰" },
           { path: "/task-management", label: "مدیریت منابع تصویری", icon: "☷" },
           { path: "/visual-map", label: "نقشه بصری", icon: "◎" },
@@ -101,7 +99,6 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
         label: "رویدادها و تشخیص",
         icon: "▤",
         subItems: [
-          { path: "/logs", label: "گزارشات و لاگ‌ها", icon: "▤" },
           { path: "/logs-table", label: "جدول رویدادها", icon: "▥" },
           { path: "/fire-logs", label: "لاگ‌های حریق و دود", icon: "♨" },
           { path: "/plate-logs", label: "لاگ‌های تشخیص پلاک", icon: "≣" },

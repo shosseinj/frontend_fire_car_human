@@ -562,3 +562,141 @@
     border-radius: 22px;
   }
 }
+
+
+/* Main dashboard route tabs */
+.mainTabsShell {
+  display: flex;
+  min-height: 0;
+  height: 100%;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+
+.mainTabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.5rem;
+  border: 1px solid var(--surface-border);
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--card-bg) 88%, transparent);
+  box-shadow: var(--shadow-sm);
+}
+
+.mainTabButton,
+.videoModeButton {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border: 1px solid transparent;
+  border-radius: 0.75rem;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+  transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease, transform 180ms ease, box-shadow 180ms ease;
+}
+
+.mainTabButton {
+  min-width: 9.5rem;
+  padding: 0.65rem 1rem;
+}
+
+.mainTabButton:hover,
+.videoModeButton:hover {
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  transform: translateY(-1px);
+}
+
+.mainTabButtonActive,
+.videoModeButtonActive {
+  border-color: color-mix(in srgb, var(--accent) 48%, transparent);
+  background: color-mix(in srgb, var(--accent) 16%, var(--card-bg));
+  color: var(--accent);
+  box-shadow: 0 0.35rem 1rem color-mix(in srgb, var(--accent) 15%, transparent);
+}
+
+.mainTabContent {
+  min-height: 0;
+  flex: 1;
+}
+
+.videoWallTab {
+  display: flex;
+  min-height: 0;
+  height: 100%;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.videoModeSwitcher {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem;
+  border: 1px solid var(--surface-border);
+  border-radius: 0.875rem;
+  background: var(--card-bg);
+}
+
+.videoModeButton {
+  min-width: 10rem;
+  padding: 0.55rem 0.9rem;
+}
+
+.embeddedPage {
+  min-height: 42rem;
+  height: calc(100vh - 14.5rem);
+  overflow: hidden;
+}
+
+.embeddedLogsPage {
+  overflow: auto;
+  padding-inline: 0.15rem;
+}
+
+.tabLoading {
+  display: grid;
+  min-height: 20rem;
+  place-items: center;
+  border: 1px dashed var(--surface-border);
+  border-radius: 1rem;
+  color: var(--text-muted);
+  background: var(--card-bg);
+}
+
+@media (max-width: 760px) {
+  .mainTabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .mainTabButton {
+    min-width: 0;
+    padding-inline: 0.5rem;
+    font-size: var(--app-font-size-sm);
+  }
+
+  .videoModeSwitcher {
+    width: 100%;
+  }
+
+  .videoModeButton {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .embeddedPage {
+    min-height: 36rem;
+    height: calc(100vh - 16rem);
+  }
+}

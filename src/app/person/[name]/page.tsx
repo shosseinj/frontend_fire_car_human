@@ -359,6 +359,18 @@ function PersonDetailsContent() {
         }
       }
 
+      // Some live-card payloads may not contain personnel_id yet. Resolve the
+      // route's name/national-code through the personnel endpoint as a final
+      // compatibility fallback instead of leaving the detail page empty.
+      if (!resolvedPersonnelId) {
+        const resolvedPersonnel = await fetchPersonnelInfo(personIdentifier);
+        if (resolvedPersonnel) {
+          resolvedPersonnelId = resolvedPersonnel.id;
+          setPersonnelInfo(resolvedPersonnel);
+          setNewName(resolvedPersonnel.fullname);
+        }
+      }
+
       if (!resolvedPersonnelId) {
         throw new Error("شناسه پرسنل برای نمایش لاگ‌ها پیدا نشد");
       }
@@ -379,44 +391,61 @@ function PersonDetailsContent() {
         }
       }
 
-      const statsResponse = await authFetch(
-        buildUrl(`${URLs.fastapi.logs}/filter-stats`, {
+      // The current backend exposes /logs/filter but no /logs/filter-stats.
+      // Calling the removed path is interpreted as /logs/{log_id} and returns
+      // a 422 int_parsing error for the literal value "filter-stats". Load this
+      // person's filtered rows from the supported endpoint and derive the page
+      // summary from the same authoritative records.
+      const summaryResponse = await authFetch(
+        buildUrl(`${URLs.fastapi.logs}/filter`, {
           period: "last_month",
           personnel_id: resolvedPersonnelId,
+          include_thumbnails: false,
+          skip: 0,
+          limit: 1000,
         }),
         { cache: "no-store" },
       );
 
-      if (!statsResponse.ok) {
-        throw new Error(`خطا در دریافت آمار لاگ‌های شخص (${statsResponse.status})`);
+      if (!summaryResponse.ok) {
+        throw new Error(`خطا در دریافت لاگ‌های شخص (${summaryResponse.status})`);
       }
 
-      const statsPayload = (await statsResponse.json()) as {
-        total?: unknown;
-        average_confidence?: unknown;
-        first_detection?: unknown;
-        last_detection?: unknown;
-        best_log_id?: unknown;
-      };
-      const total = Math.max(0, Number(statsPayload.total) || 0);
+      const summaryPayload: unknown = await summaryResponse.json();
+      const summaryLogs = Array.isArray(summaryPayload)
+        ? (summaryPayload as DetectionLog[])
+        : [];
+      const orderedLogs = [...summaryLogs].sort((left, right) => {
+        const leftTime = Date.parse(left.detection_time || left.created_at || "");
+        const rightTime = Date.parse(right.detection_time || right.created_at || "");
+        const safeLeft = Number.isFinite(leftTime) ? leftTime : 0;
+        const safeRight = Number.isFinite(rightTime) ? rightTime : 0;
+        return safeLeft - safeRight;
+      });
+      const confidenceValues = summaryLogs
+        .map((log) => Number(log.confidence))
+        .filter((value) => Number.isFinite(value));
+      const bestLog = summaryLogs.reduce<DetectionLog | null>((best, log) => {
+        if (!best) return log;
+        return Number(log.confidence) > Number(best.confidence) ? log : best;
+      }, null);
+      const total = summaryLogs.length;
       setResolvedPersonnelId(resolvedPersonnelId);
       setTotalLogs(total);
-      setBestLogId(
-        Number.isInteger(Number(statsPayload.best_log_id))
-          ? Number(statsPayload.best_log_id)
-          : null,
-      );
+      setLogs(summaryLogs);
+      setBestLogId(bestLog?.id ?? null);
       setStats({
         total,
-        averageConfidence: Number(statsPayload.average_confidence) || 0,
-        firstDetection:
-          typeof statsPayload.first_detection === "string"
-            ? statsPayload.first_detection
-            : "",
+        averageConfidence:
+          confidenceValues.length > 0
+            ? confidenceValues.reduce((sum, value) => sum + value, 0) /
+              confidenceValues.length
+            : 0,
+        firstDetection: orderedLogs[0]?.detection_time || orderedLogs[0]?.created_at || "",
         lastDetection:
-          typeof statsPayload.last_detection === "string"
-            ? statsPayload.last_detection
-            : "",
+          orderedLogs[orderedLogs.length - 1]?.detection_time ||
+          orderedLogs[orderedLogs.length - 1]?.created_at ||
+          "",
       });
       setServerSideRefreshKey((current) => current + 1);
     } catch (error) {
@@ -597,7 +626,10 @@ function PersonDetailsContent() {
         const totalKnown = Number.isFinite(totalHeader) || rows.length < request.limit;
         if (!isDerivedRequest) {
           setLogs(rows);
-          setTotalLogs(total);
+          // /logs/filter does not currently return X-Total-Count. Keep the
+          // summary count loaded above instead of replacing it with the size of
+          // the first server-side grid block.
+          setTotalLogs((current) => Math.max(current, total));
         }
         return { rows, totalRows: total, meta: { totalRowsExact: totalKnown } };
       } catch (error) {
