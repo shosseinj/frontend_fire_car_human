@@ -13,7 +13,7 @@ import { padMonth, sharedTableProps, ThemeCtx } from "../utils/shared";
 import { URLs } from "../../config/urls";
 import { authFetch } from "../../providers/AuthProvider";
 import { toastError } from "../../utils/alerts";
-import { formatReportDurationMinutes, normalizeJalaliDate, TIMESHEET_REPORT_COLUMN_LABELS } from "../utils/timesheetReportExport";
+import { formatReportDurationMinutes, normalizeJalaliDate } from "../utils/timesheetReportExport";
 import { PersonnelCell } from "./UI";
 import MiddleAttendanceRequestForm, { type MiddleAttendanceRequestInterval } from "./MiddleAttendanceRequestForm";
 
@@ -34,7 +34,6 @@ type DailySummary = {
   middle_detections: string[];
 
   first_last_span_time: string | null;
-  raw_worked_time: string | null;
   net_worked_time: string | null;
   net_worked_time_with_overtime: string | null;
 
@@ -60,7 +59,6 @@ type ReportExportKind = "excel" | "pdf";
 
 type DurationField =
   | "first_last_span_time"
-  | "raw_worked_time"
   | "net_worked_time"
   | "net_worked_time_with_overtime"
   | "delay_minutes"
@@ -243,7 +241,6 @@ const normalizeDailySummaryRows = (payload: unknown): DailySummary[] => {
       middle_detections: Array.isArray(row.middle_detections) ? row.middle_detections.map((value) => toNullableString(value)).filter((value): value is string => value !== null) : [],
 
       first_last_span_time: toNullableString(row.first_last_span_time),
-      raw_worked_time: toNullableString(row.raw_worked_time),
       net_worked_time: toNullableString(row.net_worked_time),
       net_worked_time_with_overtime: toNullableString(row.net_worked_time_with_overtime),
 
@@ -262,7 +259,33 @@ const normalizeDailySummaryRows = (payload: unknown): DailySummary[] => {
     }));
 };
 
-const FILTER_FIELD_LABELS: Record<string, string> = { ...TIMESHEET_REPORT_COLUMN_LABELS };
+const FILTER_FIELD_LABELS: Record<string, string> = {
+  full_name: "پرسنل",
+  person: "کد ملی",
+  section_name: "بخش",
+  shift_name: "شیفت",
+  date_jalali: "تاریخ شمسی",
+  is_workday: "نوع روز",
+  status: "وضعیت",
+  message: "توضیحات",
+  first_detection: "اولین تردد",
+  middle_detections: "ترددهای میانی",
+  last_detection: "آخرین تردد",
+  first_last_span_time: "کارکرد خام",
+  net_worked_time: "کارکرد خالص مجاز",
+  net_worked_time_with_overtime: "خالص با اضافه‌کاری",
+  delay_minutes: "تأخیر",
+  early_leave_minutes: "تعجیل",
+  overtime_minutes: "اضافه‌کاری",
+  illegal_presence_minutes: "حضور غیرمجاز",
+  in_between_absence_minutes: "غیبت بین ترددها",
+  total_absence_time: "مجموع غیبت",
+  earned_leave_minutes: "مرخصی استحقاقی ساعتی",
+  sick_leave_minutes: "مرخصی استعلاجی ساعتی",
+  unpaid_leave_minutes: "مرخصی بدون حقوق ساعتی",
+  mission_minutes: "مأموریت ساعتی",
+  holiday_overtime_minutes: "اضافه‌کاری تعطیل",
+};
 
 const FILTER_OPERATOR_LABELS: Record<string, string> = {
   contains: "شامل",
@@ -283,7 +306,6 @@ const FILTER_OPERATOR_LABELS: Record<string, string> = {
 const DURATION_FILTER_FIELDS = new Set<string>([
   "middle_detections",
   "first_last_span_time",
-  "raw_worked_time",
   "net_worked_time",
   "net_worked_time_with_overtime",
   "delay_minutes",
@@ -595,7 +617,7 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
 
   const [fromDate, setFromDate] = useState(currentDateStr);
   const [toDate, setToDate] = useState(currentDateStr);
-  const [includeNonWorkdays, setIncludeNonWorkdays] = useState(false);
+  const [includeNonWorkdays, setIncludeNonWorkdays] = useState(true);
   const [includeAbsent, setIncludeAbsent] = useState(true);
   const [middleDetailsRow, setMiddleDetailsRow] = useState<DailySummary | null>(null);
   const [selectedMiddleIntervals, setSelectedMiddleIntervals] = useState<MiddleAttendanceRequestInterval[]>([]);
@@ -990,7 +1012,7 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
     return [
       {
         field: "full_name",
-        headerName: TIMESHEET_REPORT_COLUMN_LABELS.full_name,
+        headerName: "پرسنل",
         width: 190,
         minWidth: 170,
         pinned: "right",
@@ -1000,7 +1022,7 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
       },
       {
         field: "person",
-        headerName: TIMESHEET_REPORT_COLUMN_LABELS.person,
+        headerName: "کد ملی",
         width: 125,
         minWidth: 115,
         filter: true,
@@ -1008,7 +1030,7 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
       },
       {
         field: "section_name",
-        headerName: TIMESHEET_REPORT_COLUMN_LABELS.section_name,
+        headerName: "بخش",
         width: 145,
         minWidth: 125,
         pinned: "right",
@@ -1018,7 +1040,7 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
       },
       {
         field: "shift_name",
-        headerName: TIMESHEET_REPORT_COLUMN_LABELS.shift_name,
+        headerName: "شیفت",
         width: 135,
         minWidth: 115,
         filter: true,
@@ -1027,7 +1049,7 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
       },
       {
         field: "date_jalali",
-        headerName: TIMESHEET_REPORT_COLUMN_LABELS.date_jalali,
+        headerName: "تاریخ شمسی",
         width: 125,
         minWidth: 115,
         filter: "agNumberColumnFilter",
@@ -1048,7 +1070,7 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
       },
       {
         field: "is_workday",
-        headerName: TIMESHEET_REPORT_COLUMN_LABELS.is_workday,
+        headerName: "نوع روز",
         width: 110,
         minWidth: 100,
         filter: "agSetColumnFilter",
@@ -1071,7 +1093,7 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
       },
       {
         field: "status",
-        headerName: TIMESHEET_REPORT_COLUMN_LABELS.status,
+        headerName: "وضعیت",
         width: 155,
         minWidth: 140,
         filter: "agSetColumnFilter",
@@ -1081,7 +1103,7 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
       },
       {
         field: "message",
-        headerName: TIMESHEET_REPORT_COLUMN_LABELS.message,
+        headerName: "توضیحات",
         width: 245,
         minWidth: 180,
         filter: true,
@@ -1103,11 +1125,11 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
         ),
       },
 
-      clockColumn("first_detection", TIMESHEET_REPORT_COLUMN_LABELS.first_detection),
+      clockColumn("first_detection", "اولین تردد"),
 
       {
         field: "middle_detections",
-        headerName: TIMESHEET_REPORT_COLUMN_LABELS.middle_detections,
+        headerName: "ترددهای میانی",
         width: 255,
         minWidth: 225,
         filter: "agNumberColumnFilter",
@@ -1177,23 +1199,22 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
         },
       },
 
-      clockColumn("last_detection", TIMESHEET_REPORT_COLUMN_LABELS.last_detection),
+      clockColumn("last_detection", "آخرین تردد"),
 
-      durationColumn("first_last_span_time", TIMESHEET_REPORT_COLUMN_LABELS.first_last_span_time, "#0ea5e9", 180),
-      durationColumn("raw_worked_time", TIMESHEET_REPORT_COLUMN_LABELS.raw_worked_time, "#0891b2", 120),
-      durationColumn("net_worked_time", TIMESHEET_REPORT_COLUMN_LABELS.net_worked_time, "#16a34a"),
-      durationColumn("net_worked_time_with_overtime", TIMESHEET_REPORT_COLUMN_LABELS.net_worked_time_with_overtime, "#7c3aed", 155),
-      durationColumn("delay_minutes", TIMESHEET_REPORT_COLUMN_LABELS.delay_minutes, "#dc2626", 105),
-      durationColumn("early_leave_minutes", TIMESHEET_REPORT_COLUMN_LABELS.early_leave_minutes, "#ea580c", 135),
-      durationColumn("overtime_minutes", TIMESHEET_REPORT_COLUMN_LABELS.overtime_minutes, "#7c3aed", 115),
-      durationColumn("illegal_presence_minutes", TIMESHEET_REPORT_COLUMN_LABELS.illegal_presence_minutes, "#d97706", 125),
-      durationColumn("in_between_absence_minutes", TIMESHEET_REPORT_COLUMN_LABELS.in_between_absence_minutes, "#dc2626", 145),
-      durationColumn("total_absence_time", TIMESHEET_REPORT_COLUMN_LABELS.total_absence_time, "#dc2626", 120),
-      durationColumn("earned_leave_minutes", TIMESHEET_REPORT_COLUMN_LABELS.earned_leave_minutes, "#0284c7", 135),
-      durationColumn("sick_leave_minutes", TIMESHEET_REPORT_COLUMN_LABELS.sick_leave_minutes, "#db2777", 135),
-      durationColumn("unpaid_leave_minutes", TIMESHEET_REPORT_COLUMN_LABELS.unpaid_leave_minutes, "#d97706", 145),
-      durationColumn("mission_minutes", TIMESHEET_REPORT_COLUMN_LABELS.mission_minutes, "#0891b2", 135),
-      durationColumn("holiday_overtime_minutes", TIMESHEET_REPORT_COLUMN_LABELS.holiday_overtime_minutes, "#f59e0b", 140),
+      durationColumn("first_last_span_time", "کارکرد خام", "#0ea5e9"),
+      durationColumn("net_worked_time", "کارکرد خالص مجاز", "#16a34a"),
+      durationColumn("net_worked_time_with_overtime", "خالص با اضافه‌کاری", "#7c3aed", 155),
+      durationColumn("delay_minutes", "تأخیر", "#dc2626", 105),
+      durationColumn("early_leave_minutes", "تعجیل", "#ea580c", 135),
+      durationColumn("overtime_minutes", "اضافه‌کاری", "#7c3aed", 115),
+      durationColumn("illegal_presence_minutes", "حضور غیرمجاز", "#d97706", 125),
+      durationColumn("in_between_absence_minutes", "غیبت بین ترددها", "#dc2626", 145),
+      durationColumn("total_absence_time", "مجموع غیبت", "#dc2626", 120),
+      durationColumn("earned_leave_minutes", "استحقاقی ساعتی", "#0284c7", 135),
+      durationColumn("sick_leave_minutes", "استعلاجی ساعتی", "#db2777", 135),
+      durationColumn("unpaid_leave_minutes", "بدون حقوق ساعتی", "#d97706", 145),
+      durationColumn("mission_minutes", "مأموریت ساعتی", "#0891b2", 135),
+      durationColumn("holiday_overtime_minutes", "اضافه‌کاری تعطیل", "#f59e0b", 140),
     ];
   }, [isDark]);
 
