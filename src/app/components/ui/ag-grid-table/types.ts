@@ -262,6 +262,12 @@ export interface AGGridTableProps<T = any, TDetail = any> {
   showRuntimeWarnings?: boolean;
   /** Automatically fit columns when the grid container is resized. */
   autoResizeOnContainer?: boolean;
+  /** Preserve the page position while a column filter popup opens. */
+  preventFilterOpenScrollJump?: boolean;
+  /** Optional DOM container used by AG Grid for menus and filter popups. */
+  popupParent?: HTMLElement | null;
+  /** Optional class applied to AG Grid popup roots after they are attached. */
+  popupClassName?: string;
   /** Debounce delay for ResizeObserver-driven column fitting. */
   resizeDebounceMs?: number;
 

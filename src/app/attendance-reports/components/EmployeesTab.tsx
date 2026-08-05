@@ -209,8 +209,9 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
 
   // Server-paginated personnel list
   const fetchPersonnel = useCallback<AGGridServerSideFetch<Personnel>>(async (request) => {
+    const isDerivedRequest = request.purpose === "derived-cache";
     try {
-      setLoading(true);
+      if (!isDerivedRequest) setLoading(true);
       const response = await authFetch(
         buildUrl(`${BASE_URL}/personnel/`, {
           search: request.quickFilter || undefined,
@@ -226,16 +227,20 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
       if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
       const page = normalizeApiPage<PersonnelApiResponse>(response, await response.json());
       const rows = page.items.map(normalizePersonnel);
-      setPersonnel(rows);
-      setTotalPersonnel(page.total);
+      if (!isDerivedRequest) {
+        setPersonnel(rows);
+        setTotalPersonnel(page.total);
+      }
       return { rows, totalRows: page.total, meta: { totalRowsExact: page.totalKnown } };
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") throw err;
-      console.error("Error fetching personnel:", err);
-      toastError("خطا در دریافت لیست افراد", "خطا");
+      if (!isDerivedRequest) {
+        console.error("Error fetching personnel:", err);
+        toastError("خطا در دریافت لیست افراد", "خطا");
+      }
       throw err;
     } finally {
-      if (!request.signal?.aborted) setLoading(false);
+      if (!isDerivedRequest && !request.signal?.aborted) setLoading(false);
     }
   }, [BASE_URL]);
 

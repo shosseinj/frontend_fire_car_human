@@ -46,6 +46,8 @@ export interface AGGridServerSideRequest {
   pivotCols?: unknown[];
   /** True when pivot mode is requested by AG Grid. */
   pivotMode?: boolean;
+  /** Internal request purpose. Derived-cache requests must not replace visible page state. */
+  purpose?: 'grid' | 'derived-cache';
 }
 
 export interface AGGridServerSideResponse<T = unknown> {
@@ -63,6 +65,33 @@ export interface AGGridServerSideOptions {
   minPageSize?: number;
   /** Maximum block size accepted by the adapter. */
   maxPageSize?: number;
+  /**
+   * Block size used only when the shared table must build a complete local
+   * cache for client-side filtering/grouping on top of SSRM. This is kept
+   * separate from maxPageSize so a backend can use small, predictable
+   * lightweight requests for derived operations.
+   */
+  derivedPageSize?: number;
+  /**
+   * Start derived-cache reads from row zero instead of continuing after the
+   * currently loaded SSRM block. Useful for endpoints whose large offset
+   * requests are expensive or unreliable.
+   */
+  derivedStartFromZero?: boolean;
+  /**
+   * Controls how Set Filter values are populated in server-side mode.
+   * "loaded" is immediate and never performs a backend request; "complete"
+   * builds the complete derived cache before returning values.
+   */
+  setFilterValuesMode?: 'loaded' | 'complete';
+  /**
+   * Controls where AG Grid filter/sort/group operations are executed when the
+   * backend only exposes offset pagination.
+   * - complete: load the complete dataset once, then apply operations locally.
+   * - loaded: apply operations immediately to rows already cached by the grid.
+   * - backend: forward the untouched AG Grid request to the host fetcher.
+   */
+  gridOperationsMode?: 'complete' | 'loaded' | 'backend';
   /** Keep current quick-filter value in backend requests. */
   quickFilter?: string;
   /** Called before every request; useful for auth/session metadata. */
@@ -73,7 +102,7 @@ export interface AGGridServerSideOptions {
   onResponse?: (request: AGGridServerSideRequest, response: AGGridServerSideResponse) => void;
   /** Called when a request fails. */
   onError?: (error: Error, request: AGGridServerSideRequest) => void;
-  /** Abort the previous block request when a newer pagination request starts. */
+  /** Cancel only an obsolete duplicate request for the same group route and row range. */
   abortPreviousRequests?: boolean;
 }
 
@@ -173,6 +202,7 @@ export function normalizeAGGridServerSideRequest(
     pivotCols: Array.isArray(request.pivotCols) ? request.pivotCols : [],
     pivotMode: Boolean(request.pivotMode),
     ...options.getExtraRequestContext?.(),
+    purpose: 'grid',
   };
 }
 
@@ -222,15 +252,30 @@ export function createAGGridServerSideDatasource<T = unknown>(
   fetchRows: AGGridServerSideFetch<T>,
   options: AGGridServerSideOptions = {},
 ): IServerSideDatasource {
-  let activeController: AbortController | null = null;
+  const activeControllers = new Map<string, Set<AbortController>>();
+
   return {
     async getRows(params: IServerSideGetRowsParams) {
-      if (options.abortPreviousRequests !== false) activeController?.abort();
+      const normalizedRequest = normalizeAGGridServerSideRequest(params, options);
+      const routeKey = (normalizedRequest.groupKeys ?? []).join('\u001f');
+      const requestKey = `${routeKey}|${normalizedRequest.startRow}:${normalizedRequest.endRow}`;
+
+      // Only cancel an obsolete duplicate for the same route/range. Aborting every
+      // active SSRM request breaks grouped stores because parent and child blocks
+      // are legitimately loaded at the same time.
+      const controllersForRequest = activeControllers.get(requestKey) ?? new Set<AbortController>();
+      if (options.abortPreviousRequests !== false) {
+        controllersForRequest.forEach((activeController) => activeController.abort());
+        controllersForRequest.clear();
+      }
       const controller = new AbortController();
-      activeController = controller;
-      const request = {
-        ...normalizeAGGridServerSideRequest(params, options),
+      controllersForRequest.add(controller);
+      activeControllers.set(requestKey, controllersForRequest);
+
+      const request: AGGridServerSideRequest = {
+        ...normalizedRequest,
         signal: controller.signal,
+        purpose: 'grid',
       };
       options.onRequest?.(request);
       try {
@@ -245,16 +290,21 @@ export function createAGGridServerSideDatasource<T = unknown>(
         );
       } catch (error) {
         if (controller.signal.aborted) return;
-        const normalizedError = error instanceof Error ? error : new Error('Server-side row request failed');
+        const normalizedError =
+          error instanceof Error ? error : new Error('Server-side row request failed');
         options.onError?.(normalizedError, request);
         params.fail();
       } finally {
-        if (activeController === controller) activeController = null;
+        const controllers = activeControllers.get(requestKey);
+        controllers?.delete(controller);
+        if (controllers?.size === 0) activeControllers.delete(requestKey);
       }
     },
     destroy() {
-      activeController?.abort();
-      activeController = null;
+      activeControllers.forEach((controllers) =>
+        controllers.forEach((controller) => controller.abort()),
+      );
+      activeControllers.clear();
     },
   };
 }

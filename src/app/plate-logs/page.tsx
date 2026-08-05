@@ -288,8 +288,11 @@ export default function PlateLogsPage() {
   }, []);
 
   const fetchRows = useCallback<AGGridServerSideFetch<PlateLog>>(async (request) => {
-    setLoading(true);
-    setLoadError(null);
+    const isDerivedRequest = request.purpose === "derived-cache";
+    if (!isDerivedRequest) {
+      setLoading(true);
+      setLoadError(null);
+    }
     try {
       const page = await plateLogsApi.listPage({
         skip: request.skip,
@@ -298,17 +301,21 @@ export default function PlateLogsPage() {
         signal: request.signal,
       });
       const normalizedRows = page.items.map(normalizePlateLog);
-      setRows(normalizedRows);
-      setTotalRows(page.total);
+      if (!isDerivedRequest) {
+        setRows(normalizedRows);
+        setTotalRows(page.total);
+      }
       return { rows: normalizedRows, totalRows: page.total, meta: { totalRowsExact: page.totalKnown } };
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") throw error;
       const message = error instanceof Error ? error.message : "خطا در دریافت لاگ‌های پلاک";
-      setLoadError(message);
-      toastError(message, "خطا");
+      if (!isDerivedRequest) {
+        setLoadError(message);
+        toastError(message, "خطا");
+      }
       throw error;
     } finally {
-      if (!request.signal?.aborted) setLoading(false);
+      if (!isDerivedRequest && !request.signal?.aborted) setLoading(false);
     }
   }, []);
 

@@ -182,8 +182,9 @@ export default function CreatePersonPage() {
 
   // Server-paginated personnel list
   const fetchPersonnel = useCallback<AGGridServerSideFetch<Personnel>>(async (request) => {
+    const isDerivedRequest = request.purpose === "derived-cache";
     try {
-      setLoading(true);
+      if (!isDerivedRequest) setLoading(true);
       const response = await authFetch(
         buildUrl(`${URLs.fastapi.personnel}/`, {
           search: request.quickFilter || undefined,
@@ -198,16 +199,20 @@ export default function CreatePersonPage() {
       );
       if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
       const page = normalizeApiPage<Personnel>(response, await response.json());
-      setPersonnel(page.items);
-      setTotalPersonnel(page.total);
+      if (!isDerivedRequest) {
+        setPersonnel(page.items);
+        setTotalPersonnel(page.total);
+      }
       return { rows: page.items, totalRows: page.total, meta: { totalRowsExact: page.totalKnown } };
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") throw error;
-      console.error("Error fetching personnel:", error);
-      toastError("خطا در دریافت لیست افراد", "خطا");
+      if (!isDerivedRequest) {
+        console.error("Error fetching personnel:", error);
+        toastError("خطا در دریافت لیست افراد", "خطا");
+      }
       throw error;
     } finally {
-      if (!request.signal?.aborted) setLoading(false);
+      if (!isDerivedRequest && !request.signal?.aborted) setLoading(false);
     }
   }, []);
 

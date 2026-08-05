@@ -57,7 +57,8 @@ function SectionsPageContent() {
   }, []);
 
   const fetchSections = useCallback<AGGridServerSideFetch<SectionRow>>(async (request) => {
-    setLoading(true);
+    const isDerivedRequest = request.purpose === "derived-cache";
+    if (!isDerivedRequest) setLoading(true);
     try {
       const response = await authFetch(
         buildUrl(`${URLs.fastapi.sections}/`, {
@@ -75,17 +76,21 @@ function SectionsPageContent() {
         ...section,
         building_name: section.building_id ? (buildingNames.get(section.building_id) ?? null) : null,
       }));
-      setSections(rows);
-      setTotalSections(page.total);
+      if (!isDerivedRequest) {
+        setSections(rows);
+        setTotalSections(page.total);
+      }
       return { rows, totalRows: page.total, meta: { totalRowsExact: page.totalKnown } };
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") throw error;
-      setSections([]);
-      setTotalSections(0);
-      toastError(error instanceof Error ? error.message : "خطا در دریافت بخش‌ها", "خطا");
+      if (!isDerivedRequest) {
+        setSections([]);
+        setTotalSections(0);
+        toastError(error instanceof Error ? error.message : "خطا در دریافت بخش‌ها", "خطا");
+      }
       throw error;
     } finally {
-      if (!request.signal?.aborted) setLoading(false);
+      if (!isDerivedRequest && !request.signal?.aborted) setLoading(false);
     }
   }, [buildingFilter]);
 

@@ -1,5 +1,6 @@
 "use client";
-import { memo, useEffect, useMemo, useRef, useState, useCallback } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback } from "react";
+import { createPortal } from "react-dom";
 import { useVideoStream, type VideoStreamMode } from "../hooks/useVideoStream";
 import { useTheme } from "../../providers/ThemeProvider";
 
@@ -24,6 +25,7 @@ interface ContextMenuState {
 function VideoPlayer({ cameraId, title, compact = false, isSpotlight = false, onClick, onRemove, hideHeader = false, streamMode = "ai", routeBase = "/videos" }: VideoPlayerProps) {
   const imgRef = useRef<HTMLImageElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const contextMenuRef = useRef<HTMLDivElement>(null);
   const previousUrlRef = useRef<string | null>(null);
   const [hasReceivedFrame, setHasReceivedFrame] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -108,22 +110,74 @@ function VideoPlayer({ cameraId, title, compact = false, isSpotlight = false, on
     return () => document.removeEventListener("keydown", handleEsc);
   }, []);
 
-  // Right-click handler
+  // Right-click handler. Use a compact initial estimate, then measure the
+  // rendered menu and clamp it precisely inside the viewport.
   const handleContextMenu = useCallback((e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
 
-    // Calculate menu position (keep within viewport)
-    const menuWidth = 240;
-    const menuHeight = 280;
+    const viewportPadding = 12;
+    const estimatedWidth = Math.min(280, window.innerWidth - viewportPadding * 2);
+    const estimatedHeight = Math.min(onRemove ? 420 : 360, window.innerHeight - viewportPadding * 2);
+
     let x = e.clientX;
     let y = e.clientY;
 
-    if (x + menuWidth > window.innerWidth) x = window.innerWidth - menuWidth - 10;
-    if (y + menuHeight > window.innerHeight) y = window.innerHeight - menuHeight - 10;
+    if (x + estimatedWidth + viewportPadding > window.innerWidth) {
+      x = e.clientX - estimatedWidth;
+    }
+    if (y + estimatedHeight + viewportPadding > window.innerHeight) {
+      y = window.innerHeight - estimatedHeight - viewportPadding;
+    }
 
-    setContextMenu({ visible: true, x, y });
-  }, []);
+    setContextMenu({
+      visible: true,
+      x: Math.max(viewportPadding, x),
+      y: Math.max(viewportPadding, y),
+    });
+  }, [onRemove]);
+
+  useLayoutEffect(() => {
+    if (!contextMenu.visible || !contextMenuRef.current) return;
+
+    const viewportPadding = 12;
+    const rect = contextMenuRef.current.getBoundingClientRect();
+    let nextX = contextMenu.x;
+    let nextY = contextMenu.y;
+
+    if (rect.right > window.innerWidth - viewportPadding) {
+      nextX -= rect.right - (window.innerWidth - viewportPadding);
+    }
+    if (rect.bottom > window.innerHeight - viewportPadding) {
+      nextY -= rect.bottom - (window.innerHeight - viewportPadding);
+    }
+    if (rect.left < viewportPadding) {
+      nextX += viewportPadding - rect.left;
+    }
+    if (rect.top < viewportPadding) {
+      nextY += viewportPadding - rect.top;
+    }
+
+    nextX = Math.max(viewportPadding, nextX);
+    nextY = Math.max(viewportPadding, nextY);
+
+    if (nextX !== contextMenu.x || nextY !== contextMenu.y) {
+      setContextMenu((current) => ({ ...current, x: nextX, y: nextY }));
+    }
+  }, [contextMenu.visible, contextMenu.x, contextMenu.y]);
+
+  useEffect(() => {
+    if (!contextMenu.visible) return;
+
+    const closeMenu = () => setContextMenu({ visible: false, x: 0, y: 0 });
+    window.addEventListener("resize", closeMenu);
+    window.addEventListener("scroll", closeMenu, true);
+
+    return () => {
+      window.removeEventListener("resize", closeMenu);
+      window.removeEventListener("scroll", closeMenu, true);
+    };
+  }, [contextMenu.visible]);
 
   // Fullscreen toggle
   const toggleFullscreen = useCallback(() => {
@@ -473,16 +527,26 @@ function VideoPlayer({ cameraId, title, compact = false, isSpotlight = false, on
         `}</style>
       </div>
 
-      {/* Custom Context Menu - Rendered outside container for proper z-index */}
-      {contextMenu.visible && (
+      {/* Render the menu in document.body so transformed video-wall containers
+          cannot clip or offset its fixed positioning. */}
+      {contextMenu.visible && typeof document !== "undefined" &&
+        createPortal(
         <div
+          ref={contextMenuRef}
+          role="menu"
+          aria-label={`گزینه‌های دوربین ${title}`}
           onClick={(e) => e.stopPropagation()}
-          onContextMenu={(e) => e.preventDefault()}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+          }}
           style={{
             position: "fixed",
             top: `${contextMenu.y}px`,
             left: `${contextMenu.x}px`,
-            minWidth: "240px",
+            width: "min(280px, calc(100vw - 24px))",
+            maxWidth: "calc(100vw - 24px)",
+            maxHeight: "calc(100dvh - 24px)",
             background: theme === "dark" ? "rgba(17, 24, 39, 0.98)" : "rgba(255, 255, 255, 0.98)",
             backdropFilter: "blur(20px)",
             WebkitBackdropFilter: "blur(20px)",
@@ -491,6 +555,9 @@ function VideoPlayer({ cameraId, title, compact = false, isSpotlight = false, on
             boxShadow: theme === "dark" ? "0 20px 50px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(var(--accent-rgb), 0.1)" : "0 20px 50px rgba(0, 0, 0, 0.2), 0 0 0 1px rgba(var(--accent-rgb), 0.1)",
             zIndex: 100000,
             overflow: "hidden",
+            display: "flex",
+            flexDirection: "column",
+            boxSizing: "border-box",
             animation: "menuSlideIn 0.15s ease-out",
             direction: "rtl",
           }}
@@ -498,7 +565,8 @@ function VideoPlayer({ cameraId, title, compact = false, isSpotlight = false, on
           {/* Menu Header */}
           <div
             style={{
-              padding: "10px 14px",
+              padding: "11px 13px",
+              flexShrink: 0,
               borderBottom: theme === "dark" ? "1px solid rgba(255, 255, 255, 0.08)" : "1px solid rgba(0, 0, 0, 0.08)",
               background: theme === "dark" ? "linear-gradient(135deg, rgba(var(--accent-rgb), 0.1), transparent)" : "linear-gradient(135deg, rgba(var(--accent-rgb), 0.05), transparent)",
             }}
@@ -507,8 +575,11 @@ function VideoPlayer({ cameraId, title, compact = false, isSpotlight = false, on
               style={{
                 fontSize: "var(--app-font-size-xs)",
                 color: theme === "dark" ? "#94a3b8" : "#64748b",
-                fontWeight: "600",
-                marginBottom: "2px",
+                fontWeight: "700",
+                marginBottom: "4px",
+                overflow: "hidden",
+                whiteSpace: "nowrap",
+                textOverflow: "ellipsis",
               }}
             >
               📹 {title}
@@ -536,7 +607,15 @@ function VideoPlayer({ cameraId, title, compact = false, isSpotlight = false, on
           </div>
 
           {/* Menu Items */}
-          <div style={{ padding: "6px" }}>
+          <div
+            style={{
+              padding: "6px",
+              overflowY: "auto",
+              minHeight: 0,
+              overscrollBehavior: "contain",
+              scrollbarWidth: "thin",
+            }}
+          >
             {menuItems.map((item: MenuItem, idx: number) => {
               if ("divider" in item && item.divider) {
                 return (
@@ -563,6 +642,7 @@ function VideoPlayer({ cameraId, title, compact = false, isSpotlight = false, on
               return (
                 <button
                   key={idx}
+                  role="menuitem"
                   disabled={menuItem.disabled}
                   onClick={(e) => {
                     e.stopPropagation();
@@ -571,7 +651,8 @@ function VideoPlayer({ cameraId, title, compact = false, isSpotlight = false, on
                   }}
                   style={{
                     width: "100%",
-                    padding: "9px 12px",
+                    minHeight: "40px",
+                    padding: "8px 10px",
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "space-between",
@@ -622,7 +703,8 @@ function VideoPlayer({ cameraId, title, compact = false, isSpotlight = false, on
           {/* Footer hint */}
           <div
             style={{
-              padding: "8px 14px",
+              padding: "8px 12px",
+              flexShrink: 0,
               borderTop: theme === "dark" ? "1px solid rgba(255, 255, 255, 0.08)" : "1px solid rgba(0, 0, 0, 0.08)",
               background: theme === "dark" ? "rgba(0, 0, 0, 0.2)" : "rgba(0, 0, 0, 0.02)",
               fontSize: "var(--app-font-size-sm)",
@@ -632,7 +714,8 @@ function VideoPlayer({ cameraId, title, compact = false, isSpotlight = false, on
           >
             💡 دابل کلیک برای تمام صفحه • ESC برای خروج
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   );

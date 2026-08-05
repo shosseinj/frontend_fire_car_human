@@ -86,27 +86,38 @@ const ReportsTab = memo(({ embedded = true }: ReportsTabProps) => {
 
   const fetchRows = useCallback<AGGridServerSideFetch<ReportData>>(
     async (request) => {
-      setIsLoading(true);
-      setError("");
+      const isDerivedRequest = request.purpose === "derived-cache";
+      if (!isDerivedRequest) {
+        setIsLoading(true);
+        setError("");
+      }
       try {
         const page = await loadCheckInReportsPage(appliedFilters, {
           skip: request.skip,
           limit: request.limit,
           signal: request.signal,
           search: request.quickFilter,
+          // Derived-cache reads are used only for AG Grid filtering/grouping.
+          // Omitting thumbnails keeps those background requests small and
+          // prevents the filter popup from waiting on large image payloads.
+          includeThumbnails: !isDerivedRequest,
         });
-        setReportsData(page.rows);
-        setTotalReports(page.total);
+        if (!isDerivedRequest) {
+          setReportsData(page.rows);
+          setTotalReports(page.total);
+        }
         return { rows: page.rows, totalRows: page.total, meta: { totalRowsExact: page.totalKnown } };
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") throw err;
         console.error("Fetch error:", err);
         const message = err instanceof Error ? err.message : "خطا در دریافت اطلاعات";
-        toastError(message, "خطا");
-        setError(message);
+        if (!isDerivedRequest) {
+          toastError(message, "خطا");
+          setError(message);
+        }
         throw err;
       } finally {
-        if (!request.signal?.aborted) setIsLoading(false);
+        if (!isDerivedRequest && !request.signal?.aborted) setIsLoading(false);
       }
     },
     [appliedFilters],
@@ -671,6 +682,8 @@ const ReportsTab = memo(({ embedded = true }: ReportsTabProps) => {
             pageSize: 20,
             minPageSize: 1,
             maxPageSize: 100,
+            setFilterValuesMode: "loaded",
+            gridOperationsMode: "loaded",
             abortPreviousRequests: true,
           }}
           serverSideRefreshKey={serverSideRefreshKey}

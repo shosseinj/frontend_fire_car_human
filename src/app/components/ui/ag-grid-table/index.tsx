@@ -28,7 +28,6 @@ import {
   BarChart3,
   TrendingUp,
   Zap,
-  GripVertical,
   Table2,
   X,
   AlertTriangle,
@@ -65,6 +64,14 @@ import {
   scheduleAutoFitGridColumns,
 } from "./utils";
 import { getBrowserStorage, useDebouncedValue } from "./hooks";
+import {
+  applyAGGridFilterModel,
+  applyAGGridServerSideRequestLocally,
+  fetchAllServerSideRows,
+  getUniqueColumnFilterValues,
+  normalizePersianFilterText,
+  type AGGridFilterColumnDescriptor,
+} from "./filtering";
 import { AGGridErrorBoundary } from "./ErrorBoundary";
 import {
   compareDateTimeValues,
@@ -275,6 +282,7 @@ import {
   evaluateAGGridLargeDataReadiness,
   formatLargeDataReadinessIssues,
   type AGGridLargeDataReadinessIssue,
+  type AGGridServerSideRequest,
 } from "./serverSideData";
 
 import {
@@ -670,6 +678,37 @@ function MasterDetailExpandCellRenderer<T extends Record<string, unknown>>({
   );
 }
 
+function getSetFilterSelectedValues(model: unknown): unknown[] {
+  if (!model || typeof model !== "object" || Array.isArray(model)) return [];
+  const record = model as Record<string, unknown>;
+  return Array.isArray(record.values) ? record.values : [];
+}
+
+function areEquivalentSetFilterValues(left: unknown, right: unknown): boolean {
+  const leftBlank = left === null || left === undefined || left === "";
+  const rightBlank = right === null || right === undefined || right === "";
+  if (leftBlank || rightBlank) return leftBlank && rightBlank;
+  if (Object.is(left, right)) return true;
+  return normalizePersianFilterText(left) === normalizePersianFilterText(right);
+}
+
+function preserveSelectedSetFilterValues(
+  availableValues: readonly unknown[],
+  selectedValues: readonly unknown[],
+): unknown[] {
+  const merged = Array.from(availableValues);
+  selectedValues.forEach((selectedValue) => {
+    if (
+      !merged.some((availableValue) =>
+        areEquivalentSetFilterValues(availableValue, selectedValue),
+      )
+    ) {
+      merged.push(selectedValue);
+    }
+  });
+  return merged;
+}
+
 function createDetailColumnDefs<TDetail extends Record<string, any>>(
   columns: AGGridColumn<TDetail>[],
   isFa: boolean,
@@ -680,6 +719,16 @@ function createDetailColumnDefs<TDetail extends Record<string, any>>(
       column.fieldType === "date" ||
       column.fieldType === "jalaliDate" ||
       column.isDateField;
+    const isNumber = column.fieldType === "number";
+    const explicitFilterType =
+      typeof column.filter === "string" && column.filter !== "jalaliDate"
+        ? column.filter
+        : undefined;
+    const useSetFilter =
+      column.filter !== false &&
+      !isDate &&
+      !isNumber &&
+      (!explicitFilterType || explicitFilterType === "agSetColumnFilter");
 
     const valueFormatter = column.cellRenderer
       ? undefined
@@ -722,7 +771,16 @@ function createDetailColumnDefs<TDetail extends Record<string, any>>(
       sortable: column.sortable !== false,
       comparator: isDate ? compareDateTimeValues : undefined,
       resizable: column.resizable !== false,
-      filter: column.filter === false ? false : column.filter || true,
+      filter:
+        column.filter === false
+          ? false
+          : explicitFilterType
+            ? explicitFilterType
+            : isNumber
+              ? "agNumberColumnFilter"
+              : useSetFilter
+                ? "agSetColumnFilter"
+                : true,
       editable: column.editable ?? false,
       pinned: column.pinned,
       hide: column.hide,
@@ -738,7 +796,66 @@ function createDetailColumnDefs<TDetail extends Record<string, any>>(
       tooltipValueGetter: column.tooltipValueGetter,
       wrapText: column.wrapText,
       autoHeight: column.autoHeight,
-      filterParams: column.filterParams,
+      filterParams: {
+        buttons: ["clear", "reset", "apply"],
+        closeOnApply: true,
+        debounceMs: 300,
+        ...(useSetFilter
+          ? {
+              values: (params: any) => {
+                const rows: TDetail[] = [];
+                const collectRow = (node: { data?: TDetail }) => {
+                  if (node?.data) rows.push(node.data);
+                };
+                if (typeof params.api?.forEachLeafNode === "function") {
+                  params.api.forEachLeafNode(collectRow);
+                } else {
+                  params.api?.forEachNode?.(collectRow);
+                }
+                params.success(
+                  getUniqueColumnFilterValues(
+                    rows,
+                    column,
+                    isFa ? "fa-IR" : "en-US",
+                  ),
+                );
+              },
+              refreshValuesOnOpen: true,
+              suppressClearModelOnRefreshValues: true,
+              suppressMiniFilter: false,
+              selectAllOnMiniFilter: true,
+              caseSensitive: false,
+              textFormatter: normalizePersianFilterText,
+              valueFormatter: (params: any) => {
+                if (
+                  params.value === null ||
+                  params.value === undefined ||
+                  params.value === ""
+                ) {
+                  return isFa ? "(خالی)" : "(Blanks)";
+                }
+                if (typeof params.value === "boolean") {
+                  return isFa
+                    ? params.value
+                      ? "بله"
+                      : "خیر"
+                    : params.value
+                      ? "Yes"
+                      : "No";
+                }
+                if (valueFormatter) {
+                  try {
+                    return valueFormatter(params as ValueFormatterParams<TDetail>);
+                  } catch {
+                    return String(params.value);
+                  }
+                }
+                return String(params.value);
+              },
+            }
+          : {}),
+        ...column.filterParams,
+      },
       suppressHeaderMenuButton: false,
     } satisfies ColDef<TDetail>;
   });
@@ -831,6 +948,9 @@ export default function AGGridTable<
   onRuntimeWarnings,
   showRuntimeWarnings = false,
   autoResizeOnContainer = true,
+  preventFilterOpenScrollJump = false,
+  popupParent,
+  popupClassName,
   resizeDebounceMs = 120,
   rowModelType = "clientSide",
   serverSideDatasource,
@@ -879,6 +999,10 @@ export default function AGGridTable<
   const rootRef = useRef<HTMLDivElement>(null);
   const gridContainerRef = useRef<HTMLDivElement>(null);
   const lastObservedContainerWidthRef = useRef(0);
+  const filterOpenScrollSnapshotRef = useRef<{
+    windowX: number;
+    windowY: number;
+  } | null>(null);
   const savedViewsImportInputRef = useRef<HTMLInputElement>(null);
   const columnSearchInputRef = useRef<HTMLInputElement>(null);
   const fallbackRowIdMapRef = useRef<WeakMap<object, string>>(new WeakMap());
@@ -1003,6 +1127,13 @@ export default function AGGridTable<
   const effectiveCacheBlockSize = isServerSideMode
     ? serverSidePageSize
     : configuredServerSidePageSize;
+  const serverSideLoadedRowsRef = useRef<Map<number, T>>(new Map());
+  const serverSideTotalRowsRef = useRef<number | undefined>(undefined);
+  const serverSideCompleteRowsRef = useRef<T[] | null>(null);
+  const serverSideCompleteRowsPromiseRef = useRef<Promise<T[]> | null>(null);
+  const serverSideDerivedAbortControllerRef = useRef<AbortController | null>(null);
+  const dataRef = useRef<T[]>(data);
+  dataRef.current = data;
   const serverSideOptionsRef = useRef(serverSideOptions);
   useEffect(() => {
     serverSideOptionsRef.current = serverSideOptions;
@@ -1904,11 +2035,366 @@ export default function AGGridTable<
     gridApi,
   ]);
 
+  const filterColumnDescriptors = useMemo<
+    AGGridFilterColumnDescriptor<T>[]
+  >(
+    () =>
+      columns.map((column, index) => ({
+        field: String(column.field),
+        colId: resolveStableColumnId(columns, column, index),
+        column,
+      })),
+    [columns],
+  );
+  const filterColumnDescriptorsRef = useRef(filterColumnDescriptors);
+  filterColumnDescriptorsRef.current = filterColumnDescriptors;
+
+  const clearServerSideDerivedCache = useCallback(() => {
+    serverSideDerivedAbortControllerRef.current?.abort();
+    serverSideDerivedAbortControllerRef.current = null;
+    serverSideCompleteRowsPromiseRef.current = null;
+    serverSideCompleteRowsRef.current = null;
+    serverSideLoadedRowsRef.current.clear();
+    serverSideTotalRowsRef.current = undefined;
+  }, []);
+
+  useEffect(() => {
+    clearServerSideDerivedCache();
+    return () => {
+      serverSideDerivedAbortControllerRef.current?.abort();
+    };
+  }, [
+    clearServerSideDerivedCache,
+    debouncedQuickFilter,
+    serverSideFetch,
+    serverSideRefreshKey,
+  ]);
+
+  const cacheServerSideRows = useCallback(
+    (
+      request: AGGridServerSideRequest,
+      rows: readonly T[],
+      totalRows?: number,
+      totalRowsExact = false,
+    ) => {
+      const isPlainRootRequest =
+        request.purpose !== "derived-cache" &&
+        Object.keys(request.filterModel ?? {}).length === 0 &&
+        (request.sortModel?.length ?? 0) === 0 &&
+        (request.rowGroupCols?.length ?? 0) === 0 &&
+        (request.groupKeys?.length ?? 0) === 0;
+      if (!isPlainRootRequest) return;
+
+      const cache = serverSideLoadedRowsRef.current;
+      rows.forEach((row, index) => {
+        cache.set(request.skip + index, row);
+      });
+
+      if (totalRowsExact && Number.isFinite(totalRows) && Number(totalRows) >= 0) {
+        serverSideTotalRowsRef.current = Math.trunc(Number(totalRows));
+        const expectedCount = serverSideTotalRowsRef.current;
+        if (cache.size >= expectedCount) {
+          const completeRows: T[] = [];
+          for (let index = 0; index < expectedCount; index += 1) {
+            const row = cache.get(index);
+            if (!row) return;
+            completeRows.push(row);
+          }
+          serverSideCompleteRowsRef.current = completeRows;
+        }
+      }
+    },
+    [],
+  );
+
+  const getCachedServerSideRows = useCallback((): T[] => {
+    return Array.from(serverSideLoadedRowsRef.current.entries())
+      .sort(([leftIndex], [rightIndex]) => leftIndex - rightIndex)
+      .map(([, row]) => row);
+  }, []);
+
+  const ensureCompleteServerSideRows = useCallback(async (): Promise<T[]> => {
+    if (!isServerSideMode || !serverSideFetch) {
+      return Array.from(dataRef.current);
+    }
+    if (serverSideCompleteRowsRef.current) {
+      return serverSideCompleteRowsRef.current;
+    }
+    if (serverSideCompleteRowsPromiseRef.current) {
+      return serverSideCompleteRowsPromiseRef.current;
+    }
+
+    const controller = new AbortController();
+    serverSideDerivedAbortControllerRef.current?.abort();
+    serverSideDerivedAbortControllerRef.current = controller;
+
+    const currentServerSideOptions = serverSideOptionsRef.current;
+    const derivedPageSize = Math.min(
+      currentServerSideOptions?.maxPageSize ?? serverSideMaxPageSize ?? 1000,
+      Math.max(
+        currentServerSideOptions?.minPageSize ?? 1,
+        currentServerSideOptions?.derivedPageSize ??
+          currentServerSideOptions?.maxPageSize ??
+          serverSideMaxPageSize ??
+          1000,
+      ),
+    );
+
+    const cache = serverSideLoadedRowsRef.current;
+    const knownTotal = serverSideTotalRowsRef.current;
+    let firstMissingIndex = 0;
+    if (currentServerSideOptions?.derivedStartFromZero !== true) {
+      while (cache.has(firstMissingIndex)) firstMissingIndex += 1;
+    }
+
+    const promise = fetchAllServerSideRows(serverSideFetch, {
+      pageSize: derivedPageSize,
+      startRow: firstMissingIndex,
+      quickFilter: debouncedQuickFilter,
+      getExtraRequestContext: () =>
+        serverSideOptionsRef.current?.getExtraRequestContext?.() ?? {},
+      signal: controller.signal,
+    })
+      .then((fetchedRows) => {
+        if (controller.signal.aborted) {
+          throw new DOMException("Aborted", "AbortError");
+        }
+
+        fetchedRows.forEach((row, index) => {
+          const cacheIndex = firstMissingIndex + index;
+          // Keep the already rendered page when it contains richer payloads
+          // (for example thumbnails). Derived-cache rows can intentionally be
+          // lightweight and should only fill gaps in the SSRM cache.
+          if (!cache.has(cacheIndex)) cache.set(cacheIndex, row);
+        });
+        const resolvedTotal = knownTotal ?? firstMissingIndex + fetchedRows.length;
+        const completeRows: T[] = [];
+        for (let index = 0; index < resolvedTotal; index += 1) {
+          const row = cache.get(index);
+          if (!row) {
+            // The normal SSRM cache can contain non-contiguous pages. Fall back
+            // to a complete read from zero only when a real gap remains.
+            return fetchAllServerSideRows(serverSideFetch, {
+              pageSize: derivedPageSize,
+              startRow: 0,
+              quickFilter: debouncedQuickFilter,
+              getExtraRequestContext: () =>
+                serverSideOptionsRef.current?.getExtraRequestContext?.() ?? {},
+              signal: controller.signal,
+            }).then((rows) => {
+              const previouslyLoadedRows = new Map(
+                serverSideLoadedRowsRef.current,
+              );
+              serverSideLoadedRowsRef.current.clear();
+              const mergedRows = rows.map((item, rowIndex) => {
+                const loadedRow = previouslyLoadedRows.get(rowIndex);
+                const resolvedRow = loadedRow ?? item;
+                serverSideLoadedRowsRef.current.set(rowIndex, resolvedRow);
+                return resolvedRow;
+              });
+              serverSideCompleteRowsRef.current = mergedRows;
+              serverSideTotalRowsRef.current = mergedRows.length;
+              return mergedRows;
+            });
+          }
+          completeRows.push(row);
+        }
+
+        serverSideCompleteRowsRef.current = completeRows;
+        serverSideTotalRowsRef.current = completeRows.length;
+        return completeRows;
+      })
+      .finally(() => {
+        if (serverSideCompleteRowsPromiseRef.current === promise) {
+          serverSideCompleteRowsPromiseRef.current = null;
+        }
+        if (serverSideDerivedAbortControllerRef.current === controller) {
+          serverSideDerivedAbortControllerRef.current = null;
+        }
+      });
+
+    serverSideCompleteRowsPromiseRef.current = promise;
+    return promise;
+  }, [
+    debouncedQuickFilter,
+    isServerSideMode,
+    serverSideFetch,
+    serverSideMaxPageSize,
+  ]);
+
+  const serverSideFetchWithGridOperations = useCallback(
+    async (request: AGGridServerSideRequest) => {
+      if (!serverSideFetch) return { rows: [], totalRows: 0 };
+
+      const hasFilter = Object.keys(request.filterModel ?? {}).length > 0;
+      const hasSort = (request.sortModel?.length ?? 0) > 0;
+      const hasGrouping =
+        (request.rowGroupCols?.length ?? 0) > 0 ||
+        (request.groupKeys?.length ?? 0) > 0;
+      const requiresGridOperations = hasFilter || hasSort || hasGrouping;
+
+      if (!requiresGridOperations) {
+        return serverSideFetch(request);
+      }
+
+      const operationsMode =
+        serverSideOptionsRef.current?.gridOperationsMode ?? "complete";
+      if (operationsMode === "backend") {
+        return serverSideFetch(request);
+      }
+
+      const sourceRows =
+        operationsMode === "loaded"
+          ? (() => {
+              const cachedRows = getCachedServerSideRows();
+              return cachedRows.length > 0
+                ? cachedRows
+                : Array.from(dataRef.current);
+            })()
+          : await ensureCompleteServerSideRows();
+
+      const result = applyAGGridServerSideRequestLocally(
+        sourceRows,
+        request,
+        filterColumnDescriptorsRef.current,
+      );
+
+      return {
+        rows: result.rows as T[],
+        totalRows: result.totalRows,
+        meta: {
+          totalRowsExact: true,
+          gridOperationsAppliedLocally: true,
+          gridOperationsMode: operationsMode,
+          filterAppliedLocally: hasFilter,
+          groupingAppliedLocally: hasGrouping,
+          sortingAppliedLocally: hasSort,
+        },
+      };
+    },
+    [
+      ensureCompleteServerSideRows,
+      getCachedServerSideRows,
+      serverSideFetch,
+    ],
+  );
+
+  const resolveSetFilterValues = useCallback(
+    async (
+      column: AGGridColumn<T>,
+      colId: string,
+      params: {
+        api?: {
+          getFilterModel?: () => Record<string, unknown>;
+          forEachLeafNode?: (callback: (node: { data?: T }) => void) => void;
+          forEachNode?: (callback: (node: { data?: T }) => void) => void;
+        };
+        success: (values: unknown[]) => void;
+      },
+    ) => {
+      try {
+        let sourceRows: T[];
+        if (isServerSideMode) {
+          sourceRows =
+            serverSideOptionsRef.current?.setFilterValuesMode === "loaded"
+              ? getCachedServerSideRows()
+              : await ensureCompleteServerSideRows();
+          if (sourceRows.length === 0) {
+            sourceRows = Array.from(dataRef.current);
+          }
+        } else {
+          sourceRows = Array.from(dataRef.current);
+        }
+
+        if (sourceRows.length === 0) {
+          const loadedRows: T[] = [];
+          const collectLoadedRow = (node: { data?: T }) => {
+            if (node?.data) loadedRows.push(node.data);
+          };
+          if (typeof params.api?.forEachLeafNode === "function") {
+            params.api.forEachLeafNode(collectLoadedRow);
+          } else if (typeof params.api?.forEachNode === "function") {
+            params.api.forEachNode(collectLoadedRow);
+          }
+          sourceRows = loadedRows;
+        }
+
+        const currentFilterModel = {
+          ...(params.api?.getFilterModel?.() ?? {}),
+        };
+        const field = String(column.field);
+        const currentColumnModel =
+          currentFilterModel[colId] ?? currentFilterModel[field];
+        delete currentFilterModel[colId];
+        delete currentFilterModel[field];
+
+        const rowsMatchingOtherFilters = applyAGGridFilterModel(
+          sourceRows,
+          currentFilterModel,
+          filterColumnDescriptorsRef.current,
+        );
+
+        // Faceted filtering: every column lists values allowed by the other
+        // active column filters. When those filters currently yield zero rows,
+        // retain the source values so the remaining filter menus do not become
+        // empty/reset and the user can recover without clearing every filter.
+        const rowsForAvailableValues =
+          rowsMatchingOtherFilters.length > 0 ||
+          Object.keys(currentFilterModel).length === 0
+            ? rowsMatchingOtherFilters
+            : sourceRows;
+        const availableValues = getUniqueColumnFilterValues(
+          rowsForAvailableValues,
+          column,
+          isFa ? "fa-IR" : "en-US",
+        );
+        const selectedValues = getSetFilterSelectedValues(currentColumnModel);
+
+        params.success(
+          preserveSelectedSetFilterValues(availableValues, selectedValues),
+        );
+      } catch (error) {
+        const fallbackRows = getCachedServerSideRows();
+        const loadedRows: T[] = [];
+        const collectLoadedRow = (node: { data?: T }) => {
+          if (node?.data) loadedRows.push(node.data);
+        };
+        if (fallbackRows.length === 0) {
+          if (typeof params.api?.forEachLeafNode === "function") {
+            params.api.forEachLeafNode(collectLoadedRow);
+          } else if (typeof params.api?.forEachNode === "function") {
+            params.api.forEachNode(collectLoadedRow);
+          }
+        }
+        const availableRows = fallbackRows.length > 0 ? fallbackRows : loadedRows;
+        if (!(error instanceof DOMException && error.name === "AbortError")) {
+          console.error(
+            "[AGGridTable] Failed to resolve complete filter values; using loaded rows:",
+            error,
+          );
+        }
+        params.success(
+          getUniqueColumnFilterValues(
+            availableRows,
+            column,
+            isFa ? "fa-IR" : "en-US",
+          ),
+        );
+      }
+    },
+    [
+      ensureCompleteServerSideRows,
+      getCachedServerSideRows,
+      isFa,
+      isServerSideMode,
+    ],
+  );
+
   const resolvedServerSideDatasource = useMemo(() => {
     if (!isServerSideMode) return undefined;
     if (serverSideDatasource) return serverSideDatasource;
     if (!serverSideFetch) return undefined;
-    return createAGGridServerSideDatasource<T>(serverSideFetch, {
+    return createAGGridServerSideDatasource<T>(serverSideFetchWithGridOperations, {
       pageSize: effectiveCacheBlockSize,
       minPageSize: serverSideMinPageSize,
       maxPageSize: serverSideMaxPageSize,
@@ -1927,11 +2413,18 @@ export default function AGGridTable<
             pageSize: request.pageSize,
             sortCount: request.sortModel.length,
             filterCount: Object.keys(request.filterModel).length,
+            groupLevel: request.groupKeys?.length ?? 0,
           },
           { severity: "debug" },
         );
       },
       onResponse: (request, response) => {
+        cacheServerSideRows(
+          request,
+          response.rows,
+          response.totalRows,
+          response.meta?.totalRowsExact === true,
+        );
         serverSideOptionsRef.current?.onResponse?.(request, response);
         emitTelemetryRef.current(
           "grid.server_side.responded" as any,
@@ -1956,12 +2449,14 @@ export default function AGGridTable<
       },
     });
   }, [
+    cacheServerSideRows,
     debouncedQuickFilter,
     effectiveCacheBlockSize,
     isServerSideMode,
     serverSideAbortPreviousRequests,
     serverSideDatasource,
     serverSideFetch,
+    serverSideFetchWithGridOperations,
     serverSideMaxPageSize,
     serverSideMinPageSize,
   ]);
@@ -2257,6 +2752,30 @@ export default function AGGridTable<
 
   const masterDetailEnabled = Boolean(masterDetail?.enabled ?? masterDetail);
 
+  // Keep column definitions stable while server-side pages replace `data`.
+  // A later empty/null page must not downgrade an already discovered number,
+  // boolean or date column back to a text filter.
+  const inferredColumnFieldTypeCacheRef = useRef<Map<string, string>>(new Map());
+  const inferredColumnFieldTypes = columns.map((column, index) => {
+    const columnId = resolveStableColumnId(columns, column, index);
+    const nextType = getColumnFieldType(column, data);
+    const cachedType = inferredColumnFieldTypeCacheRef.current.get(columnId);
+    const shouldReplaceCachedType =
+      !cachedType ||
+      Boolean(column.fieldType) ||
+      (cachedType === "text" && nextType !== "text");
+
+    if (shouldReplaceCachedType) {
+      inferredColumnFieldTypeCacheRef.current.set(columnId, nextType);
+      return nextType;
+    }
+
+    return cachedType;
+  });
+  const inferredColumnFieldTypesRef = useRef(inferredColumnFieldTypes);
+  inferredColumnFieldTypesRef.current = inferredColumnFieldTypes;
+  const inferredColumnFieldTypeSignature = inferredColumnFieldTypes.join("|");
+
   // ============================================================
   // columnDefs
   // ============================================================
@@ -2337,12 +2856,22 @@ export default function AGGridTable<
         if (isActive) classes.push("ag-column-search-active-header");
         return classes.join(" ");
       };
-      const fieldType = getColumnFieldType(col, data);
+      const fieldType =
+        inferredColumnFieldTypesRef.current[columnIndex] ??
+        getColumnFieldType(col, []);
       const isDate = fieldType === "date" || fieldType === "jalaliDate";
       const isString = fieldType === "text" || fieldType === "enum";
+      const isBoolean = fieldType === "boolean";
+      const explicitFilterType =
+        typeof col.filter === "string" && col.filter !== "jalaliDate"
+          ? col.filter
+          : undefined;
       const useSetFilter =
-        col.filter === "agSetColumnFilter" ||
-        (isString && col.filter !== false);
+        !isActionColumn &&
+        (explicitFilterType === "agSetColumnFilter" ||
+          (!explicitFilterType &&
+            (isString || isBoolean) &&
+            col.filter !== false));
       const isNumeric = fieldType === "number";
       const headerLength = String(col.headerName ?? col.field ?? "").length;
       const effectiveGridWidth = Math.min(
@@ -2465,13 +2994,18 @@ export default function AGGridTable<
         suppressSizeToFit: Boolean(
           isActionColumn || (col as any).suppressSizeToFit,
         ),
-        filter: isDate
-          ? JalaliFilter
-          : useSetFilter
-            ? "agSetColumnFilter"
-            : col.filter !== false
-              ? col.filter || true
-              : false,
+        filter:
+          isActionColumn || col.filter === false
+            ? false
+            : isDate
+              ? JalaliFilter
+              : explicitFilterType
+                ? explicitFilterType
+                : useSetFilter
+                  ? "agSetColumnFilter"
+                  : isNumeric
+                    ? "agNumberColumnFilter"
+                    : true,
         floatingFilter: false,
         enableRowGroup:
           !isActionColumn && col.enableRowGroup !== false && withGrouping,
@@ -2514,11 +3048,51 @@ export default function AGGridTable<
             columnSearchActiveFieldRef.current === stableColId,
         },
         filterParams: {
-          buttons: ["reset", "apply"],
+          buttons: ["clear", "reset", "apply"],
           closeOnApply: true,
           debounceMs: 300,
           ...(useSetFilter
-            ? { suppressMiniFilter: false, selectAllOnMiniFilter: true }
+            ? {
+                ...(isServerSideMode
+                  ? {
+                      values: (params: any) => {
+                        void resolveSetFilterValues(col, stableColId, params);
+                      },
+                      refreshValuesOnOpen: true,
+                      suppressClearModelOnRefreshValues: true,
+                    }
+                  : {}),
+                suppressMiniFilter: false,
+                selectAllOnMiniFilter: true,
+                caseSensitive: false,
+                textFormatter: normalizePersianFilterText,
+                valueFormatter: (params: any) => {
+                  if (
+                    params.value === null ||
+                    params.value === undefined ||
+                    params.value === ""
+                  ) {
+                    return isFa ? "(خالی)" : "(Blanks)";
+                  }
+                  if (typeof params.value === "boolean") {
+                    return isFa
+                      ? params.value
+                        ? "بله"
+                        : "خیر"
+                      : params.value
+                        ? "Yes"
+                        : "No";
+                  }
+                  if (valueFormatter) {
+                    try {
+                      return valueFormatter(params as ValueFormatterParams);
+                    } catch {
+                      return String(params.value);
+                    }
+                  }
+                  return String(params.value);
+                },
+              }
             : {}),
           ...col.filterParams,
         },
@@ -2580,10 +3154,12 @@ export default function AGGridTable<
     selectionEnabled,
     withGrouping,
     JalaliFilter,
-    data,
+    inferredColumnFieldTypeSignature,
     isFa,
+    isServerSideMode,
     tableViewport.width,
     viewportWidth,
+    resolveSetFilterValues,
   ]);
 
   const initialColumnSignature = useMemo(
@@ -2702,7 +3278,7 @@ export default function AGGridTable<
         textAlign: "center",
       },
       filterParams: {
-        buttons: ["reset", "apply"],
+        buttons: ["clear", "reset", "apply"],
         closeOnApply: true,
         debounceMs: 300,
       },
@@ -2838,6 +3414,64 @@ export default function AGGridTable<
       return String(value);
     },
     [isFa],
+  );
+
+  const captureFilterOpenScrollPosition = useCallback(
+    (event: React.PointerEvent<HTMLDivElement>) => {
+      if (!preventFilterOpenScrollJump || typeof window === "undefined") return;
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (
+        !target.closest(
+          ".ag-header-cell-menu-button, .ag-header-cell-filter-button, .ag-icon-filter, .ag-filter-icon",
+        )
+      )
+        return;
+
+      filterOpenScrollSnapshotRef.current = {
+        windowX: window.scrollX,
+        windowY: window.scrollY,
+      };
+    },
+    [preventFilterOpenScrollJump],
+  );
+
+  const restoreFilterOpenScrollPosition = useCallback(() => {
+    if (!preventFilterOpenScrollJump || typeof window === "undefined") return;
+    const snapshot = filterOpenScrollSnapshotRef.current;
+    if (!snapshot) return;
+    filterOpenScrollSnapshotRef.current = null;
+
+    const restore = () => {
+      window.scrollTo({
+        left: snapshot.windowX,
+        top: snapshot.windowY,
+        behavior: "instant",
+      });
+    };
+
+    // AG Grid focuses the mini-filter after attaching the popup. Restore once
+    // immediately after attachment and once after the browser focus/paint pass.
+    scheduleAGGridAnimationFrame(() => {
+      restore();
+      window.setTimeout(restore, 0);
+    });
+  }, [preventFilterOpenScrollJump]);
+
+  const postProcessGridPopup = useCallback(
+    (params: { ePopup?: HTMLElement; type?: string }) => {
+      const popup = params?.ePopup;
+      if (!popup || !popupClassName) return;
+      const popupType = String(params.type ?? "").toLowerCase();
+      const isFilterPopup =
+        popupType.includes("filter") || Boolean(popup.querySelector(".ag-filter"));
+      if (!isFilterPopup) return;
+      popupClassName
+        .split(/\s+/)
+        .filter(Boolean)
+        .forEach((className) => popup.classList.add(className));
+    },
+    [popupClassName],
   );
 
   const fitVisibleColumns = useCallback(
@@ -3378,6 +4012,8 @@ export default function AGGridTable<
 
   const getRowId = useCallback(
     (params: any) => {
+      const compatibilityGroupId = params.data?.__agGridGroupId;
+      if (compatibilityGroupId) return String(compatibilityGroupId);
       if (getRowIdProp && params.data)
         return String(getRowIdProp(params.data, params.node?.rowIndex));
       const id = params.data?.id;
@@ -3397,6 +4033,11 @@ export default function AGGridTable<
     },
     [getRowIdProp],
   );
+
+  const getServerSideChildCount = useCallback((row: any) => {
+    const count = Number(row?.__agGridChildCount);
+    return Number.isFinite(count) && count >= 0 ? Math.trunc(count) : undefined;
+  }, []);
 
   const saveColumnState = useCallback(
     (silent = false) => {
@@ -4944,6 +5585,7 @@ export default function AGGridTable<
   return (
     <div
       ref={rootRef}
+      onPointerDownCapture={captureFilterOpenScrollPosition}
       dir={isFa ? "rtl" : "ltr"}
       className={`ag-grid-table-root ${isFa ? "ag-grid-table-root-fa" : "ag-grid-table-root-en"} flex flex-col h-full ${className}`}
       style={designStyleVariables}
@@ -6002,47 +6644,6 @@ export default function AGGridTable<
         </div>
       )}
 
-      {/* Grouping Info */}
-      {withGrouping && (
-        <div
-          className="rounded-xl p-3 border border-dashed shrink-0"
-          style={{
-            backgroundColor: "var(--hover-bg)",
-            borderColor: "var(--card-border)",
-          }}
-        >
-          <div
-            className="flex items-center justify-between text-xs"
-            style={{ color: "var(--text-secondary)" }}
-          >
-            <div className="flex items-center gap-2">
-              <GripVertical className="w-4 h-4" />
-              <span>
-                {isFa
-                  ? "برای گروه‌بندی: هدر ستون را به نوار بالای جدول بکشید"
-                  : "Drag column header to row-group panel to group"}
-              </span>
-            </div>
-            {groupColumns.length > 0 && (
-              <button
-                onClick={clearGrouping}
-                className="flex items-center gap-1 transition-colors"
-                style={{ color: "var(--danger)" }}
-                onMouseEnter={(e) =>
-                  (e.currentTarget.style.color = "var(--danger)")
-                }
-                onMouseLeave={(e) =>
-                  (e.currentTarget.style.color = "var(--danger)")
-                }
-              >
-                <X className="w-3 h-3" />
-                {isFa ? "پاک کردن گروه‌بندی" : "Clear grouping"}
-              </button>
-            )}
-          </div>
-        </div>
-      )}
-
       {/* Grid */}
       <div
         ref={gridContainerRef}
@@ -6153,7 +6754,7 @@ export default function AGGridTable<
               pivotMode={isPivotMode}
               groupDefaultExpanded={0}
               groupDisplayType="singleColumn"
-              groupTotalRow="bottom"
+              paginateChildRows={false}
               onColumnMoved={(event: any) => {
                 if (event && event.finished === false) return;
                 syncGroupColumns();
@@ -6207,6 +6808,13 @@ export default function AGGridTable<
               onSortChanged={() => {
                 persistColumnStateIfNeeded();
               }}
+              popupParent={popupParent ?? undefined}
+              postProcessPopup={popupClassName ? postProcessGridPopup : undefined}
+              onFilterOpened={
+                preventFilterOpenScrollJump
+                  ? restoreFilterOpenScrollPosition
+                  : undefined
+              }
               onFilterChanged={() => {
                 persistColumnStateIfNeeded();
               }}
@@ -6236,6 +6844,7 @@ export default function AGGridTable<
               copyHeadersToClipboard
               suppressClipboardApi={false}
               getRowId={getRowId}
+              getChildCount={isServerSideMode ? getServerSideChildCount : undefined}
               aggFuncs={{ avgRounded: avgRoundedAggFunc }}
             />
           </AGGridErrorBoundary>

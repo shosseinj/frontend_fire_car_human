@@ -185,6 +185,7 @@ export default function HolidaysPage() {
   const [selectedDate, setSelectedDate] = useState(todayDate);
   const [holidays, setHolidays] = useState<Holiday[]>([]);
   const [loading, setLoading] = useState(true);
+  const [gridPopupParent, setGridPopupParent] = useState<HTMLElement | null>(null);
   const [filterType, setFilterType] = useState<HolidayType | "all">("all");
   const [showInactive, setShowInactive] = useState(false);
   const [managementMonth, setManagementMonth] = useState<"all" | string>("all");
@@ -193,6 +194,10 @@ export default function HolidaysPage() {
   const [form, setForm] = useState<HolidayFormState>(emptyForm());
   const [saving, setSaving] = useState(false);
   const [importModalOpen, setImportModalOpen] = useState(false);
+
+  useEffect(() => {
+    setGridPopupParent(document.body);
+  }, []);
 
   const fetchHolidays = useCallback(async () => {
     setLoading(true);
@@ -726,6 +731,10 @@ export default function HolidaysPage() {
                 withPivot={false}
                 showLayoutControls={false}
                 withSavedViews={false}
+                autoResizeOnContainer={false}
+                preventFilterOpenScrollJump
+                popupParent={gridPopupParent}
+                popupClassName={`ag-theme-alpine-custom holidays-grid-filter-popup ${isDark ? "holidays-grid-filter-popup-dark" : "holidays-grid-filter-popup-light"}`}
                 rowHeight={46}
                 headerHeight={38}
                 className="w-full flex-1 min-h-0"

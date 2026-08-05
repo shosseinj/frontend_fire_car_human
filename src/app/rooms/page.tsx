@@ -80,7 +80,8 @@ export default function RoomsPage() {
   }, []);
 
   const fetchData = useCallback<AGGridServerSideFetch<RoomRow>>(async (request) => {
-    setLoading(true);
+    const isDerivedRequest = request.purpose === "derived-cache";
+    if (!isDerivedRequest) setLoading(true);
     try {
       const response = await authFetch(
         buildUrl(`${URLs.fastapi.rooms}/`, {
@@ -97,17 +98,21 @@ export default function RoomsPage() {
         ...room,
         section_name: room.section_id ? names.get(room.section_id) ?? null : null,
       }));
-      setRooms(rows);
-      setTotalRooms(page.total);
+      if (!isDerivedRequest) {
+        setRooms(rows);
+        setTotalRooms(page.total);
+      }
       return { rows, totalRows: page.total, meta: { totalRowsExact: page.totalKnown } };
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") throw error;
-      setRooms([]);
-      setTotalRooms(0);
-      toastError(error instanceof Error ? error.message : "خطا در دریافت اماکن", "خطا");
+      if (!isDerivedRequest) {
+        setRooms([]);
+        setTotalRooms(0);
+        toastError(error instanceof Error ? error.message : "خطا در دریافت اماکن", "خطا");
+      }
       throw error;
     } finally {
-      if (!request.signal?.aborted) setLoading(false);
+      if (!isDerivedRequest && !request.signal?.aborted) setLoading(false);
     }
   }, [sections]);
 

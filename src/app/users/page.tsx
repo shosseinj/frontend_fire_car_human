@@ -40,8 +40,9 @@ export default function UsersPage() {
   const [isChangePasswordModalOpen, setIsChangePasswordModalOpen] = useState(false); // Add this state
 
   const fetchUsers = useCallback<AGGridServerSideFetch<User>>(async (request) => {
+    const isDerivedRequest = request.purpose === "derived-cache";
     try {
-      setLoading(true);
+      if (!isDerivedRequest) setLoading(true);
       const response = await authFetch(
         buildUrl(URLs.fastapi.auth.users, {
           search: request.quickFilter || undefined,
@@ -52,15 +53,17 @@ export default function UsersPage() {
       );
       if (!response.ok) throw new Error("Failed to fetch users");
       const page = normalizeApiPage<User>(response, await response.json(), ["users"]);
-      setUsers(page.items);
-      setTotalUsers(page.total);
+      if (!isDerivedRequest) {
+        setUsers(page.items);
+        setTotalUsers(page.total);
+      }
       return { rows: page.items, totalRows: page.total, meta: { totalRowsExact: page.totalKnown } };
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") throw error;
-      toastError("خطا در دریافت لیست کاربران", "خطا");
+      if (!isDerivedRequest) toastError("خطا در دریافت لیست کاربران", "خطا");
       throw error;
     } finally {
-      if (!request.signal?.aborted) setLoading(false);
+      if (!isDerivedRequest && !request.signal?.aborted) setLoading(false);
     }
   }, []);
 

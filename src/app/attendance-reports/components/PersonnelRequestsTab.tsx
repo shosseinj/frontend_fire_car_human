@@ -333,8 +333,9 @@ export default function PersonnelRequestsTab({
 
   const fetchRequests = useCallback<AGGridServerSideFetch<PersonnelRequestRow>>(
     async (request) => {
+      const isDerivedRequest = request.purpose === "derived-cache";
       try {
-        setLoading(true);
+        if (!isDerivedRequest) setLoading(true);
         const response = await authFetch(
           buildUrl(`${BASE_URL}/personnel-requests/`, {
             duration_type: durationFilter,
@@ -357,22 +358,24 @@ export default function PersonnelRequestsTab({
         const payload: unknown = await response.json();
         const page = normalizeApiPage<PersonnelRequest>(response, payload);
         const rows = normalizeRequestRows(page.items);
-        setRequests(rows);
-        setDailyRequestsCount(Number(response.headers.get("X-Daily-Count")) || 0);
-        setHourlyRequestsCount(Number(response.headers.get("X-Hourly-Count")) || 0);
-        setAllRequestsCount(Number(response.headers.get("X-All-Count")) || page.total);
+        if (!isDerivedRequest) {
+          setRequests(rows);
+          setDailyRequestsCount(Number(response.headers.get("X-Daily-Count")) || 0);
+          setHourlyRequestsCount(Number(response.headers.get("X-Hourly-Count")) || 0);
+          setAllRequestsCount(Number(response.headers.get("X-All-Count")) || page.total);
+        }
         return { rows, totalRows: page.total, meta: { totalRowsExact: page.totalKnown } };
       } catch (error: unknown) {
         if (error instanceof DOMException && error.name === "AbortError") throw error;
-        console.error("Error fetching personnel requests:", error);
+        if (!isDerivedRequest) console.error("Error fetching personnel requests:", error);
         const message =
           error instanceof Error
             ? error.message
             : "خطا در دریافت لیست درخواست‌ها";
-        toastError(message, "خطا");
+        if (!isDerivedRequest) toastError(message, "خطا");
         throw error;
       } finally {
-        if (!request.signal?.aborted) setLoading(false);
+        if (!isDerivedRequest && !request.signal?.aborted) setLoading(false);
       }
     },
     [BASE_URL, durationFilter],

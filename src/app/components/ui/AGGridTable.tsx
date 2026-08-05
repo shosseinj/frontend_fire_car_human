@@ -7,6 +7,78 @@ import { registerAGGridTableModules } from "./ag-grid-table/agGridRuntime";
 import { configureAGGridEnterpriseLicense } from "./ag-grid-table/agGridLicense";
 import { useTheme } from "../../providers/ThemeProvider";
 import TableSearch from "./TableSearch";
+import { getPersianLocaleText } from "./ag-grid-table/utils";
+import {
+  getUniqueColumnFilterValues,
+  normalizePersianFilterText,
+} from "./ag-grid-table/filtering";
+
+
+function prepareFilterColumnDefs(
+  columnDefs: any[],
+  rowDataRef: React.MutableRefObject<any[]>,
+  enableFilter: boolean,
+): any[] {
+  return columnDefs.map((column) => {
+    if (!enableFilter || column?.filter === false) return column;
+
+    const filterType =
+      typeof column?.filter === "string"
+        ? column.filter
+        : "agSetColumnFilter";
+    const useSetFilter = filterType === "agSetColumnFilter";
+
+    return {
+      ...column,
+      filter: filterType,
+      filterParams: {
+        buttons: ["clear", "reset", "apply"],
+        closeOnApply: true,
+        debounceMs: 300,
+        ...(useSetFilter
+          ? {
+              values: (params: { success: (values: unknown[]) => void }) => {
+                params.success(
+                  getUniqueColumnFilterValues(
+                    rowDataRef.current,
+                    column,
+                    "fa-IR",
+                  ),
+                );
+              },
+              refreshValuesOnOpen: true,
+              suppressClearModelOnRefreshValues: true,
+              suppressMiniFilter: false,
+              selectAllOnMiniFilter: true,
+              caseSensitive: false,
+              textFormatter: normalizePersianFilterText,
+              valueFormatter: (params: { value: unknown }) => {
+                if (
+                  params.value === null ||
+                  params.value === undefined ||
+                  params.value === ""
+                ) {
+                  return "(خالی)";
+                }
+                if (typeof params.value === "boolean") {
+                  return params.value ? "بله" : "خیر";
+                }
+                if (typeof column.valueFormatter === "function") {
+                  try {
+                    return column.valueFormatter(params);
+                  } catch {
+                    return String(params.value);
+                  }
+                }
+                return String(params.value);
+              },
+            }
+          : {}),
+        ...column.filterParams,
+      },
+    };
+  });
+}
 
 configureAGGridEnterpriseLicense();
 
@@ -65,6 +137,8 @@ const AGGridTable: React.FC<AGGridTableProps> = ({
   const gridRef = useRef<HTMLDivElement>(null);
   const gridApiRef = useRef<any>(null);
   const gridInitializedRef = useRef(false);
+  const rowDataRef = useRef<any[]>(Array.isArray(rowData) ? rowData : []);
+  rowDataRef.current = Array.isArray(rowData) ? rowData : [];
   const [currentPivotMode, setCurrentPivotMode] = useState(pivotMode);
   const [showPivotPanel, setShowPivotPanel] = useState(false);
 
@@ -96,14 +170,18 @@ const AGGridTable: React.FC<AGGridTableProps> = ({
       try {
         console.log("Initializing AG Grid with data:", rowData?.length || 0, "rows");
 
-        const safeColumnDefs = Array.isArray(columnDefs) ? columnDefs : [];
+        const safeColumnDefs = prepareFilterColumnDefs(
+          Array.isArray(columnDefs) ? columnDefs : [],
+          rowDataRef,
+          enableFilter,
+        );
         const safeRowData = Array.isArray(rowData) ? rowData : [];
 
         const defaultColDef = {
           flex: 1,
           minWidth: 100,
           resizable: true,
-          filter: enableFilter ? true : false,
+          filter: enableFilter ? "agSetColumnFilter" : false,
           sortable: enableSorting,
           floatingFilter: false,
           suppressMovable: false,
@@ -112,11 +190,17 @@ const AGGridTable: React.FC<AGGridTableProps> = ({
           enablePivot: enablePivot,
           enableValue: true,
           allowedAggFuncs: ["sum", "avg", "min", "max", "count"],
+          filterParams: {
+            buttons: ["clear", "reset", "apply"],
+            closeOnApply: true,
+            debounceMs: 300,
+          },
         };
 
         const gridOptions = {
           columnDefs: safeColumnDefs,
           rowData: safeRowData,
+          localeText: getPersianLocaleText(),
           defaultColDef: defaultColDef,
           pagination: enablePagination,
           paginationPageSize: paginationPageSize,
@@ -229,12 +313,15 @@ const AGGridTable: React.FC<AGGridTableProps> = ({
   useEffect(() => {
     if (gridApiRef.current && Array.isArray(columnDefs)) {
       try {
-        gridApiRef.current.setGridOption("columnDefs", columnDefs);
+        gridApiRef.current.setGridOption(
+          "columnDefs",
+          prepareFilterColumnDefs(columnDefs, rowDataRef, enableFilter),
+        );
       } catch (error) {
         console.error("Error updating columnDefs:", error);
       }
     }
-  }, [columnDefs]);
+  }, [columnDefs, enableFilter]);
 
   // Handle global search
   const handleSearch = (searchValue: string) => {

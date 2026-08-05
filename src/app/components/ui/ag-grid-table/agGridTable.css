@@ -7524,3 +7524,52 @@ body.dark .ag-grid-table-root .ag-details-grid,
   border-color: transparent !important;
   border-radius: inherit !important;
 }
+
+
+/* Holidays table popup is portaled to document.body to avoid clipping.
+   Give that detached popup the same fully opaque surface as in-grid menus. */
+.holidays-grid-filter-popup,
+.holidays-grid-filter-popup .ag-popup-child,
+.holidays-grid-filter-popup .ag-menu,
+.holidays-grid-filter-popup .ag-filter,
+.holidays-grid-filter-popup .ag-filter-body,
+.holidays-grid-filter-popup .ag-set-filter-list,
+.holidays-grid-filter-popup .ag-filter-apply-panel {
+  --ag-background-color: var(--holidays-filter-surface);
+  --ag-foreground-color: var(--holidays-filter-text);
+  --ag-menu-background-color: var(--holidays-filter-surface);
+  --ag-menu-foreground-color: var(--holidays-filter-text);
+  --ag-menu-border-color: var(--holidays-filter-border);
+  --ctx-bg: var(--holidays-filter-surface);
+  --ctx-fg: var(--holidays-filter-text);
+  --ctx-fg-muted: var(--holidays-filter-muted);
+  --ctx-border: var(--holidays-filter-border);
+  background-color: var(--holidays-filter-surface) !important;
+  background-image: none !important;
+  color: var(--holidays-filter-text) !important;
+  border-color: var(--holidays-filter-border) !important;
+  opacity: 1 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.holidays-grid-filter-popup-light {
+  --holidays-filter-surface: #ffffff;
+  --holidays-filter-text: #1f2430;
+  --holidays-filter-muted: #64748b;
+  --holidays-filter-border: #e2e8f0;
+}
+
+.holidays-grid-filter-popup-dark {
+  --holidays-filter-surface: #1d2027;
+  --holidays-filter-text: #f4f6fa;
+  --holidays-filter-muted: #a6adbb;
+  --holidays-filter-border: #3a404c;
+}
+
+.holidays-grid-filter-popup {
+  border: 1px solid var(--holidays-filter-border) !important;
+  border-radius: 12px !important;
+  box-shadow: 0 18px 45px rgba(15, 23, 42, 0.22) !important;
+  overflow: hidden;
+}

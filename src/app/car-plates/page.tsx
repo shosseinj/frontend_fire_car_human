@@ -141,8 +141,11 @@ export default function CarPlatesPage() {
   const [vehicleType, setVehicleType] = useState<VehicleType>("sedan");
 
   const fetchRows = useCallback<AGGridServerSideFetch<CarPlate>>(async (request) => {
-    setLoading(true);
-    setLoadError(null);
+    const isDerivedRequest = request.purpose === "derived-cache";
+    if (!isDerivedRequest) {
+      setLoading(true);
+      setLoadError(null);
+    }
     try {
       const page = await carPlatesApi.listPage({
         skip: request.skip,
@@ -150,17 +153,21 @@ export default function CarPlatesPage() {
         search: request.quickFilter,
         signal: request.signal,
       });
-      setRows(page.items);
-      setTotalRows(page.total);
+      if (!isDerivedRequest) {
+        setRows(page.items);
+        setTotalRows(page.total);
+      }
       return { rows: page.items, totalRows: page.total, meta: { totalRowsExact: page.totalKnown } };
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") throw error;
       const message = error instanceof Error ? error.message : "خطا در دریافت پلاک‌ها";
-      setLoadError(message);
-      toastError(message, "خطا");
+      if (!isDerivedRequest) {
+        setLoadError(message);
+        toastError(message, "خطا");
+      }
       throw error;
     } finally {
-      if (!request.signal?.aborted) setLoading(false);
+      if (!isDerivedRequest && !request.signal?.aborted) setLoading(false);
     }
   }, []);
 

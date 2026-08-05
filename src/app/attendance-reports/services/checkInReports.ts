@@ -324,7 +324,13 @@ export type CheckInReportsPage = {
 
 export const loadCheckInReportsPage = async (
   filters: CheckInFilters,
-  pagination: { skip: number; limit: number; signal?: AbortSignal; search?: string },
+  pagination: {
+    skip: number;
+    limit: number;
+    signal?: AbortSignal;
+    search?: string;
+    includeThumbnails?: boolean;
+  },
 ): Promise<CheckInReportsPage> => {
   const url = buildUrl(
     `${URLs.fastapi.logs}/filter`,
@@ -333,6 +339,7 @@ export const loadCheckInReportsPage = async (
         skip: pagination.skip,
         limit: pagination.limit,
       }),
+      include_thumbnails: pagination.includeThumbnails ?? true,
       search: pagination.search || undefined,
     },
   );

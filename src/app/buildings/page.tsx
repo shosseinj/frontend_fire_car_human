@@ -57,7 +57,8 @@ export default function BuildingsPage() {
   const [selectedBuilding, setSelectedBuilding] = useState<BuildingResponse | null>(null);
 
   const fetchBuildings = useCallback<AGGridServerSideFetch<BuildingRow>>(async (request) => {
-    setLoading(true);
+    const isDerivedRequest = request.purpose === "derived-cache";
+    if (!isDerivedRequest) setLoading(true);
     try {
       const response = await authFetch(
         buildUrl(`${URLs.fastapi.buildings}/`, {
@@ -70,17 +71,21 @@ export default function BuildingsPage() {
       if (!response.ok) throw await readApiResponseError(response, "خطا در دریافت ساختمان‌ها");
       const payload = await response.json();
       const page = parsePaginatedHttpResponse(response, payload, parseBuildingResponse);
-      setBuildings(page.items);
-      setTotalBuildings(page.total);
+      if (!isDerivedRequest) {
+        setBuildings(page.items);
+        setTotalBuildings(page.total);
+      }
       return { rows: page.items, totalRows: page.total, meta: { totalRowsExact: page.totalKnown } };
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") throw error;
-      setBuildings([]);
-      setTotalBuildings(0);
-      toastError(error instanceof Error ? error.message : "خطا در دریافت ساختمان‌ها", "خطا");
+      if (!isDerivedRequest) {
+        setBuildings([]);
+        setTotalBuildings(0);
+        toastError(error instanceof Error ? error.message : "خطا در دریافت ساختمان‌ها", "خطا");
+      }
       throw error;
     } finally {
-      if (!request.signal?.aborted) setLoading(false);
+      if (!isDerivedRequest && !request.signal?.aborted) setLoading(false);
     }
   }, []);
 

@@ -570,7 +570,8 @@ function PersonDetailsContent() {
     async (request) => {
       if (!resolvedPersonnelId) return { rows: [], totalRows: 0, meta: { totalRowsExact: true } };
 
-      setIsGridLoading(true);
+      const isDerivedRequest = request.purpose === "derived-cache";
+      if (!isDerivedRequest) setIsGridLoading(true);
       try {
         const response = await authFetch(
           buildUrl(`${URLs.fastapi.logs}/filter`, {
@@ -594,18 +595,22 @@ function PersonDetailsContent() {
           ? Math.max(0, totalHeader)
           : request.skip + rows.length;
         const totalKnown = Number.isFinite(totalHeader) || rows.length < request.limit;
-        setLogs(rows);
-        setTotalLogs(total);
+        if (!isDerivedRequest) {
+          setLogs(rows);
+          setTotalLogs(total);
+        }
         return { rows, totalRows: total, meta: { totalRowsExact: totalKnown } };
       } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") throw error;
-        toastError(
-          error instanceof Error ? error.message : "خطا در دریافت لاگ‌های شخص",
-          "خطا",
-        );
+        if (!isDerivedRequest) {
+          toastError(
+            error instanceof Error ? error.message : "خطا در دریافت لاگ‌های شخص",
+            "خطا",
+          );
+        }
         throw error;
       } finally {
-        if (!request.signal?.aborted) setIsGridLoading(false);
+        if (!isDerivedRequest && !request.signal?.aborted) setIsGridLoading(false);
       }
     },
     [resolvedPersonnelId],

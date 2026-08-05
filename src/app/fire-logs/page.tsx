@@ -56,8 +56,11 @@ export default function FireLogsPage() {
   const cameraById = useMemo(() => buildCameraLogLookup(cameras), [cameras]);
 
   const fetchRows = useCallback<AGGridServerSideFetch<FireLog>>(async (request) => {
-    setLoading(true);
-    setLoadError(null);
+    const isDerivedRequest = request.purpose === "derived-cache";
+    if (!isDerivedRequest) {
+      setLoading(true);
+      setLoadError(null);
+    }
     try {
       const page = await fireLogsApi.listPage(
         {
@@ -68,17 +71,21 @@ export default function FireLogsPage() {
         },
         request.signal,
       );
-      setRows(page.items);
-      setTotalRows(page.total);
+      if (!isDerivedRequest) {
+        setRows(page.items);
+        setTotalRows(page.total);
+      }
       return { rows: page.items, totalRows: page.total, meta: { totalRowsExact: page.totalKnown } };
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") throw error;
       const message = error instanceof Error ? error.message : "خطا در دریافت لاگ‌های حریق و دود";
-      setLoadError(message);
-      toastError(message, "خطا");
+      if (!isDerivedRequest) {
+        setLoadError(message);
+        toastError(message, "خطا");
+      }
       throw error;
     } finally {
-      if (!request.signal?.aborted) setLoading(false);
+      if (!isDerivedRequest && !request.signal?.aborted) setLoading(false);
     }
   }, [appliedFilters]);
 

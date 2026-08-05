@@ -162,14 +162,17 @@ export default function CamerasPage() {
   }, []);
 
   const fetchCameras = useCallback<AGGridServerSideFetch<CameraResponse>>(async (request) => {
+    const isDerivedRequest = request.purpose === "derived-cache";
     const page = await fetchCameraPage({
       skip: request.skip,
       limit: request.limit,
       search: request.quickFilter,
       signal: request.signal,
     });
-    setCameras(page.items);
-    setTotalCameras(page.total);
+    if (!isDerivedRequest) {
+      setCameras(page.items);
+      setTotalCameras(page.total);
+    }
     return { rows: page.items, totalRows: page.total, meta: { totalRowsExact: page.totalKnown } };
   }, []);
 
