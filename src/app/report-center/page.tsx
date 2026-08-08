@@ -1,0 +1,553 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import {
+  Activity,
+  BarChart3,
+  CalendarDays,
+  CheckCircle2,
+  Clock3,
+  FileOutput,
+  Gauge,
+  Layers3,
+  RefreshCw,
+  SearchCheck,
+  TimerReset,
+  Users,
+} from "lucide-react";
+import Layout from "../components/layout/Layout";
+import PersianDatePicker from "../components/ui/PersianDatePicker";
+import { toastError } from "../utils/alerts";
+import { useCurrentJalali } from "../attendance-reports/hooks";
+import TimesheetReportModal, { type TimesheetReportInitialConfig } from "../attendance-reports/components/TimesheetReportModal";
+import {
+  formatReportDateRange,
+  normalizeJalaliDate,
+  validateReportDateRange,
+  type EmployeeScopeMode,
+  type ReportDatePreset,
+  type ReportDateRange,
+  type ReportGenerationProgress,
+  type TimesheetReportConfig,
+  type TimesheetReportMetadata,
+  type TimesheetReportSection,
+  type TimesheetReportSourceRow,
+} from "../attendance-reports/utils/timesheetReportExport";
+import { fetchTimesheetReportRows } from "../attendance-reports/utils/timesheetReportData";
+import { resolveTimesheetReportDatePreset } from "../attendance-reports/utils/timesheetReportDates";
+import { buildTimesheetReportAnalytics, formatAnalyticsDuration } from "../attendance-reports/utils/timesheetReportAnalytics";
+import {
+  formatTimesheetMiddleDetectionsForReport,
+  formatTimesheetReportClock,
+  getTimesheetReportStatusLabel,
+} from "../attendance-reports/utils/timesheetReportPresentation";
+import { MetricBars, WorkedTimeTrendChart } from "./ReportCenterCharts";
+import styles from "./ReportCenter.module.css";
+
+type QuickReportPreset = "this_month" | "monthly_performance" | "absence" | "attendance";
+
+type QuickReport = {
+  id: QuickReportPreset;
+  title: string;
+  description: string;
+  icon: typeof CalendarDays;
+  sections: TimesheetReportSection[];
+  useCurrentDashboardRange: boolean;
+  useCurrentOrganizationScope: boolean;
+};
+
+const DATE_PRESETS: readonly { id: Exclude<ReportDatePreset, "custom">; label: string }[] = [
+  { id: "today", label: "امروز" },
+  { id: "this_week", label: "این هفته" },
+  { id: "previous_week", label: "هفته قبل" },
+  { id: "this_month", label: "این ماه" },
+  { id: "previous_month", label: "ماه قبل" },
+];
+
+const ALL_REPORT_SECTIONS: TimesheetReportSection[] = ["attendance", "work", "absence", "summary"];
+
+const QUICK_REPORTS: readonly QuickReport[] = [
+  {
+    id: "this_month",
+    title: "گزارش ماه جاری",
+    description: "ماه جاری، همه کارکنان و تمام بخش‌های گزارش.",
+    icon: CalendarDays,
+    sections: ALL_REPORT_SECTIONS,
+    useCurrentDashboardRange: false,
+    useCurrentOrganizationScope: false,
+  },
+  {
+    id: "monthly_performance",
+    title: "خلاصه عملکرد",
+    description: "کارکرد و جمع‌بندی برای محدوده فعلی Dashboard.",
+    icon: BarChart3,
+    sections: ["work", "summary"],
+    useCurrentDashboardRange: true,
+    useCurrentOrganizationScope: true,
+  },
+  {
+    id: "absence",
+    title: "غیبت و مرخصی",
+    description: "غیبت، مرخصی، مأموریت و جمع‌بندی در محدوده فعلی.",
+    icon: Users,
+    sections: ["absence", "summary"],
+    useCurrentDashboardRange: true,
+    useCurrentOrganizationScope: true,
+  },
+  {
+    id: "attendance",
+    title: "حضور و تردد",
+    description: "فقط اطلاعات حضور و تردد برای محدوده فعلی.",
+    icon: CheckCircle2,
+    sections: ["attendance"],
+    useCurrentDashboardRange: true,
+    useCurrentOrganizationScope: true,
+  },
+];
+
+const rangeKey = (
+  range: Pick<ReportDateRange, "from" | "to">,
+  includeNonWorkdays: boolean,
+  includeAbsent: boolean,
+): string => `${normalizeJalaliDate(range.from)}|${normalizeJalaliDate(range.to)}|${includeNonWorkdays ? "1" : "0"}|${includeAbsent ? "1" : "0"}`;
+
+const normalizeFilterValue = (value: string | null | undefined, fallback: string): string => String(value ?? "").trim() || fallback;
+
+const createEmployeeScopeMode = (sections: readonly string[], shifts: readonly string[]): EmployeeScopeMode => {
+  if (sections.length && shifts.length) return "sections_and_shifts";
+  if (sections.length) return "sections";
+  if (shifts.length) return "shifts";
+  return "all";
+};
+
+export default function ReportCenterPage() {
+  const currentJalali = useCurrentJalali();
+  const currentDate = `${currentJalali.year}-${String(currentJalali.month).padStart(2, "0")}-${String(currentJalali.day).padStart(2, "0")}`;
+  const initialDateRange = useMemo<ReportDateRange>(
+    () => resolveTimesheetReportDatePreset("this_month", currentDate, { preset: "today", from: currentDate, to: currentDate }),
+    [currentDate],
+  );
+
+  const [dateRange, setDateRange] = useState<ReportDateRange>(initialDateRange);
+  const [includeNonWorkdays, setIncludeNonWorkdays] = useState(true);
+  const [rows, setRows] = useState<readonly TimesheetReportSourceRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [selectedSections, setSelectedSections] = useState<string[]>([]);
+  const [selectedShifts, setSelectedShifts] = useState<string[]>([]);
+  const [reportModalOpen, setReportModalOpen] = useState(false);
+  const [reportInitialConfig, setReportInitialConfig] = useState<TimesheetReportInitialConfig | null>(null);
+  const [reportExporting, setReportExporting] = useState(false);
+  const [reportProgress, setReportProgress] = useState<ReportGenerationProgress | null>(null);
+  const cacheRef = useRef<Map<string, readonly TimesheetReportSourceRow[]>>(new Map());
+  const abortRef = useRef<AbortController | null>(null);
+  const requestIdRef = useRef(0);
+
+  const fetchRange = useCallback(
+    async (
+      range: ReportDateRange,
+      options: { includeNonWorkdays: boolean; includeAbsent: boolean },
+      signal?: AbortSignal,
+    ): Promise<readonly TimesheetReportSourceRow[]> =>
+      fetchTimesheetReportRows(
+        {
+          period: "custom",
+          from: normalizeJalaliDate(range.from),
+          to: normalizeJalaliDate(range.to),
+          includeNonWorkdays: options.includeNonWorkdays,
+          includeAbsent: options.includeAbsent,
+        },
+        signal,
+      ),
+    [],
+  );
+
+  const loadDashboardRange = useCallback(
+    async (range: ReportDateRange, nonWorkdays: boolean, force = false): Promise<void> => {
+      const validation = validateReportDateRange(range);
+      if (validation) {
+        setRows([]);
+        setLoadError(validation);
+        setLoading(false);
+        return;
+      }
+
+      const includeAbsent = true;
+      const key = rangeKey(range, nonWorkdays, includeAbsent);
+      const cached = !force ? cacheRef.current.get(key) : undefined;
+      if (cached) {
+        setRows(cached);
+        setLoadError(null);
+        setLoading(false);
+        return;
+      }
+
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+      const requestId = requestIdRef.current + 1;
+      requestIdRef.current = requestId;
+      setLoading(true);
+      setLoadError(null);
+
+      try {
+        const loadedRows = await fetchRange(range, { includeNonWorkdays: nonWorkdays, includeAbsent }, controller.signal);
+        if (controller.signal.aborted || requestIdRef.current !== requestId) return;
+        cacheRef.current.set(key, loadedRows);
+        setRows(loadedRows);
+      } catch (error: unknown) {
+        if (controller.signal.aborted || requestIdRef.current !== requestId) return;
+        const message = error instanceof Error ? error.message : "خطا در دریافت اطلاعات مرکز گزارش‌گیری";
+        setRows([]);
+        setLoadError(message);
+        toastError(message, "مرکز گزارش‌گیری");
+      } finally {
+        if (!controller.signal.aborted && requestIdRef.current === requestId) setLoading(false);
+      }
+    },
+    [fetchRange],
+  );
+
+  useEffect(() => {
+    void loadDashboardRange(dateRange, includeNonWorkdays);
+    return () => abortRef.current?.abort();
+  }, [dateRange, includeNonWorkdays, loadDashboardRange]);
+
+  const availableSections = useMemo(
+    () => Array.from(new Set(rows.map((row) => normalizeFilterValue(row.section_name, "بدون واحد")))).sort((a, b) => a.localeCompare(b, "fa")),
+    [rows],
+  );
+  const selectedSectionSet = useMemo(() => new Set(selectedSections), [selectedSections]);
+  const rowsAfterSection = useMemo(
+    () => selectedSections.length ? rows.filter((row) => selectedSectionSet.has(normalizeFilterValue(row.section_name, "بدون واحد"))) : rows,
+    [rows, selectedSectionSet, selectedSections.length],
+  );
+  const availableShifts = useMemo(
+    () => Array.from(new Set(rowsAfterSection.map((row) => normalizeFilterValue(row.shift_name, "بدون شیفت")))).sort((a, b) => a.localeCompare(b, "fa")),
+    [rowsAfterSection],
+  );
+  const selectedShiftSet = useMemo(() => new Set(selectedShifts), [selectedShifts]);
+  const dashboardRows = useMemo(
+    () => selectedShifts.length ? rowsAfterSection.filter((row) => selectedShiftSet.has(normalizeFilterValue(row.shift_name, "بدون شیفت"))) : rowsAfterSection,
+    [rowsAfterSection, selectedShiftSet, selectedShifts.length],
+  );
+
+  useEffect(() => {
+    setSelectedSections((current) => current.filter((item) => availableSections.includes(item)));
+  }, [availableSections]);
+  useEffect(() => {
+    setSelectedShifts((current) => current.filter((item) => availableShifts.includes(item)));
+  }, [availableShifts]);
+
+  const analytics = useMemo(() => buildTimesheetReportAnalytics(dashboardRows, dateRange), [dashboardRows, dateRange]);
+  const reportDateLabel = formatReportDateRange(dateRange);
+
+  const setPreset = (preset: Exclude<ReportDatePreset, "custom">) => {
+    setDateRange((current) => resolveTimesheetReportDatePreset(preset, currentDate, current));
+  };
+
+  const buildOrganizationPreset = useCallback(
+    (useCurrentScope: boolean): Pick<TimesheetReportInitialConfig, "employeeScopeMode" | "employeeSections" | "employeeShifts"> =>
+      useCurrentScope
+        ? {
+            employeeScopeMode: createEmployeeScopeMode(selectedSections, selectedShifts),
+            employeeSections: [...selectedSections],
+            employeeShifts: [...selectedShifts],
+          }
+        : { employeeScopeMode: "all", employeeSections: [], employeeShifts: [] },
+    [selectedSections, selectedShifts],
+  );
+
+  const openNewReport = useCallback(() => {
+    setReportInitialConfig({
+      datePreset: "this_month",
+      employeeScopeMode: "all",
+      employeeSections: [],
+      employeeShifts: [],
+      sections: [...ALL_REPORT_SECTIONS],
+      includeNonWorkdays: true,
+      includeAbsent: true,
+      initialStep: "kind",
+    });
+    setReportModalOpen(true);
+  }, []);
+
+  const openReportFromDashboardScope = useCallback(() => {
+    setReportInitialConfig({
+      kind: "excel",
+      dateRange: { ...dateRange },
+      ...buildOrganizationPreset(true),
+      sections: [...ALL_REPORT_SECTIONS],
+      includeNonWorkdays,
+      includeAbsent: true,
+      initialStep: "review",
+    });
+    setReportModalOpen(true);
+  }, [buildOrganizationPreset, dateRange, includeNonWorkdays]);
+
+  const openQuickReport = useCallback(
+    (quick: QuickReport) => {
+      setReportInitialConfig({
+        kind: "excel",
+        ...(quick.useCurrentDashboardRange ? { dateRange: { ...dateRange } } : { datePreset: "this_month" as const }),
+        ...buildOrganizationPreset(quick.useCurrentOrganizationScope),
+        sections: [...quick.sections],
+        includeNonWorkdays,
+        includeAbsent: true,
+        initialStep: "review",
+      });
+      setReportModalOpen(true);
+    },
+    [buildOrganizationPreset, dateRange, includeNonWorkdays],
+  );
+
+  const loadRowsForModal = useCallback(
+    async (
+      range: ReportDateRange,
+      options: { includeNonWorkdays: boolean; includeAbsent: boolean },
+      signal: AbortSignal,
+    ): Promise<readonly TimesheetReportSourceRow[]> => {
+      const key = rangeKey(range, options.includeNonWorkdays, options.includeAbsent);
+      const cached = cacheRef.current.get(key);
+      if (cached) return cached;
+      const loadedRows = await fetchRange(range, options, signal);
+      cacheRef.current.set(key, loadedRows);
+      return loadedRows;
+    },
+    [fetchRange],
+  );
+
+  const handleReportExport = async (config: TimesheetReportConfig, resolvedRows: readonly TimesheetReportSourceRow[]) => {
+    if (reportExporting) return;
+    setReportExporting(true);
+    setReportProgress({ percent: 0, stage: "preparing", message: "در حال آماده‌سازی گزارش..." });
+    try {
+      const reportModule = await import("../attendance-reports/utils/timesheetReportExport");
+      const scopedRows = reportModule.filterTimesheetReportRows(resolvedRows, config);
+      if (!scopedRows.length) throw new Error("پس از اعمال محدوده گزارش، داده‌ای برای خروجی وجود ندارد.");
+
+      const periodStart = normalizeJalaliDate(config.dateRange.from);
+      const periodEnd = normalizeJalaliDate(config.dateRange.to);
+      const periodLabel = periodStart === periodEnd ? `تاریخ ${formatReportDateRange(config.dateRange)}` : `بازه ${formatReportDateRange(config.dateRange)}`;
+      const metadata: TimesheetReportMetadata = {
+        periodLabel,
+        generatedAtJalali: normalizeJalaliDate(currentDate),
+        includeNonWorkdays: config.includeNonWorkdays,
+        includeAbsent: config.includeAbsent,
+        fileBaseName: periodStart === periodEnd ? `گزارش-کارکرد-روزانه-${periodStart}` : `گزارش-کارکرد-از-${periodStart}-تا-${periodEnd}`,
+        activeFiltersLabel: `مرکز گزارش‌گیری | ${periodLabel}${config.employeeSections.length ? ` | واحد: ${config.employeeSections.join("، ")}` : ""}${config.employeeShifts.length ? ` | شیفت: ${config.employeeShifts.join("، ")}` : ""} | روزهای غیرکاری: ${config.includeNonWorkdays ? "نمایش" : "حذف"}`,
+      };
+      const options = {
+        getStatusLabel: getTimesheetReportStatusLabel,
+        formatClock: formatTimesheetReportClock,
+        formatMiddleDetections: formatTimesheetMiddleDetectionsForReport,
+      };
+
+      if (config.kind === "excel") {
+        await reportModule.exportTimesheetExcel(scopedRows, metadata, options, config, setReportProgress);
+      } else if (config.kind === "pdf") {
+        await reportModule.exportTimesheetPdf(scopedRows, metadata, options, config, setReportProgress);
+      } else {
+        await reportModule.printTimesheetReport(scopedRows, metadata, options, config, setReportProgress);
+      }
+      setReportModalOpen(false);
+      setReportInitialConfig(null);
+    } catch (error: unknown) {
+      toastError(error instanceof Error ? error.message : "ساخت گزارش با خطا مواجه شد.", "گزارش‌گیری");
+    } finally {
+      setReportExporting(false);
+      setReportProgress(null);
+    }
+  };
+
+  const toggleFilter = (value: string, setter: Dispatch<SetStateAction<string[]>>) => {
+    setter((current) => current.includes(value) ? current.filter((item) => item !== value) : [...current, value]);
+  };
+
+  const trendPointCount = analytics.workTrend.length.toLocaleString("fa-IR");
+
+  return (
+    <Layout title="مرکز گزارش‌گیری" subtitle="تحلیل وضعیت حضور و غیاب و ساخت گزارش‌های مدیریتی" showHeader showFooter={false}>
+      <main className={styles.page} dir="rtl">
+        <section className={styles.hero}>
+          <div className={styles.heroCopy}>
+            <span className={styles.eyebrow}>Reporting Dashboard</span>
+            <h1>مرکز گزارش‌گیری</h1>
+            <p>داده‌های واقعی حضور و غیاب را تحلیل کنید و بدون خروج از این صفحه، گزارش Excel، PDF یا نسخه چاپی بسازید.</p>
+          </div>
+          <button type="button" className={styles.primaryAction} onClick={openNewReport}>
+            <FileOutput size={19} aria-hidden />
+            ساخت گزارش جدید
+          </button>
+        </section>
+
+        <section className={styles.filterPanel} aria-label="فیلترهای مرکز گزارش‌گیری">
+          <div className={styles.filterHeading}>
+            <div><SearchCheck size={20} aria-hidden /><span>محدوده تحلیل</span></div>
+            <bdi dir="ltr">{reportDateLabel}</bdi>
+          </div>
+          <div className={styles.datePresets}>
+            {DATE_PRESETS.map((preset) => (
+              <button key={preset.id} type="button" className={dateRange.preset === preset.id ? styles.presetActive : styles.presetButton} onClick={() => setPreset(preset.id)} disabled={loading}>
+                {preset.label}
+              </button>
+            ))}
+            <button type="button" className={dateRange.preset === "custom" ? styles.presetActive : styles.presetButton} onClick={() => setDateRange((current) => ({ ...current, preset: "custom" }))} disabled={loading}>
+              بازه سفارشی
+            </button>
+          </div>
+          {dateRange.preset === "custom" && (
+            <div className={styles.customDates}>
+              <PersianDatePicker value={dateRange.from} onChange={(value) => setDateRange((current) => ({ ...current, preset: "custom", from: normalizeJalaliDate(value) }))} label="از تاریخ" />
+              <PersianDatePicker value={dateRange.to} onChange={(value) => setDateRange((current) => ({ ...current, preset: "custom", to: normalizeJalaliDate(value) }))} label="تا تاریخ" />
+            </div>
+          )}
+          <div className={styles.scopeFilters}>
+            <details className={styles.filterDropdown}>
+              <summary>واحد {selectedSections.length ? `(${selectedSections.length})` : "(همه)"}</summary>
+              <div className={styles.filterMenu}>
+                <button type="button" onClick={() => setSelectedSections([])}>همه واحدها</button>
+                {availableSections.map((section) => (
+                  <label key={section}><input type="checkbox" checked={selectedSections.includes(section)} onChange={() => toggleFilter(section, setSelectedSections)} /><span>{section}</span></label>
+                ))}
+              </div>
+            </details>
+            <details className={styles.filterDropdown}>
+              <summary>شیفت {selectedShifts.length ? `(${selectedShifts.length})` : "(همه)"}</summary>
+              <div className={styles.filterMenu}>
+                <button type="button" onClick={() => setSelectedShifts([])}>همه شیفت‌ها</button>
+                {availableShifts.map((shift) => (
+                  <label key={shift}><input type="checkbox" checked={selectedShifts.includes(shift)} onChange={() => toggleFilter(shift, setSelectedShifts)} /><span>{shift}</span></label>
+                ))}
+              </div>
+            </details>
+            <label className={styles.dashboardToggle}>
+              <input type="checkbox" checked={includeNonWorkdays} onChange={(event) => setIncludeNonWorkdays(event.target.checked)} disabled={loading} />
+              <span className={styles.dashboardToggleBox}>{includeNonWorkdays && <CheckCircle2 size={14} aria-hidden />}</span>
+              <span>نمایش روزهای غیرکاری</span>
+            </label>
+            <button type="button" className={styles.refreshButton} onClick={() => void loadDashboardRange(dateRange, includeNonWorkdays, true)} disabled={loading} title="دریافت مجدد داده‌های این بازه">
+              <RefreshCw size={17} className={loading ? styles.spin : undefined} aria-hidden />
+              بروزرسانی
+            </button>
+            <button type="button" className={styles.rangeReportButton} onClick={openReportFromDashboardScope} disabled={loading || !!loadError || !dashboardRows.length}>
+              گزارش از این محدوده
+            </button>
+          </div>
+        </section>
+
+        {loading ? (
+          <section className={styles.dashboardSkeleton} aria-label="در حال دریافت اطلاعات">
+            <div className={styles.skeletonKpis}>{Array.from({ length: 6 }, (_, index) => <span key={index} />)}</div>
+            <div className={styles.skeletonCharts}><span /><span /><span /><span /></div>
+            <div className={styles.skeletonTable} />
+          </section>
+        ) : loadError ? (
+          <section className={styles.stateCard}>
+            <Activity size={28} aria-hidden />
+            <h2>دریافت اطلاعات انجام نشد</h2>
+            <p>{loadError}</p>
+            <button type="button" className={styles.secondaryAction} onClick={() => void loadDashboardRange(dateRange, includeNonWorkdays, true)}>تلاش مجدد</button>
+          </section>
+        ) : !dashboardRows.length ? (
+          <section className={styles.stateCard}>
+            <CalendarDays size={28} aria-hidden />
+            <h2>داده‌ای برای تحلیل وجود ندارد</h2>
+            <p>برای بازه و فیلترهای انتخاب‌شده اطلاعاتی پیدا نشد. بازه یا محدوده واحد و شیفت را تغییر دهید.</p>
+          </section>
+        ) : (
+          <>
+            <section className={styles.kpiGrid} aria-label="شاخص‌های کلیدی">
+              <article className={styles.kpiCard}><span><Users size={19} aria-hidden /></span><div><small>کارکنان</small><strong>{analytics.kpis.employeeCount.toLocaleString("fa-IR")}</strong><em>نفر در محدوده تحلیل</em></div></article>
+              <article className={styles.kpiCard}><span><CheckCircle2 size={19} aria-hidden /></span><div><small>رکوردهای حضور</small><strong>{analytics.kpis.presentRecords.toLocaleString("fa-IR")}</strong><em>وضعیت حاضر</em></div></article>
+              <article className={styles.kpiCard}><span><Clock3 size={19} aria-hidden /></span><div><small>مجموع کارکرد</small><strong><bdi dir="ltr">{formatAnalyticsDuration(analytics.kpis.totalWorkedMinutes)}</bdi></strong><em>کارکرد خالص ثبت‌شده</em></div></article>
+              <article className={styles.kpiCard}><span><Gauge size={19} aria-hidden /></span><div><small>مجموع اضافه‌کاری</small><strong><bdi dir="ltr">{formatAnalyticsDuration(analytics.kpis.totalOvertimeMinutes)}</bdi></strong><em>عادی + تعطیل</em></div></article>
+              <article className={styles.kpiCard}><span><TimerReset size={19} aria-hidden /></span><div><small>مجموع تأخیر</small><strong><bdi dir="ltr">{formatAnalyticsDuration(analytics.kpis.totalDelayMinutes)}</bdi></strong><em>در بازه انتخاب‌شده</em></div></article>
+              <article className={styles.kpiCard}><span><Activity size={19} aria-hidden /></span><div><small>غیبت / ناقص</small><strong>{(analytics.kpis.absentRecords + analytics.kpis.incompleteRecords).toLocaleString("fa-IR")}</strong><em>{analytics.kpis.absentRecords.toLocaleString("fa-IR")} غیبت، {analytics.kpis.incompleteRecords.toLocaleString("fa-IR")} ناقص</em></div></article>
+            </section>
+
+            <section className={styles.chartGrid}>
+              <article className={`${styles.chartCard} ${styles.chartCardWide}`}>
+                <div className={styles.cardHeading}>
+                  <div><Clock3 size={19} aria-hidden /><span><strong>روند کارکرد خالص</strong><small>{analytics.granularityLabel} • {trendPointCount} بازه تحلیلی • بر اساس کارکرد خالص ثبت‌شده</small></span></div>
+                  <em className={styles.chartSummary}>کل کارکرد <bdi dir="ltr">{formatAnalyticsDuration(analytics.kpis.totalWorkedMinutes)}</bdi></em>
+                </div>
+                <WorkedTimeTrendChart data={analytics.workTrend} />
+              </article>
+              <article className={styles.chartCard}>
+                <div className={styles.cardHeading}><div><Layers3 size={19} aria-hidden /><span><strong>کارکرد به تفکیک واحد</strong><small>مجموع کارکرد خالص واقعی کارکنان هر واحد</small></span></div></div>
+                <MetricBars data={analytics.sectionWorked} duration />
+              </article>
+              <article className={styles.chartCard}>
+                <div className={styles.cardHeading}><div><Users size={19} aria-hidden /><span><strong>تعداد کارکنان به تفکیک واحد</strong><small>تعداد کارکنان یکتا با رکورد در بازه انتخاب‌شده</small></span></div></div>
+                <MetricBars data={analytics.sectionEmployeeDistribution} />
+              </article>
+              <article className={`${styles.chartCard} ${styles.chartCardWide}`}>
+                <div className={styles.cardHeading}><div><Users size={19} aria-hidden /><span><strong>توزیع کارکنان بر اساس شیفت</strong><small>تعداد کارکنان یکتا در هر شیفت کاری</small></span></div></div>
+                <MetricBars data={analytics.shiftDistribution} />
+              </article>
+            </section>
+
+            <section className={styles.analysisGrid}>
+              <article className={styles.insightCard}>
+                <div className={styles.cardHeading}><div><SearchCheck size={19} aria-hidden /><span><strong>خلاصه وضعیت</strong><small>نتیجه‌گیری قطعی از داده‌های همین بازه</small></span></div></div>
+                <ul>{analytics.insights.length ? analytics.insights.map((insight) => <li key={insight}>{insight}</li>) : <li>برای این محدوده نکته برجسته‌ای از قواعد تعریف‌شده استخراج نشد.</li>}</ul>
+              </article>
+
+              <article className={styles.employeeCard}>
+                <div className={styles.cardHeading}><div><Users size={19} aria-hidden /><span><strong>خلاصه کارکنان</strong><small>۱۰ نفر نخست بر اساس اضافه‌کاری و سپس کارکرد</small></span></div><em>{analytics.employeeSummary.length.toLocaleString("fa-IR")} نفر</em></div>
+                <div className={styles.employeeTableWrap}>
+                  <table className={styles.employeeTable}>
+                    <thead><tr><th>کارمند</th><th>واحد</th><th>شیفت</th><th>کارکرد</th><th>اضافه‌کاری</th><th>تأخیر</th><th>غیبت</th></tr></thead>
+                    <tbody>
+                      {analytics.employeeSummary.slice(0, 10).map((employee) => (
+                        <tr key={employee.id}><td>{employee.fullName}</td><td>{employee.section}</td><td>{employee.shift}</td><td><bdi dir="ltr">{formatAnalyticsDuration(employee.workedMinutes)}</bdi></td><td><bdi dir="ltr">{formatAnalyticsDuration(employee.overtimeMinutes)}</bdi></td><td><bdi dir="ltr">{formatAnalyticsDuration(employee.delayMinutes)}</bdi></td><td><bdi dir="ltr">{formatAnalyticsDuration(employee.absenceMinutes)}</bdi></td></tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </article>
+            </section>
+          </>
+        )}
+
+        <section className={styles.section}>
+          <div className={styles.sectionHeader}>
+            <div><span className={styles.sectionKicker}>Presetهای واقعی</span><h2>گزارش‌های سریع</h2></div>
+            <span className={styles.sectionNote}>هر میانبر Config مشخصی را اعمال می‌کند و مستقیماً مرحله «بررسی و ساخت» را باز می‌کند؛ با «مرحله قبل» می‌توانید هر گزینه را تغییر دهید.</span>
+          </div>
+          <div className={styles.quickGrid}>
+            {QUICK_REPORTS.map((report) => {
+              const Icon = report.icon;
+              return (
+                <button key={report.id} type="button" className={styles.quickCard} onClick={() => openQuickReport(report)}>
+                  <span className={styles.quickIcon}><Icon size={21} aria-hidden /></span>
+                  <span className={styles.quickCopy}><strong>{report.title}</strong><small>{report.description}</small></span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        <TimesheetReportModal
+          open={reportModalOpen}
+          sourceRows={rows}
+          initialDateRange={dateRange}
+          currentJalaliDate={currentDate}
+          sourceDataOptions={{ includeNonWorkdays, includeAbsent: true }}
+          initialConfig={reportInitialConfig}
+          loadRowsForDateRange={loadRowsForModal}
+          isGenerating={reportExporting}
+          generationProgress={reportProgress}
+          onClose={() => {
+            if (!reportExporting) {
+              setReportModalOpen(false);
+              setReportInitialConfig(null);
+            }
+          }}
+          onGenerate={handleReportExport}
+        />
+      </main>
+    </Layout>
+  );
+}

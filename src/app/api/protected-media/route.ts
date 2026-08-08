@@ -34,6 +34,8 @@ const FFMPEG_BINARIES = Array.from(
     ].filter((value): value is string => Boolean(value)),
   ),
 );
+let plateFfmpegPreparation: Promise<void> | null = null;
+let plateFfmpegReady = false;
 const allowedPathPrefixes = [
   "/api/v1/logs/",
   "/api/v1/fire-logs/",
@@ -125,6 +127,36 @@ const runFfmpegCommand = async (
     }
   }
   throw new FfmpegUnavailableError();
+};
+
+const ensurePlateVideoFfmpeg = async (): Promise<void> => {
+  if (plateFfmpegReady) return;
+  if (plateFfmpegPreparation) return plateFfmpegPreparation;
+
+  plateFfmpegPreparation = (async () => {
+    try {
+      const probe = await runFfmpegCommand(["-version"], 10_000);
+      if (probe.code === 0) {
+        plateFfmpegReady = true;
+        return;
+      }
+    } catch (error) {
+      if (!(error instanceof FfmpegUnavailableError)) throw error;
+    }
+
+    // Installation is intentionally not started from an HTTP request. The
+    // project already prepares FFmpeg in postinstall/predev/prestart. If that
+    // preparation is unavailable (for example on an offline workstation), fail
+    // fast so the Plate-only browser-native fallback can render the clip in
+    // about a second instead of leaving the modal waiting for a long download.
+    throw new FfmpegUnavailableError();
+  })();
+
+  try {
+    await plateFfmpegPreparation;
+  } finally {
+    plateFfmpegPreparation = null;
+  }
 };
 
 const transcodeForBrowser = async (
@@ -264,7 +296,24 @@ const upstreamErrorResponse = async (response: Response) => {
 const browserCompatibleVideoResponse = async (
   target: URL,
   accessToken: string,
+  preparePlateTranscoder = false,
 ) => {
+  // Preparing the converter must not consume the upstream media timeout. The
+  // backend video can be perfectly healthy while a local converter is missing.
+  if (preparePlateTranscoder) {
+    try {
+      await ensurePlateVideoFfmpeg();
+    } catch {
+      // A valid backend Plate video must not surface as a 502 merely because
+      // this workstation has no local H.264 converter. Tell the Plate modal to
+      // use its browser-native single-frame clip fallback instead.
+      return new NextResponse(null, {
+        status: 204,
+        headers: { "X-Plate-Browser-Fallback": "1" },
+      });
+    }
+  }
+
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), VIDEO_UPSTREAM_TIMEOUT_MS);
   try {
@@ -313,6 +362,12 @@ const browserCompatibleVideoResponse = async (
       },
     });
   } catch (error) {
+    if (preparePlateTranscoder) {
+      return new NextResponse(null, {
+        status: 204,
+        headers: { "X-Plate-Browser-Fallback": "1" },
+      });
+    }
     const unavailable = error instanceof FfmpegUnavailableError;
     return NextResponse.json(
       {
@@ -339,7 +394,10 @@ export async function GET(request: NextRequest) {
   }
 
   if (request.nextUrl.searchParams.get("browser_video") === "1") {
-    return browserCompatibleVideoResponse(target, accessToken);
+    const preparePlateTranscoder =
+      request.nextUrl.searchParams.get("plate_video") === "1" &&
+      /^\/api\/v1\/plate-logs\/\d+\/video$/.test(target.pathname);
+    return browserCompatibleVideoResponse(target, accessToken, preparePlateTranscoder);
   }
 
   const headers = new Headers({

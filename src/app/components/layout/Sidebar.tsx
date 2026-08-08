@@ -127,6 +127,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
         icon: "◷",
         subItems: [
           { path: "/attendance-reports", label: "حضور و غیاب", icon: "◷" },
+          { path: "/report-center", label: "مرکز گزارش‌گیری", icon: "▤" },
           { path: "/holidays", label: "تعطیلی‌ها", icon: "☼" },
         ],
       },

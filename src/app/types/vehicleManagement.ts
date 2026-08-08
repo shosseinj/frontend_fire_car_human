@@ -91,6 +91,15 @@ export type PlateLogPayload = {
 
 export type PlateLog = PlateLogPayload & {
   id: number;
+  /** Canonical plate number returned by the current Plate Logs backend. */
+  plate_number?: string | null;
+  /** Current backend media aliases retained alongside legacy frontend fields. */
+  snapshot_thumbnail?: string | null;
+  snap_shot_url?: string | null;
+  snapshot_url?: string | null;
+  snapshot_image_url?: string | null;
+  snapshot_image?: string | null;
+  video_path?: string | null;
   is_verified: boolean;
   created_by_user_id: number | null;
   verified_by_user_id: number | null;

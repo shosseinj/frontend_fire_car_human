@@ -5,7 +5,7 @@ const trimTrailingSlash = (value: string) => value.replace(/\/+$/, "");
 
 const readPublicEnv = (value: string | undefined, fallback: string) => trimTrailingSlash(value && value.trim() ? value : fallback);
 
-const defaultFastApiBase = readPublicEnv(process.env.NEXT_PUBLIC_FASTAPI_BASE_URL, "http://127.0.0.1:9999/");
+const defaultFastApiBase = readPublicEnv(process.env.NEXT_PUBLIC_FASTAPI_BASE_URL, "http://192.168.10.3:9999/");
 const defaultDjangoBase = readPublicEnv(process.env.NEXT_PUBLIC_DJANGO_BASE_URL, defaultFastApiBase);
 const normalizeWebSocketBase = (value: string) => value.replace(/^https:/i, "wss:").replace(/^http:/i, "ws:");
 const defaultWebSocketBase = normalizeWebSocketBase(readPublicEnv(process.env.NEXT_PUBLIC_WS_BASE_URL, defaultFastApiBase));
@@ -85,6 +85,9 @@ export const URLs = {
     carPlateById: (plateId: string | number) => `${BASE_URLS.FASTAPI}/api/v1/car-plates/${encodeURIComponent(String(plateId))}`,
     plateLogs: `${BASE_URLS.FASTAPI}/api/v1/plate-logs`,
     plateLogById: (logId: string | number) => `${BASE_URLS.FASTAPI}/api/v1/plate-logs/${encodeURIComponent(String(logId))}`,
+    plateLogSnapshot: (logId: string | number) => `${BASE_URLS.FASTAPI}/api/v1/plate-logs/${encodeURIComponent(String(logId))}/snapshot`,
+    plateLogThumbnail: (logId: string | number) => `${BASE_URLS.FASTAPI}/api/v1/plate-logs/${encodeURIComponent(String(logId))}/thumbnail`,
+    plateLogVideo: (logId: string | number) => `${BASE_URLS.FASTAPI}/api/v1/plate-logs/${encodeURIComponent(String(logId))}/video`,
     fireLogs: `${BASE_URLS.FASTAPI}/api/v1/fire-logs`,
     fireLogById: (logId: string | number) => `${BASE_URLS.FASTAPI}/api/v1/fire-logs/${encodeURIComponent(String(logId))}`,
     fireLogSnapshot: (logId: string | number) => `${BASE_URLS.FASTAPI}/api/v1/fire-logs/${encodeURIComponent(String(logId))}/snapshot`,

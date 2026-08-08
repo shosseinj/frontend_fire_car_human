@@ -2,7 +2,7 @@
 
 import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { GridApi, GridReadyEvent } from "ag-grid-community";
-import { FileSpreadsheet, FileText, LoaderCircle } from "lucide-react";
+import { FileOutput, LoaderCircle } from "lucide-react";
 import Layout from "../../components/layout/Layout";
 import AGGridTable from "../../components/ui/ag-grid-table";
 import type { AGGridColumn } from "../../components/ui/ag-grid-table/types";
@@ -10,52 +10,30 @@ import ComboBox from "../../components/ui/ComboBox";
 import PersianDatePicker from "../../components/ui/PersianDatePicker";
 import { useAbortFetch, useCurrentJalali } from "../hooks";
 import { padMonth, sharedTableProps, ThemeCtx } from "../utils/shared";
-import { URLs } from "../../config/urls";
-import { authFetch } from "../../providers/AuthProvider";
 import { toastError } from "../../utils/alerts";
-import { formatReportDurationMinutes, normalizeJalaliDate } from "../utils/timesheetReportExport";
+import {
+  formatReportDateRange,
+  formatReportDurationMinutes,
+  normalizeJalaliDate,
+  type ReportDateRange,
+  type ReportGenerationProgress,
+  type TimesheetReportConfig,
+  type TimesheetReportSourceRow,
+} from "../utils/timesheetReportExport";
+import { fetchTimesheetReportRows } from "../utils/timesheetReportData";
+import { formatTimesheetMiddleDetectionsForReport, formatTimesheetReportClock, getTimesheetReportStatusLabel } from "../utils/timesheetReportPresentation";
 import { PersonnelCell } from "./UI";
 import MiddleAttendanceRequestForm, { type MiddleAttendanceRequestInterval } from "./MiddleAttendanceRequestForm";
+import TimesheetReportModal from "./TimesheetReportModal";
 
 type DailyStatus = "present" | "absence" | "absent" | "approved_request" | "holiday" | "non_workday" | "no_shift" | string;
 
-type DailySummary = {
-  person: string;
-  full_name: string;
-  section_name: string | null;
-  shift_name: string | null;
-  date_jalali: string;
-  is_workday: boolean;
-  status: DailyStatus;
-  message: string | null;
-
-  first_detection: string | null;
-  last_detection: string | null;
-  middle_detections: string[];
-
-  first_last_span_time: string | null;
-  net_worked_time: string | null;
-  net_worked_time_with_overtime: string | null;
-
-  delay_minutes: string | null;
-  early_leave_minutes: string | null;
-  overtime_minutes: string | null;
-  illegal_presence_minutes: string | null;
-  in_between_absence_minutes: string | null;
-  total_absence_time: string | null;
-
-  earned_leave_minutes: string | null;
-  sick_leave_minutes: string | null;
-  unpaid_leave_minutes: string | null;
-  mission_minutes: string | null;
-  holiday_overtime_minutes: string | null;
-};
+type DailySummary = TimesheetReportSourceRow;
 
 type TimesheetTabProps = {
   embedded?: boolean;
 };
 
-type ReportExportKind = "excel" | "pdf";
 
 type DurationField =
   | "first_last_span_time"
@@ -178,85 +156,6 @@ const getPeriodString = (value: number): "today" | "last_week" | "last_month" | 
     default:
       return "today";
   }
-};
-
-const normalizeApiDetail = (detail: unknown): string => {
-  if (typeof detail === "string") return detail;
-
-  if (Array.isArray(detail)) {
-    return detail
-      .map((item) => normalizeApiDetail(item))
-      .filter(Boolean)
-      .join("، ");
-  }
-
-  if (detail && typeof detail === "object") {
-    const record = detail as Record<string, unknown>;
-
-    if (record.detail !== undefined) {
-      return normalizeApiDetail(record.detail);
-    }
-
-    if (typeof record.msg === "string") return record.msg;
-    if (typeof record.message === "string") return record.message;
-
-    return Object.values(record)
-      .map((value) => normalizeApiDetail(value))
-      .filter(Boolean)
-      .join("، ");
-  }
-
-  return "";
-};
-
-const readApiError = async (response: Response, fallback: string): Promise<string> => {
-  const payload: unknown = await response.json().catch(() => null);
-  return normalizeApiDetail(payload) || fallback;
-};
-
-const toNullableString = (value: unknown): string | null => {
-  if (value === null || value === undefined) return null;
-
-  const normalized = String(value).trim();
-  return normalized === "" ? null : normalized;
-};
-
-const normalizeDailySummaryRows = (payload: unknown): DailySummary[] => {
-  if (!Array.isArray(payload)) return [];
-
-  return payload
-    .filter((row): row is Record<string, unknown> => typeof row === "object" && row !== null)
-    .map((row) => ({
-      person: toNullableString(row.person) ?? "",
-      full_name: toNullableString(row.full_name) ?? "",
-      section_name: toNullableString(row.section_name),
-      shift_name: toNullableString(row.shift_name),
-      date_jalali: toNullableString(row.date_jalali) ?? "",
-      is_workday: Boolean(row.is_workday),
-      status: toNullableString(row.status) ?? "",
-      message: toNullableString(row.message),
-
-      first_detection: toNullableString(row.first_detection),
-      last_detection: toNullableString(row.last_detection),
-      middle_detections: Array.isArray(row.middle_detections) ? row.middle_detections.map((value) => toNullableString(value)).filter((value): value is string => value !== null) : [],
-
-      first_last_span_time: toNullableString(row.first_last_span_time),
-      net_worked_time: toNullableString(row.net_worked_time),
-      net_worked_time_with_overtime: toNullableString(row.net_worked_time_with_overtime),
-
-      delay_minutes: toNullableString(row.delay_minutes),
-      early_leave_minutes: toNullableString(row.early_leave_minutes),
-      overtime_minutes: toNullableString(row.overtime_minutes),
-      illegal_presence_minutes: toNullableString(row.illegal_presence_minutes),
-      in_between_absence_minutes: toNullableString(row.in_between_absence_minutes),
-      total_absence_time: toNullableString(row.total_absence_time),
-
-      earned_leave_minutes: toNullableString(row.earned_leave_minutes),
-      sick_leave_minutes: toNullableString(row.sick_leave_minutes),
-      unpaid_leave_minutes: toNullableString(row.unpaid_leave_minutes),
-      mission_minutes: toNullableString(row.mission_minutes),
-      holiday_overtime_minutes: toNullableString(row.holiday_overtime_minutes),
-    }));
 };
 
 const FILTER_FIELD_LABELS: Record<string, string> = {
@@ -560,20 +459,7 @@ const calculateMiddleDetectionSummary = (middleDetections: string[]): MiddleDete
   };
 };
 
-const formatMiddleDetectionsForReport = (middleDetections: string[]): string => {
-  if (!middleDetections.length) return "بدون تردد میانی";
 
-  const summary = calculateMiddleDetectionSummary(middleDetections);
-  const details = summary.pairs.map((pair) => (pair.isValid ? `خروج ${pair.exitTime}، بازگشت ${pair.returnTime}` : `نامعتبر: ${pair.exitTime} تا ${pair.returnTime} (${pair.error || "خطای نامشخص"})`));
-
-  const parts = [`مجموع: ${formatDurationText(summary.totalMinutes)}`, ...details];
-
-  if (summary.unmatchedDetection) {
-    parts.push(`ناقص: خروج ${summary.unmatchedDetection} ثبت شده و بازگشت متناظر ندارد`);
-  }
-
-  return parts.join(" | ");
-};
 
 const jalaliSortValue = (value: string | null | undefined): number => {
   if (!value) return 0;
@@ -607,6 +493,146 @@ const renderStatusBadge = (status: DailyStatus) => {
   );
 };
 
+
+type UnknownFilterRecord = Record<string, unknown>;
+
+const isFilterRecord = (value: unknown): value is UnknownFilterRecord => Boolean(value) && typeof value === "object" && !Array.isArray(value);
+
+const normalizeFilterText = (value: unknown): string =>
+  String(value ?? "")
+    .trim()
+    .toLocaleLowerCase("fa");
+
+const getReportGridFilterValue = (row: DailySummary, field: string): string | number | boolean | null => {
+  if (field === "date_jalali") return jalaliSortValue(row.date_jalali);
+  if (field === "is_workday") return row.is_workday ? "روز کاری" : "غیرکاری";
+  if (field === "status") return getStatusPresentation(row.status).label;
+  if (field === "middle_detections") return calculateMiddleDetectionSummary(row.middle_detections).totalMinutes;
+  if (field === "first_detection" || field === "last_detection") return hhmmToMinutes(row[field]);
+  if (
+    field === "first_last_span_time" ||
+    field === "net_worked_time" ||
+    field === "net_worked_time_with_overtime" ||
+    field === "delay_minutes" ||
+    field === "early_leave_minutes" ||
+    field === "overtime_minutes" ||
+    field === "illegal_presence_minutes" ||
+    field === "in_between_absence_minutes" ||
+    field === "total_absence_time" ||
+    field === "earned_leave_minutes" ||
+    field === "sick_leave_minutes" ||
+    field === "unpaid_leave_minutes" ||
+    field === "mission_minutes" ||
+    field === "holiday_overtime_minutes"
+  ) {
+    return hhmmToMinutes(row[field]);
+  }
+  if (field in row) {
+    const value = row[field as keyof DailySummary];
+    if (typeof value === "string") return value;
+    if (typeof value === "boolean") return value;
+    if (value === null) return null;
+    if (Array.isArray(value)) return value.join(" ");
+  }
+  return null;
+};
+
+const matchesTextFilter = (value: unknown, model: UnknownFilterRecord): boolean => {
+  const normalizedValue = normalizeFilterText(value);
+  const filter = normalizeFilterText(model.filter);
+  const type = typeof model.type === "string" ? model.type : "contains";
+  if (type === "blank") return normalizedValue.length === 0;
+  if (type === "notBlank") return normalizedValue.length > 0;
+  if (!filter && type !== "equals" && type !== "notEqual") return true;
+  if (type === "equals") return normalizedValue === filter;
+  if (type === "notEqual") return normalizedValue !== filter;
+  if (type === "startsWith") return normalizedValue.startsWith(filter);
+  if (type === "endsWith") return normalizedValue.endsWith(filter);
+  if (type === "notContains") return !normalizedValue.includes(filter);
+  return normalizedValue.includes(filter);
+};
+
+const matchesNumberFilter = (value: unknown, model: UnknownFilterRecord): boolean => {
+  const numericValue = typeof value === "number" ? value : Number(value);
+  const type = typeof model.type === "string" ? model.type : "equals";
+  if (type === "blank") return value === null || value === undefined || value === "" || Number.isNaN(numericValue);
+  if (type === "notBlank") return value !== null && value !== undefined && value !== "" && !Number.isNaN(numericValue);
+  if (!Number.isFinite(numericValue)) return false;
+  const filter = Number(model.filter);
+  const filterTo = Number(model.filterTo);
+  if (type === "notEqual") return numericValue !== filter;
+  if (type === "lessThan") return numericValue < filter;
+  if (type === "lessThanOrEqual") return numericValue <= filter;
+  if (type === "greaterThan") return numericValue > filter;
+  if (type === "greaterThanOrEqual") return numericValue >= filter;
+  if (type === "inRange") return numericValue >= Math.min(filter, filterTo) && numericValue <= Math.max(filter, filterTo);
+  return numericValue === filter;
+};
+
+const matchesSetFilter = (value: unknown, model: UnknownFilterRecord): boolean => {
+  const values = Array.isArray(model.values) ? model.values.map((item) => normalizeFilterText(item)) : [];
+  if (!values.length) return true;
+  return values.includes(normalizeFilterText(value));
+};
+
+const matchesGridFilterModel = (value: unknown, model: unknown, inheritedFilterType?: string): boolean => {
+  if (!isFilterRecord(model)) return true;
+  const filterType = typeof model.filterType === "string" ? model.filterType : inheritedFilterType ?? "text";
+
+  const conditions = Array.isArray(model.conditions)
+    ? model.conditions
+    : [model.condition1, model.condition2].filter((condition) => condition !== undefined && condition !== null);
+  if (conditions.length) {
+    const operator = String(model.operator ?? "AND").toUpperCase();
+    return operator === "OR"
+      ? conditions.some((condition) => matchesGridFilterModel(value, condition, filterType))
+      : conditions.every((condition) => matchesGridFilterModel(value, condition, filterType));
+  }
+
+  if (Array.isArray(model.filterModels)) {
+    return model.filterModels.filter(Boolean).every((child) => matchesGridFilterModel(value, child));
+  }
+
+  if (filterType === "set") return matchesSetFilter(value, model);
+  if (filterType === "number" || filterType === "date") return matchesNumberFilter(value, model);
+  return matchesTextFilter(value, model);
+};
+
+const rowMatchesQuickFilter = (row: DailySummary, quickFilterText: string): boolean => {
+  const query = normalizeFilterText(quickFilterText);
+  if (!query) return true;
+  const searchable = [
+    row.full_name,
+    row.person,
+    row.section_name,
+    row.shift_name,
+    row.date_jalali,
+    row.is_workday ? "روز کاری" : "غیرکاری",
+    getStatusPresentation(row.status).label,
+    row.message,
+    row.first_detection,
+    row.last_detection,
+    row.middle_detections.join(" "),
+    row.first_last_span_time,
+    row.net_worked_time,
+    row.net_worked_time_with_overtime,
+    row.delay_minutes,
+    row.early_leave_minutes,
+    row.overtime_minutes,
+    row.holiday_overtime_minutes,
+    row.illegal_presence_minutes,
+    row.in_between_absence_minutes,
+    row.total_absence_time,
+    row.earned_leave_minutes,
+    row.sick_leave_minutes,
+    row.unpaid_leave_minutes,
+    row.mission_minutes,
+  ]
+    .map((item) => normalizeFilterText(item))
+    .join(" ");
+  return searchable.includes(query);
+};
+
 const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
   const { isDark } = useContext(ThemeCtx);
   const currentJalali = useCurrentJalali();
@@ -621,11 +647,29 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
   const [includeAbsent, setIncludeAbsent] = useState(true);
   const [middleDetailsRow, setMiddleDetailsRow] = useState<DailySummary | null>(null);
   const [selectedMiddleIntervals, setSelectedMiddleIntervals] = useState<MiddleAttendanceRequestInterval[]>([]);
-  const [reportExporting, setReportExporting] = useState<ReportExportKind | null>(null);
+  const [reportModalOpen, setReportModalOpen] = useState(false);
+  const [reportExporting, setReportExporting] = useState(false);
+  const [reportProgress, setReportProgress] = useState<ReportGenerationProgress | null>(null);
   const [filteredRowCount, setFilteredRowCount] = useState(0);
   const [gridReady, setGridReady] = useState(false);
   const gridApiRef = useRef<GridApi<DailySummary> | null>(null);
   const gridListenerCleanupRef = useRef<(() => void) | null>(null);
+
+  const fetchDailySummaryRows = useCallback(
+    async (
+      request: { period: "today" | "last_week" | "last_month" | "custom"; from?: string; to?: string },
+      signal?: AbortSignal,
+    ): Promise<DailySummary[]> =>
+      fetchTimesheetReportRows(
+        {
+          ...request,
+          includeNonWorkdays,
+          includeAbsent,
+        },
+        signal,
+      ),
+    [includeAbsent, includeNonWorkdays],
+  );
 
   const {
     data: rawData,
@@ -633,33 +677,16 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
     error,
     refetch,
   } = useAbortFetch<DailySummary[]>(
-    async (signal) => {
+    (signal) => {
       const period = getPeriodString(periodValue);
-
-      const params: Record<string, string> = {
-        period,
-        include_non_workdays: String(includeNonWorkdays),
-        include_absent: String(includeAbsent),
-      };
-
-      if (period === "custom") {
-        if (fromDate) params.from_date_jalali = fromDate;
-        if (toDate) params.to_date_jalali = toDate;
-      }
-
-      const response = await authFetch(`${URLs.fastapi.logs}/daily-summary?${new URLSearchParams(params).toString()}`, {
-        cache: "no-store",
+      return fetchDailySummaryRows(
+        period === "custom"
+          ? { period, from: fromDate, to: toDate }
+          : { period },
         signal,
-      });
-
-      if (!response.ok) {
-        throw new Error(await readApiError(response, "خطا در دریافت تایم‌شیت روزانه"));
-      }
-
-      const payload: unknown = await response.json();
-      return normalizeDailySummaryRows(payload);
+      );
     },
-    [fromDate, includeAbsent, includeNonWorkdays, periodValue, toDate],
+    [fetchDailySummaryRows, fromDate, periodValue, toDate],
   );
 
   const sortedData = useMemo(() => [...(rawData ?? [])].sort((first, second) => jalaliSortValue(second.date_jalali) - jalaliSortValue(first.date_jalali)), [rawData]);
@@ -712,6 +739,39 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
     return rows;
   }, []);
 
+  const applyCurrentGridFiltersToRows = useCallback((rows: readonly DailySummary[]): DailySummary[] => {
+    const api = gridApiRef.current;
+    if (!api) return [...rows];
+
+    const quickFilterText = String(api.getGridOption("quickFilterText") ?? "").trim();
+    const filterModel = api.getFilterModel();
+    return rows.filter((row) => {
+      if (!rowMatchesQuickFilter(row, quickFilterText)) return false;
+      return Object.entries(filterModel).every(([field, model]) => matchesGridFilterModel(getReportGridFilterValue(row, field), model));
+    });
+  }, []);
+
+  const loadReportRowsForDateRange = useCallback(
+    async (
+      range: ReportDateRange,
+      options: { includeNonWorkdays: boolean; includeAbsent: boolean },
+      signal: AbortSignal,
+    ): Promise<DailySummary[]> => {
+      const rows = await fetchTimesheetReportRows(
+        {
+          period: "custom",
+          from: normalizeJalaliDate(range.from),
+          to: normalizeJalaliDate(range.to),
+          includeNonWorkdays: options.includeNonWorkdays,
+          includeAbsent: options.includeAbsent,
+        },
+        signal,
+      );
+      return applyCurrentGridFiltersToRows(rows);
+    },
+    [applyCurrentGridFiltersToRows],
+  );
+
   const createActiveFilterLabel = useCallback((api: GridApi<DailySummary>, exactPeriodLabel: string): string => {
     const descriptions: string[] = [];
     const quickFilterText = String(api.getGridOption("quickFilterText") ?? "").trim();
@@ -731,73 +791,118 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
     return `فیلترهای فعال: دوره ${exactPeriodLabel}، ${descriptions.join("، ")}`;
   }, []);
 
-  const createReportMetadata = (rows: readonly DailySummary[]) => {
-    const normalizedCurrentDate = normalizeJalaliDate(currentDateStr);
-    const normalizedFromDate = normalizeJalaliDate(fromDate);
-    const normalizedToDate = normalizeJalaliDate(toDate);
-    let firstReportDate = normalizedCurrentDate;
-    let lastReportDate = normalizedCurrentDate;
-    let firstDateValue = Number.POSITIVE_INFINITY;
-    let lastDateValue = Number.NEGATIVE_INFINITY;
-
-    const selectedPeriodRows = sortedData.length ? sortedData : [...rows];
-    selectedPeriodRows.forEach((row) => {
+  const loadedReportDateBounds = useMemo(() => {
+    let from = normalizeJalaliDate(currentDateStr);
+    let to = normalizeJalaliDate(currentDateStr);
+    let minValue = Number.POSITIVE_INFINITY;
+    let maxValue = Number.NEGATIVE_INFINITY;
+    sortedData.forEach((row) => {
       const date = normalizeJalaliDate(row.date_jalali);
-      if (date === "—") return;
-      const sortValue = jalaliSortValue(date);
-      if (sortValue < firstDateValue) {
-        firstDateValue = sortValue;
-        firstReportDate = date;
+      const value = jalaliSortValue(date);
+      if (!value) return;
+      if (value < minValue) {
+        minValue = value;
+        from = date;
       }
-      if (sortValue > lastDateValue) {
-        lastDateValue = sortValue;
-        lastReportDate = date;
+      if (value > maxValue) {
+        maxValue = value;
+        to = date;
       }
     });
+    return { from, to };
+  }, [currentDateStr, sortedData]);
 
-    const periodStart = periodValue === PERIODS.CUSTOM ? normalizedFromDate : firstReportDate;
-    const periodEnd = periodValue === PERIODS.CUSTOM ? normalizedToDate : lastReportDate;
-    const periodLabel = periodStart === periodEnd ? `تاریخ ${periodStart}` : `از ${periodStart} تا ${periodEnd}`;
+  const initialReportDateRange = useMemo<ReportDateRange>(() => {
+    if (periodValue === PERIODS.CUSTOM) {
+      return {
+        preset: "custom",
+        from: normalizeJalaliDate(fromDate),
+        to: normalizeJalaliDate(toDate),
+      };
+    }
+    if (periodValue === PERIODS.LAST_WEEK) {
+      return { preset: "previous_week", ...loadedReportDateBounds };
+    }
+    if (periodValue === PERIODS.LAST_MONTH) {
+      return { preset: "previous_month", ...loadedReportDateBounds };
+    }
+    return {
+      preset: "today",
+      from: normalizeJalaliDate(currentDateStr),
+      to: normalizeJalaliDate(currentDateStr),
+    };
+  }, [currentDateStr, fromDate, loadedReportDateBounds, periodValue, toDate]);
+
+  const reportSourceRows = useMemo<DailySummary[]>(() => {
+    if (!reportModalOpen || !gridReady) return [];
+    try {
+      return getFilteredExportRows();
+    } catch {
+      return [];
+    }
+  }, [filteredRowCount, getFilteredExportRows, gridReady, reportModalOpen]);
+
+  const createReportMetadata = (reportDateRange: ReportDateRange, dataOptions: { includeNonWorkdays: boolean; includeAbsent: boolean }) => {
+    const normalizedCurrentDate = normalizeJalaliDate(currentDateStr);
+    const periodStart = normalizeJalaliDate(reportDateRange.from);
+    const periodEnd = normalizeJalaliDate(reportDateRange.to);
+    const formattedRange = formatReportDateRange(reportDateRange);
+    const periodLabel = periodStart === periodEnd ? `تاریخ ${formattedRange}` : `بازه ${formattedRange}`;
     const fileBaseName = periodStart === periodEnd ? `گزارش-کارکرد-روزانه-${periodStart}` : `گزارش-کارکرد-از-${periodStart}-تا-${periodEnd}`;
 
     const api = gridApiRef.current;
     return {
       periodLabel,
       generatedAtJalali: normalizedCurrentDate,
-      includeNonWorkdays,
-      includeAbsent,
+      includeNonWorkdays: dataOptions.includeNonWorkdays,
+      includeAbsent: dataOptions.includeAbsent,
       fileBaseName,
       activeFiltersLabel: api ? createActiveFilterLabel(api, periodLabel) : `دوره گزارش: ${periodLabel} | فیلترهای جدول: بدون فیلتر اضافی`,
     };
   };
 
-  const handleReportExport = async (kind: ReportExportKind) => {
-    if (loading || reportExporting || !gridReady || filteredRowCount === 0) return;
+  const handleReportExport = async (config: TimesheetReportConfig, resolvedRows: readonly DailySummary[]) => {
+    if (loading || reportExporting || !gridReady) return;
 
-    setReportExporting(kind);
+    setReportExporting(true);
+    setReportProgress({ percent: 0, stage: "preparing", message: "در حال آماده‌سازی گزارش..." });
     try {
-      const filteredExportRows = getFilteredExportRows();
-      if (!filteredExportRows.length) {
-        throw new Error("پس از اعمال فیلترها، داده‌ای برای خروجی وجود ندارد.");
+      if (!resolvedRows.length) {
+        throw new Error("پس از اعمال بازه و محدوده کارکنان، داده‌ای برای خروجی وجود ندارد.");
       }
 
       const reportModule = await import("../utils/timesheetReportExport");
-      const reportOptions = {
-        getStatusLabel: (status: string) => STATUS_PRESENTATION[String(status)]?.label ?? "نامشخص",
-        formatClock,
-        formatMiddleDetections: formatMiddleDetectionsForReport,
-      };
-      const reportMetadata = createReportMetadata(filteredExportRows);
-
-      if (kind === "excel") {
-        await reportModule.exportTimesheetExcel(filteredExportRows, reportMetadata, reportOptions);
-      } else {
-        await reportModule.exportTimesheetPdf(filteredExportRows, reportMetadata, reportOptions);
+      const scopedExportRows = reportModule.filterTimesheetReportRows(resolvedRows, config);
+      if (!scopedExportRows.length) {
+        throw new Error("پس از اعمال بازه گزارش و کارکنان انتخاب‌شده، داده‌ای برای خروجی وجود ندارد.");
       }
+
+      const reportOptions = {
+        getStatusLabel: getTimesheetReportStatusLabel,
+        formatClock: formatTimesheetReportClock,
+        formatMiddleDetections: formatTimesheetMiddleDetectionsForReport,
+      };
+      const reportMetadata = createReportMetadata(config.dateRange, {
+        includeNonWorkdays: config.includeNonWorkdays,
+        includeAbsent: config.includeAbsent,
+      });
+
+      if (config.kind === "excel") {
+        await reportModule.exportTimesheetExcel(scopedExportRows, reportMetadata, reportOptions, config, setReportProgress);
+      } else if (config.kind === "pdf") {
+        await reportModule.exportTimesheetPdf(scopedExportRows, reportMetadata, reportOptions, config, setReportProgress);
+      } else {
+        await reportModule.printTimesheetReport(scopedExportRows, reportMetadata, reportOptions, config, setReportProgress);
+      }
+      setReportModalOpen(false);
     } catch (exportError) {
-      toastError(exportError instanceof Error ? exportError.message : `خطا در تولید خروجی ${kind === "excel" ? "اکسل" : "PDF"}`, "خطا در گزارش‌گیری");
+      toastError(
+        exportError instanceof Error ? exportError.message : `خطا در تولید خروجی ${config.kind === "excel" ? "اکسل" : config.kind === "pdf" ? "PDF" : "چاپ"}`,
+        "خطا در گزارش‌گیری",
+      );
     } finally {
-      setReportExporting(null);
+      setReportExporting(false);
+      setReportProgress(null);
     }
   };
 
@@ -1260,7 +1365,7 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
     [isDark],
   );
 
-  const exportDisabled = loading || !gridReady || filteredRowCount === 0 || reportExporting !== null;
+  const reportButtonDisabled = loading || !gridReady || reportExporting;
 
   const content = (
     <div className="attendance-timesheet-shell">
@@ -1301,34 +1406,18 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
 
           <button
             type="button"
-            onClick={() => void handleReportExport("excel")}
-            disabled={exportDisabled}
-            aria-label="دریافت خروجی اکسل گزارش کارکرد"
-            title={filteredRowCount === 0 ? "پس از اعمال فیلترها، داده‌ای برای خروجی وجود ندارد" : "دریافت گزارش گروه‌بندی‌شده اکسل"}
+            onClick={() => setReportModalOpen(true)}
+            disabled={reportButtonDisabled}
+            aria-label="باز کردن تنظیمات گزارش‌گیری تایم‌شیت"
+            title={filteredRowCount === 0 ? "تنظیمات گزارش باز می‌شود؛ پس از اعمال فیلترها داده‌ای برای خروجی وجود ندارد" : "ساخت گزارش سفارشی Excel، PDF یا چاپ مستقیم"}
             style={{
               ...exportButtonStyle,
-              cursor: exportDisabled ? "not-allowed" : "pointer",
-              opacity: exportDisabled ? 0.55 : 1,
+              cursor: reportButtonDisabled ? "not-allowed" : "pointer",
+              opacity: reportButtonDisabled ? 0.55 : 1,
             }}
           >
-            {reportExporting === "excel" ? <LoaderCircle size={17} className="animate-spin" aria-hidden /> : <FileSpreadsheet size={17} aria-hidden />}
-            {reportExporting === "excel" ? "در حال ساخت اکسل..." : "خروجی اکسل"}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => void handleReportExport("pdf")}
-            disabled={exportDisabled}
-            aria-label="دریافت خروجی PDF گزارش کارکرد"
-            title={filteredRowCount === 0 ? "پس از اعمال فیلترها، داده‌ای برای خروجی وجود ندارد" : "دریافت گزارش سازمانی PDF"}
-            style={{
-              ...exportButtonStyle,
-              cursor: exportDisabled ? "not-allowed" : "pointer",
-              opacity: exportDisabled ? 0.55 : 1,
-            }}
-          >
-            {reportExporting === "pdf" ? <LoaderCircle size={17} className="animate-spin" aria-hidden /> : <FileText size={17} aria-hidden />}
-            {reportExporting === "pdf" ? "در حال ساخت PDF..." : "خروجی PDF"}
+            {reportExporting ? <LoaderCircle size={17} className="animate-spin" aria-hidden /> : <FileOutput size={17} aria-hidden />}
+            {reportExporting ? "در حال ساخت گزارش..." : "گزارش‌گیری"}
           </button>
 
           {error && (
@@ -1394,6 +1483,24 @@ const TimesheetTab = memo(({ embedded = true }: TimesheetTabProps) => {
           withStats={false}
         />
       </div>
+
+      <TimesheetReportModal
+        open={reportModalOpen}
+        sourceRows={reportSourceRows}
+        initialDateRange={initialReportDateRange}
+        currentJalaliDate={currentDateStr}
+        sourceDataOptions={{ includeNonWorkdays, includeAbsent }}
+        initialConfig={{ includeNonWorkdays, includeAbsent }}
+        loadRowsForDateRange={loadReportRowsForDateRange}
+        isGenerating={reportExporting}
+        generationProgress={reportProgress}
+        onClose={() => {
+          if (!reportExporting) {
+            setReportModalOpen(false);
+          }
+        }}
+        onGenerate={handleReportExport}
+      />
 
       {middleDetailsRow && middleDetailsSummary && (
         <div

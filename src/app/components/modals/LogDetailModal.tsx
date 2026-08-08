@@ -49,6 +49,7 @@ import {
 } from "../../utils/logMedia";
 import styles from "./AppModal.module.css";
 import { formatBrowserLocalDateTime, formatDateTimeLiteral } from "../../utils/dateUtils";
+import { getPlateLogNumber } from "../../utils/plateLog";
 
 export type LogDetailKind = "face" | "plate" | "fire_smoke";
 
@@ -82,6 +83,9 @@ type VideoMediaItem = {
   description: string;
   src: string | null;
   status: HumanLogMediaStatus;
+  fallbackImage?: string | null;
+  allowCompatibilityConversion?: boolean;
+  compatibilityScope?: "plate";
 };
 
 type DetailItem = {
@@ -197,6 +201,7 @@ const severityLabel = (value: unknown) => {
 const detectLogKind = (record: LogDetailRecord | null): LogDetailKind => {
   if (!record) return "face";
   if (
+    cleanText(record.plate_number) ||
     cleanText(record.plate_full_number) ||
     cleanText(record.raw_plate_text) ||
     cleanText(record.plate_crop_path) ||
@@ -333,6 +338,16 @@ const mergeLogDetails = (
       merged[key] = null;
     });
   }
+  if (kind === "plate") {
+    const canonicalPlateNumber = getPlateLogNumber({
+      plate_number: cleanText(payload.plate_number) ?? cleanText(base.plate_number),
+      plate_full_number: cleanText(payload.plate_full_number) ?? cleanText(base.plate_full_number),
+    });
+    if (canonicalPlateNumber) {
+      merged.plate_number = cleanText(payload.plate_number) ?? canonicalPlateNumber;
+      merged.plate_full_number = canonicalPlateNumber;
+    }
+  }
   for (const [key, value] of Object.entries(payload)) {
     if (
       kind === "face" &&
@@ -448,19 +463,114 @@ const extractVideoPlaybackError = async (response: Response): Promise<string> =>
   }
 };
 
+const createPlateBrowserVideoFromFrame = async (
+  imageSource: string,
+  signal: AbortSignal,
+): Promise<Blob | null> => {
+  if (
+    typeof document === "undefined" ||
+    typeof MediaRecorder === "undefined" ||
+    typeof HTMLCanvasElement === "undefined"
+  ) {
+    return null;
+  }
+
+  const response = await fetch(imageSource, {
+    cache: "no-store",
+    credentials: "same-origin",
+    signal,
+    headers: { Accept: "image/avif,image/webp,image/apng,image/*,*/*;q=0.8" },
+  });
+  if (!response.ok) return null;
+
+  const imageBlob = await response.blob();
+  if (!imageBlob.size || signal.aborted) return null;
+
+  const localImageUrl = URL.createObjectURL(imageBlob);
+  const image = new Image();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      image.onload = () => resolve();
+      image.onerror = () => reject(new Error("Plate frame could not be decoded"));
+      image.src = localImageUrl;
+    });
+
+    if (signal.aborted || !image.naturalWidth || !image.naturalHeight) return null;
+
+    const canvas = document.createElement("canvas");
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const context = canvas.getContext("2d", { alpha: false });
+    if (!context || typeof canvas.captureStream !== "function") return null;
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+
+    const mimeType = [
+      "video/webm;codecs=vp9",
+      "video/webm;codecs=vp8",
+      "video/webm",
+    ].find((candidate) => MediaRecorder.isTypeSupported(candidate));
+    if (!mimeType) return null;
+
+    const stream = canvas.captureStream(4);
+    const chunks: BlobPart[] = [];
+    const recorder = new MediaRecorder(stream, {
+      mimeType,
+      videoBitsPerSecond: 1_500_000,
+    });
+
+    const recording = new Promise<Blob | null>((resolve) => {
+      recorder.ondataavailable = (event) => {
+        if (event.data.size) chunks.push(event.data);
+      };
+      recorder.onerror = () => resolve(null);
+      recorder.onstop = () => {
+        const output = chunks.length ? new Blob(chunks, { type: mimeType }) : null;
+        resolve(output && output.size ? output : null);
+      };
+    });
+
+    recorder.start(250);
+    // The current Plate Log backend intentionally stores a one-frame MP4. Redraw
+    // the same authoritative detection frame for a little over one second so
+    // Chromium can encode an equivalent browser-native clip when mp4v/FFmpeg is
+    // unavailable. This fallback is Plate-only and never changes other videos.
+    const redrawTimer = window.setInterval(() => {
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    }, 200);
+
+    await new Promise((resolve) => window.setTimeout(resolve, 1_200));
+    window.clearInterval(redrawTimer);
+    if (recorder.state !== "inactive") recorder.stop();
+
+    const output = await recording;
+    stream.getTracks().forEach((track) => track.stop());
+    if (signal.aborted) return null;
+    return output;
+  } finally {
+    URL.revokeObjectURL(localImageUrl);
+  }
+};
+
 function AuthenticatedVideo({
   source,
   label,
   status,
+  fallbackImage,
+  allowCompatibilityConversion = true,
+  compatibilityScope,
 }: {
   source: string | null;
   label: string;
   status: HumanLogMediaStatus;
+  fallbackImage?: string | null;
+  allowCompatibilityConversion?: boolean;
+  compatibilityScope?: "plate";
 }) {
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [compatibleUrl, setCompatibleUrl] = useState<string | null>(null);
   const [isPreparingCompatibleVideo, setIsPreparingCompatibleVideo] = useState(false);
+  const [showImageFallback, setShowImageFallback] = useState(false);
   const conversionAbortRef = useRef<AbortController | null>(null);
   const conversionInProgressRef = useRef(false);
   const compatibleUrlRef = useRef<string | null>(null);
@@ -503,6 +613,9 @@ function AuthenticatedVideo({
         throw new Error("این ویدیو از مسیر محافظت‌شده سامانه دریافت نشده و امکان تبدیل خودکار آن وجود ندارد.");
       }
       requestUrl.searchParams.set("browser_video", "1");
+      if (compatibilityScope === "plate") {
+        requestUrl.searchParams.set("plate_video", "1");
+      }
       const response = await fetch(`${requestUrl.pathname}${requestUrl.search}`, {
         cache: "no-store",
         credentials: "same-origin",
@@ -523,11 +636,38 @@ function AuthenticatedVideo({
       setCompatibleUrl(objectUrl);
     } catch (requestError) {
       if (controller.signal.aborted) return;
-      setError(
-        requestError instanceof Error
-          ? requestError.message
-          : "آماده‌سازی نسخه سازگار ویدیو با خطا مواجه شد.",
-      );
+
+      if (compatibilityScope === "plate" && fallbackImage) {
+        try {
+          const browserNativeVideo = await createPlateBrowserVideoFromFrame(
+            fallbackImage,
+            controller.signal,
+          );
+          if (browserNativeVideo && !controller.signal.aborted) {
+            const objectUrl = URL.createObjectURL(browserNativeVideo);
+            clearCompatibleVideo();
+            compatibleUrlRef.current = objectUrl;
+            setCompatibleUrl(objectUrl);
+            setShowImageFallback(false);
+            setError(null);
+            return;
+          }
+        } catch {
+          // If MediaRecorder/canvas is unavailable, keep the previous image
+          // fallback rather than turning a healthy Plate Log into an error.
+        }
+      }
+
+      if (fallbackImage) {
+        setShowImageFallback(true);
+        setError(null);
+      } else {
+        setError(
+          requestError instanceof Error
+            ? requestError.message
+            : "آماده‌سازی نسخه سازگار ویدیو با خطا مواجه شد.",
+        );
+      }
     } finally {
       if (conversionAbortRef.current === controller) {
         conversionAbortRef.current = null;
@@ -535,7 +675,7 @@ function AuthenticatedVideo({
       conversionInProgressRef.current = false;
       if (!controller.signal.aborted) setIsPreparingCompatibleVideo(false);
     }
-  }, [clearCompatibleVideo, playbackUrl]);
+  }, [clearCompatibleVideo, compatibilityScope, fallbackImage, playbackUrl]);
 
   useEffect(() => {
     conversionAbortRef.current?.abort();
@@ -543,8 +683,26 @@ function AuthenticatedVideo({
     conversionInProgressRef.current = false;
     clearCompatibleVideo();
     setIsPreparingCompatibleVideo(false);
+    setShowImageFallback(false);
     setError(null);
   }, [clearCompatibleVideo, playbackUrl, status]);
+
+  useEffect(() => {
+    if (
+      compatibilityScope !== "plate" ||
+      status !== "ready" ||
+      !playbackUrl ||
+      compatibleUrlRef.current ||
+      conversionInProgressRef.current
+    ) {
+      return;
+    }
+
+    // Plate Log MP4 files are currently MPEG-4 Part 2 (mp4v), which Chromium
+    // commonly rejects. Prepare a browser-compatible source immediately instead
+    // of waiting for a visually blank <video> element to emit its codec error.
+    void prepareCompatibleVideo();
+  }, [compatibilityScope, playbackUrl, prepareCompatibleVideo, status]);
 
   useEffect(
     () => () => {
@@ -586,6 +744,41 @@ function AuthenticatedVideo({
     );
   }
 
+  if (showImageFallback && fallbackImage) {
+    return (
+      <div
+        style={{
+          width: "100%",
+          minHeight: 360,
+          display: "grid",
+          alignContent: "center",
+          justifyItems: "center",
+          gap: 12,
+        }}
+      >
+        <img
+          className={styles.logDetailVideo}
+          src={fallbackImage}
+          alt={`فریم ثبت‌شده برای ${label}`}
+        />
+        <div className={styles.logDetailMediaEmpty} style={{ minHeight: 0, padding: 14 }}>
+          <MonitorPlay size={24} aria-hidden="true" />
+          <strong>فریم واقعی این ویدیو نمایش داده شد</strong>
+          <span>
+            فایل اصلی Plate Log با codec فعلی بک‌اند در این مرورگر قابل پخش نیست؛
+            چون ویدیوی Plate Log فعلی از همان فریم تشخیص ساخته می‌شود، فریم واقعی رویداد نمایش داده شده است.
+          </span>
+          {playbackUrl ? (
+            <a href={playbackUrl} target="_blank" rel="noreferrer">
+              <ExternalLink size={15} aria-hidden="true" />
+              باز کردن فایل اصلی
+            </a>
+          ) : null}
+        </div>
+      </div>
+    );
+  }
+
   if (error) {
     return (
       <div className={styles.logDetailMediaError} role="alert">
@@ -618,10 +811,16 @@ function AuthenticatedVideo({
       controls
       playsInline
       preload="metadata"
+      poster={fallbackImage || undefined}
       src={compatibleUrl || playbackUrl}
       onError={(event) => {
-        if (!compatibleUrl) {
+        if (!compatibleUrl && allowCompatibilityConversion) {
           void prepareCompatibleVideo();
+          return;
+        }
+        if (fallbackImage) {
+          setShowImageFallback(true);
+          setError(null);
           return;
         }
         setError(mediaErrorMessage(event.currentTarget));
@@ -779,11 +978,36 @@ export default function LogDetailModal({
     if (!resolvedLog) return [];
 
     if (resolvedKind === "plate") {
-      const snapshot = resolveImage(
-        resolvedLog.snapshot_path,
+      const plateLogId = getLogId(resolvedLog);
+      const hasSnapshotReference = [
+        resolvedLog.snapshot_thumbnail,
+        resolvedLog.snap_shot_url,
         resolvedLog.snapshot_url,
-        resolvedLog.snapshot_image,
+        resolvedLog.snapshot_path,
         resolvedLog.snapshot_image_url,
+        resolvedLog.snapshot_image,
+      ].some(hasUsableMediaValue);
+      const snapshotEndpoint =
+        hasSnapshotReference && plateLogId !== null
+          ? resolveMediaPath(URLs.fastapi.plateLogSnapshot(plateLogId))
+          : null;
+      const thumbnailEndpoint =
+        hasUsableMediaValue(resolvedLog.snapshot_thumbnail) && plateLogId !== null
+          ? resolveMediaPath(URLs.fastapi.plateLogThumbnail(plateLogId))
+          : null;
+      const snapshot = resolveImage(
+        resolvedLog.snapshot_thumbnail,
+        resolvedLog.snap_shot_url,
+        resolvedLog.snapshot_url,
+        resolvedLog.snapshot_path,
+        resolvedLog.snapshot_image_url,
+        resolvedLog.snapshot_image,
+        snapshotEndpoint,
+      );
+      const snapshotThumbnail = resolveImage(
+        resolvedLog.snapshot_thumbnail,
+        thumbnailEndpoint,
+        snapshot,
       );
       const plateCrop = resolveImage(resolvedLog.plate_crop_path);
 
@@ -793,7 +1017,7 @@ export default function LogDetailModal({
           label: "تصویر خودرو و پلاک",
           description: "فریم کامل ثبت‌شده در لحظه تشخیص پلاک",
           src: snapshot,
-          thumbnail: snapshot,
+          thumbnail: snapshotThumbnail,
           icon: <Camera size={20} />,
         },
         {
@@ -881,7 +1105,24 @@ export default function LogDetailModal({
     if (!resolvedLog) return [];
 
     if (resolvedKind !== "face") {
-      const source = resolveImage(resolvedLog.video_url, resolvedLog.video_path);
+      const plateLogId = resolvedKind === "plate" ? getLogId(resolvedLog) : null;
+      const hasVideoReference = hasUsableMediaValue(resolvedLog.video_url) || hasUsableMediaValue(resolvedLog.video_path);
+      const source =
+        resolveImage(resolvedLog.video_url, resolvedLog.video_path) ||
+        (resolvedKind === "plate" && hasVideoReference && plateLogId !== null
+          ? resolveMediaPath(URLs.fastapi.plateLogVideo(plateLogId))
+          : null);
+      const plateFallbackImage =
+        resolvedKind === "plate"
+          ? resolveImage(
+              resolvedLog.snapshot_thumbnail,
+              resolvedLog.snap_shot_url,
+              resolvedLog.snapshot_url,
+              resolvedLog.snapshot_path,
+              resolvedLog.snapshot_image_url,
+              resolvedLog.snapshot_image,
+            )
+          : null;
       return [
         {
           key: "event",
@@ -892,6 +1133,14 @@ export default function LogDetailModal({
               : "کلیپ مربوط به رویداد حریق یا دود",
           src: source,
           status: source ? "ready" : "missing",
+          fallbackImage: plateFallbackImage,
+          // Plate Log videos are currently emitted as mp4v by the backend. The
+          // browser first tries the authenticated original file with normal Range
+          // requests; if the codec is unsupported, use the plate-scoped compatibility
+          // conversion route. That route can self-prepare the project's bundled
+          // FFmpeg without changing video behavior for any other log type.
+          allowCompatibilityConversion: true,
+          compatibilityScope: resolvedKind === "plate" ? "plate" : undefined,
         },
       ];
     }
@@ -968,6 +1217,7 @@ export default function LogDetailModal({
     "فرد ناشناس";
   const personCode = cleanText(record.person) || "---";
   const plateNumber =
+    cleanText(record.plate_number) ||
     cleanText(record.plate_full_number) ||
     cleanText(record.raw_plate_text) ||
     "پلاک نامشخص";
@@ -1232,7 +1482,7 @@ export default function LogDetailModal({
             subtitle: "دوربین و فایل‌های ذخیره‌شده رویداد",
             items: [
               { label: "شناسه دوربین", value: cameraName, direction: "ltr", emphasize: true },
-              { label: "تصویر صحنه", value: record.snapshot_path, direction: "ltr" },
+              { label: "تصویر صحنه", value: record.snapshot_thumbnail ?? record.snap_shot_url ?? record.snapshot_url ?? record.snapshot_path ?? record.snapshot_image_url ?? record.snapshot_image, direction: "ltr" },
               { label: "برش پلاک", value: record.plate_crop_path, direction: "ltr" },
               { label: "ویدیوی رویداد", value: record.video_url, direction: "ltr" },
             ],
@@ -1669,6 +1919,9 @@ export default function LogDetailModal({
                           source={activeVideo?.src || null}
                           label={activeVideo?.label || "ویدیو"}
                           status={activeVideo?.status ?? "missing"}
+                          fallbackImage={activeVideo?.fallbackImage || null}
+                          allowCompatibilityConversion={activeVideo?.allowCompatibilityConversion}
+                          compatibilityScope={activeVideo?.compatibilityScope}
                         />
                       </div>
                     </div>
