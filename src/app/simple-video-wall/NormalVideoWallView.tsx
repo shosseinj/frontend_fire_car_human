@@ -7,10 +7,10 @@ import type { SourceVideoRecord } from "../types/videoSource";
 import { fetchSourceVideoRecords } from "../services/sourceVideoApi";
 
 // Inline Grid Icon renderer
-function GridIcon({ size, isActive, color, activeColor }: { size: 1 | 4 | 9 | 16; isActive: boolean; color: string; activeColor: string }) {
+function GridIcon({ size, isActive, color, activeColor }: { size: number; isActive: boolean; color: string; activeColor: string }) {
   const cols = Math.sqrt(size);
-  const cellSize = size === 16 ? 4 : 5;
-  const gap = size === 16 ? 1.5 : 2;
+  const cellSize = cols >= 8 ? 2 : size > 16 ? 3 : size === 16 ? 4 : 5;
+  const gap = cols >= 5 ? 1 : size === 16 ? 1.5 : 2;
   const totalSize = cols * cellSize + (cols - 1) * gap;
   const currentColor = isActive ? activeColor : color;
 
@@ -42,6 +42,16 @@ function GridIcon({ size, isActive, color, activeColor }: { size: 1 | 4 | 9 | 16
   );
 }
 
+const getLayoutForVideoCount = (count: number) => {
+  const side = Math.max(1, Math.ceil(Math.sqrt(Math.max(1, count))));
+  return side * side;
+};
+
+const getLayoutOptions = (cameraCount: number, currentLayout: number) => {
+  const maxSide = Math.max(4, Math.ceil(Math.sqrt(Math.max(cameraCount, currentLayout, 1))));
+  return Array.from({ length: maxSide }, (_, index) => (index + 1) ** 2);
+};
+
 export function NormalVideoWallView() {
   const { theme } = useTheme();
   const [cameras, setCameras] = useState<SourceVideoRecord[]>([]);
@@ -52,9 +62,7 @@ export function NormalVideoWallView() {
   const [isLoadingCameras, setIsLoadingCameras] = useState(true);
   const [cameraLoadError, setCameraLoadError] = useState<string | null>(null);
   const [normalStreamBackend, setNormalStreamBackend] = useState<"gpu" | "fall back">("gpu");
-  const [gridViewportSize, setGridViewportSize] = useState({ width: 0, height: 0 });
   const hasInitializedGridRef = useRef(false);
-  const gridContainerRef = useRef<HTMLDivElement | null>(null);
   const activeCameraRequestRef = useRef<AbortController | null>(null);
 
   const fetchCameras = useCallback(async (showLoading = false) => {
@@ -109,31 +117,6 @@ export function NormalVideoWallView() {
     return () => activeCameraRequestRef.current?.abort();
   }, [fetchCameras]);
 
-  useEffect(() => {
-    const gridContainer = gridContainerRef.current;
-    if (!gridContainer) return;
-
-    let animationFrame = 0;
-    const updateGridViewportSize = () => {
-      window.cancelAnimationFrame(animationFrame);
-      animationFrame = window.requestAnimationFrame(() => {
-        const { width, height } = gridContainer.getBoundingClientRect();
-        const nextWidth = Math.round(width);
-        const nextHeight = Math.round(height);
-        setGridViewportSize((current) => (current.width === nextWidth && current.height === nextHeight ? current : { width: nextWidth, height: nextHeight }));
-      });
-    };
-
-    updateGridViewportSize();
-
-    const resizeObserver = new ResizeObserver(updateGridViewportSize);
-    resizeObserver.observe(gridContainer);
-
-    return () => {
-      resizeObserver.disconnect();
-      window.cancelAnimationFrame(animationFrame);
-    };
-  }, [isSidebarOpen]);
 
   useEffect(() => {
     const refreshInterval = window.setInterval(() => {
@@ -155,12 +138,9 @@ export function NormalVideoWallView() {
 
   const assignedCameraIds = useMemo(() => gridSlots.slice(0, gridLayout).filter((cameraId): cameraId is number => cameraId !== null), [gridLayout, gridSlots]);
 
-  const gridSideCount = Math.sqrt(gridLayout);
-  const gridGap = gridLayout >= 16 ? 6 : gridLayout >= 9 ? 8 : 12;
-  const availableGridWidth = Math.max(0, gridViewportSize.width - gridGap * (gridSideCount - 1));
-  const availableGridHeight = Math.max(0, gridViewportSize.height - gridGap * (gridSideCount - 1));
-  const calculatedSlotSize = Math.floor(Math.min(availableGridWidth / gridSideCount, availableGridHeight / gridSideCount));
-  const slotSize = Math.max(0, calculatedSlotSize);
+  const gridSideCount = Math.max(1, Math.ceil(Math.sqrt(gridLayout)));
+  const gridGap = gridLayout >= 25 ? 4 : gridLayout >= 16 ? 5 : gridLayout >= 9 ? 6 : 8;
+  const layoutOptions = getLayoutOptions(availableCameras.length, gridLayout);
 
   // ─── Drag and Drop Handlers ──────────────────────────────
 
@@ -268,9 +248,26 @@ export function NormalVideoWallView() {
     });
   };
 
-  const handleGridLayoutChange = (nextLayout: 1 | 4 | 9 | 16) => {
+  const handleGridLayoutChange = (nextLayout: number) => {
     setGridLayout(nextLayout);
-    setGridSlots((previousSlots) => previousSlots.map((cameraId, index) => (index < nextLayout ? cameraId : null)));
+    setGridSlots((previousSlots) => {
+      const nextLength = Math.max(16, nextLayout, previousSlots.length);
+      return Array.from({ length: nextLength }, (_, index) =>
+        index < nextLayout ? (previousSlots[index] ?? null) : null,
+      );
+    });
+  };
+
+  const handleAutoArrangeVideos = () => {
+    const nextLayout = getLayoutForVideoCount(availableCameras.length);
+    const nextLength = Math.max(16, nextLayout);
+    const nextSlots: (number | null)[] = Array(nextLength).fill(null);
+    availableCameras.forEach((camera, index) => {
+      if (index < nextLayout) nextSlots[index] = camera.id;
+    });
+    setGridLayout(nextLayout);
+    setGridSlots(nextSlots);
+    if (availableCameras.length > 0) setIsSidebarOpen(false);
   };
 
   const glassStyle = {
@@ -287,13 +284,13 @@ export function NormalVideoWallView() {
 
   const content = (
     <>
-      <div style={{ display: "flex", height: "100%", minHeight: 0, gap: "16px", position: "relative", overflow: "hidden" }}>
+      <div style={{ display: "flex", height: "100%", minHeight: 0, gap: "10px", position: "relative", overflow: "hidden" }}>
         {/* Left Sidebar - Camera List */}
         {isSidebarOpen && (
           <div
             style={{
               ...sidebarStyle,
-              width: "320px",
+              width: "280px",
               flexShrink: 0,
               borderRadius: "16px",
               display: "flex",
@@ -596,11 +593,11 @@ export function NormalVideoWallView() {
         )}
 
         {/* Main Content - Video Grid (on the right) */}
-        <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: "16px", minWidth: 0, minHeight: 0, overflow: "hidden" }}>
+        <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: "8px", minWidth: 0, minHeight: 0, overflow: "hidden" }}>
           {/* Top Controls */}
-          <div style={{ ...glassStyle, borderRadius: "16px", padding: "12px 16px", display: "flex", gap: "12px", alignItems: "center", flexWrap: "wrap", flexShrink: 0 }}>
+          <div style={{ ...glassStyle, borderRadius: "12px", padding: "8px 10px", display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap", flexShrink: 0 }}>
             {/* Layout Toggles */}
-            <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
+            <div style={{ display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap" }}>
               <span
                 style={{
                   color: theme === "dark" ? "#94a3b8" : "#64748b",
@@ -612,7 +609,7 @@ export function NormalVideoWallView() {
               >
                 چیدمان:
               </span>
-              {([1, 4, 9, 16] as const).map((size) => {
+              {layoutOptions.map((size) => {
                 const isActive = gridLayout === size;
                 return (
                   <button
@@ -651,6 +648,28 @@ export function NormalVideoWallView() {
                 );
               })}
             </div>
+
+            <button
+              type="button"
+              onClick={handleAutoArrangeVideos}
+              disabled={availableCameras.length === 0}
+              title="همه ویدیوهای فعال را در کوچک‌ترین چیدمان مناسب قرار می‌دهد"
+              style={{
+                minHeight: "38px",
+                padding: "7px 13px",
+                borderRadius: "10px",
+                border: "1px solid rgba(var(--accent-rgb), 0.34)",
+                background: "rgba(var(--accent-rgb), 0.11)",
+                color: "var(--accent)",
+                cursor: availableCameras.length === 0 ? "not-allowed" : "pointer",
+                fontSize: "0.8rem",
+                fontWeight: 800,
+                opacity: availableCameras.length === 0 ? 0.5 : 1,
+                whiteSpace: "nowrap",
+              }}
+            >
+              ✨ چیدن خودکار ویدیوها
+            </button>
 
             <div
               role="group"
@@ -725,14 +744,13 @@ export function NormalVideoWallView() {
 
           {/* Video Grid */}
           <div
-            ref={gridContainerRef}
             style={{
               flex: 1,
               display: "grid",
-              gridTemplateColumns: `repeat(${gridSideCount}, ${slotSize}px)`,
-              gridTemplateRows: `repeat(${gridSideCount}, ${slotSize}px)`,
-              justifyContent: "center",
-              alignContent: "center",
+              gridTemplateColumns: `repeat(${gridSideCount}, minmax(0, 1fr))`,
+              gridTemplateRows: `repeat(${gridSideCount}, minmax(0, 1fr))`,
+              justifyContent: "stretch",
+              alignContent: "stretch",
               gap: `${gridGap}px`,
               minHeight: 0,
               minWidth: 0,
@@ -754,9 +772,8 @@ export function NormalVideoWallView() {
                   style={{
                     position: "relative",
                     boxSizing: "border-box",
-                    width: `${slotSize}px`,
-                    height: `${slotSize}px`,
-                    aspectRatio: "1 / 1",
+                    width: "100%",
+                    height: "100%",
                     minWidth: 0,
                     minHeight: 0,
                     borderRadius: "12px",

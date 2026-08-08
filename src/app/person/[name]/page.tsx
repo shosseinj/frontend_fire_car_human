@@ -171,7 +171,7 @@ const toPersonnelInfo = (
 
 const getEmployeeTypeLabel = (type: string): string => {
   const labels: Record<string, string> = {
-    employee: "کارمند",
+    employee: "کارکنان",
     contractor: "پیمانکار",
     customer: "مشتری",
     guest: "مهمان",
@@ -847,7 +847,7 @@ function PersonDetailsContent() {
   const personnelTypeLabel = personnelInfo?.person_type
     ? getEmployeeTypeLabel(personnelInfo.person_type)
     : personnelInfo?.staff === true
-      ? "کارمند"
+      ? "کارکنان"
       : personnelInfo?.staff === false
         ? "مهمان"
         : "ثبت نشده";

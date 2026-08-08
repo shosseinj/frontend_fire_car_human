@@ -415,43 +415,19 @@ export default function TaskConfigModal({
                 const active = draft.enabledProcesses.includes(option.id);
                 const Icon = option.icon;
                 return (
-                  <label key={option.id} className={styles.processOption} data-active={active}>
-                    <span className={styles.processIcon}><Icon size={24} /></span>
-                    <span className={styles.processOptionCopy}>
-                      <strong>{option.label}</strong>
-                      <small>{option.description}</small>
-                    </span>
-                    <input type="checkbox" checked={active} onChange={() => toggleProcess(option.id)} />
-                    <span className={styles.processCheck} aria-hidden="true">{active && <Check size={16} />}</span>
-                  </label>
-                );
-              })}
-            </div>
+                  <div key={option.id} className={styles.processColumn}>
+                    <label className={styles.processOption} data-active={active}>
+                      <span className={styles.processIcon}><Icon size={24} /></span>
+                      <span className={styles.processOptionCopy}>
+                        <strong>{option.label}</strong>
+                        <small>{option.description}</small>
+                      </span>
+                      <input type="checkbox" checked={active} onChange={() => toggleProcess(option.id)} />
+                      <span className={styles.processCheck} aria-hidden="true">{active && <Check size={16} />}</span>
+                    </label>
 
-            <div className={styles.generalDrawSettings}>
-              <div>
-                <strong>تنظیم عمومی ترسیم source</strong>
-                <small>این گزینه به نوع پردازش وابسته نیست و برای تمام مدل‌های فعال اعمال می‌شود.</small>
-              </div>
-              <label className={styles.drawToggleOption}>
-                <span>ترسیم نواحی روی تصویر</span>
-                <input
-                  type="checkbox"
-                  checked={draft.drawOptions.draw_zone}
-                  onChange={(event: ChangeEvent<HTMLInputElement>) => setDrawOption("draw_zone", event.target.checked)}
-                />
-                <i aria-hidden="true"><b /></i>
-              </label>
-            </div>
-
-            {draft.enabledProcesses.length > 0 && (
-              <div className={styles.processDetailsGrid}>
-                {processOptions
-                  .filter((option) => draft.enabledProcesses.includes(option.id))
-                  .map((option) => {
-                    const Icon = option.icon;
-                    return (
-                      <article key={option.id} className={styles.processDetailCard}>
+                    {active && (
+                      <article className={styles.processDetailCard}>
                         <header className={styles.processDetailHeader}>
                           <span className={styles.processIcon}><Icon size={20} /></span>
                           <strong>{option.label}</strong>
@@ -509,10 +485,27 @@ export default function TaskConfigModal({
                           </section>
                         </div>
                       </article>
-                    );
-                  })}
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className={styles.generalDrawSettings}>
+              <div>
+                <strong>تنظیم عمومی ترسیم source</strong>
+                <small>این گزینه به نوع پردازش وابسته نیست و برای تمام مدل‌های فعال اعمال می‌شود.</small>
               </div>
-            )}
+              <label className={styles.drawToggleOption}>
+                <span>ترسیم نواحی روی تصویر</span>
+                <input
+                  type="checkbox"
+                  checked={draft.drawOptions.draw_zone}
+                  onChange={(event: ChangeEvent<HTMLInputElement>) => setDrawOption("draw_zone", event.target.checked)}
+                />
+                <i aria-hidden="true"><b /></i>
+              </label>
+            </div>
 
             {draft.sourceType === "static-video" && draft.enabledProcesses.length > 0 && (
               <div className={styles.backendNotice} role="note">

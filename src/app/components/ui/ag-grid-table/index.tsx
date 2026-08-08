@@ -2065,7 +2065,6 @@ export default function AGGridTable<
     };
   }, [
     clearServerSideDerivedCache,
-    debouncedQuickFilter,
     serverSideFetch,
     serverSideRefreshKey,
   ]);
@@ -2079,6 +2078,7 @@ export default function AGGridTable<
     ) => {
       const isPlainRootRequest =
         request.purpose !== "derived-cache" &&
+        !request.quickFilter?.trim() &&
         Object.keys(request.filterModel ?? {}).length === 0 &&
         (request.sortModel?.length ?? 0) === 0 &&
         (request.rowGroupCols?.length ?? 0) === 0 &&
@@ -2150,7 +2150,6 @@ export default function AGGridTable<
     const promise = fetchAllServerSideRows(serverSideFetch, {
       pageSize: derivedPageSize,
       startRow: firstMissingIndex,
-      quickFilter: debouncedQuickFilter,
       getExtraRequestContext: () =>
         serverSideOptionsRef.current?.getExtraRequestContext?.() ?? {},
       signal: controller.signal,
@@ -2177,7 +2176,6 @@ export default function AGGridTable<
             return fetchAllServerSideRows(serverSideFetch, {
               pageSize: derivedPageSize,
               startRow: 0,
-              quickFilter: debouncedQuickFilter,
               getExtraRequestContext: () =>
                 serverSideOptionsRef.current?.getExtraRequestContext?.() ?? {},
               signal: controller.signal,
@@ -2216,7 +2214,6 @@ export default function AGGridTable<
     serverSideCompleteRowsPromiseRef.current = promise;
     return promise;
   }, [
-    debouncedQuickFilter,
     isServerSideMode,
     serverSideFetch,
     serverSideMaxPageSize,
@@ -2226,12 +2223,13 @@ export default function AGGridTable<
     async (request: AGGridServerSideRequest) => {
       if (!serverSideFetch) return { rows: [], totalRows: 0 };
 
+      const hasQuickFilter = Boolean(request.quickFilter?.trim());
       const hasFilter = Object.keys(request.filterModel ?? {}).length > 0;
       const hasSort = (request.sortModel?.length ?? 0) > 0;
       const hasGrouping =
         (request.rowGroupCols?.length ?? 0) > 0 ||
         (request.groupKeys?.length ?? 0) > 0;
-      const requiresGridOperations = hasFilter || hasSort || hasGrouping;
+      const requiresGridOperations = hasQuickFilter || hasFilter || hasSort || hasGrouping;
 
       if (!requiresGridOperations) {
         return serverSideFetch(request);
@@ -2239,19 +2237,23 @@ export default function AGGridTable<
 
       const operationsMode =
         serverSideOptionsRef.current?.gridOperationsMode ?? "complete";
-      if (operationsMode === "backend") {
+      // Quick search must cover the whole grid dataset even when a host table
+      // otherwise delegates column operations to the backend.
+      if (operationsMode === "backend" && !hasQuickFilter) {
         return serverSideFetch(request);
       }
 
       const sourceRows =
-        operationsMode === "loaded"
-          ? (() => {
-              const cachedRows = getCachedServerSideRows();
-              return cachedRows.length > 0
-                ? cachedRows
-                : Array.from(dataRef.current);
-            })()
-          : await ensureCompleteServerSideRows();
+        hasQuickFilter
+          ? await ensureCompleteServerSideRows()
+          : operationsMode === "loaded"
+            ? (() => {
+                const cachedRows = getCachedServerSideRows();
+                return cachedRows.length > 0
+                  ? cachedRows
+                  : Array.from(dataRef.current);
+              })()
+            : await ensureCompleteServerSideRows();
 
       const result = applyAGGridServerSideRequestLocally(
         sourceRows,
@@ -2266,6 +2268,7 @@ export default function AGGridTable<
           totalRowsExact: true,
           gridOperationsAppliedLocally: true,
           gridOperationsMode: operationsMode,
+          quickFilterAppliedLocally: hasQuickFilter,
           filterAppliedLocally: hasFilter,
           groupingAppliedLocally: hasGrouping,
           sortingAppliedLocally: hasSort,
@@ -2460,6 +2463,11 @@ export default function AGGridTable<
     serverSideMaxPageSize,
     serverSideMinPageSize,
   ]);
+
+  useEffect(() => {
+    if (!gridApi || !isServerSideMode || !resolvedServerSideDatasource) return;
+    gridApi.setGridOption("serverSideDatasource", resolvedServerSideDatasource);
+  }, [gridApi, isServerSideMode, resolvedServerSideDatasource]);
 
   const largeDataReadinessResult = useMemo(
     () =>
@@ -2693,13 +2701,15 @@ export default function AGGridTable<
   }, [activeDynamicFilter, emitTelemetry, gridApi, dynamicFilterColumn]);
 
   useEffect(() => {
-    gridApi?.setGridOption("quickFilterText", debouncedQuickFilter);
+    if (gridApi) {
+      gridApi.setGridOption("quickFilterText", isServerSideMode ? "" : debouncedQuickFilter);
+    }
     if (debouncedQuickFilter) {
       emitTelemetry("grid.quick_filter.changed" as any, {
         length: debouncedQuickFilter.length,
       });
     }
-  }, [debouncedQuickFilter, emitTelemetry, gridApi]);
+  }, [debouncedQuickFilter, emitTelemetry, gridApi, isServerSideMode]);
 
   useEffect(() => {
     // Automatic column visibility restore is intentionally disabled.

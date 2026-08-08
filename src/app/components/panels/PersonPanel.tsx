@@ -25,6 +25,8 @@ type PersonPanelProps = {
   error: string;
   onRefresh: () => void;
   onPersonClick?: (personName: string, logId?: number, personnelId?: number) => void;
+  onDeleteLog?: (person: DetectionPerson) => void;
+  deletingLogId?: number | null;
   emptyMessage?: string;
   maxVisibleCards?: number;
   height?: number | string;
@@ -51,6 +53,8 @@ const PersonPanel: React.FC<PersonPanelProps> = ({
   error,
   onRefresh,
   onPersonClick,
+  onDeleteLog,
+  deletingLogId = null,
   emptyMessage = "در حال اسکن...",
   maxVisibleCards = 4,
   height = "100%",
@@ -534,6 +538,8 @@ const PersonPanel: React.FC<PersonPanelProps> = ({
                   onShowImage={handleShowImage}
                   onShowVideo={handleShowVideo}
                   onShowDetails={handleShowDetails}
+                  onDeleteLog={onDeleteLog}
+                  isDeleting={deletingLogId === person.id}
                   imageWidth={scaledImageWidth}
                   scale={scale}
                   layout={orientation}

@@ -1,8 +1,9 @@
 "use client";
 
 import { CarFront, Plus, RefreshCw } from "lucide-react";
-import { useCallback, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useMemo, useRef, useState, type FormEvent } from "react";
 import dynamic from "next/dynamic";
+import type { GridApi } from "ag-grid-community";
 import Layout from "../components/layout/Layout";
 import AGGridTable from "../components/ui/ag-grid-table";
 import ComboBox from "../components/ui/ComboBox";
@@ -10,6 +11,7 @@ import { TableActionButton, TableActionGroup } from "../components/ui/TableActio
 import type { AGGridColumn } from "../components/ui/ag-grid-table/types";
 import type { AGGridServerSideFetch } from "../components/ui/ag-grid-table/serverSideData";
 import styles from "../components/management/management.module.css";
+import plateStyles from "./CarPlatesPage.module.css";
 import { carPlatesApi } from "../services/vehicleManagementApi";
 import type { CarPlate, CarPlatePayload, PlateFormat, PlateUsageType, VehicleType } from "../types/vehicleManagement";
 import { useAuth } from "../providers/AuthProvider";
@@ -72,9 +74,60 @@ const alphabetsByUsage: Partial<Record<PlateUsageType, string[]>> = {
   government: ["الف"],
   police: ["پ"],
   military: ["ث", "ز", "ش", "ف"],
+  agricultural: ["ک"],
+};
+
+const preferredFormatByUsage: Partial<Record<PlateUsageType, PlateFormat>> = {
+  diplomatic: "diplomatic",
+  temporary: "temporary",
+  free_zone: "free_zone",
+  historical: "historical",
+};
+
+const getPlateToneClass = (usageType: PlateUsageType, alphabet: string) => {
+  if (usageType === "taxi" || usageType === "public_transport" || usageType === "agricultural") return plateStyles.plateYellow;
+  if (usageType === "government") return plateStyles.plateRed;
+  if (usageType === "police") return plateStyles.plateGreen;
+  if (usageType === "diplomatic") return plateStyles.plateDeepBlue;
+  if (usageType === "temporary") return plateStyles.plateTemporary;
+  if (usageType === "free_zone") return plateStyles.plateFreeZone;
+  if (usageType === "historical") return plateStyles.plateHistorical;
+  if (usageType === "military") {
+    if (alphabet === "ث") return plateStyles.plateGreen;
+    if (alphabet === "ش") return plateStyles.plateBrown;
+    if (alphabet === "ز" || alphabet === "ف") return plateStyles.plateLightBlue;
+  }
+  return plateStyles.plateWhite;
+};
+
+const getPlateRuleDescription = (usageType: PlateUsageType, alphabet: string) => {
+  switch (usageType) {
+    case "personal": return "پلاک شخصی: زمینه سفید با حروف مشکی و حروف سری مجاز شخصی.";
+    case "taxi": return "تاکسی: زمینه زرد و حرف ثابت «ت».";
+    case "public_transport": return "عمومی: زمینه زرد و حرف ثابت «ع».";
+    case "agricultural": return "کشاورزی: زمینه زرد و حرف ثابت «ک».";
+    case "government": return "دولتی: زمینه قرمز با نوشته سفید و حرف ثابت «الف».";
+    case "police": return "پلیس: زمینه سبز تیره با نوشته سفید و حرف ثابت «پ».";
+    case "military":
+      if (alphabet === "ث") return "سپاه: زمینه سبز تیره و حرف «ث».";
+      if (alphabet === "ش") return "ارتش: زمینه خاکی و حرف «ش».";
+      if (alphabet === "ز") return "وزارت دفاع: زمینه آبی روشن و حرف «ز».";
+      if (alphabet === "ف") return "ستاد کل نیروهای مسلح: زمینه آبی روشن و حرف «ف».";
+      return "نظامی: رنگ پلاک بر اساس حرف سازمانی انتخاب می‌شود.";
+    case "diplomatic": return "دیپلماتیک: نمایش با زمینه آبی تیره؛ مقدار حرف طبق محدودیت فعلی API از حروف فارسی پشتیبانی‌شده انتخاب می‌شود.";
+    case "temporary": return "گذر موقت: نمایش سفید با حاشیه قرمز؛ API فعلی حرف واقعی «گ» را نمی‌پذیرد، بنابراین مقدار نامعتبر ارسال نمی‌شود.";
+    case "free_zone": return "منطقه آزاد: نمایش سفید با نشانه سبز؛ قالب دقیق هر منطقه در API فعلی به‌صورت مجزا مدل نشده است.";
+    case "historical": return "تاریخی: نمایش قهوه‌ای؛ قالب واقعی تاریخی با مدل ثابت فعلی API متفاوت است.";
+    default: return "رنگ و ظاهر پلاک بر اساس نوع کاربری انتخاب می‌شود.";
+  }
 };
 
 const toPersianDigits = (value: string | number) => String(value).replace(/\d/g, (digit) => "۰۱۲۳۴۵۶۷۸۹"[Number(digit)]);
+const normalizePlateDigits = (value: string) => value
+  .replace(/[۰-۹]/g, (digit) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit)))
+  .replace(/[٠-٩]/g, (digit) => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)));
+const formatPlateInputDigits = (value: string, maxLength: number) =>
+  toPersianDigits(normalizePlateDigits(value).replace(/\D/g, "").slice(0, maxLength));
 
 const carPlateDateTimeFormatter = new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
   dateStyle: "medium",
@@ -89,22 +142,37 @@ const formatDateTime = (value?: string | null) => {
   return carPlateDateTimeFormatter.format(date);
 };
 
-function PlateRenderer({ plate }: { plate: Pick<CarPlate, "left_digits" | "plate_alphabet" | "right_digits" | "iran_code"> }) {
+function PlateRenderer({ plate }: { plate: Pick<CarPlate, "left_digits" | "plate_alphabet" | "right_digits" | "iran_code" | "usage_type"> }) {
+  const toneClass = getPlateToneClass(plate.usage_type, plate.plate_alphabet);
+  const title = `${plate.left_digits} ${plate.plate_alphabet} ${plate.right_digits} ایران ${plate.iran_code}`;
+
   return (
-    <span className={styles.plateDisplay} title={`${plate.left_digits} ${plate.plate_alphabet} ${plate.right_digits} ایران ${plate.iran_code}`}>
-      <span className={styles.plateMain}>
-        <strong>{toPersianDigits(plate.left_digits)}</strong>
-        <strong>{plate.plate_alphabet}</strong>
-        <strong>{toPersianDigits(plate.right_digits)}</strong>
+    <span
+      className={`${plateStyles.realPlate} ${plateStyles.tablePlate} ${toneClass}`}
+      role="img"
+      aria-label={`پلاک ایران ${title}`}
+      title={title}
+    >
+      <span className={plateStyles.plateBlueStrip} aria-hidden="true">
+        <span className={plateStyles.plateFlag}><span /><span /><span /></span>
+        <span className={plateStyles.plateCountryMark}><span>I.R.</span><span>IRAN</span></span>
       </span>
-      <span className={styles.plateIran}><span>ایران</span><strong>{toPersianDigits(plate.iran_code)}</strong></span>
+      <span className={plateStyles.plateMainValues}>
+        <strong className={plateStyles.plateValue}>{toPersianDigits(plate.left_digits)}</strong>
+        <strong className={plateStyles.plateValue}>{plate.plate_alphabet}</strong>
+        <strong className={plateStyles.plateValue}>{toPersianDigits(plate.right_digits)}</strong>
+      </span>
+      <span className={plateStyles.plateIranBox} aria-hidden="true">
+        <span className={plateStyles.plateIranLabel}>ایران</span>
+        <strong className={plateStyles.plateIranValue}>{toPersianDigits(plate.iran_code)}</strong>
+      </span>
     </span>
   );
 }
 
 const emptyPayload: CarPlatePayload = {
   left_digits: "",
-  plate_alphabet: "ب",
+  plate_alphabet: "",
   right_digits: "",
   iran_code: "",
   plate_format: "standard",
@@ -127,16 +195,18 @@ export default function CarPlatesPage() {
   const canWrite = canManageCarPlates(user);
   const canDelete = canDeleteCarPlates(user);
 
+  const gridApiRef = useRef<GridApi<CarPlate> | null>(null);
   const [rows, setRows] = useState<CarPlate[]>([]);
   const [totalRows, setTotalRows] = useState(0);
   const [serverSideRefreshKey, setServerSideRefreshKey] = useState(0);
+  const [gridMountKey, setGridMountKey] = useState(0);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<CarPlate | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [usageType, setUsageType] = useState<PlateUsageType>("personal");
-  const [plateAlphabet, setPlateAlphabet] = useState("ب");
+  const [plateAlphabet, setPlateAlphabet] = useState("");
   const [plateFormat, setPlateFormat] = useState<PlateFormat>("standard");
   const [vehicleType, setVehicleType] = useState<VehicleType>("sedan");
 
@@ -182,7 +252,7 @@ export default function CarPlatesPage() {
     }
     setEditing(null);
     setUsageType("personal");
-    setPlateAlphabet((alphabetsByUsage.personal ?? alphabets)[0]);
+    setPlateAlphabet("");
     setPlateFormat("standard");
     setVehicleType("sedan");
     setModalOpen(true);
@@ -230,7 +300,8 @@ export default function CarPlatesPage() {
     {
       field: "formatted_plate",
       headerName: "پلاک خودرو",
-      minWidth: 230,
+      width: 286,
+      minWidth: 276,
       cellRenderer: ({ data }) => data ? <PlateRenderer plate={data} /> : null,
     },
     {
@@ -307,6 +378,10 @@ export default function CarPlatesPage() {
     const data = new FormData(form);
     const read = (name: string) => String(data.get(name) ?? "").trim();
     const alphabet = read("plate_alphabet");
+    if (!alphabets.includes(alphabet)) {
+      toastError("حرف پلاک را انتخاب کنید.", "حرف پلاک نامعتبر");
+      return;
+    }
     const allowed = alphabetsByUsage[usageType];
     if (allowed && !allowed.includes(alphabet)) {
       toastError(`حرف «${alphabet}» برای نوع کاربری «${usageLabels[usageType]}» مجاز نیست.`, "حرف پلاک نامعتبر");
@@ -315,10 +390,10 @@ export default function CarPlatesPage() {
 
     const yearValue = read("manufacture_year");
     const payload: CarPlatePayload = {
-      left_digits: read("left_digits"),
+      left_digits: normalizePlateDigits(read("left_digits")),
       plate_alphabet: alphabet,
-      right_digits: read("right_digits"),
-      iran_code: read("iran_code"),
+      right_digits: normalizePlateDigits(read("right_digits")),
+      iran_code: normalizePlateDigits(read("iran_code")),
       plate_format: read("plate_format") as PlateFormat,
       usage_type: usageType,
       vehicle_type: read("vehicle_type") as VehicleType,
@@ -340,7 +415,11 @@ export default function CarPlatesPage() {
         toastSuccess("اطلاعات پلاک با موفقیت ویرایش شد.", "ویرایش موفق");
       } else {
         await carPlatesApi.create(payload);
-        await refreshRows();
+        // Rebuild only this grid after create. A normal SSRM purge can keep the
+        // previous datasource/store alive, which may leave the just-created row
+        // invisible until a full page reload. Remounting the grid guarantees a
+        // fresh datasource and a fresh first-page request without reloading the page.
+        setGridMountKey((current) => current + 1);
         toastSuccess("پلاک خودرو با موفقیت ثبت شد.", "ثبت موفق");
       }
       setModalOpen(false);
@@ -354,20 +433,38 @@ export default function CarPlatesPage() {
 
   const initial = editing ?? emptyPayload;
   const availableAlphabets = alphabetsByUsage[usageType] ?? alphabets;
+  const plateToneClass = getPlateToneClass(usageType, plateAlphabet);
+  const plateRuleDescription = getPlateRuleDescription(usageType, plateAlphabet);
+
   const handleUsageTypeChange = (value: PlateUsageType) => {
     setUsageType(value);
     const nextAlphabets = alphabetsByUsage[value] ?? alphabets;
-    setPlateAlphabet((current) => nextAlphabets.includes(current) ? current : nextAlphabets[0]);
+    setPlateAlphabet((current) => {
+      if (nextAlphabets.length === 1) return nextAlphabets[0];
+      return nextAlphabets.includes(current) ? current : "";
+    });
+    setPlateFormat(preferredFormatByUsage[value] ?? (vehicleType === "motorcycle" ? "motorcycle" : "standard"));
+  };
+
+  const handleVehicleTypeChange = (value: VehicleType) => {
+    setVehicleType(value);
+    if (value === "motorcycle") {
+      setPlateFormat("motorcycle");
+      return;
+    }
+    if (plateFormat === "motorcycle") {
+      setPlateFormat(preferredFormatByUsage[usageType] ?? "standard");
+    }
   };
 
   return (
-    <Layout title="پلاک‌های خودرو" subtitle="ثبت و مدیریت پلاک‌ها و اطلاعات مالک خودرو">
+    <Layout title="خودروهای مجاز" subtitle="ثبت و مدیریت پلاک‌ها و اطلاعات مالک خودرو">
       <div className={styles.page}>
         <section className={styles.hero}>
           <div className={styles.heroCopy}>
             <span className={styles.heroIcon}><CarFront size={23} /></span>
             <div>
-              <h1>مدیریت پلاک‌های خودرو</h1>
+              <h1>مدیریت خودروهای مجاز</h1>
               <p>مدیریت اطلاعات پلاک ایرانی، نوع خودرو و مشخصات مالک</p>
             </div>
           </div>
@@ -383,11 +480,12 @@ export default function CarPlatesPage() {
 
         <section className={styles.gridCard}>
           <AGGridTable<CarPlate>
+            key={`car-plates-grid-${gridMountKey}`}
             data={rows}
             columns={columns}
             loading={loading}
             error={loadError}
-            title="پلاک‌های خودرو"
+            title="خودروهای مجاز"
             description={`${totalRows.toLocaleString("fa-IR")} پلاک فعال`}
             lang="fa"
             withSearch
@@ -397,6 +495,7 @@ export default function CarPlatesPage() {
             serverSideFetch={fetchRows}
             serverSideOptions={{ pageSize: 50, maxPageSize: 500 }}
             serverSideRefreshKey={serverSideRefreshKey}
+            onGridReady={(event) => { gridApiRef.current = event.api; }}
             estimatedRowCount={totalRows}
             cacheBlockSize={50}
             maxBlocksInCache={2}
@@ -411,7 +510,7 @@ export default function CarPlatesPage() {
             withStats={false}
             withSelection={false}
             minGridHeight={520}
-            rowHeight={46}
+            rowHeight={54}
             headerHeight={36}
             getRowId={(row) => row.id}
             storageKey="car-plates-grid"
@@ -443,33 +542,118 @@ export default function CarPlatesPage() {
         >
           <div className={`${styles.formGrid} ${styles.formGridThree}`}>
             <div className={styles.field}>
-              <label className={styles.required}>دو رقم سمت چپ</label>
-              <input name="left_digits" inputMode="numeric" pattern="\d{2}" maxLength={2} defaultValue={initial.left_digits} required placeholder="12" />
-            </div>
-            <div className={styles.field}>
               <label className={styles.required}>نوع کاربری</label>
-              <ComboBox<PlateUsageType> name="usage_type" options={Object.entries(usageLabels).map(([value, label]) => ({ value: value as PlateUsageType, label }))} value={usageType} onChange={handleUsageTypeChange} required searchable={false} ariaLabel="نوع کاربری پلاک" />
-            </div>
-            <div className={styles.field}>
-              <label className={styles.required}>حرف پلاک</label>
-              <ComboBox<string> name="plate_alphabet" options={availableAlphabets.map((value) => ({ value, label: value }))} value={plateAlphabet} onChange={setPlateAlphabet} required searchable={false} ariaLabel="حرف پلاک" />
-            </div>
-            <div className={styles.field}>
-              <label className={styles.required}>سه رقم میانی</label>
-              <input name="right_digits" inputMode="numeric" pattern="\d{3}" maxLength={3} defaultValue={initial.right_digits} required placeholder="345" />
-            </div>
-            <div className={styles.field}>
-              <label className={styles.required}>کد ایران</label>
-              <input name="iran_code" inputMode="numeric" pattern="\d{2}" maxLength={2} defaultValue={initial.iran_code} required placeholder="67" />
+              <ComboBox<PlateUsageType>
+                name="usage_type"
+                options={Object.entries(usageLabels).map(([value, label]) => ({ value: value as PlateUsageType, label }))}
+                value={usageType}
+                onChange={handleUsageTypeChange}
+                required
+                searchable={false}
+                ariaLabel="نوع کاربری پلاک"
+              />
             </div>
             <div className={styles.field}>
               <label>قالب پلاک</label>
-              <ComboBox<PlateFormat> name="plate_format" options={Object.entries(formatLabels).map(([value, label]) => ({ value: value as PlateFormat, label }))} value={plateFormat} onChange={setPlateFormat} searchable={false} ariaLabel="قالب پلاک" />
+              <ComboBox<PlateFormat>
+                name="plate_format"
+                options={Object.entries(formatLabels).map(([value, label]) => ({ value: value as PlateFormat, label }))}
+                value={plateFormat}
+                onChange={setPlateFormat}
+                searchable={false}
+                ariaLabel="قالب پلاک"
+              />
             </div>
             <div className={styles.field}>
               <label className={styles.required}>نوع خودرو</label>
-              <ComboBox<VehicleType> name="vehicle_type" options={Object.entries(vehicleLabels).map(([value, label]) => ({ value: value as VehicleType, label }))} value={vehicleType} onChange={setVehicleType} required searchable={false} ariaLabel="نوع خودرو" />
+              <ComboBox<VehicleType>
+                name="vehicle_type"
+                options={Object.entries(vehicleLabels).map(([value, label]) => ({ value: value as VehicleType, label }))}
+                value={vehicleType}
+                onChange={handleVehicleTypeChange}
+                required
+                searchable={false}
+                ariaLabel="نوع خودرو"
+              />
             </div>
+
+            <section className={plateStyles.plateConfigurator} aria-label="سازنده پلاک ایرانی">
+              <div className={plateStyles.plateConfiguratorHeader}>
+                <div>
+                  <h3 className={plateStyles.plateConfiguratorTitle}>پلاک را مستقیم روی نمونه واقعی وارد کنید</h3>
+                  <p className={plateStyles.plateConfiguratorHint}>اعداد و حرف پلاک داخل خود پلاک قرار دارند؛ در ثبت جدید همه خانه‌ها خالی هستند.</p>
+                </div>
+                <span className={plateStyles.plateRuleBadge}>{usageLabels[usageType]}</span>
+              </div>
+
+              <div className={`${plateStyles.realPlate} ${plateToneClass}`}>
+                <div className={plateStyles.plateBlueStrip} aria-hidden="true">
+                  <span className={plateStyles.plateFlag}><span /><span /><span /></span>
+                  <span className={plateStyles.plateCountryMark}><span>I.R.</span><span>IRAN</span></span>
+                </div>
+
+                <div className={plateStyles.plateMainInputs}>
+                  <input
+                    className={plateStyles.plateInput}
+                    name="left_digits"
+                    inputMode="numeric"
+                    pattern="[0-9۰-۹٠-٩]{2}"
+                    maxLength={2}
+                    defaultValue={toPersianDigits(initial.left_digits)}
+                    onInput={(event) => { event.currentTarget.value = formatPlateInputDigits(event.currentTarget.value, 2); }}
+                    required
+                    aria-label="دو رقم سمت چپ پلاک"
+                    autoComplete="off"
+                  />
+                  <div className={plateStyles.plateAlphabetSlot}>
+                    <ComboBox<string>
+                      name="plate_alphabet"
+                      options={availableAlphabets.map((value) => ({ value, label: value }))}
+                      value={plateAlphabet}
+                      onChange={setPlateAlphabet}
+                      placeholder="حرف"
+                      required
+                      searchable={false}
+                      ariaLabel="حرف پلاک"
+                    />
+                  </div>
+                  <input
+                    className={plateStyles.plateInput}
+                    name="right_digits"
+                    inputMode="numeric"
+                    pattern="[0-9۰-۹٠-٩]{3}"
+                    maxLength={3}
+                    defaultValue={toPersianDigits(initial.right_digits)}
+                    onInput={(event) => { event.currentTarget.value = formatPlateInputDigits(event.currentTarget.value, 3); }}
+                    required
+                    aria-label="سه رقم میانی پلاک"
+                    autoComplete="off"
+                  />
+                </div>
+
+                <div className={plateStyles.plateIranBox}>
+                  <span className={plateStyles.plateIranLabel}>ایران</span>
+                  <input
+                    className={plateStyles.plateIranInput}
+                    name="iran_code"
+                    inputMode="numeric"
+                    pattern="[0-9۰-۹٠-٩]{2}"
+                    maxLength={2}
+                    defaultValue={toPersianDigits(initial.iran_code)}
+                    onInput={(event) => { event.currentTarget.value = formatPlateInputDigits(event.currentTarget.value, 2); }}
+                    required
+                    aria-label="کد ایران پلاک"
+                    autoComplete="off"
+                  />
+                </div>
+              </div>
+
+              <p className={plateStyles.plateRulesNote}>
+                <span aria-hidden="true">ⓘ</span>
+                <span><strong>قاعده فعال:</strong> {plateRuleDescription}</span>
+              </p>
+            </section>
+
             <div className={styles.field}>
               <label className={styles.required}>نام مالک</label>
               <input name="owner_name" minLength={2} maxLength={200} defaultValue={initial.owner_name} required />

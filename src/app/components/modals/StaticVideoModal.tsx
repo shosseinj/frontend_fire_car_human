@@ -392,31 +392,23 @@ export default function StaticVideoModal({
                     const active = sourceOptions.processes.includes(process.id);
                     const Icon = process.icon;
                     return (
-                      <label key={process.id} className={styles.cameraAiProcessOption} data-active={active}>
-                        <span className={styles.cameraAiProcessIcon}><Icon size={24} /></span>
-                        <span className={styles.cameraAiProcessCopy}>
-                          <strong>{process.label}</strong>
-                          <small>{process.description}</small>
-                        </span>
-                        <input
-                          type="checkbox"
-                          checked={active}
-                          onChange={(event) => setProcessEnabled(process.id, event.target.checked)}
-                        />
-                        <span className={styles.cameraAiProcessCheck} aria-hidden="true">{active && <Check size={16} />}</span>
-                      </label>
-                    );
-                  })}
-                </div>
+                      <div key={process.id} className={styles.cameraAiProcessColumn}>
+                        <label className={styles.cameraAiProcessOption} data-active={active}>
+                          <span className={styles.cameraAiProcessIcon}><Icon size={24} /></span>
+                          <span className={styles.cameraAiProcessCopy}>
+                            <strong>{process.label}</strong>
+                            <small>{process.description}</small>
+                          </span>
+                          <input
+                            type="checkbox"
+                            checked={active}
+                            onChange={(event) => setProcessEnabled(process.id, event.target.checked)}
+                          />
+                          <span className={styles.cameraAiProcessCheck} aria-hidden="true">{active && <Check size={16} />}</span>
+                        </label>
 
-                {sourceOptions.processes.length > 0 ? (
-                  <div className={styles.cameraAiDetailsGrid}>
-                    {PROCESS_OPTIONS
-                      .filter((process) => sourceOptions.processes.includes(process.id))
-                      .map((process) => {
-                        const Icon = process.icon;
-                        return (
-                          <article key={process.id} className={styles.cameraAiDetailCard}>
+                        {active && (
+                          <article className={styles.cameraAiDetailCard}>
                             <header className={styles.cameraAiDetailHeader}>
                               <span className={styles.cameraAiProcessIcon}><Icon size={20} /></span>
                               <strong>{process.label}</strong>
@@ -488,10 +480,13 @@ export default function StaticVideoModal({
                               </section>
                             </div>
                           </article>
-                        );
-                      })}
-                  </div>
-                ) : (
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {sourceOptions.processes.length === 0 && (
                   <div className={styles.cameraAiEmptyState}>
                     انتخاب پردازش الزامی نیست؛ در این حالت فقط فایل ویدیو ثبت می‌شود.
                   </div>

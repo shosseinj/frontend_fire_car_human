@@ -1,7 +1,7 @@
 "use client";
 
 import { ClipboardList, ExternalLink, Plus, RefreshCw } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import dynamic from "next/dynamic";
 import Layout from "../components/layout/Layout";
 import AGGridTable from "../components/ui/ag-grid-table";
@@ -11,6 +11,7 @@ import { TableActionButton, TableActionGroup } from "../components/ui/TableActio
 import type { AGGridColumn } from "../components/ui/ag-grid-table/types";
 import type { AGGridServerSideFetch } from "../components/ui/ag-grid-table/serverSideData";
 import styles from "../components/management/management.module.css";
+import plateStyles from "../car-plates/CarPlatesPage.module.css";
 import { cameraOptionsApi, carPlatesApi, plateLogsApi } from "../services/vehicleManagementApi";
 import type { CameraOption, CarPlate, PlateLog, PlateLogDirection, PlateLogPayload, PlateLogSourceType } from "../types/vehicleManagement";
 import { useAuth } from "../providers/AuthProvider";
@@ -20,12 +21,6 @@ import { alertSuccess, showAppAlert, toastApiError, toastError, toastSuccess } f
 import { buildEditModalTitle } from "../utils/editModalTitle";
 import { resolveMediaPath } from "../utils/logMedia";
 import { buildCameraLogLookup, cameraLogSourceKey, resolveCameraRecordId } from "../utils/cameraLogSelection";
-import {
-  getPlateLogNumber,
-  normalizeIranianPlateSearch,
-  parseIranianPlate,
-  toPersianPlateDigits,
-} from "../utils/plateLog";
 
 const LogDetailModal = dynamic(() => import("../components/modals/LogDetailModal"), { ssr: false });
 const ManagementModal = dynamic(() => import("../components/management/ManagementModal"), { ssr: false });
@@ -40,8 +35,6 @@ const sourceLabels: Record<PlateLogSourceType, string> = {
   camera: "دوربین",
   manual: "ثبت دستی",
 };
-
-const PLATE_LOG_PAGE_SIZE = 20;
 
 const formatDateTime = (value?: string | null) => {
   if (!value) return "—";
@@ -77,137 +70,128 @@ const fromTehranDateTimeLocal = (value: string) => {
 
 const getCameraLabel = (camera: CameraOption) => camera.camera_name?.trim() || camera.name?.trim() || `دوربین ${camera.id}`;
 
-type IranianPlateProps = {
-  value?: string | null;
-  compact?: boolean;
+type PlateLogApiCompat = PlateLog & {
+  plate_number?: string | null;
 };
 
-const IranianPlate = ({ value, compact = false }: IranianPlateProps) => {
+const getPlateNumber = (row?: PlateLog | null) => {
+  const apiRow = row as PlateLogApiCompat | null | undefined;
+  return apiRow?.plate_number?.trim() || apiRow?.plate_full_number?.trim() || "";
+};
+
+const normalizePlateLog = (row: PlateLog): PlateLog => {
+  const plateNumber = getPlateNumber(row);
+  if (!plateNumber || row.plate_full_number === plateNumber) return row;
+
+  return {
+    ...row,
+    plate_full_number: plateNumber,
+  };
+};
+
+const toEnglishDigits = (value: string) =>
+  value
+    .replace(/[۰-۹]/g, (digit) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit)))
+    .replace(/[٠-٩]/g, (digit) => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)));
+
+const toPersianDigits = (value: string) => value.replace(/\d/g, (digit) => "۰۱۲۳۴۵۶۷۸۹"[Number(digit)]);
+
+const parseIranianPlate = (value?: string | null) => {
+  const normalized = toEnglishDigits(String(value ?? ""))
+    .replace(/ایران/gi, "")
+    .replace(/ي/g, "ی")
+    .replace(/ك/g, "ک")
+    .replace(/[^0-9A-Za-zآ-ی]/g, "");
+
+  const match = normalized.match(/^(\d{2})([A-Za-zآ-ی]{1,3})(\d{3})(\d{2})$/);
+  if (!match) return null;
+
+  return {
+    left: match[1],
+    letter: match[2],
+    middle: match[3],
+    region: match[4],
+    normalized,
+  };
+};
+
+type IranianPlateProps = {
+  value?: string | null;
+  registeredPlate?: CarPlate | null;
+};
+
+const getPlateToneClass = (plate: CarPlate | null | undefined, alphabet: string) => {
+  const usageType = plate?.usage_type ?? "personal";
+  if (usageType === "taxi" || usageType === "public_transport" || usageType === "agricultural") return plateStyles.plateYellow;
+  if (usageType === "government") return plateStyles.plateRed;
+  if (usageType === "police") return plateStyles.plateGreen;
+  if (usageType === "diplomatic") return plateStyles.plateDeepBlue;
+  if (usageType === "temporary") return plateStyles.plateTemporary;
+  if (usageType === "free_zone") return plateStyles.plateFreeZone;
+  if (usageType === "historical") return plateStyles.plateHistorical;
+  if (usageType === "military") {
+    if (alphabet === "ث") return plateStyles.plateGreen;
+    if (alphabet === "ش") return plateStyles.plateBrown;
+    if (alphabet === "ز" || alphabet === "ف") return plateStyles.plateLightBlue;
+  }
+  return plateStyles.plateWhite;
+};
+
+const IranianPlate = ({ value, registeredPlate }: IranianPlateProps) => {
   const parsed = parseIranianPlate(value);
   const accessibleValue = String(value ?? "").trim();
+  const parts = parsed ?? (registeredPlate ? {
+    left: registeredPlate.left_digits,
+    letter: registeredPlate.plate_alphabet,
+    middle: registeredPlate.right_digits,
+    region: registeredPlate.iran_code,
+  } : null);
 
-  if (!parsed) {
+  if (!parts) {
     return (
       <span
-        dir="ltr"
+        className={`${plateStyles.realPlate} ${plateStyles.tablePlate} ${plateStyles.plateWhite}`}
+        role="img"
+        aria-label={accessibleValue ? `پلاک ایران ${accessibleValue}` : "پلاک نامشخص"}
         title={accessibleValue || undefined}
-        style={{
-          display: "inline-flex",
-          minWidth: compact ? 132 : 150,
-          minHeight: compact ? 26 : 30,
-          alignItems: "center",
-          justifyContent: "center",
-          padding: "2px 10px",
-          border: "2px solid #202020",
-          borderRadius: 5,
-          background: "#fff",
-          color: "#111",
-          fontFamily: "Vazirmatn, IRANSans, Tahoma, sans-serif",
-          fontSize: compact ? 13 : 16,
-          fontWeight: 900,
-          letterSpacing: "0.04em",
-          boxSizing: "border-box",
-        }}
       >
-        {accessibleValue ? toPersianPlateDigits(accessibleValue) : "—"}
+        <span className={plateStyles.plateBlueStrip} aria-hidden="true">
+          <span className={plateStyles.plateFlag}><span /><span /><span /></span>
+          <span className={plateStyles.plateCountryMark}><span>I.R.</span><span>IRAN</span></span>
+        </span>
+        <span className={plateStyles.plateMainValues} style={{ gridTemplateColumns: "1fr" }}>
+          <strong className={plateStyles.plateValue}>{accessibleValue ? toPersianDigits(toEnglishDigits(accessibleValue)) : "—"}</strong>
+        </span>
+        <span className={plateStyles.plateIranBox} aria-hidden="true">
+          <span className={plateStyles.plateIranLabel}>ایران</span>
+          <strong className={plateStyles.plateIranValue}>—</strong>
+        </span>
       </span>
     );
   }
 
-  const numberStyle: CSSProperties = {
-    display: "inline-flex",
-    alignItems: "center",
-    justifyContent: "center",
-    height: "100%",
-    color: "#111",
-    fontFamily: "Vazirmatn, IRANSans, Tahoma, sans-serif",
-    fontSize: compact ? 14 : 18,
-    fontWeight: 950,
-    lineHeight: 1,
-    whiteSpace: "nowrap" as const,
-  };
+  const toneClass = getPlateToneClass(registeredPlate, parts.letter);
+  const title = accessibleValue || `${parts.left} ${parts.letter} ${parts.middle} ایران ${parts.region}`;
 
   return (
     <span
-      dir="ltr"
+      className={`${plateStyles.realPlate} ${plateStyles.tablePlate} ${toneClass}`}
       role="img"
-      aria-label={`پلاک ایران ${accessibleValue}`}
-      title={accessibleValue}
-      style={{
-        display: "inline-flex",
-        width: compact ? 174 : 238,
-        height: compact ? 28 : 34,
-        alignItems: "stretch",
-        overflow: "hidden",
-        border: "2px solid #171717",
-        borderRadius: 5,
-        background: "#fff",
-        boxShadow: "0 1px 2px rgba(0, 0, 0, 0.18), inset 0 0 0 1px rgba(0, 0, 0, 0.08)",
-        boxSizing: "border-box",
-        userSelect: "none",
-      }}
+      aria-label={`پلاک ایران ${title}`}
+      title={title}
     >
-      <span
-        aria-hidden="true"
-        style={{
-          position: "relative",
-          display: "inline-flex",
-          width: compact ? 23 : 29,
-          flex: compact ? "0 0 23px" : "0 0 29px",
-          flexDirection: "column",
-          alignItems: "center",
-          justifyContent: "flex-end",
-          paddingBottom: compact ? 2 : 3,
-          background: "#1555a3",
-          color: "#fff",
-          fontFamily: "Arial, sans-serif",
-          fontSize: compact ? 6 : 8,
-          fontWeight: 800,
-          lineHeight: 1,
-          boxSizing: "border-box",
-        }}
-      >
-        <span
-          style={{
-            position: "absolute",
-            top: compact ? 3 : 4,
-            left: compact ? 5 : 7,
-            width: compact ? 12 : 15,
-            height: compact ? 7 : 8,
-            overflow: "hidden",
-            border: "1px solid rgba(255,255,255,0.7)",
-            background: "#fff",
-            boxSizing: "border-box",
-          }}
-        >
-          <span style={{ display: "block", height: "33.33%", background: "#239f40" }} />
-          <span style={{ display: "block", height: "33.33%", background: "#fff" }} />
-          <span style={{ display: "block", height: "33.33%", background: "#da0000" }} />
-        </span>
-        IR
+      <span className={plateStyles.plateBlueStrip} aria-hidden="true">
+        <span className={plateStyles.plateFlag}><span /><span /><span /></span>
+        <span className={plateStyles.plateCountryMark}><span>I.R.</span><span>IRAN</span></span>
       </span>
-
-      <span style={{ ...numberStyle, width: compact ? 34 : 47, flex: compact ? "0 0 34px" : "0 0 47px" }}>{toPersianPlateDigits(parsed.left)}</span>
-      <span style={{ ...numberStyle, width: compact ? 24 : 31, flex: compact ? "0 0 24px" : "0 0 31px", fontSize: compact ? 13 : 17 }}>{parsed.letter}</span>
-      <span style={{ ...numberStyle, width: compact ? 48 : 68, flex: compact ? "0 0 48px" : "0 0 68px" }}>{toPersianPlateDigits(parsed.middle)}</span>
-
-      <span
-        aria-hidden="true"
-        style={{
-          display: "inline-flex",
-          minWidth: compact ? 43 : 59,
-          flex: compact ? "1 1 43px" : "1 1 59px",
-          flexDirection: "column",
-          alignItems: "center",
-          justifyContent: "center",
-          borderLeft: "2px solid #202020",
-          color: "#111",
-          fontFamily: "Vazirmatn, IRANSans, Tahoma, sans-serif",
-          boxSizing: "border-box",
-        }}
-      >
-        <span style={{ marginBottom: 1, fontSize: compact ? 6 : 8, fontWeight: 800, lineHeight: 1 }}>ایران</span>
-        <span style={{ fontSize: compact ? 12 : 16, fontWeight: 950, lineHeight: 1 }}>{toPersianPlateDigits(parsed.region)}</span>
+      <span className={plateStyles.plateMainValues}>
+        <strong className={plateStyles.plateValue}>{toPersianDigits(parts.left)}</strong>
+        <strong className={plateStyles.plateValue}>{parts.letter}</strong>
+        <strong className={plateStyles.plateValue}>{toPersianDigits(parts.middle)}</strong>
+      </span>
+      <span className={plateStyles.plateIranBox} aria-hidden="true">
+        <span className={plateStyles.plateIranLabel}>ایران</span>
+        <strong className={plateStyles.plateIranValue}>{toPersianDigits(parts.region)}</strong>
       </span>
     </span>
   );
@@ -236,8 +220,6 @@ export default function PlateLogsPage() {
   const [selectedCameraId, setSelectedCameraId] = useState<number | null>(null);
   const [direction, setDirection] = useState<PlateLogDirection>("unknown");
   const [sourceType, setSourceType] = useState<PlateLogSourceType>("manual");
-  const optionsLoadStartedRef = useRef(false);
-  const optionsAbortRef = useRef<AbortController | null>(null);
 
   const loadOptions = useCallback(async (signal?: AbortSignal) => {
     try {
@@ -253,14 +235,6 @@ export default function PlateLogsPage() {
     }
   }, []);
 
-  const startOptionLoad = useCallback(() => {
-    if (optionsLoadStartedRef.current) return;
-    optionsLoadStartedRef.current = true;
-    const controller = new AbortController();
-    optionsAbortRef.current = controller;
-    void loadOptions(controller.signal);
-  }, [loadOptions]);
-
   const fetchRows = useCallback<AGGridServerSideFetch<PlateLog>>(async (request) => {
     const isDerivedRequest = request.purpose === "derived-cache";
     if (!isDerivedRequest) {
@@ -274,14 +248,10 @@ export default function PlateLogsPage() {
         search: request.quickFilter,
         signal: request.signal,
       });
-      const normalizedRows = page.items;
+      const normalizedRows = page.items.map(normalizePlateLog);
       if (!isDerivedRequest) {
         setRows(normalizedRows);
         setTotalRows(page.total);
-        // Let the first visible Plate Logs block win the network/JSON parsing
-        // race. Auxiliary plate/camera option lists are only needed for labels
-        // and the edit/create form, so start them after the first grid response.
-        window.setTimeout(startOptionLoad, 0);
       }
       return { rows: normalizedRows, totalRows: page.total, meta: { totalRowsExact: page.totalKnown } };
     } catch (error) {
@@ -295,19 +265,18 @@ export default function PlateLogsPage() {
     } finally {
       if (!isDerivedRequest && !request.signal?.aborted) setLoading(false);
     }
-  }, [startOptionLoad]);
+  }, []);
 
   const refreshRows = useCallback(async () => {
-    // Refreshing the log table must stay lightweight. Camera/registered-plate
-    // option lists are auxiliary data and do not need to be re-fetched on
-    // every table refresh.
     setServerSideRefreshKey((current) => current + 1);
-  }, []);
+    await loadOptions();
+  }, [loadOptions]);
 
-  useEffect(() => () => {
-    optionsAbortRef.current?.abort();
-    optionsAbortRef.current = null;
-  }, []);
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadOptions(controller.signal);
+    return () => controller.abort();
+  }, [loadOptions]);
 
   const plateById = useMemo(() => new Map(plates.map((plate) => [plate.id, plate])), [plates]);
   const cameraById = useMemo(() => buildCameraLogLookup(cameras), [cameras]);
@@ -317,7 +286,6 @@ export default function PlateLogsPage() {
       toastError(adminOnlyMessage, "دسترسی محدود");
       return;
     }
-    startOptionLoad();
     setEditing(null);
     setSelectedPlateId("");
     setPlateNumber("");
@@ -335,7 +303,7 @@ export default function PlateLogsPage() {
       }
       setEditing(row);
       setSelectedPlateId(row.plate_id ? String(row.plate_id) : "");
-      setPlateNumber(getPlateLogNumber(row));
+      setPlateNumber(getPlateNumber(row));
       setSelectedCameraId(resolveCameraRecordId(cameras, row.camera_id));
       setDirection(row.direction);
       setSourceType(row.source_type);
@@ -353,7 +321,7 @@ export default function PlateLogsPage() {
       const confirmed = await showAppAlert({
         type: "warning",
         title: "حذف لاگ تشخیص پلاک",
-        message: `لاگ پلاک «${getPlateLogNumber(row) || "—"}» با شناسه ${row.id} حذف شود؟`,
+        message: `لاگ پلاک «${getPlateNumber(row) || "—"}» با شناسه ${row.id} حذف شود؟`,
         confirmText: "حذف",
         cancelText: "انصراف",
         showCancel: true,
@@ -386,18 +354,15 @@ export default function PlateLogsPage() {
       {
         field: "plate_full_number",
         headerName: "شماره کامل پلاک",
-        width: 270,
-        minWidth: 260,
-        valueGetter: ({ data }) => normalizeIranianPlateSearch(getPlateLogNumber(data)),
-        cellRenderer: ({ data, value }) => (
-          <IranianPlate value={data ? getPlateLogNumber(data) : String(value ?? "")} />
+        width: 292,
+        minWidth: 282,
+        valueGetter: ({ data }) => getPlateNumber(data),
+        cellRenderer: ({ value, data }) => (
+          <IranianPlate
+            value={String(value ?? "")}
+            registeredPlate={data?.plate_id ? (plateById.get(data.plate_id) ?? null) : null}
+          />
         ),
-        filterParams: {
-          textFormatter: normalizeIranianPlateSearch,
-          cellRenderer: ({ value }: { value?: unknown }) => (
-            <IranianPlate value={String(value ?? "")} compact />
-          ),
-        },
         cellStyle: {
           display: "flex",
           alignItems: "center",
@@ -410,8 +375,22 @@ export default function PlateLogsPage() {
       {
         field: "plate_id",
         headerName: "پلاک ثبت‌شده",
-        minWidth: 200,
+        width: 292,
+        minWidth: 282,
         valueGetter: ({ data }) => (data?.plate_id ? (plateById.get(data.plate_id)?.formatted_plate ?? `شناسه ${data.plate_id}`) : "ثبت‌نشده"),
+        cellRenderer: ({ data }) => {
+          const registeredPlate = data?.plate_id ? plateById.get(data.plate_id) : undefined;
+          if (!registeredPlate) return <span>ثبت‌نشده</span>;
+          return <IranianPlate value={registeredPlate.formatted_plate} registeredPlate={registeredPlate} />;
+        },
+        cellStyle: {
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          direction: "ltr",
+          paddingRight: 6,
+          paddingLeft: 6,
+        },
       },
       {
         field: "detection_time",
@@ -431,15 +410,7 @@ export default function PlateLogsPage() {
         headerName: "اطمینان",
         minWidth: 105,
         fieldType: "number",
-        // Backend stores confidence in the canonical 0..1 range while users see
-        // percentages in this column. Filter on the same 0..100 value that is
-        // displayed so entering 90 means 90%, not the impossible raw value 90.
-        valueGetter: ({ data }) =>
-          typeof data?.confidence === "number" ? data.confidence * 100 : null,
-        valueFormatter: ({ value }) =>
-          typeof value === "number"
-            ? `${value.toLocaleString("fa-IR", { maximumFractionDigits: 1 })}٪`
-            : "—",
+        valueFormatter: ({ value }) => (typeof value === "number" ? `${(value * 100).toLocaleString("fa-IR", { maximumFractionDigits: 1 })}٪` : "—"),
       },
       {
         field: "direction",
@@ -617,20 +588,14 @@ export default function PlateLogsPage() {
             lang="fa"
             withSearch
             withPagination
-            pageSize={PLATE_LOG_PAGE_SIZE}
+            pageSize={50}
             rowModelType="serverSide"
             serverSideFetch={fetchRows}
-            serverSideOptions={{
-              pageSize: PLATE_LOG_PAGE_SIZE,
-              maxPageSize: 500,
-              derivedPageSize: 500,
-              setFilterValuesMode: "loaded",
-              gridOperationsMode: "complete",
-            }}
+            serverSideOptions={{ pageSize: 50, maxPageSize: 500 }}
             serverSideRefreshKey={serverSideRefreshKey}
             estimatedRowCount={totalRows}
-            cacheBlockSize={PLATE_LOG_PAGE_SIZE}
-            maxBlocksInCache={3}
+            cacheBlockSize={50}
+            maxBlocksInCache={2}
             pageSizeOptions={[10, 20, 50, 100]}
             withRefresh
             onRefresh={refreshRows}
@@ -642,11 +607,11 @@ export default function PlateLogsPage() {
             withStats={false}
             withSelection={false}
             minGridHeight={520}
-            rowHeight={48}
+            rowHeight={54}
             headerHeight={36}
             getRowId={(row) => row.id}
             onRowClick={(row) => setSelectedLogDetail(row)}
-            storageKey="plate-logs-grid-v3"
+            storageKey="plate-logs-grid-v2"
             autoPersistColumnState
             autoRestoreColumnState
             themeMode={isDark ? "dark" : "light"}
@@ -663,7 +628,7 @@ export default function PlateLogsPage() {
         <ManagementModal
           key={editing?.id ?? "create"}
           open
-          title={editing ? buildEditModalTitle("لاگ تشخیص پلاک", [getPlateLogNumber(editing), editing.plate_id ? plateById.get(editing.plate_id)?.formatted_plate : null], editing.id) : "ثبت دستی لاگ پلاک"}
+          title={editing ? buildEditModalTitle("لاگ تشخیص پلاک", [getPlateNumber(editing), editing.plate_id ? plateById.get(editing.plate_id)?.formatted_plate : null], editing.id) : "ثبت دستی لاگ پلاک"}
           description={editing ? "اطلاعات رویداد و وضعیت تأیید را اصلاح کنید." : "این فرم یک رویداد دستی را با زمان محلی تهران ثبت می‌کند."}
           submitLabel={editing ? "ذخیره تغییرات" : "ثبت لاگ"}
           submitting={submitting}

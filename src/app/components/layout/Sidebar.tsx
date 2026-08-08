@@ -92,7 +92,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
         subItems: [
           { path: "/cameras", label: "مدیریت دوربین‌ها", icon: "▰" },
           { path: "/task-management", label: "مدیریت منابع تصویری", icon: "☷" },
-          { path: "/visual-map", label: "نقشه بصری", icon: "◎" },
+          { path: "/visual-map", label: "محل قرارگیری دوربین ها", icon: "◎" },
         ],
       },
       {
@@ -108,7 +108,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
         label: "داده‌ها و خروجی‌ها",
         icon: "◫",
         subItems: [
-          { path: "/car-plates", label: "پلاک‌های خودرو", icon: "▭" },
+          { path: "/car-plates", label: "خودروهای مجاز", icon: "▭" },
           { path: "/model-exports", label: "خروجی مدل‌ها", icon: "⇩", requiredRole: "superadmin" },
         ],
       },

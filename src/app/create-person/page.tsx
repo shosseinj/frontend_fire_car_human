@@ -116,7 +116,7 @@ const getEmployeeTypeLabel = (type: string): string => {
     contractor: "پیمانکار",
     customer: "مشتری",
     guest: "مهمان",
-    employee: "کارمند",
+    employee: "کارکنان",
     unknown: "ناشناس",
   };
   return labels[type] || type;

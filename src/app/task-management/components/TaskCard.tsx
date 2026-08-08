@@ -17,6 +17,7 @@ import {
   Video,
   Check,
   LoaderCircle,
+  X,
 } from "lucide-react";
 import VideoPlayer from "../../components/video/VideoPlayer";
 import styles from "../TaskManagementPage.module.css";
@@ -70,6 +71,7 @@ function TaskCard({
       className={styles.taskCard}
       data-configured={isConfigured ? "true" : "false"}
       data-selected={selected ? "true" : "false"}
+      data-source-enabled={source ? (source.enabled ? "true" : "false") : undefined}
     >
       <label className={styles.selectCardControl} title={selected ? "لغو انتخاب" : "انتخاب source"}>
         <input
@@ -111,6 +113,12 @@ function TaskCard({
             <span className={styles.missingBadge}>
               <AlertTriangle size={16} /> منبع یافت نشد
             </span>
+          )}
+          {source && !source.enabled && (
+            <div className={styles.disabledSourceOverlay} aria-label="منبع غیرفعال">
+              <X size={86} strokeWidth={2.4} aria-hidden="true" />
+              <span>غیرفعال</span>
+            </div>
           )}
         </div>
 
@@ -172,13 +180,14 @@ function TaskCard({
           onClick={onToggleEnabled}
           disabled={statusChanging}
           aria-label={source.enabled ? `غیرفعال‌کردن ${taskNumberLabel}` : `فعال‌کردن ${taskNumberLabel}`}
-          title={source.enabled ? "غیرفعال‌کردن source" : "فعال‌کردن source"}
+          aria-pressed={source.enabled}
+          title={source.enabled ? "منبع فعال است؛ برای غیرفعال‌کردن کلیک کنید" : "منبع غیرفعال است؛ برای فعال‌کردن کلیک کنید"}
         >
           {statusChanging
             ? <LoaderCircle size={17} className={styles.spin} />
             : source.enabled
-              ? <PowerOff size={17} />
-              : <Power size={17} />}
+              ? <Power size={17} />
+              : <PowerOff size={17} />}
         </button>
       )}
     </article>

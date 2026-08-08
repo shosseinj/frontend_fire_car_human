@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { useState, useEffect, useCallback, useMemo, memo, useContext } from "react";
 import type { ICellRendererParams, ValueFormatterParams, ValueGetterParams } from "ag-grid-community";
 import AGGridTable from "../../components/ui/ag-grid-table";
+import { History } from "lucide-react";
 import { TableActionButton } from "../../components/ui/TableActionButton";
 import { AGGridColumn } from "../../components/ui/ag-grid-table/types";
 import type { AGGridServerSideFetch } from "../../components/ui/ag-grid-table/serverSideData";
@@ -133,7 +134,7 @@ const getEmployeeTypeLabel = (type: string): string => {
     contractor: "پیمانکار",
     customer: "مشتری",
     guest: "مهمان",
-    employee: "کارمند",
+    employee: "کارکنان",
     unknown: "ناشناس",
   };
   return labels[type] || type;
@@ -550,46 +551,6 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
         valueGetter: (params: ValueGetterParams<Personnel>) => params.data?.shift_name || "—",
       },
       {
-        field: "shift_id",
-        headerName: "جزئیات شیفت",
-        width: 150,
-        filter: false,
-        sortable: false,
-        cellRenderer: (params: ICellRendererParams<Personnel>) => {
-          const person = params.data;
-          if (!person) return null;
-          return (
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                height: "100%",
-              }}
-            >
-              <button
-                type="button"
-                className="personnel-shifts-btn"
-                data-person-id={person.id}
-                style={{
-                  background: "rgba(14, 165, 233, 0.14)",
-                  border: "1px solid rgba(14, 165, 233, 0.28)",
-                  borderRadius: "7px",
-                  padding: "5px 9px",
-                  color: isDark ? "#7dd3fc" : "#0369a1",
-                  cursor: "pointer",
-                  fontSize: "var(--app-font-size-sm)",
-                  fontWeight: 700,
-                  whiteSpace: "nowrap",
-                }}
-              >
-                🕒 جزئیات شیفت
-              </button>
-            </div>
-          );
-        },
-      },
-      {
         field: "images",
         headerName: "تصاویر",
         width: 100,
@@ -656,6 +617,14 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
                 height: "100%",
               }}
             >
+              <TableActionButton
+                action="edit"
+                icon={<History size={16} aria-hidden="true" />}
+                label="تاریخچه شیفت ها"
+                title="تاریخچه شیفت ها"
+                className="personnel-shifts-btn"
+                data-person-id={person.id}
+              />
               <TableActionButton action="edit" className="edit-btn" data-person-id={person.id} />
               <TableActionButton action="delete" className="delete-btn" data-person-id={person.id} data-person-name={`${person.fname || ""} ${person.lname || ""}`.trim()} />
             </div>

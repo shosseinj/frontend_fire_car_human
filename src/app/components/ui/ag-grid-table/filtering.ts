@@ -310,6 +310,81 @@ function matchesFilter(
   );
 }
 
+function appendQuickFilterValues(
+  value: unknown,
+  parts: string[],
+  seen: WeakSet<object>,
+  depth = 0,
+): void {
+  if (value === null || value === undefined || depth > 5) return;
+  if (value instanceof Date) {
+    parts.push(value.toISOString());
+    return;
+  }
+  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') {
+    parts.push(String(value));
+    return;
+  }
+  if (typeof value !== 'object') return;
+  if (seen.has(value)) return;
+  seen.add(value);
+
+  if (Array.isArray(value)) {
+    value.forEach((item) => appendQuickFilterValues(item, parts, seen, depth + 1));
+    return;
+  }
+
+  Object.values(value as Record<string, unknown>).forEach((item) =>
+    appendQuickFilterValues(item, parts, seen, depth + 1),
+  );
+}
+
+function buildRowQuickFilterText<T>(
+  row: T,
+  columns: readonly AGGridFilterColumnDescriptor<T>[],
+): string {
+  const parts: string[] = [];
+  appendQuickFilterValues(row, parts, new WeakSet<object>());
+
+  columns.forEach(({ column }) => {
+    const rawValue = getColumnFilterValue(row, column);
+    appendQuickFilterValues(rawValue, parts, new WeakSet<object>());
+    if (!column.valueFormatter) return;
+    try {
+      const formattedValue = column.valueFormatter({
+        value: rawValue,
+        data: row,
+        node: { data: row },
+      } as any);
+      appendQuickFilterValues(formattedValue, parts, new WeakSet<object>());
+    } catch {
+      // A formatter may depend on a live AG Grid node/API. Raw values still remain searchable.
+    }
+  });
+
+  return normalizePersianFilterText(parts.join(' '));
+}
+
+/**
+ * AG Grid-style quick search across the complete row payload and every table
+ * column (including valueGetter/valueFormatter output). Every query token must
+ * be present somewhere in the row, matching AG Grid quick-filter semantics.
+ */
+export function applyAGGridQuickFilter<T>(
+  rows: readonly T[],
+  quickFilter: string | null | undefined,
+  columns: readonly AGGridFilterColumnDescriptor<T>[],
+): T[] {
+  const normalizedQuery = normalizePersianFilterText(quickFilter);
+  if (!normalizedQuery) return Array.from(rows);
+  const terms = normalizedQuery.split(' ').filter(Boolean);
+
+  return rows.filter((row) => {
+    const rowText = buildRowQuickFilterText(row, columns);
+    return terms.every((term) => rowText.includes(term));
+  });
+}
+
 export function applyAGGridFilterModel<T>(
   rows: readonly T[],
   filterModel: Record<string, unknown> | null | undefined,
@@ -495,13 +570,15 @@ export function applyAGGridServerSideRequestLocally<T>(
     skip: number;
     limit: number;
     filterModel?: Record<string, unknown>;
+    quickFilter?: string;
     sortModel?: readonly { colId: string; sort: 'asc' | 'desc' }[];
     rowGroupCols?: readonly unknown[];
     groupKeys?: readonly string[];
   },
   columns: readonly AGGridFilterColumnDescriptor<T>[],
 ): AGGridLocalServerSideResult<T> {
-  const filteredRows = applyAGGridFilterModel(rows, request.filterModel, columns);
+  const quickFilteredRows = applyAGGridQuickFilter(rows, request.quickFilter, columns);
+  const filteredRows = applyAGGridFilterModel(quickFilteredRows, request.filterModel, columns);
   const rowGroupCols = Array.isArray(request.rowGroupCols) ? request.rowGroupCols : [];
   const route = Array.isArray(request.groupKeys) ? request.groupKeys : [];
 

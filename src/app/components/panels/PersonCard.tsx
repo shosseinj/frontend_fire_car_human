@@ -4,6 +4,7 @@
 
 import { memo, useCallback, useLayoutEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Trash2 } from "lucide-react";
 import { useTheme } from "../../providers/ThemeProvider";
 import { base64ToDataUrl } from "../../utils/logMedia";
 import type { DetectionPerson } from "../hooks/useDetections";
@@ -79,6 +80,8 @@ type PersonCardProps = {
   onShowImage?: (imageUrl: string, personName: string) => void;
   onShowVideo?: (videoUrl: string, personName: string) => void;
   onShowDetails?: (person: DetectionPerson) => void;
+  onDeleteLog?: (person: DetectionPerson) => void;
+  isDeleting?: boolean;
   imageWidth?: number;
   scale?: number;
   layout?: "vertical" | "horizontal";
@@ -92,6 +95,8 @@ const PersonCard: React.FC<PersonCardProps> = ({
   onShowImage,
   onShowVideo,
   onShowDetails,
+  onDeleteLog,
+  isDeleting = false,
   imageWidth = 60,
   scale = 1,
   layout = "vertical",
@@ -217,6 +222,17 @@ const PersonCard: React.FC<PersonCardProps> = ({
     }
     openPersonPage();
   };
+
+  const handleDeleteClick = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!onDeleteLog || isDeleting) return;
+    onDeleteLog(person);
+  };
+
+  const showConfidence = person.side !== "right";
+  const actionsVisible = hovered || Boolean(onDeleteLog);
+  const normalizedConfidence = Math.max(0, Math.min(1, Number(person.confidence) || 0));
 
   const getGlassStyle = () => {
     if (theme === "dark") {
@@ -365,8 +381,8 @@ const PersonCard: React.FC<PersonCardProps> = ({
           </div>
         )}
 
-        {/* Confidence Indicator Dot - Enhanced */}
-        <div
+        {/* Confidence Indicator Dot - hidden for unknown cards by design. */}
+        {showConfidence && <div
           style={{
             position: "absolute",
             top: `${10 * scale}px`,
@@ -380,7 +396,7 @@ const PersonCard: React.FC<PersonCardProps> = ({
             border: `2px solid rgba(255,255,255,0.4)`,
             animation: person.confidence > 0.7 ? "pulse 2s ease-in-out infinite" : "none",
           }}
-        />
+        />}
       </div>
 
       {/* Content Section */}
@@ -432,7 +448,7 @@ const PersonCard: React.FC<PersonCardProps> = ({
               flexShrink: 0,
             }}
           >
-            {person.type === "employee" ? "کارمند" : "مهمان"}
+            {person.type === "employee" ? "کارکنان" : "مهمان"}
           </span>
         </div>
 
@@ -440,16 +456,17 @@ const PersonCard: React.FC<PersonCardProps> = ({
         <div
           onMouseDown={(event) => event.stopPropagation()}
           onClick={(event) => event.stopPropagation()}
-          aria-hidden={!hovered}
+          aria-hidden={!actionsVisible}
           style={{
             display: "flex",
+            gap: `${6 * scale}px`,
             minHeight: `${30 * scale}px`,
             marginTop: `${4 * scale}px`,
             marginBottom: `${4 * scale}px`,
-            opacity: hovered ? 1 : 0,
-            visibility: hovered ? "visible" : "hidden",
-            pointerEvents: hovered ? "auto" : "none",
-            transform: hovered ? "translateY(0)" : `translateY(${3 * scale}px)`,
+            opacity: actionsVisible ? 1 : 0,
+            visibility: actionsVisible ? "visible" : "hidden",
+            pointerEvents: actionsVisible ? "auto" : "none",
+            transform: actionsVisible ? "translateY(0)" : `translateY(${3 * scale}px)`,
             transition: "opacity 180ms ease, transform 180ms ease, visibility 180ms ease",
           }}
         >
@@ -458,7 +475,7 @@ const PersonCard: React.FC<PersonCardProps> = ({
             onMouseDown={(event) => event.stopPropagation()}
             onPointerDown={(event) => event.stopPropagation()}
             type="button"
-            tabIndex={hovered ? 0 : -1}
+            tabIndex={actionsVisible ? 0 : -1}
             style={{
               background: "var(--accent-gradient)",
               color: "white",
@@ -473,7 +490,8 @@ const PersonCard: React.FC<PersonCardProps> = ({
               justifyContent: "center",
               gap: `${5 * scale}px`,
               transition: "transform 180ms ease, box-shadow 180ms ease",
-              width: "100%",
+              flex: 1,
+              minWidth: 0,
               minHeight: `${28 * scale}px`,
               boxShadow: "0 4px 12px rgba(var(--accent-rgb), 0.28)",
             }}
@@ -488,6 +506,38 @@ const PersonCard: React.FC<PersonCardProps> = ({
           >
             <span>جزئیات</span>
           </button>
+          {onDeleteLog && (
+            <button
+              onClick={handleDeleteClick}
+              onMouseDown={(event) => event.stopPropagation()}
+              onPointerDown={(event) => event.stopPropagation()}
+              type="button"
+              disabled={isDeleting}
+              aria-label="حذف لاگ ناشناس"
+              title="حذف لاگ ناشناس"
+              style={{
+                flex: "0 0 auto",
+                minWidth: `${36 * scale}px`,
+                minHeight: `${28 * scale}px`,
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: `${4 * scale}px`,
+                padding: `${5 * scale}px ${8 * scale}px`,
+                border: "1px solid rgba(239, 68, 68, 0.42)",
+                borderRadius: `${8 * scale}px`,
+                color: "#ef4444",
+                background: "rgba(239, 68, 68, 0.09)",
+                cursor: isDeleting ? "wait" : "pointer",
+                opacity: isDeleting ? 0.65 : 1,
+                fontSize: "var(--app-font-size-2xs)",
+                fontWeight: "800",
+              }}
+            >
+              <Trash2 size={Math.max(13, 15 * scale)} aria-hidden="true" />
+              <span>{isDeleting ? "حذف..." : "حذف"}</span>
+            </button>
+          )}
         </div>
 
         {/* Bottom Info Row */}
@@ -561,8 +611,8 @@ const PersonCard: React.FC<PersonCardProps> = ({
             </span>
           </div>
 
-          {/* Confidence Ring */}
-          {person.confidence > 0 && (
+          {/* Confidence is essential for known/unsure cards and intentionally absent for unknown cards. */}
+          {showConfidence && (
             <div
               style={{
                 display: "flex",
@@ -587,7 +637,7 @@ const PersonCard: React.FC<PersonCardProps> = ({
               >
                 <div
                   style={{
-                    width: `${person.confidence * 100}%`,
+                    width: `${normalizedConfidence * 100}%`,
                     height: "100%",
                     background: `linear-gradient(90deg, ${getConfidenceColor()}, ${getConfidenceColor()}ee)`,
                     borderRadius: `${3 * scale}px`,
@@ -605,7 +655,7 @@ const PersonCard: React.FC<PersonCardProps> = ({
                   textAlign: "center",
                 }}
               >
-                {(person.confidence * 100).toFixed(0)}%
+                {(normalizedConfidence * 100).toFixed(0)}%
               </span>
             </div>
           )}

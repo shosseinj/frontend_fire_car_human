@@ -62,7 +62,8 @@ export default function ImageModal({ isOpen, onClose, personnel, onDeleteImage, 
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [previewUrls, setPreviewUrls] = useState<string[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isDeleting, setIsDeleting] = useState<number | null>(null);
+  const [deletingImageIds, setDeletingImageIds] = useState<Set<number>>(new Set());
+  const [selectedImageIds, setSelectedImageIds] = useState<Set<number>>(new Set());
   const [imageUrls, setImageUrls] = useState<Map<number, string>>(new Map());
   const [displayedImages, setDisplayedImages] = useState<PersonnelImage[]>(personnel.images || []);
   const [loadingImages, setLoadingImages] = useState<Set<number>>(new Set());
@@ -73,7 +74,12 @@ export default function ImageModal({ isOpen, onClose, personnel, onDeleteImage, 
   const personnelImages = useMemo(() => displayedImages, [displayedImages]);
 
   useEffect(() => {
-    setDisplayedImages(personnel.images || []);
+    const nextImages = personnel.images || [];
+    setDisplayedImages(nextImages);
+    const availableIds = new Set(nextImages.map((image) => image.id));
+    setSelectedImageIds((current) =>
+      new Set(Array.from(current).filter((imageId) => availableIds.has(imageId))),
+    );
   }, [personnel.images]);
 
   useEffect(() => {
@@ -197,25 +203,84 @@ export default function ImageModal({ isOpen, onClose, personnel, onDeleteImage, 
     await loadAuthenticatedImages(new AbortController().signal);
   };
 
+  const removeDeletedImagesFromView = useCallback((imageIds: Iterable<number>) => {
+    const deletedIds = new Set(imageIds);
+    if (deletedIds.size === 0) return;
+
+    setDisplayedImages((current) =>
+      current.filter((image) => !deletedIds.has(image.id)),
+    );
+    setSelectedImageIds((current) =>
+      new Set(Array.from(current).filter((imageId) => !deletedIds.has(imageId))),
+    );
+    setImageUrls((prev) => {
+      const next = new Map(prev);
+      deletedIds.forEach((imageId) => {
+        revokeBlobUrl(next.get(imageId));
+        next.delete(imageId);
+      });
+      return next;
+    });
+  }, []);
+
+  const toggleExistingImageSelection = useCallback((imageId: number) => {
+    setSelectedImageIds((current) => {
+      const next = new Set(current);
+      if (next.has(imageId)) next.delete(imageId);
+      else next.add(imageId);
+      return next;
+    });
+  }, []);
+
   const handleDeleteImage = async (imageId: number) => {
-    setIsDeleting(imageId);
+    setDeletingImageIds((current) => new Set(current).add(imageId));
     try {
       await onDeleteImage(imageId);
-
-      setDisplayedImages((current) => current.filter((image) => image.id !== imageId));
-      setImageUrls((prev) => {
-        revokeBlobUrl(prev.get(imageId));
-        const next = new Map(prev);
-        next.delete(imageId);
-        return next;
-      });
-
+      removeDeletedImagesFromView([imageId]);
       toastSuccess("تصویر با موفقیت حذف شد!");
     } catch (error) {
       console.error("Error deleting image:", error);
       toastError("خطا در حذف تصویر", "خطا");
     } finally {
-      setIsDeleting(null);
+      setDeletingImageIds((current) => {
+        const next = new Set(current);
+        next.delete(imageId);
+        return next;
+      });
+    }
+  };
+
+  const handleDeleteSelectedImages = async () => {
+    const imageIds = Array.from(selectedImageIds);
+    if (imageIds.length === 0) return;
+
+    setDeletingImageIds((current) => new Set([...current, ...imageIds]));
+    const results = await Promise.allSettled(
+      imageIds.map(async (imageId) => {
+        await onDeleteImage(imageId);
+        return imageId;
+      }),
+    );
+
+    const deletedIds = results.flatMap((result) =>
+      result.status === "fulfilled" ? [result.value] : [],
+    );
+    removeDeletedImagesFromView(deletedIds);
+    setDeletingImageIds((current) => {
+      const next = new Set(current);
+      imageIds.forEach((imageId) => next.delete(imageId));
+      return next;
+    });
+
+    const failedCount = results.length - deletedIds.length;
+    if (deletedIds.length > 0) {
+      toastSuccess(`${deletedIds.length.toLocaleString("fa-IR")} تصویر با موفقیت حذف شد!`);
+    }
+    if (failedCount > 0) {
+      toastError(
+        `${failedCount.toLocaleString("fa-IR")} تصویر حذف نشد. دوباره تلاش کنید.`,
+        "حذف ناقص",
+      );
     }
   };
 
@@ -303,13 +368,17 @@ export default function ImageModal({ isOpen, onClose, personnel, onDeleteImage, 
               <>
                 <div className={styles.previewGrid}>
                   {previewUrls.map((url, index) => (
-                    <div key={`${url}-${index}`} className={styles.imageCard}>
+                    <div key={`${url}-${index}`} className={`${styles.imageCard} ${styles.imageManagerCard}`}>
                       <img src={url} alt={`پیش‌نمایش تصویر ${index + 1}`} loading="lazy" decoding="async" className={styles.imagePreview} />
-                      <div className={styles.imageOverlay}>
-                        <button type="button" onClick={() => removeImage(index)} className={styles.iconAction} aria-label={`حذف پیش‌نمایش تصویر ${index + 1}`}>
-                          ×
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => removeImage(index)}
+                        className={`${styles.iconAction} ${styles.imageCornerAction} ${styles.imageRemoveAction}`}
+                        aria-label={`حذف پیش‌نمایش تصویر ${index + 1}`}
+                        title="حذف از انتخاب"
+                      >
+                        ×
+                      </button>
                     </div>
                   ))}
                 </div>
@@ -331,9 +400,31 @@ export default function ImageModal({ isOpen, onClose, personnel, onDeleteImage, 
             <div className={styles.sectionHeader}>
               <div>
                 <h3 className={styles.sectionTitle}>📸 تصاویر موجود</h3>
-                <p className={styles.sectionHint}>تصاویر از endpoint احراز هویت‌شده دریافت و به صورت امن به blob تبدیل می‌شوند.</p>
+                <p className={styles.sectionHint}>برای حذف گروهی، تصاویر مورد نظر را انتخاب کنید.</p>
               </div>
-              <span className={styles.counterBadge}>{personnelImages.length} تصویر</span>
+              <div className={styles.existingImageActions}>
+                <span className={styles.counterBadge}>{personnelImages.length} تصویر</span>
+                {selectedImageIds.size > 0 && (
+                  <>
+                    <button
+                      type="button"
+                      className={`${styles.secondaryAction} ${styles.clearImageSelectionButton}`}
+                      onClick={() => setSelectedImageIds(new Set())}
+                      disabled={deletingImageIds.size > 0}
+                    >
+                      لغو انتخاب ({selectedImageIds.size.toLocaleString("fa-IR")})
+                    </button>
+                    <button
+                      type="button"
+                      className={`${styles.dangerButton} ${styles.bulkDeleteImagesButton}`}
+                      onClick={() => void handleDeleteSelectedImages()}
+                      disabled={deletingImageIds.size > 0}
+                    >
+                      🗑️ حذف تصاویر انتخاب‌شده
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
 
             {personnelImages.length === 0 ? (
@@ -348,15 +439,35 @@ export default function ImageModal({ isOpen, onClose, personnel, onDeleteImage, 
               <div className={styles.existingGrid}>
                 {personnelImages.map((image) => {
                   const isLoading = loadingImages.has(image.id);
-                  const isDeletingThis = isDeleting === image.id;
+                  const isDeletingThis = deletingImageIds.has(image.id);
+                  const isSelected = selectedImageIds.has(image.id);
                   return (
-                    <div key={image.id} className={styles.imageCard}>
+                    <div
+                      key={image.id}
+                      className={`${styles.imageCard} ${styles.imageManagerCard}`}
+                      data-selected={isSelected ? "true" : "false"}
+                    >
                       <img src={imageUrls.get(image.id) || FALLBACK_IMAGE} alt={`تصویر ${fullName}`} loading="lazy" decoding="async" className={styles.imagePreview} />
-                      <div className={styles.imageOverlay}>
-                        <button type="button" onClick={() => handleDeleteImage(image.id)} className={styles.iconAction} title="حذف تصویر" aria-label={`حذف تصویر ${fullName}`} disabled={isDeletingThis}>
-                          {isDeletingThis ? "⏳" : "🗑️"}
-                        </button>
-                      </div>
+                      <label className={styles.imageSelectionControl} title={isSelected ? "لغو انتخاب تصویر" : "انتخاب تصویر"}>
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => toggleExistingImageSelection(image.id)}
+                          disabled={isDeletingThis}
+                          aria-label={`انتخاب تصویر ${fullName}`}
+                        />
+                        <span aria-hidden="true">{isSelected ? "✓" : ""}</span>
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteImage(image.id)}
+                        className={`${styles.iconAction} ${styles.imageCornerAction} ${styles.imageDeleteAction}`}
+                        title="حذف تصویر"
+                        aria-label={`حذف تصویر ${fullName}`}
+                        disabled={isDeletingThis}
+                      >
+                        {isDeletingThis ? "⏳" : "🗑️"}
+                      </button>
                       {(isLoading || isDeletingThis) && (
                         <div className={styles.loadingOverlay}>
                           <div className={styles.spinner} aria-label="در حال بارگذاری" />

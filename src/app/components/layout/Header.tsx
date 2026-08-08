@@ -154,7 +154,7 @@ function HeaderIcon({ name, size = 19, className }: HeaderIconProps) {
   }
 }
 
-const Header: React.FC<HeaderProps> = ({ title, subtitle, className = "", showThemeToggle = true, showBackButton = false, children, onMenuClick, isMenuOpen = false }) => {
+const Header: React.FC<HeaderProps> = ({ title, className = "", showThemeToggle = true, showBackButton = false, children, onMenuClick, isMenuOpen = false }) => {
   const router = useRouter();
   const { user, logout } = useAuth();
 
@@ -382,7 +382,6 @@ const Header: React.FC<HeaderProps> = ({ title, subtitle, className = "", showTh
         <div className="site-header__center">
           <h1 className="site-header__title">{title}</h1>
 
-          {subtitle && <p className="site-header__subtitle">{subtitle}</p>}
         </div>
       </div>
 

@@ -93,7 +93,7 @@ export default function Home() {
   }, [replaceLocationState]);
 
   const pageTitle = activeMainTab === "dashboard"
-    ? "🧠 هوش مصنوعی نیکان"
+    ? "سامانه نظارت تصویری مبتنی بر هوش مصنوعی"
     : activeMainTab === "video-wall"
       ? "🎥 دیوار ویدیویی"
       : "📋 گزارشات و لاگ‌ها";
@@ -114,7 +114,7 @@ export default function Home() {
             aria-current={activeMainTab === "dashboard" ? "page" : undefined}
           >
             <span aria-hidden="true">⌘</span>
-            داشبورد
+            تردد
           </button>
           <button
             type="button"
@@ -132,7 +132,7 @@ export default function Home() {
             aria-current={activeMainTab === "logs" ? "page" : undefined}
           >
             <span aria-hidden="true">▤</span>
-            گزارشات و لاگ‌ها
+            بررسی تردد ها
           </button>
         </nav>
 

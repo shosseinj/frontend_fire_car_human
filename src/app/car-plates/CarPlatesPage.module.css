@@ -1,0 +1,427 @@
+.plateConfigurator {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--border-color));
+  border-radius: 16px;
+  background:
+    radial-gradient(circle at 50% 0%, rgba(var(--accent-rgb), 0.08), transparent 58%),
+    color-mix(in srgb, var(--surface-secondary) 82%, transparent);
+}
+
+.plateConfiguratorHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.plateConfiguratorTitle {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 0.9rem;
+  font-weight: 900;
+}
+
+.plateConfiguratorHint {
+  margin: 2px 0 0;
+  color: var(--text-tertiary);
+  font-size: 0.7rem;
+  line-height: 1.65;
+}
+
+.plateRuleBadge {
+  flex: 0 0 auto;
+  padding: 5px 9px;
+  border: 1px solid rgba(var(--accent-rgb), 0.2);
+  border-radius: 999px;
+  background: rgba(var(--accent-rgb), 0.08);
+  color: var(--accent);
+  font-size: 0.68rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.realPlate {
+  --plate-bg: #f8fafc;
+  --plate-fg: #101827;
+  --plate-border: #111827;
+  --plate-accent: #0b4aa2;
+  direction: ltr;
+  width: min(100%, 650px);
+  min-height: 122px;
+  margin: 2px auto 0;
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr) 90px;
+  align-items: stretch;
+  overflow: hidden;
+  border: 4px solid var(--plate-border);
+  border-radius: 13px;
+  background: var(--plate-bg);
+  color: var(--plate-fg);
+  box-shadow:
+    0 18px 42px rgba(2, 6, 23, 0.22),
+    inset 0 0 0 2px rgba(255, 255, 255, 0.22);
+}
+
+.plateBlueStrip {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 5px 7px;
+  background: #07499a;
+  color: #fff;
+  border-right: 2px solid rgba(15, 23, 42, 0.62);
+  text-align: center;
+}
+
+.plateFlag {
+  width: 27px;
+  height: 16px;
+  display: grid;
+  grid-template-rows: repeat(3, 1fr);
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  border-radius: 1px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+}
+
+.plateFlag span:nth-child(1) { background: #239f40; }
+.plateFlag span:nth-child(2) { background: #fff; }
+.plateFlag span:nth-child(3) { background: #da0000; }
+
+.plateCountryMark {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-family: Arial, sans-serif;
+  font-size: 0.58rem;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: 0.02em;
+}
+
+.plateMainInputs {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(86px, 0.9fr) minmax(92px, 0.72fr) minmax(120px, 1.25fr);
+  align-items: center;
+  gap: clamp(8px, 2vw, 20px);
+  padding: 16px clamp(14px, 3vw, 28px);
+  background: var(--plate-bg);
+}
+
+.plateInput,
+.plateIranInput {
+  width: 100%;
+  min-width: 0;
+  border: 0 !important;
+  border-bottom: 2px solid color-mix(in srgb, var(--plate-fg) 24%, transparent) !important;
+  border-radius: 0 !important;
+  outline: none !important;
+  background: transparent !important;
+  color: var(--plate-fg) !important;
+  box-shadow: none !important;
+  font-family: inherit !important;
+  font-size: clamp(1.55rem, 3vw, 2.35rem) !important;
+  font-weight: 950 !important;
+  line-height: 1 !important;
+  text-align: center !important;
+  letter-spacing: 0.06em;
+  caret-color: var(--plate-accent);
+}
+
+.plateInput:focus,
+.plateIranInput:focus {
+  border-bottom-color: var(--plate-accent) !important;
+  box-shadow: 0 2px 0 var(--plate-accent) !important;
+}
+
+.plateAlphabetSlot {
+  min-width: 0;
+}
+
+.plateAlphabetSlot :global(button[role="combobox"]) {
+  min-height: 56px;
+  border: 0 !important;
+  border-bottom: 2px solid color-mix(in srgb, var(--plate-fg) 24%, transparent) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  color: var(--plate-fg) !important;
+  box-shadow: none !important;
+  font-size: clamp(1.45rem, 2.7vw, 2.15rem) !important;
+  font-weight: 950 !important;
+}
+
+.plateAlphabetSlot :global(button[role="combobox"]:focus-visible) {
+  border-bottom-color: var(--plate-accent) !important;
+  outline: none !important;
+}
+
+.plateAlphabetSlot :global(button[role="combobox"] > span:last-child) {
+  color: var(--plate-fg) !important;
+}
+
+.plateIranBox {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 8px;
+  border-left: 3px solid var(--plate-border);
+  background: var(--plate-bg);
+}
+
+.plateIranLabel {
+  color: var(--plate-fg);
+  font-size: 0.9rem;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.plateIranInput {
+  max-width: 66px;
+  font-size: clamp(1.35rem, 2.3vw, 1.85rem) !important;
+}
+
+.plateWhite {
+  --plate-bg: #f8fafc;
+  --plate-fg: #111827;
+  --plate-border: #111827;
+  --plate-accent: #0b4aa2;
+}
+
+.plateYellow {
+  --plate-bg: #f4c928;
+  --plate-fg: #111827;
+  --plate-border: #111827;
+  --plate-accent: #8a5a00;
+}
+
+.plateRed {
+  --plate-bg: #c52127;
+  --plate-fg: #ffffff;
+  --plate-border: #7f1116;
+  --plate-accent: #ffe4e6;
+}
+
+.plateGreen {
+  --plate-bg: #14532d;
+  --plate-fg: #ffffff;
+  --plate-border: #052e16;
+  --plate-accent: #bbf7d0;
+}
+
+.plateBrown {
+  --plate-bg: #b99769;
+  --plate-fg: #1c1917;
+  --plate-border: #5f4630;
+  --plate-accent: #422006;
+}
+
+.plateLightBlue {
+  --plate-bg: #56a9d8;
+  --plate-fg: #ffffff;
+  --plate-border: #155e75;
+  --plate-accent: #e0f2fe;
+}
+
+.plateDeepBlue {
+  --plate-bg: #0b3d91;
+  --plate-fg: #ffffff;
+  --plate-border: #082f6f;
+  --plate-accent: #dbeafe;
+}
+
+.plateHistorical {
+  --plate-bg: #7b4b2a;
+  --plate-fg: #ffffff;
+  --plate-border: #3f2818;
+  --plate-accent: #f5e6d3;
+}
+
+.plateTemporary {
+  --plate-bg: #f8fafc;
+  --plate-fg: #111827;
+  --plate-border: #b91c1c;
+  --plate-accent: #dc2626;
+}
+
+.plateFreeZone {
+  --plate-bg: #f8fafc;
+  --plate-fg: #111827;
+  --plate-border: #15803d;
+  --plate-accent: #16a34a;
+}
+
+.plateRulesNote {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--control-bg) 88%, transparent);
+  color: var(--text-secondary);
+  font-size: 0.7rem;
+  line-height: 1.65;
+}
+
+.plateRulesNote strong {
+  color: var(--text-primary);
+}
+
+@media (max-width: 720px) {
+  .plateConfigurator {
+    padding: 12px;
+  }
+
+  .plateConfiguratorHeader {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .realPlate {
+    min-height: 100px;
+    grid-template-columns: 44px minmax(0, 1fr) 72px;
+    border-width: 3px;
+    border-radius: 10px;
+  }
+
+  .plateBlueStrip {
+    padding-inline: 3px;
+  }
+
+  .plateFlag {
+    width: 23px;
+    height: 14px;
+  }
+
+  .plateCountryMark {
+    font-size: 0.48rem;
+  }
+
+  .plateMainInputs {
+    grid-template-columns: minmax(58px, 0.85fr) minmax(62px, 0.7fr) minmax(76px, 1.1fr);
+    gap: 6px;
+    padding: 10px 7px;
+  }
+
+  .plateInput,
+  .plateIranInput {
+    font-size: clamp(1.05rem, 5vw, 1.45rem) !important;
+  }
+
+  .plateAlphabetSlot :global(button[role="combobox"]) {
+    min-height: 48px;
+    padding-inline: 4px !important;
+    font-size: clamp(1rem, 4.5vw, 1.35rem) !important;
+  }
+
+  .plateIranBox {
+    padding: 8px 4px;
+    gap: 5px;
+    border-left-width: 2px;
+  }
+
+  .plateIranLabel {
+    font-size: 0.72rem;
+  }
+}
+
+/* Keep the standard white Iranian plate readable in light/normal theme.
+   Some global input/ComboBox theme rules use white text, so force the
+   plate-local foreground for every visible value without changing behavior. */
+.plateWhite .plateInput,
+.plateWhite .plateIranInput {
+  color: #111827 !important;
+  -webkit-text-fill-color: #111827 !important;
+  opacity: 1;
+}
+
+.plateWhite .plateIranLabel,
+.plateWhite .plateAlphabetSlot :global(button[role="combobox"]),
+.plateWhite .plateAlphabetSlot :global(button[role="combobox"] span) {
+  color: #111827 !important;
+  -webkit-text-fill-color: #111827 !important;
+}
+
+.plateWhite .plateAlphabetSlot :global(button[role="combobox"] > span:last-child) {
+  color: #0b4aa2 !important;
+  -webkit-text-fill-color: #0b4aa2 !important;
+}
+
+/* Compact read-only plate used in AG Grid tables. It deliberately reuses the
+   create-modal palette and structure so saved plates look identical to what
+   the user created, only scaled to fit a row. */
+.tablePlate {
+  width: 252px;
+  min-height: 42px;
+  height: 42px;
+  margin: 0 auto;
+  grid-template-columns: 33px minmax(0, 1fr) 54px;
+  border-width: 2px;
+  border-radius: 7px;
+  box-shadow: 0 3px 9px rgba(2, 6, 23, 0.18), inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+  vertical-align: middle;
+  user-select: none;
+}
+
+.tablePlate .plateBlueStrip {
+  padding: 4px 3px 3px;
+  border-right-width: 1px;
+}
+
+.tablePlate .plateFlag {
+  width: 18px;
+  height: 11px;
+}
+
+.tablePlate .plateCountryMark {
+  gap: 1px;
+  font-size: 0.4rem;
+}
+
+.plateMainValues {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(42px, 0.9fr) minmax(28px, 0.65fr) minmax(62px, 1.2fr);
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  background: var(--plate-bg);
+  color: var(--plate-fg);
+}
+
+.plateValue,
+.plateIranValue {
+  color: var(--plate-fg) !important;
+  -webkit-text-fill-color: var(--plate-fg) !important;
+  font-family: inherit;
+  font-size: 1.08rem;
+  font-weight: 950;
+  line-height: 1;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.tablePlate .plateIranBox {
+  gap: 3px;
+  padding: 4px 3px;
+  border-left-width: 2px;
+}
+
+.tablePlate .plateIranLabel {
+  color: var(--plate-fg) !important;
+  -webkit-text-fill-color: var(--plate-fg) !important;
+  font-size: 0.55rem;
+}
+
+.tablePlate .plateIranValue {
+  font-size: 0.98rem;
+}

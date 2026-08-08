@@ -14,7 +14,6 @@ import type {
 import { normalizeApiList, normalizeApiPage, type ApiPaginatedList } from "../utils/apiResponse";
 import { readApiResponseError } from "../utils/apiError";
 import { fetchCameraRecords } from "./cameraApi";
-import { getPlateLogNumber } from "../utils/plateLog";
 
 async function request<T>(url: string, init?: RequestInit, fallback = "خطا در ارتباط با سرور"): Promise<T> {
   const response = await authFetch(url, init);
@@ -136,29 +135,19 @@ const normalizeFireLog = (value: unknown): FireLog => {
 const normalizePlateLog = (value: unknown): PlateLog => {
   const record = asRecord(value);
   const detectionTime = String(record.detection_time ?? "");
-  const plateNumber = getPlateLogNumber(record);
   return {
     ...(record as unknown as PlateLog),
     id: Number(record.id),
     plate_id: nullableNumber(record.plate_id),
-    // Backend read models use plate_number. Keep plate_full_number populated as
-    // the UI compatibility alias without losing the backend field.
-    plate_number: nullableString(record.plate_number) ?? plateNumber,
-    plate_full_number: plateNumber,
+    plate_full_number: String(record.plate_full_number ?? ""),
     raw_plate_text: nullableString(record.raw_plate_text),
     detection_time: detectionTime,
     camera_id: String(record.camera_id ?? ""),
     confidence: nullableNumber(record.confidence),
     direction: String(record.direction ?? "unknown") as PlateLog["direction"],
     source_type: String(record.source_type ?? "camera") as PlateLog["source_type"],
-    snapshot_thumbnail: nullableString(record.snapshot_thumbnail),
-    snap_shot_url: nullableString(record.snap_shot_url),
-    snapshot_url: nullableString(record.snapshot_url),
     snapshot_path: nullableString(record.snapshot_path),
-    snapshot_image_url: nullableString(record.snapshot_image_url),
-    snapshot_image: nullableString(record.snapshot_image),
     video_url: nullableString(record.video_url),
-    video_path: nullableString(record.video_path),
     plate_crop_path: nullableString(record.plate_crop_path),
     notes: nullableString(record.notes),
     is_verified: Boolean(record.is_verified),
@@ -206,7 +195,7 @@ export const carPlatesApi = {
         skip,
         limit,
       }),
-      { signal },
+      { signal, cache: "no-store" },
       ["items"],
       (value) => normalizeCarPlate(value as CarPlate),
       "خطا در دریافت پلاک‌ها",

@@ -11,7 +11,7 @@ import CameraSelector from "./components/ui/CameraSelector";
 import ComboBox from "./components/ui/ComboBox";
 import { URLs } from "./config/urls";
 import { authFetch } from "./providers/AuthProvider";
-import { toastError, toastInfo, toastSuccess } from "./utils/alerts";
+import { confirmApp, toastError, toastInfo, toastSuccess } from "./utils/alerts";
 import type { LogCategory } from "./utils/logConfidence";
 import { buildDetectionPatchFromLogResponse, buildLogCategoryUpdatePayload, buildOptimisticDetectionPatch, updateLogPerson } from "./utils/logReclassification";
 import { matchLogPersonToPersonnel } from "./utils/logPersonSelection";
@@ -62,6 +62,8 @@ export function LiveDashboardView() {
   const [pendingKnownLog, setPendingKnownLog] = useState<DetectionPerson | null>(null);
   const [dragState, setDragState] = useState<DragState>(null);
   const [moveBusyId, setMoveBusyId] = useState<number | null>(null);
+  const [deletingLogId, setDeletingLogId] = useState<number | null>(null);
+  const [deletedLogIds, setDeletedLogIds] = useState<Set<number>>(() => new Set());
   const [normalStreamBackend, setNormalStreamBackend] = useState<NormalStreamBackend>("gpu");
 
   const loadSavedSelections = useCallback((availableCameras: SelectorCamera[]) => {
@@ -105,30 +107,35 @@ export function LiveDashboardView() {
 
       const sourceRecords = sourceResult.status === "fulfilled" ? sourceResult.value : [];
       const selectorByRuntimeId = new Map<string, SelectorCamera>();
+      const disabledSourceUris = new Set(
+        sourceRecords.filter((source) => !source.enabled).map((source) => source.source_uri),
+      );
 
       sourceRecords.forEach((source) => {
+        if (!source.enabled) return;
         const gpuStatus = gpuStatusByUri.get(source.source_uri);
         selectorByRuntimeId.set(source.source_id, {
           id: source.source_id,
           wsId: source.source_id,
           name: source.name,
-          enabled: source.enabled,
+          enabled: true,
           active: gpuStatus?.active ?? false,
-          location: `${source.source_type === "static_video" ? "ویدیوی ثابت" : "دوربین"} · ${source.frame_width || "--"}×${source.frame_height || "--"}${source.enabled ? "" : " · غیرفعال"}${gpuStatus?.active ? " · GPU آماده" : ""}`,
+          location: `${source.source_type === "static_video" ? "ویدیوی ثابت" : "دوربین"} · ${source.frame_width || "--"}×${source.frame_height || "--"}${gpuStatus?.active ? " · GPU آماده" : ""}`,
         });
       });
 
-      // Merge any GPU-registry-only rows as well. This keeps the selector as
-      // complete as possible if preview-config temporarily omits one source.
+      // Merge GPU-registry-only rows only when they are enabled. If the source
+      // registry explicitly marks the same URI disabled, that state wins.
       gpuSources.forEach((source) => {
+        if (!source.enabled || disabledSourceUris.has(source.source_uri)) return;
         if (selectorByRuntimeId.has(source.source_uri)) return;
         selectorByRuntimeId.set(source.source_uri, {
           id: source.source_uri,
           wsId: source.source_uri,
           name: source.name,
-          enabled: source.enabled,
+          enabled: true,
           active: source.active,
-          location: `${source.source_type === "static_video" ? "ویدیوی ثابت" : "دوربین"} · ${source.frame_width || "--"}×${source.frame_height || "--"}${source.enabled ? "" : " · غیرفعال"}${source.enabled && source.active ? " · GPU آماده" : ""}`,
+          location: `${source.source_type === "static_video" ? "ویدیوی ثابت" : "دوربین"} · ${source.frame_width || "--"}×${source.frame_height || "--"}${source.active ? " · GPU آماده" : ""}`,
         });
       });
 
@@ -218,6 +225,9 @@ export function LiveDashboardView() {
   const videoGridLayoutClass = hasLeftPreviewCameras && hasRightPreviewCameras ? styles.videoGridBoth : hasLeftPreviewCameras ? styles.videoGridLeftOnly : styles.videoGridRightOnly;
 
   const { leftLogs, rightLogs, middleLogs, isLoading: personsLoading, error: personsError, refresh: refreshPersons } = useDetections();
+  const visibleLeftLogs = useMemo(() => leftLogs.filter((person) => !deletedLogIds.has(person.id)), [deletedLogIds, leftLogs]);
+  const visibleMiddleLogs = useMemo(() => middleLogs.filter((person) => !deletedLogIds.has(person.id)), [deletedLogIds, middleLogs]);
+  const visibleRightLogs = useMemo(() => rightLogs.filter((person) => !deletedLogIds.has(person.id)), [deletedLogIds, rightLogs]);
 
   const personnelOptions = useMemo(
     () =>
@@ -234,6 +244,39 @@ export function LiveDashboardView() {
     if (personnelId) params.set("personnel_id", personnelId.toString());
     router.push(`/person/${encodeURIComponent(personName)}${params.toString() ? `?${params.toString()}` : ""}`);
   };
+
+  const handleDeleteUnknownLog = useCallback(async (person: DetectionPerson) => {
+    if (deletingLogId !== null) return;
+    const confirmed = await confirmApp(
+      `لاگ ناشناس با شناسه ${person.id.toLocaleString("fa-IR")} حذف شود؟ این عملیات غیرقابل بازگشت است.`,
+      "حذف لاگ ناشناس",
+    );
+    if (!confirmed) return;
+
+    setDeletingLogId(person.id);
+    try {
+      const response = await authFetch(URLs.fastapi.logById(person.id), { method: "DELETE" });
+      if (!response.ok) {
+        const payload = await response.json().catch(() => null) as { detail?: unknown } | null;
+        const detail = typeof payload?.detail === "string" && payload.detail.trim()
+          ? payload.detail
+          : `حذف لاگ با خطا مواجه شد (${response.status})`;
+        throw new Error(detail);
+      }
+
+      setDeletedLogIds((current) => {
+        const next = new Set(current);
+        next.add(person.id);
+        return next;
+      });
+      toastSuccess("لاگ ناشناس با موفقیت حذف شد.", "حذف موفق");
+      void refreshPersons();
+    } catch (error) {
+      toastError(error instanceof Error ? error.message : "حذف لاگ انجام نشد.", "خطا در حذف لاگ");
+    } finally {
+      setDeletingLogId(null);
+    }
+  }, [deletingLogId, refreshPersons]);
 
   const handleCameraSelectionChange = (selectedIds: string[]) => {
     setSelectedCameraIds(selectedIds);
@@ -365,9 +408,9 @@ export function LiveDashboardView() {
             <div className={`${styles.panelFrame} ${dragState && dragState.category !== "left" ? styles.dropReady : ""}`} data-drop-label="رها کنید تا به شناخته‌شده منتقل شود">
               <PersonPanel
                 title="شناخته‌شده‌ها"
-                subtitle={`${leftLogs.length} مورد · طبقه‌بندی‌شده توسط سرور`}
-                persons={leftLogs}
-                isLoading={personsLoading && leftLogs.length === 0}
+                subtitle={`${visibleLeftLogs.length} مورد · طبقه‌بندی‌شده توسط سرور`}
+                persons={visibleLeftLogs}
+                isLoading={personsLoading && visibleLeftLogs.length === 0}
                 error={personsError}
                 onRefresh={refreshPersons}
                 onPersonClick={handlePersonClick}
@@ -392,7 +435,7 @@ export function LiveDashboardView() {
                 ›
               </button>
               <span className={styles.collapsedLabel}>شناخته‌شده‌ها</span>
-              <span className={styles.collapsedCount}>{leftLogs.length}</span>
+              <span className={styles.collapsedCount}>{visibleLeftLogs.length}</span>
             </div>
           )}
         </aside>
@@ -501,9 +544,9 @@ export function LiveDashboardView() {
             <div className={styles.statusBar}>
               <span className={styles.statusItem}>📹 {selectedCameraCount} منبع</span>
               <span className={styles.statusItem}>{normalStreamBackend === "gpu" ? "⚡ GPU · بدون AI" : "🖥️ Fall back · بدون AI"}</span>
-              <span className={styles.statusItem}>✓ {leftLogs.length} شناخته‌شده</span>
-              <span className={styles.statusItem}>؟ {middleLogs.length} نامطمئن</span>
-              <span className={styles.statusItem}>× {rightLogs.length} ناشناس</span>
+              <span className={styles.statusItem}>✓ {visibleLeftLogs.length} شناخته‌شده</span>
+              <span className={styles.statusItem}>؟ {visibleMiddleLogs.length} نامطمئن</span>
+              <span className={styles.statusItem}>× {visibleRightLogs.length} ناشناس</span>
             </div>
           </div>
 
@@ -511,8 +554,8 @@ export function LiveDashboardView() {
             <PersonPanel
               title="لاگ‌های نامطمئن"
               subtitle="طبقه‌بندی نامطمئن بر اساس تنظیمات مؤثر دوربین"
-              persons={middleLogs}
-              isLoading={personsLoading && middleLogs.length === 0}
+              persons={visibleMiddleLogs}
+              isLoading={personsLoading && visibleMiddleLogs.length === 0}
               error={personsError}
               onRefresh={refreshPersons}
               onPersonClick={handlePersonClick}
@@ -541,12 +584,14 @@ export function LiveDashboardView() {
             <div className={`${styles.panelFrame} ${dragState && dragState.category !== "right" ? styles.dropReady : ""}`} data-drop-label="رها کنید تا به ناشناس منتقل شود">
               <PersonPanel
                 title="ناشناس‌ها"
-                subtitle={`${rightLogs.length} مورد · طبقه‌بندی‌شده توسط سرور`}
-                persons={rightLogs}
-                isLoading={personsLoading && rightLogs.length === 0}
+                subtitle={`${visibleRightLogs.length} مورد · طبقه‌بندی‌شده توسط سرور`}
+                persons={visibleRightLogs}
+                isLoading={personsLoading && visibleRightLogs.length === 0}
                 error={personsError}
                 onRefresh={refreshPersons}
                 onPersonClick={handlePersonClick}
+                onDeleteLog={handleDeleteUnknownLog}
+                deletingLogId={deletingLogId}
                 emptyMessage="تشخیص ناشناس جدیدی ثبت نشده است"
                 maxVisibleCards={100}
                 height="100%"
@@ -568,7 +613,7 @@ export function LiveDashboardView() {
                 ‹
               </button>
               <span className={styles.collapsedLabel}>ناشناس‌ها</span>
-              <span className={styles.collapsedCount}>{rightLogs.length}</span>
+              <span className={styles.collapsedCount}>{visibleRightLogs.length}</span>
             </div>
           )}
         </aside>

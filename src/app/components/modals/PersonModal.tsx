@@ -160,7 +160,7 @@ interface DirectionFrame {
 
 // Employee type options
 const EMPLOYEE_TYPES = [
-  { value: "employee", label: "کارمند", icon: "👨‍💼", color: "var(--accent)" },
+  { value: "employee", label: "کارکنان", icon: "👨‍💼", color: "var(--accent)" },
   { value: "contractor", label: "پیمانکار", icon: "🔧", color: "#f59e0b" },
   { value: "customer", label: "مشتری", icon: "🤝", color: "#10b981" },
   { value: "guest", label: "مهمان", icon: "👥", color: "var(--accent-2)" },
@@ -2219,7 +2219,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
           {renderHeader(
             "ویرایش پرسنل",
             "ویرایش اطلاعات شخص",
-            "اطلاعات فردی و محل خدمت را به‌روزرسانی کنید. مدیریت شیفت‌ها از دکمه جزئیات شیفت در جدول انجام می‌شود.",
+            "اطلاعات فردی و محل خدمت را به‌روزرسانی کنید. مدیریت شیفت‌ها از آیکون تاریخچه شیفت‌ها در ستون عملیات انجام می‌شود.",
             "person-edit-title",
           )}
 
