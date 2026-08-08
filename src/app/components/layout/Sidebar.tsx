@@ -85,56 +85,63 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
 
   const navGroups: NavGroup[] = useMemo(
     () => [
-      { path: "/", label: "داشبورد", icon: "⌘" },
+      // سطح اصلی: نمای کلی سامانه
+      { path: "/", label: "کنترل تردد", icon: "⌘" },
+
+      // عملیات اصلی نظارت تصویری
       {
-        label: "نظارت تصویری",
+        label: "مدیریت منابع و دوربین‌ها",
         icon: "▦",
         subItems: [
           { path: "/cameras", label: "مدیریت دوربین‌ها", icon: "▰" },
-          { path: "/task-management", label: "مدیریت منابع تصویری", icon: "☷" },
           { path: "/visual-map", label: "محل قرارگیری دوربین ها", icon: "◎" },
+          { path: "/task-management", label: "مدیریت منابع تصویری", icon: "☷" },
         ],
       },
+
+      // خروجی‌های عملیاتی و رخدادهای تشخیص‌داده‌شده
       {
         label: "رویدادها و تشخیص",
         icon: "▤",
         subItems: [
-          { path: "/logs-table", label: "جدول رویدادها", icon: "▥" },
-          { path: "/fire-logs", label: "لاگ‌های حریق و دود", icon: "♨" },
-          { path: "/plate-logs", label: "لاگ‌های تشخیص پلاک", icon: "≣" },
+          { path: "/logs-table", label: "تردد انسان", icon: "▥" },
+          { path: "/plate-logs", label: "تردد خودرو", icon: "≣" },
+          { path: "/fire-logs", label: "تشخیص آتش و دود", icon: "♨" },
         ],
       },
+
+      // فرآیندهای منابع انسانی و گزارش‌های مرتبط
       {
-        label: "داده‌ها و خروجی‌ها",
-        icon: "◫",
-        subItems: [
-          { path: "/car-plates", label: "خودروهای مجاز", icon: "▭" },
-          { path: "/model-exports", label: "خروجی مدل‌ها", icon: "⇩", requiredRole: "superadmin" },
-        ],
-      },
-      {
-        label: "ساختار و دسترسی",
-        icon: "⌖",
-        subItems: [
-          { path: "/users", label: "مدیریت کاربران", icon: "♙", requiredRole: "admin" },
-          { path: "/buildings", label: "ساختمان‌ها", icon: "▥" },
-          { path: "/section", label: "بخش‌ها", icon: "▱" },
-          { path: "/rooms", label: "مدیریت نواحی", icon: "◇" },
-        ],
-      },
-      {
-        label: "حضور و برنامه‌ریزی",
+        label: "مدیریت حضور و غیاب",
         icon: "◷",
         subItems: [
           { path: "/attendance-reports", label: "حضور و غیاب", icon: "◷" },
-          { path: "/report-center", label: "مرکز گزارش‌گیری", icon: "▤" },
-          { path: "/holidays", label: "تعطیلی‌ها", icon: "☼" },
+          { path: "/holidays", label: "تقویم کاری", icon: "☼" },
+          { path: "/report-center", label: "گزارش‌گیری حضور و غیاب", icon: "▤" },
         ],
       },
+
+      // داده‌های مرجع که سایر بخش‌های سامانه از آن‌ها استفاده می‌کنند
       {
-        label: "توسعه سامانه",
-        icon: "⌘",
-        subItems: [{ path: "/developer", label: "مرکز توسعه‌دهندگان", icon: "⌘", requiredRole: "admin" }],
+        label: "اطلاعات پایه",
+        icon: "⌖",
+        subItems: [
+          { path: "/buildings", label: "ساختمان‌ها", icon: "▥" },
+          { path: "/section", label: "بخش‌ها", icon: "▱" },
+          { path: "/rooms", label: "مدیریت نواحی", icon: "◇" },
+          { path: "/car-plates", label: "خودروهای مجاز", icon: "▭" },
+        ],
+      },
+
+      // صفحات مدیریتی و فنی؛ برای کاربران عادی جزو عملیات روزمره نیستند
+      {
+        label: "مدیریت سامانه",
+        icon: "◫",
+        subItems: [
+          { path: "/users", label: "مدیریت کاربران", icon: "♙", requiredRole: "admin" },
+          { path: "/model-exports", label: "خروجی مدل‌ها", icon: "⇩", requiredRole: "superadmin" },
+          { path: "/developer", label: "مرکز توسعه‌دهندگان", icon: "⌘", requiredRole: "admin" },
+        ],
       },
     ],
     [],

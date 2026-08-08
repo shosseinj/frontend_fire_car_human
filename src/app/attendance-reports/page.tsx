@@ -154,7 +154,7 @@ export default function AttendanceReportsPage() {
   return (
     <ThemeCtx.Provider value={{ isDark }}>
       <Layout
-        title="📋 داشبورد مدیریت حضور و غیاب"
+        title="📋 مدیریت حضور و غیاب"
         subtitle="گزارش‌ها و عملیات حضور و غیاب"
         showHeader={true}
         showFooter={false}

@@ -12,7 +12,7 @@ const LiveDashboardView = dynamic(
   () => import("./LiveDashboardView").then((module) => module.LiveDashboardView),
   {
     ssr: false,
-    loading: () => <div className={styles.tabLoading}>در حال آماده‌سازی داشبورد…</div>,
+    loading: () => <div className={styles.tabLoading}>در حال آماده‌سازی کنترل تردد…</div>,
   },
 );
 

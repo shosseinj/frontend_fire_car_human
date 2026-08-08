@@ -224,7 +224,7 @@ const Header: React.FC<HeaderProps> = ({ title, className = "", showThemeToggle 
     },
     {
       type: "item",
-      label: "تعطیلی‌ها",
+      label: "تقویم کاری",
       icon: "calendar",
       action: () => navigateTo("/holidays"),
     },
@@ -264,7 +264,7 @@ const Header: React.FC<HeaderProps> = ({ title, className = "", showThemeToggle 
 
               <span className="site-header__back-content">
                 <strong>صفحه اصلی</strong>
-                <small>بازگشت به داشبورد</small>
+                <small>بازگشت به کنترل تردد</small>
               </span>
             </button>
           )}

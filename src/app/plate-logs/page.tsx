@@ -96,6 +96,52 @@ const toEnglishDigits = (value: string) =>
 
 const toPersianDigits = (value: string) => value.replace(/\d/g, (digit) => "۰۱۲۳۴۵۶۷۸۹"[Number(digit)]);
 
+const normalizeIranianPlateSearch = (value: unknown) => {
+  const normalizedText = toEnglishDigits(String(value ?? ""))
+    .replace(/ي/g, "ی")
+    .replace(/ك/g, "ک")
+    .replace(/[ۀة]/g, "ه")
+    .replace(/ؤ/g, "و")
+    .replace(/[إأ]/g, "ا")
+    .replace(/\u0640/g, "")
+    .toLocaleLowerCase("fa-IR")
+    .trim();
+
+  // Support the common region-first form as well:
+  // "ایران 67 12 ب 345" => "12ب34567"
+  const regionFirst = normalizedText.match(
+    /ایران[\s\-_/.,،٬]*(\d{2})[\s\-_/.,،٬]+(\d{2})[\s\-_/.,،٬]*([a-zآ-ی]{1,3})[\s\-_/.,،٬]*(\d{3})/i,
+  );
+  if (regionFirst) {
+    return `${regionFirst[2]}${regionFirst[3]}${regionFirst[4]}${regionFirst[1]}`;
+  }
+
+  const withoutIran = normalizedText.replace(/ایران/g, " ");
+  const canonical = withoutIran.match(
+    /(?:^|[\s\-_/.,،٬])(\d{2})[\s\-_/.,،٬]*([a-zآ-ی]{1,3})[\s\-_/.,،٬]*(\d{3})[\s\-_/.,،٬]*(\d{2})(?:$|[\s\-_/.,،٬])/i,
+  );
+  if (canonical) {
+    return `${canonical[1]}${canonical[2]}${canonical[3]}${canonical[4]}`;
+  }
+
+  // Partial mini-filter searches should also ignore separators and "ایران".
+  return withoutIran
+    .replace(/[\s\-_/.,،٬]+/g, "")
+    .replace(/[^0-9a-zآ-ی]/gi, "");
+};
+
+const parseLocalizedPercentFilter = (value: string | null) => {
+  const normalized = toEnglishDigits(String(value ?? ""))
+    .replace(/[٪%]/g, "")
+    .replace(/[٬,،]/g, "")
+    .replace(/٫/g, ".")
+    .trim();
+
+  if (!normalized) return null;
+  const parsed = Number(normalized);
+  return Number.isFinite(parsed) ? parsed : null;
+};
+
 const parseIranianPlate = (value?: string | null) => {
   const normalized = toEnglishDigits(String(value ?? ""))
     .replace(/ایران/gi, "")
@@ -196,6 +242,31 @@ const IranianPlate = ({ value, registeredPlate }: IranianPlateProps) => {
     </span>
   );
 };
+
+
+const IranianPlateFilterOption = ({ value }: { value?: unknown }) => (
+  <span
+    dir="ltr"
+    style={{
+      display: "inline-flex",
+      width: 190,
+      height: 34,
+      alignItems: "center",
+      justifyContent: "center",
+      overflow: "visible",
+    }}
+  >
+    <span
+      style={{
+        display: "inline-flex",
+        transform: "scale(0.76)",
+        transformOrigin: "center center",
+      }}
+    >
+      <IranianPlate value={String(value ?? "")} />
+    </span>
+  </span>
+);
 
 export default function PlateLogsPage() {
   const { user } = useAuth();
@@ -356,6 +427,7 @@ export default function PlateLogsPage() {
         headerName: "شماره کامل پلاک",
         width: 292,
         minWidth: 282,
+        filter: "agSetColumnFilter",
         valueGetter: ({ data }) => getPlateNumber(data),
         cellRenderer: ({ value, data }) => (
           <IranianPlate
@@ -363,6 +435,14 @@ export default function PlateLogsPage() {
             registeredPlate={data?.plate_id ? (plateById.get(data.plate_id) ?? null) : null}
           />
         ),
+        filterParams: {
+          // The Set Filter keeps the canonical raw plate value for filtering,
+          // but renders every option with the exact Iranian plate UI.
+          textFormatter: normalizeIranianPlateSearch,
+          cellRenderer: ({ value }: { value?: unknown }) => (
+            <IranianPlateFilterOption value={value} />
+          ),
+        },
         cellStyle: {
           display: "flex",
           alignItems: "center",
@@ -410,7 +490,20 @@ export default function PlateLogsPage() {
         headerName: "اطمینان",
         minWidth: 105,
         fieldType: "number",
-        valueFormatter: ({ value }) => (typeof value === "number" ? `${(value * 100).toLocaleString("fa-IR", { maximumFractionDigits: 1 })}٪` : "—"),
+        // Backend stores 0..1, while the table displays 0..100%.
+        // Returning the displayed percentage here keeps the local number filter
+        // aligned with what the user actually sees.
+        valueGetter: ({ data }) =>
+          typeof data?.confidence === "number"
+            ? Math.round(data.confidence * 1000) / 10
+            : null,
+        valueFormatter: ({ value }) =>
+          typeof value === "number"
+            ? `${value.toLocaleString("fa-IR", { maximumFractionDigits: 1 })}٪`
+            : "—",
+        filterParams: {
+          numberParser: parseLocalizedPercentFilter,
+        },
       },
       {
         field: "direction",
@@ -591,7 +684,13 @@ export default function PlateLogsPage() {
             pageSize={50}
             rowModelType="serverSide"
             serverSideFetch={fetchRows}
-            serverSideOptions={{ pageSize: 50, maxPageSize: 500 }}
+            serverSideOptions={{
+              pageSize: 50,
+              maxPageSize: 500,
+              setFilterValuesMode: "loaded",
+              gridOperationsMode: "loaded",
+              quickFilterMode: "loaded",
+            }}
             serverSideRefreshKey={serverSideRefreshKey}
             estimatedRowCount={totalRows}
             cacheBlockSize={50}

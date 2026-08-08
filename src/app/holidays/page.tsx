@@ -515,7 +515,7 @@ export default function HolidaysPage() {
   ];
 
   return (
-    <Layout title="تعطیلی‌ها" subtitle="تقویم روزهای غیرکاری و تعطیلی‌های سازمان" showHeader showFooter>
+    <Layout title="تقویم کاری" subtitle="مدیریت تقویم کاری، روزهای غیرکاری و تعطیلی‌های سازمان" showHeader showFooter>
       <main className={cx("app-page-full", styles.page)} dir="rtl">
         <section className={styles.shell}>
           <article className={cx("app-card", styles.heroCard)}>
@@ -527,9 +527,9 @@ export default function HolidaysPage() {
                     تقویم شمسی سازمان
                   </div>
                   <div>
-                    <h1 className={styles.heroTitle}>تقویم سالانه تعطیلی‌ها</h1>
+                    <h1 className={styles.heroTitle}>تقویم کاری سالانه</h1>
                     <p className={styles.heroText}>
-                      روی روز عادی برای ثبت تعطیلی کلیک کنید. روزهای تعطیل با کلیک یا راست‌کلیک، پنل حرفه‌ای مدیریت همان تاریخ را باز می‌کنند.
+                      روزهای کاری و غیرکاری سال را در یک نما مدیریت کنید. برای ثبت تعطیلی روی روز موردنظر کلیک کنید و روزهای ثبت‌شده را مستقیماً از تقویم مدیریت کنید.
                     </p>
                     {!canWrite && <p className={styles.heroText}>{readOnlyRoleMessage}</p>}
                   </div>
@@ -555,16 +555,16 @@ export default function HolidaysPage() {
             <div className={styles.body}>
               <div className={styles.statsGrid}>
                 <div className={styles.statCard}>
-                  <span className={styles.statLabel}>تعطیلی‌های فعال</span>
+                  <span className={styles.statLabel}>روزهای غیرکاری فعال</span>
                   <strong className={styles.statValue}>{formatNumber(activeHolidayCount)}</strong>
                 </div>
                 <div className={styles.statCard}>
-                  <span className={styles.statLabel}>تعطیلی‌های ماه انتخابی</span>
+                  <span className={styles.statLabel}>روزهای غیرکاری ماه انتخابی</span>
                   <strong className={styles.statValue}>{formatNumber(selectedMonthHolidayCount)}</strong>
                   <small className={styles.statHint}>{selectedMonthName}</small>
                 </div>
                 <div className={styles.statCard}>
-                  <span className={styles.statLabel}>تکرارشونده سالانه</span>
+                  <span className={styles.statLabel}>تعطیلی‌های سالانه</span>
                   <strong className={styles.statValue}>{formatNumber(annualHolidayCount)}</strong>
                 </div>
                 <div className={styles.statCard}>
@@ -575,8 +575,8 @@ export default function HolidaysPage() {
 
               <div className={styles.calendarToolbar}>
                 <div className={styles.toolbarCopy}>
-                  <h2 className={styles.helpTitle}>فیلتر تقویم</h2>
-                  <p className={styles.helpText}>فیلترها هم تقویم و هم جدول مدیریت پایین صفحه را به‌روز می‌کنند.</p>
+                  <h2 className={styles.helpTitle}>فیلتر تقویم کاری</h2>
+                  <p className={styles.helpText}>فیلترها هم نمای تقویم کاری و هم جدول مدیریت پایین صفحه را به‌روز می‌کنند.</p>
                 </div>
                 <div className={styles.toolbarControls}>
                   <div className={styles.compactField}>
@@ -699,8 +699,8 @@ export default function HolidaysPage() {
             <header className={styles.managementHeader}>
               <div>
                 <span className={styles.managementEyebrow}>مدیریت متمرکز</span>
-                <h2 className={styles.managementTitle}>تعطیلی‌های سال {formatNumber(viewYear)}</h2>
-                <p className={styles.managementText}>جستجو، ویرایش و حذف در یک جدول عریض؛ بدون پیمایش در کارت‌های یک ستون باریک.</p>
+                <h2 className={styles.managementTitle}>روزهای غیرکاری سال {formatNumber(viewYear)}</h2>
+                <p className={styles.managementText}>مدیریت متمرکز روزهای غیرکاری و تعطیلی‌های ثبت‌شده در تقویم کاری؛ همراه با جستجو، ویرایش و حذف.</p>
               </div>
               <span className={cx(styles.infoPill, styles.focusPill)}>{formatNumber(managementHolidays.length)} نتیجه</span>
             </header>
@@ -760,8 +760,8 @@ export default function HolidaysPage() {
                 emptyState={
                   <div className={cx("app-empty-state", styles.managementEmpty)}>
                     <div className={styles.emptyIcon}>☼</div>
-                    <p className={styles.emptyTitle}>تعطیلی مطابق فیلتر ماه پیدا نشد</p>
-                    <p className={styles.emptyText}>ماه دیگری را انتخاب کنید یا از روی تقویم یک تعطیلی جدید بسازید.</p>
+                    <p className={styles.emptyTitle}>روز غیرکاری مطابق فیلتر ماه پیدا نشد</p>
+                    <p className={styles.emptyText}>ماه دیگری را انتخاب کنید یا از روی تقویم کاری یک تعطیلی جدید ثبت کنید.</p>
                   </div>
                 }
               />

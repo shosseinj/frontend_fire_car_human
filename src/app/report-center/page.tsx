@@ -41,10 +41,13 @@ import {
   formatTimesheetReportClock,
   getTimesheetReportStatusLabel,
 } from "../attendance-reports/utils/timesheetReportPresentation";
-import { MetricBars, WorkedTimeTrendChart } from "./ReportCenterCharts";
+import { MetricBars } from "./ReportCenterCharts";
 import styles from "./ReportCenter.module.css";
 
 type QuickReportPreset = "this_month" | "monthly_performance" | "absence" | "attendance";
+type DistributionLimit = 5 | 10 | "all";
+type EmployeeSortMode = "worked" | "overtime" | "name";
+type EmployeeLimit = 10 | 25 | "all";
 
 type QuickReport = {
   id: QuickReportPreset;
@@ -135,6 +138,10 @@ export default function ReportCenterPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedSections, setSelectedSections] = useState<string[]>([]);
   const [selectedShifts, setSelectedShifts] = useState<string[]>([]);
+  const [distributionLimit, setDistributionLimit] = useState<DistributionLimit>(5);
+  const [employeeSearch, setEmployeeSearch] = useState("");
+  const [employeeSortMode, setEmployeeSortMode] = useState<EmployeeSortMode>("worked");
+  const [employeeLimit, setEmployeeLimit] = useState<EmployeeLimit>(10);
   const [reportModalOpen, setReportModalOpen] = useState(false);
   const [reportInitialConfig, setReportInitialConfig] = useState<TimesheetReportInitialConfig | null>(null);
   const [reportExporting, setReportExporting] = useState(false);
@@ -241,6 +248,53 @@ export default function ReportCenterPage() {
 
   const analytics = useMemo(() => buildTimesheetReportAnalytics(dashboardRows, dateRange), [dashboardRows, dateRange]);
   const reportDateLabel = formatReportDateRange(dateRange);
+
+  const scopeStats = useMemo(() => {
+    const dates = new Set<string>();
+    const sections = new Set<string>();
+    const shifts = new Set<string>();
+    dashboardRows.forEach((row) => {
+      const date = normalizeJalaliDate(row.date_jalali);
+      if (date) dates.add(date);
+      sections.add(normalizeFilterValue(row.section_name, "بدون واحد"));
+      shifts.add(normalizeFilterValue(row.shift_name, "بدون شیفت"));
+    });
+    return {
+      rowCount: dashboardRows.length,
+      dateCount: dates.size,
+      sectionCount: sections.size,
+      shiftCount: shifts.size,
+    };
+  }, [dashboardRows]);
+
+  const averageWorkedPerEmployee = analytics.kpis.employeeCount
+    ? Math.round(analytics.kpis.totalWorkedMinutes / analytics.kpis.employeeCount)
+    : 0;
+  const averageWorkedPerDataDay = scopeStats.dateCount
+    ? Math.round(analytics.kpis.totalWorkedMinutes / scopeStats.dateCount)
+    : 0;
+
+  const applyDistributionLimit = useCallback(<T,>(items: readonly T[]): readonly T[] => {
+    if (distributionLimit === "all") return items;
+    return items.slice(0, distributionLimit);
+  }, [distributionLimit]);
+
+  const visibleSectionWorked = useMemo(() => applyDistributionLimit(analytics.sectionWorked), [analytics.sectionWorked, applyDistributionLimit]);
+  const visibleSectionEmployees = useMemo(() => applyDistributionLimit(analytics.sectionEmployeeDistribution), [analytics.sectionEmployeeDistribution, applyDistributionLimit]);
+  const visibleShifts = useMemo(() => applyDistributionLimit(analytics.shiftDistribution), [analytics.shiftDistribution, applyDistributionLimit]);
+
+  const visibleEmployees = useMemo(() => {
+    const query = employeeSearch.trim().toLocaleLowerCase("fa");
+    const filtered = query
+      ? analytics.employeeSummary.filter((employee) => [employee.fullName, employee.section, employee.shift].some((value) => value.toLocaleLowerCase("fa").includes(query)))
+      : [...analytics.employeeSummary];
+    const sorted = [...filtered].sort((first, second) => {
+      if (employeeSortMode === "name") return first.fullName.localeCompare(second.fullName, "fa");
+      if (employeeSortMode === "overtime") return second.overtimeMinutes - first.overtimeMinutes || second.workedMinutes - first.workedMinutes;
+      return second.workedMinutes - first.workedMinutes || second.overtimeMinutes - first.overtimeMinutes;
+    });
+    return employeeLimit === "all" ? sorted : sorted.slice(0, employeeLimit);
+  }, [analytics.employeeSummary, employeeLimit, employeeSearch, employeeSortMode]);
 
   const setPreset = (preset: Exclude<ReportDatePreset, "custom">) => {
     setDateRange((current) => resolveTimesheetReportDatePreset(preset, currentDate, current));
@@ -364,7 +418,7 @@ export default function ReportCenterPage() {
     setter((current) => current.includes(value) ? current.filter((item) => item !== value) : [...current, value]);
   };
 
-  const trendPointCount = analytics.workTrend.length.toLocaleString("fa-IR");
+  const hasOrganizationFilters = selectedSections.length > 0 || selectedShifts.length > 0;
 
   return (
     <Layout title="مرکز گزارش‌گیری" subtitle="تحلیل وضعیت حضور و غیاب و ساخت گزارش‌های مدیریتی" showHeader showFooter={false}>
@@ -434,6 +488,14 @@ export default function ReportCenterPage() {
               گزارش از این محدوده
             </button>
           </div>
+          {hasOrganizationFilters && (
+            <div className={styles.activeFilters} aria-label="فیلترهای فعال سازمانی">
+              <span>فیلترهای فعال:</span>
+              {selectedSections.map((section) => <button key={`section-${section}`} type="button" onClick={() => toggleFilter(section, setSelectedSections)}>واحد: {section} ×</button>)}
+              {selectedShifts.map((shift) => <button key={`shift-${shift}`} type="button" onClick={() => toggleFilter(shift, setSelectedShifts)}>شیفت: {shift} ×</button>)}
+              <button type="button" className={styles.clearFiltersButton} onClick={() => { setSelectedSections([]); setSelectedShifts([]); }}>پاک کردن همه</button>
+            </div>
+          )}
         </section>
 
         {loading ? (
@@ -462,29 +524,52 @@ export default function ReportCenterPage() {
               <article className={styles.kpiCard}><span><CheckCircle2 size={19} aria-hidden /></span><div><small>رکوردهای حضور</small><strong>{analytics.kpis.presentRecords.toLocaleString("fa-IR")}</strong><em>وضعیت حاضر</em></div></article>
               <article className={styles.kpiCard}><span><Clock3 size={19} aria-hidden /></span><div><small>مجموع کارکرد</small><strong><bdi dir="ltr">{formatAnalyticsDuration(analytics.kpis.totalWorkedMinutes)}</bdi></strong><em>کارکرد خالص ثبت‌شده</em></div></article>
               <article className={styles.kpiCard}><span><Gauge size={19} aria-hidden /></span><div><small>مجموع اضافه‌کاری</small><strong><bdi dir="ltr">{formatAnalyticsDuration(analytics.kpis.totalOvertimeMinutes)}</bdi></strong><em>عادی + تعطیل</em></div></article>
-              <article className={styles.kpiCard}><span><TimerReset size={19} aria-hidden /></span><div><small>مجموع تأخیر</small><strong><bdi dir="ltr">{formatAnalyticsDuration(analytics.kpis.totalDelayMinutes)}</bdi></strong><em>در بازه انتخاب‌شده</em></div></article>
-              <article className={styles.kpiCard}><span><Activity size={19} aria-hidden /></span><div><small>غیبت / ناقص</small><strong>{(analytics.kpis.absentRecords + analytics.kpis.incompleteRecords).toLocaleString("fa-IR")}</strong><em>{analytics.kpis.absentRecords.toLocaleString("fa-IR")} غیبت، {analytics.kpis.incompleteRecords.toLocaleString("fa-IR")} ناقص</em></div></article>
+              <article className={styles.kpiCard}><span><TimerReset size={19} aria-hidden /></span><div><small>میانگین کارکرد هر کارمند</small><strong><bdi dir="ltr">{formatAnalyticsDuration(averageWorkedPerEmployee)}</bdi></strong><em>در کل بازه انتخاب‌شده</em></div></article>
+              <article className={styles.kpiCard}><span><Activity size={19} aria-hidden /></span><div><small>کارکرد سازمان / روز</small><strong><bdi dir="ltr">{formatAnalyticsDuration(averageWorkedPerDataDay)}</bdi></strong><em>میانگین مجموع کارکرد در روزهای دارای داده</em></div></article>
             </section>
 
+            <section className={styles.scopeSnapshot} aria-label="خلاصه محدوده داده">
+              <div><span>رکوردهای تحلیل</span><strong>{scopeStats.rowCount.toLocaleString("fa-IR")}</strong></div>
+              <div><span>روزهای دارای داده</span><strong>{scopeStats.dateCount.toLocaleString("fa-IR")}</strong></div>
+              <div><span>واحدهای پوشش‌داده‌شده</span><strong>{scopeStats.sectionCount.toLocaleString("fa-IR")}</strong></div>
+              <div><span>شیفت‌های پوشش‌داده‌شده</span><strong>{scopeStats.shiftCount.toLocaleString("fa-IR")}</strong></div>
+            </section>
+
+            <div className={styles.visualToolbar}>
+              <div>
+                <strong>نمای تحلیلی</strong>
+                <span>نمودارها فشرده شده‌اند تا مقایسه سریع‌تر باشد؛ اطلاعات دقیق با Hover در دسترس است.</span>
+              </div>
+              <div className={styles.segmentedControl} aria-label="تعداد موارد نمودارهای سازمانی">
+                {([5, 10, "all"] as const).map((limit) => (
+                  <button key={String(limit)} type="button" className={distributionLimit === limit ? styles.segmentedActive : undefined} onClick={() => setDistributionLimit(limit)}>
+                    {limit === "all" ? "همه" : `${limit.toLocaleString("fa-IR")} برتر`}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <section className={styles.chartGrid}>
-              <article className={`${styles.chartCard} ${styles.chartCardWide}`}>
-                <div className={styles.cardHeading}>
-                  <div><Clock3 size={19} aria-hidden /><span><strong>روند کارکرد خالص</strong><small>{analytics.granularityLabel} • {trendPointCount} بازه تحلیلی • بر اساس کارکرد خالص ثبت‌شده</small></span></div>
-                  <em className={styles.chartSummary}>کل کارکرد <bdi dir="ltr">{formatAnalyticsDuration(analytics.kpis.totalWorkedMinutes)}</bdi></em>
+              <article className={styles.chartCard}>
+                <div className={styles.cardHeading}><div><Users size={19} aria-hidden /><span><strong>ترکیب شیفت‌ها</strong><small>تعداد کارکنان یکتا در شیفت‌ها</small></span></div></div>
+                <MetricBars data={visibleShifts} />
+              </article>
+              <article className={styles.chartCard}>
+                <div className={styles.cardHeading}><div><Layers3 size={19} aria-hidden /><span><strong>کارکرد واحدها</strong><small>مجموع کارکرد خالص به تفکیک واحد</small></span></div></div>
+                <MetricBars data={visibleSectionWorked} duration />
+              </article>
+              <article className={styles.chartCard}>
+                <div className={styles.cardHeading}><div><Users size={19} aria-hidden /><span><strong>اندازه واحدها</strong><small>تعداد کارکنان یکتا در هر واحد</small></span></div></div>
+                <MetricBars data={visibleSectionEmployees} />
+              </article>
+              <article className={`${styles.chartCard} ${styles.decisionCard}`}>
+                <div className={styles.cardHeading}><div><SearchCheck size={19} aria-hidden /><span><strong>جمع‌بندی مدیریتی</strong><small>چهار عدد مستقیم از همین داده‌ها</small></span></div></div>
+                <div className={styles.decisionStats}>
+                  <div><span>میانگین کارکرد / کارمند</span><strong><bdi dir="ltr">{formatAnalyticsDuration(averageWorkedPerEmployee)}</bdi></strong></div>
+                  <div><span>میانگین کارکرد سازمان / روز</span><strong><bdi dir="ltr">{formatAnalyticsDuration(averageWorkedPerDataDay)}</bdi></strong></div>
+                  <div><span>بیشترین کارکرد واحد</span><strong>{analytics.sectionWorked[0]?.label ?? "—"}</strong></div>
+                  <div><span>پرتعدادترین شیفت</span><strong>{analytics.shiftDistribution[0]?.label ?? "—"}</strong></div>
                 </div>
-                <WorkedTimeTrendChart data={analytics.workTrend} />
-              </article>
-              <article className={styles.chartCard}>
-                <div className={styles.cardHeading}><div><Layers3 size={19} aria-hidden /><span><strong>کارکرد به تفکیک واحد</strong><small>مجموع کارکرد خالص واقعی کارکنان هر واحد</small></span></div></div>
-                <MetricBars data={analytics.sectionWorked} duration />
-              </article>
-              <article className={styles.chartCard}>
-                <div className={styles.cardHeading}><div><Users size={19} aria-hidden /><span><strong>تعداد کارکنان به تفکیک واحد</strong><small>تعداد کارکنان یکتا با رکورد در بازه انتخاب‌شده</small></span></div></div>
-                <MetricBars data={analytics.sectionEmployeeDistribution} />
-              </article>
-              <article className={`${styles.chartCard} ${styles.chartCardWide}`}>
-                <div className={styles.cardHeading}><div><Users size={19} aria-hidden /><span><strong>توزیع کارکنان بر اساس شیفت</strong><small>تعداد کارکنان یکتا در هر شیفت کاری</small></span></div></div>
-                <MetricBars data={analytics.shiftDistribution} />
               </article>
             </section>
 
@@ -495,14 +580,41 @@ export default function ReportCenterPage() {
               </article>
 
               <article className={styles.employeeCard}>
-                <div className={styles.cardHeading}><div><Users size={19} aria-hidden /><span><strong>خلاصه کارکنان</strong><small>۱۰ نفر نخست بر اساس اضافه‌کاری و سپس کارکرد</small></span></div><em>{analytics.employeeSummary.length.toLocaleString("fa-IR")} نفر</em></div>
+                <div className={styles.cardHeading}><div><Users size={19} aria-hidden /><span><strong>خلاصه کارکنان</strong><small>جست‌وجو و مرتب‌سازی روی داده واقعی همین محدوده</small></span></div><em>{analytics.employeeSummary.length.toLocaleString("fa-IR")} نفر</em></div>
+                <div className={styles.employeeTools}>
+                  <label className={styles.employeeSearch}>
+                    <SearchCheck size={16} aria-hidden />
+                    <input value={employeeSearch} onChange={(event) => setEmployeeSearch(event.target.value)} placeholder="جست‌وجوی نام، واحد یا شیفت" />
+                  </label>
+                  <label className={styles.compactSelect}>
+                    <span>مرتب‌سازی</span>
+                    <select value={employeeSortMode} onChange={(event) => setEmployeeSortMode(event.target.value as EmployeeSortMode)}>
+                      <option value="worked">بیشترین کارکرد</option>
+                      <option value="overtime">بیشترین اضافه‌کاری</option>
+                      <option value="name">نام کارمند</option>
+                    </select>
+                  </label>
+                  <label className={styles.compactSelect}>
+                    <span>نمایش</span>
+                    <select value={String(employeeLimit)} onChange={(event) => setEmployeeLimit(event.target.value === "all" ? "all" : Number(event.target.value) as 10 | 25)}>
+                      <option value="10">۱۰ نفر</option>
+                      <option value="25">۲۵ نفر</option>
+                      <option value="all">همه</option>
+                    </select>
+                  </label>
+                </div>
+                <div className={styles.employeeTableMeta}>
+                  <span>{visibleEmployees.length.toLocaleString("fa-IR")} ردیف نمایش داده می‌شود</span>
+                  {employeeSearch.trim() && <button type="button" onClick={() => setEmployeeSearch("")}>پاک کردن جست‌وجو</button>}
+                </div>
                 <div className={styles.employeeTableWrap}>
                   <table className={styles.employeeTable}>
                     <thead><tr><th>کارمند</th><th>واحد</th><th>شیفت</th><th>کارکرد</th><th>اضافه‌کاری</th><th>تأخیر</th><th>غیبت</th></tr></thead>
                     <tbody>
-                      {analytics.employeeSummary.slice(0, 10).map((employee) => (
+                      {visibleEmployees.map((employee) => (
                         <tr key={employee.id}><td>{employee.fullName}</td><td>{employee.section}</td><td>{employee.shift}</td><td><bdi dir="ltr">{formatAnalyticsDuration(employee.workedMinutes)}</bdi></td><td><bdi dir="ltr">{formatAnalyticsDuration(employee.overtimeMinutes)}</bdi></td><td><bdi dir="ltr">{formatAnalyticsDuration(employee.delayMinutes)}</bdi></td><td><bdi dir="ltr">{formatAnalyticsDuration(employee.absenceMinutes)}</bdi></td></tr>
                       ))}
+                      {!visibleEmployees.length && <tr><td colSpan={7} className={styles.emptyTableCell}>کارمندی مطابق جست‌وجوی فعلی پیدا نشد.</td></tr>}
                     </tbody>
                   </table>
                 </div>

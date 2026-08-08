@@ -604,7 +604,7 @@ export default function LogsTablePage() {
 
   return (
     <Layout
-      title="جدول رویدادها"
+      title="لاگ‌های تشخیص چهره"
       subtitle="مرور کامل و صفحه‌بندی‌شده لاگ‌های تشخیص با تصاویر چهره و دوربین"
     >
       <main className={styles.page} dir="rtl">
@@ -614,7 +614,7 @@ export default function LogsTablePage() {
               <Rows3 size={26} />
             </span>
             <div>
-              <h1 id="logs-table-title">جدول رویدادها</h1>
+              <h1 id="logs-table-title">لاگ‌های تشخیص چهره</h1>
               <p>
                 تاریخچه کامل لاگ‌ها از API اصلی، با ردیف‌های تصویری و بارگذاری
                 صفحه‌به‌صفحه

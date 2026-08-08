@@ -15,7 +15,7 @@ export default function NotFound() {
           href="/"
           className="mt-6 rounded-2xl bg-[var(--accent)] px-5 py-3 font-bold text-white shadow-lg transition hover:-translate-y-0.5"
         >
-          بازگشت به داشبورد
+          بازگشت به کنترل تردد
         </Link>
       </div>
     </main>
