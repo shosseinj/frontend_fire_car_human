@@ -6,24 +6,14 @@ import PersonPanel from "./components/panels/PersonPanel";
 import NormalVideoPlayer from "./components/video/NormalVideoPlayer";
 import VideoPlayer from "./components/video/VideoPlayer";
 import { useDetections, type DetectionPerson } from "./components/hooks/useDetections";
-import {
-  beginDetectionStoreMutation,
-  completeDetectionStoreMutation,
-  rollbackDetectionStoreMutation,
-  type Detection,
-} from "./components/hooks/useVideoStream";
+import { beginDetectionStoreMutation, completeDetectionStoreMutation, rollbackDetectionStoreMutation, type Detection } from "./components/hooks/useVideoStream";
 import CameraSelector from "./components/ui/CameraSelector";
 import ComboBox from "./components/ui/ComboBox";
 import { URLs } from "./config/urls";
 import { authFetch } from "./providers/AuthProvider";
 import { toastError, toastInfo, toastSuccess } from "./utils/alerts";
 import type { LogCategory } from "./utils/logConfidence";
-import {
-  buildDetectionPatchFromLogResponse,
-  buildLogCategoryUpdatePayload,
-  buildOptimisticDetectionPatch,
-  updateLogPerson,
-} from "./utils/logReclassification";
+import { buildDetectionPatchFromLogResponse, buildLogCategoryUpdatePayload, buildOptimisticDetectionPatch, updateLogPerson } from "./utils/logReclassification";
 import { matchLogPersonToPersonnel } from "./utils/logPersonSelection";
 import { fetchBroadcastGpuSources } from "./services/liveBranchApi";
 import { fetchSourceVideoRecords } from "./services/sourceVideoApi";
@@ -48,7 +38,7 @@ interface PersonnelOptionSource {
 
 type ManualTarget = Exclude<LogCategory, "middle">;
 type DragState = { person: DetectionPerson; category: LogCategory } | null;
-type NormalStreamBackend = "gpu" | "cpu";
+type NormalStreamBackend = "gpu" | "fall back";
 
 const MAX_CAMERAS_LIMIT = 16;
 const STORAGE_KEY = "user_selected_cameras";
@@ -83,9 +73,7 @@ export function LiveDashboardView() {
           const validCameras = parsed
             .filter((id): id is string => typeof id === "string")
             .flatMap((savedId) => {
-              const camera = availableCameras.find(
-                (item) => item.id === savedId || item.wsId === savedId,
-              );
+              const camera = availableCameras.find((item) => item.id === savedId || item.wsId === savedId);
               return camera ? [camera.id] : [];
             });
           setSelectedCameraIds(validCameras.length > 0 ? [...new Set(validCameras)] : [availableCameras[0].id]);
@@ -110,15 +98,10 @@ export function LiveDashboardView() {
 
       // Source discovery must not depend on the GPU branch. If the GPU path is
       // unavailable, users still need the same registry list for CPU fallback.
-      const [sourceResult, gpuResult] = await Promise.allSettled([
-        fetchSourceVideoRecords({ cache: "no-store" }),
-        fetchBroadcastGpuSources(),
-      ]);
+      const [sourceResult, gpuResult] = await Promise.allSettled([fetchSourceVideoRecords({ cache: "no-store" }), fetchBroadcastGpuSources()]);
 
       const gpuSources = gpuResult.status === "fulfilled" ? gpuResult.value.sources : [];
-      const gpuStatusByUri = new Map(
-        gpuSources.map((source) => [source.source_uri, source] as const),
-      );
+      const gpuStatusByUri = new Map(gpuSources.map((source) => [source.source_uri, source] as const));
 
       const sourceRecords = sourceResult.status === "fulfilled" ? sourceResult.value : [];
       const selectorByRuntimeId = new Map<string, SelectorCamera>();
@@ -151,7 +134,7 @@ export function LiveDashboardView() {
 
       const selectorCameras = [...selectorByRuntimeId.values()];
       selectorCameras.sort((left, right) => {
-        const rank = (camera: SelectorCamera) => camera.enabled && camera.active ? 2 : camera.enabled ? 1 : 0;
+        const rank = (camera: SelectorCamera) => (camera.enabled && camera.active ? 2 : camera.enabled ? 1 : 0);
         const rankDelta = rank(right) - rank(left);
         if (rankDelta !== 0) return rankDelta;
         return left.name.localeCompare(right.name, "fa");
@@ -167,11 +150,7 @@ export function LiveDashboardView() {
         const sourceError = sourceResult.status === "rejected" ? sourceResult.reason : null;
         const gpuError = gpuResult.status === "rejected" ? gpuResult.reason : null;
         if (sourceError || gpuError) {
-          throw sourceError instanceof Error
-            ? sourceError
-            : gpuError instanceof Error
-              ? gpuError
-              : new Error("منابع ویدیویی دریافت نشد");
+          throw sourceError instanceof Error ? sourceError : gpuError instanceof Error ? gpuError : new Error("منابع ویدیویی دریافت نشد");
         }
         setCameraError("هیچ منبع ویدیویی ثبت‌شده‌ای یافت نشد");
         setCameras([]);
@@ -238,14 +217,7 @@ export function LiveDashboardView() {
   const hasRightPreviewCameras = rightPreviewCameras.length > 0;
   const videoGridLayoutClass = hasLeftPreviewCameras && hasRightPreviewCameras ? styles.videoGridBoth : hasLeftPreviewCameras ? styles.videoGridLeftOnly : styles.videoGridRightOnly;
 
-  const {
-    leftLogs,
-    rightLogs,
-    middleLogs,
-    isLoading: personsLoading,
-    error: personsError,
-    refresh: refreshPersons,
-  } = useDetections();
+  const { leftLogs, rightLogs, middleLogs, isLoading: personsLoading, error: personsError, refresh: refreshPersons } = useDetections();
 
   const personnelOptions = useMemo(
     () =>
@@ -256,17 +228,11 @@ export function LiveDashboardView() {
     [personnelList],
   );
 
-  const handlePersonClick = (
-    personName: string,
-    logId?: number,
-    personnelId?: number,
-  ) => {
+  const handlePersonClick = (personName: string, logId?: number, personnelId?: number) => {
     const params = new URLSearchParams();
     if (logId) params.set("logId", logId.toString());
     if (personnelId) params.set("personnel_id", personnelId.toString());
-    router.push(
-      `/person/${encodeURIComponent(personName)}${params.toString() ? `?${params.toString()}` : ""}`,
-    );
+    router.push(`/person/${encodeURIComponent(personName)}${params.toString() ? `?${params.toString()}` : ""}`);
   };
 
   const handleCameraSelectionChange = (selectedIds: string[]) => {
@@ -285,15 +251,10 @@ export function LiveDashboardView() {
         toastInfo("فهرست پرسنل خالی است.");
         return;
       }
-      setSelectedPersonnelId(
-        matchLogPersonToPersonnel(person, availablePersonnel),
-      );
+      setSelectedPersonnelId(matchLogPersonToPersonnel(person, availablePersonnel));
     } catch (error) {
       console.error("Failed to load personnel for dashboard move:", error);
-      toastError(
-        error instanceof Error ? error.message : "فهرست پرسنل دریافت نشد.",
-        "خطا در دریافت پرسنل",
-      );
+      toastError(error instanceof Error ? error.message : "فهرست پرسنل دریافت نشد.", "خطا در دریافت پرسنل");
     }
   };
 
@@ -306,12 +267,8 @@ export function LiveDashboardView() {
     if (moveBusyId !== null) return;
     setMoveBusyId(person.id);
     const classification = target === "left" ? "known" : "unknown";
-    const selectedFullName = target === "left"
-      ? `${selectedPerson?.fname || ""} ${selectedPerson?.lname || ""}`.trim()
-      : undefined;
-    const retainedPersonnelId = target === "left"
-      ? (selectedPerson?.id ?? null)
-      : null;
+    const selectedFullName = target === "left" ? `${selectedPerson?.fname || ""} ${selectedPerson?.lname || ""}`.trim() : undefined;
+    const retainedPersonnelId = target === "left" ? (selectedPerson?.id ?? null) : null;
     const fallback = person as Detection;
     const mutationToken = beginDetectionStoreMutation(
       person.id,
@@ -334,10 +291,7 @@ export function LiveDashboardView() {
     setDragState(null);
 
     try {
-      const payload = buildLogCategoryUpdatePayload(
-        classification,
-        selectedPerson?.national_code,
-      );
+      const payload = buildLogCategoryUpdatePayload(classification, selectedPerson?.national_code);
       const updated = await updateLogPerson(person.id, payload);
 
       completeDetectionStoreMutation(
@@ -461,22 +415,17 @@ export function LiveDashboardView() {
                 />
               </div>
               <div className={styles.streamBackendSwitch} role="group" aria-label="روش پخش ویدیوی عادی">
-                <button
-                  type="button"
-                  className={`${styles.streamBackendButton} ${normalStreamBackend === "gpu" ? styles.streamBackendButtonActive : ""}`}
-                  onClick={() => setNormalStreamBackend("gpu")}
-                  title="پخش بدون پردازش با GPU / Live Branch"
-                >
+                <button type="button" className={`${styles.streamBackendButton} ${normalStreamBackend === "gpu" ? styles.streamBackendButtonActive : ""}`} onClick={() => setNormalStreamBackend("gpu")} title="پخش بدون پردازش با GPU / Live Branch">
                   GPU
                   <span>پیش‌فرض</span>
                 </button>
                 <button
                   type="button"
-                  className={`${styles.streamBackendButton} ${normalStreamBackend === "cpu" ? styles.streamBackendButtonActive : ""}`}
-                  onClick={() => setNormalStreamBackend("cpu")}
+                  className={`${styles.streamBackendButton} ${normalStreamBackend === "fall back" ? styles.streamBackendButtonActive : ""}`}
+                  onClick={() => setNormalStreamBackend("fall back")}
                   title="پخش بدون پردازش با CPU / Video Wall WebSocket"
                 >
-                  CPU
+                  fall back
                   <span>جایگزین</span>
                 </button>
               </div>
@@ -492,13 +441,7 @@ export function LiveDashboardView() {
             ) : selectedCameraCount === 0 ? (
               <div className={styles.emptyVideo}>
                 <span className={styles.emptyVideoIcon}>{cameraError ? "⚠️" : "🎥"}</span>
-                <span>
-                  {cameraError
-                    ? cameraError
-                    : cameras.length > 0
-                      ? "لطفاً حداقل یک منبع ویدیویی را انتخاب کنید"
-                      : "منبع ویدیویی برای نمایش ثبت نشده است"}
-                </span>
+                <span>{cameraError ? cameraError : cameras.length > 0 ? "لطفاً حداقل یک منبع ویدیویی را انتخاب کنید" : "منبع ویدیویی برای نمایش ثبت نشده است"}</span>
                 {cameraError ? (
                   <button className={styles.primaryButton} onClick={() => void fetchCameras()}>
                     تلاش مجدد برای منابع
@@ -548,26 +491,23 @@ export function LiveDashboardView() {
             ) : spotlightCamera ? (
               <div className={styles.singleCameraStage}>
                 {normalStreamBackend === "gpu" ? (
-                    <NormalVideoPlayer sourceUri={spotlightCamera.wsId} title={`${spotlightCamera.name} - ${spotlightCamera.location}`} isSpotlight />
-                  ) : (
-                    <VideoPlayer streamMode="simple" cameraId={spotlightCamera.wsId} title={`${spotlightCamera.name} - ${spotlightCamera.location}`} isSpotlight routeBase="/" />
-                  )}
+                  <NormalVideoPlayer sourceUri={spotlightCamera.wsId} title={`${spotlightCamera.name} - ${spotlightCamera.location}`} isSpotlight />
+                ) : (
+                  <VideoPlayer streamMode="simple" cameraId={spotlightCamera.wsId} title={`${spotlightCamera.name} - ${spotlightCamera.location}`} isSpotlight routeBase="/" />
+                )}
               </div>
             ) : null}
 
             <div className={styles.statusBar}>
               <span className={styles.statusItem}>📹 {selectedCameraCount} منبع</span>
-              <span className={styles.statusItem}>{normalStreamBackend === "gpu" ? "⚡ GPU · بدون AI" : "🖥️ CPU · بدون AI"}</span>
+              <span className={styles.statusItem}>{normalStreamBackend === "gpu" ? "⚡ GPU · بدون AI" : "🖥️ Fall back · بدون AI"}</span>
               <span className={styles.statusItem}>✓ {leftLogs.length} شناخته‌شده</span>
               <span className={styles.statusItem}>؟ {middleLogs.length} نامطمئن</span>
               <span className={styles.statusItem}>× {rightLogs.length} ناشناس</span>
             </div>
           </div>
 
-          <div
-            className={`${styles.unsureFrame} ${dragState ? styles.dropBlocked : ""}`}
-            data-drop-label="بخش نامطمئن فقط به‌صورت خودکار تعیین می‌شود"
-          >
+          <div className={`${styles.unsureFrame} ${dragState ? styles.dropBlocked : ""}`} data-drop-label="بخش نامطمئن فقط به‌صورت خودکار تعیین می‌شود">
             <PersonPanel
               title="لاگ‌های نامطمئن"
               subtitle="طبقه‌بندی نامطمئن بر اساس تنظیمات مؤثر دوربین"
@@ -671,15 +611,7 @@ export function LiveDashboardView() {
             </header>
 
             <div className={`${modalStyles.body} ${styles.knownLogModalBody}`}>
-              <ComboBox
-                options={personnelOptions}
-                value={selectedPersonnelId}
-                onChange={setSelectedPersonnelId}
-                placeholder={isPersonnelLoading ? "در حال دریافت پرسنل..." : "انتخاب پرسنل..."}
-                icon="👤"
-                width="100%"
-                disabled={isPersonnelLoading}
-              />
+              <ComboBox options={personnelOptions} value={selectedPersonnelId} onChange={setSelectedPersonnelId} placeholder={isPersonnelLoading ? "در حال دریافت پرسنل..." : "انتخاب پرسنل..."} icon="👤" width="100%" disabled={isPersonnelLoading} />
             </div>
 
             <footer className={modalStyles.footer}>

@@ -46,14 +46,12 @@ export function NormalVideoWallView() {
   const { theme } = useTheme();
   const [cameras, setCameras] = useState<SourceVideoRecord[]>([]);
   const [gridLayout, setGridLayout] = useState(4);
-  const [gridSlots, setGridSlots] = useState<(number | null)[]>(
-    Array(16).fill(null),
-  );
+  const [gridSlots, setGridSlots] = useState<(number | null)[]>(Array(16).fill(null));
   const [searchQuery, setSearchQuery] = useState("");
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [isLoadingCameras, setIsLoadingCameras] = useState(true);
   const [cameraLoadError, setCameraLoadError] = useState<string | null>(null);
-  const [normalStreamBackend, setNormalStreamBackend] = useState<"gpu" | "cpu">("gpu");
+  const [normalStreamBackend, setNormalStreamBackend] = useState<"gpu" | "fall back">("gpu");
   const [gridViewportSize, setGridViewportSize] = useState({ width: 0, height: 0 });
   const hasInitializedGridRef = useRef(false);
   const gridContainerRef = useRef<HTMLDivElement | null>(null);
@@ -74,18 +72,14 @@ export function NormalVideoWallView() {
       // registered source (camera + static video, including tasks=[] play-only).
       const simpleCameras = nextCameras;
       const enabledCameras = simpleCameras.filter((camera) => camera.enabled);
-      const enabledCameraIds = new Set(
-        enabledCameras.map((camera) => camera.id),
-      );
+      const enabledCameraIds = new Set(enabledCameras.map((camera) => camera.id));
       const shouldInitializeGrid = !hasInitializedGridRef.current;
       hasInitializedGridRef.current = true;
 
       setCameras(simpleCameras);
       setCameraLoadError(null);
       setGridSlots((previousSlots) => {
-        const nextSlots = previousSlots.map((cameraId) =>
-          cameraId !== null && enabledCameraIds.has(cameraId) ? cameraId : null,
-        );
+        const nextSlots = previousSlots.map((cameraId) => (cameraId !== null && enabledCameraIds.has(cameraId) ? cameraId : null));
 
         const gridIsEmpty = nextSlots.every((slot) => slot === null);
         if (shouldInitializeGrid && gridIsEmpty) {
@@ -126,11 +120,7 @@ export function NormalVideoWallView() {
         const { width, height } = gridContainer.getBoundingClientRect();
         const nextWidth = Math.round(width);
         const nextHeight = Math.round(height);
-        setGridViewportSize((current) =>
-          current.width === nextWidth && current.height === nextHeight
-            ? current
-            : { width: nextWidth, height: nextHeight },
-        );
+        setGridViewportSize((current) => (current.width === nextWidth && current.height === nextHeight ? current : { width: nextWidth, height: nextHeight }));
       });
     };
 
@@ -159,35 +149,17 @@ export function NormalVideoWallView() {
     };
   }, [fetchCameras]);
 
-  const availableCameras = useMemo(
-    () => cameras.filter((camera) => camera.enabled),
-    [cameras],
-  );
+  const availableCameras = useMemo(() => cameras.filter((camera) => camera.enabled), [cameras]);
   const normalizedSearchQuery = searchQuery.trim().toLocaleLowerCase("fa");
-  const filteredCameras = useMemo(
-    () => availableCameras.filter((camera) =>
-      camera.name.toLocaleLowerCase("fa").includes(normalizedSearchQuery),
-    ),
-    [availableCameras, normalizedSearchQuery],
-  );
+  const filteredCameras = useMemo(() => availableCameras.filter((camera) => camera.name.toLocaleLowerCase("fa").includes(normalizedSearchQuery)), [availableCameras, normalizedSearchQuery]);
 
-  const assignedCameraIds = useMemo(
-    () => gridSlots.slice(0, gridLayout).filter(
-      (cameraId): cameraId is number => cameraId !== null,
-    ),
-    [gridLayout, gridSlots],
-  );
+  const assignedCameraIds = useMemo(() => gridSlots.slice(0, gridLayout).filter((cameraId): cameraId is number => cameraId !== null), [gridLayout, gridSlots]);
 
   const gridSideCount = Math.sqrt(gridLayout);
   const gridGap = gridLayout >= 16 ? 6 : gridLayout >= 9 ? 8 : 12;
   const availableGridWidth = Math.max(0, gridViewportSize.width - gridGap * (gridSideCount - 1));
   const availableGridHeight = Math.max(0, gridViewportSize.height - gridGap * (gridSideCount - 1));
-  const calculatedSlotSize = Math.floor(
-    Math.min(
-      availableGridWidth / gridSideCount,
-      availableGridHeight / gridSideCount,
-    ),
-  );
+  const calculatedSlotSize = Math.floor(Math.min(availableGridWidth / gridSideCount, availableGridHeight / gridSideCount));
   const slotSize = Math.max(0, calculatedSlotSize);
 
   // ─── Drag and Drop Handlers ──────────────────────────────
@@ -264,11 +236,7 @@ export function NormalVideoWallView() {
   };
 
   const removeCameraFromGrid = (cameraId: number) => {
-    setGridSlots((previousSlots) =>
-      previousSlots.map((slotCameraId, index) =>
-        index < gridLayout && slotCameraId === cameraId ? null : slotCameraId,
-      ),
-    );
+    setGridSlots((previousSlots) => previousSlots.map((slotCameraId, index) => (index < gridLayout && slotCameraId === cameraId ? null : slotCameraId)));
   };
 
   const addCameraToGrid = (cameraId: number) => {
@@ -302,11 +270,7 @@ export function NormalVideoWallView() {
 
   const handleGridLayoutChange = (nextLayout: 1 | 4 | 9 | 16) => {
     setGridLayout(nextLayout);
-    setGridSlots((previousSlots) =>
-      previousSlots.map((cameraId, index) =>
-        index < nextLayout ? cameraId : null,
-      ),
-    );
+    setGridSlots((previousSlots) => previousSlots.map((cameraId, index) => (index < nextLayout ? cameraId : null)));
   };
 
   const glassStyle = {
@@ -701,10 +665,12 @@ export function NormalVideoWallView() {
                 background: theme === "dark" ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.025)",
               }}
             >
-              {([
-                ["gpu", "⚡ GPU", "پیش‌فرض؛ Live Branch بدون AI"],
-                ["cpu", "🖥️ CPU", "جایگزین؛ WebSocket بدون AI"],
-              ] as const).map(([mode, label, title]) => {
+              {(
+                [
+                  ["gpu", "⚡ GPU", "پیش‌فرض؛ Live Branch بدون AI"],
+                  ["fall back", "🖥️ Fall back", "جایگزین؛ WebSocket بدون AI"],
+                ] as const
+              ).map(([mode, label, title]) => {
                 const active = normalStreamBackend === mode;
                 return (
                   <button
@@ -725,7 +691,8 @@ export function NormalVideoWallView() {
                       boxShadow: active ? "0 4px 12px rgba(var(--accent-rgb), 0.25)" : "none",
                     }}
                   >
-                    {label}{mode === "gpu" ? " · پیش‌فرض" : " · جایگزین"}
+                    {label}
+                    {mode === "gpu" ? " · پیش‌فرض" : " · جایگزین"}
                   </button>
                 );
               })}
@@ -742,7 +709,7 @@ export function NormalVideoWallView() {
                 border: `1px solid ${isSidebarOpen ? (theme === "dark" ? "rgba(var(--accent-rgb), 0.3)" : "rgba(var(--accent-rgb), 0.3)") : theme === "dark" ? "rgba(16, 185, 129, 0.3)" : "rgba(16, 185, 129, 0.3)"}`,
                 borderRadius: "10px",
                 cursor: "pointer",
-                color: isSidebarOpen ? ("var(--accent)") : theme === "dark" ? "#6ee7b7" : "#059669",
+                color: isSidebarOpen ? "var(--accent)" : theme === "dark" ? "#6ee7b7" : "#059669",
                 fontSize: "0.85rem",
                 fontWeight: "600",
                 display: "flex",
@@ -815,11 +782,7 @@ export function NormalVideoWallView() {
                     >
                       {normalStreamBackend === "gpu" ? (
                         <>
-                          <NormalVideoPlayer
-                            sourceUri={camera.source_id}
-                            title={camera.name}
-                            isSpotlight={gridLayout === 1}
-                          />
+                          <NormalVideoPlayer sourceUri={camera.source_id} title={camera.name} isSpotlight={gridLayout === 1} />
                           <button
                             type="button"
                             className="gpu-slot-remove"
@@ -835,14 +798,7 @@ export function NormalVideoWallView() {
                           </button>
                         </>
                       ) : (
-                        <VideoPlayer
-                          streamMode="simple"
-                          routeBase="/simple-video-wall"
-                          cameraId={camera.source_id}
-                          title={camera.name}
-                          isSpotlight={gridLayout === 1}
-                          onRemove={() => clearSlot(index)}
-                        />
+                        <VideoPlayer streamMode="simple" routeBase="/simple-video-wall" cameraId={camera.source_id} title={camera.name} isSpotlight={gridLayout === 1} onRemove={() => clearSlot(index)} />
                       )}
                     </div>
                   ) : (
@@ -868,7 +824,6 @@ export function NormalVideoWallView() {
           min-height: 0 !important;
         }
 
-
         .gpu-slot-remove {
           position: absolute !important;
           top: 5px !important;
@@ -885,11 +840,16 @@ export function NormalVideoWallView() {
           border-radius: 6px !important;
           background: rgba(2, 6, 23, 0.54) !important;
           color: rgba(255, 255, 255, 0.88) !important;
-          font: 700 15px/1 Arial, sans-serif !important;
+          font:
+            700 15px/1 Arial,
+            sans-serif !important;
           cursor: pointer !important;
           opacity: 0.68;
           backdrop-filter: blur(5px);
-          transition: opacity 140ms ease, background 140ms ease, transform 140ms ease;
+          transition:
+            opacity 140ms ease,
+            background 140ms ease,
+            transform 140ms ease;
         }
 
         .gpu-slot-remove:hover,
@@ -907,7 +867,6 @@ export function NormalVideoWallView() {
           height: 100% !important;
           object-fit: contain !important;
         }
-
       `}</style>
     </>
   );
