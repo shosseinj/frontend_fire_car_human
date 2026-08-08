@@ -97,11 +97,11 @@ type BackendFireSmokeSettings = {
 
 type BackendGeneralSettingsSnapshot = {
   force?: boolean;
-  operational?: {
-    face_recognition_threshold?: number;
-    face_detection_confidence?: number;
-    face_human_confidence?: number;
-  };
+  /**
+   * Persisted by GeneralSettingsStore, but the current /settings/general
+   * snapshot does not expose it. Kept optional for forward-compatible backends.
+   */
+  face_rec_score?: number;
   display?: {
     draw_box?: boolean;
     draw_face?: boolean;
@@ -217,22 +217,20 @@ const normalizeFireSmokeSettings = (
 const normalizeBackendProcessingSettings = (
   snapshot: BackendGeneralSettingsSnapshot,
   current: BackendProcessingSettings = defaultProcessingSettings,
-): BackendProcessingSettings => {
-  const recognitionThreshold = snapshot.operational?.face_recognition_threshold;
-  return {
-    ...current,
-    force: typeof snapshot.force === "boolean" ? snapshot.force : current.force,
-    draw_box: snapshot.display?.draw_box ?? current.draw_box,
-    draw_face: snapshot.display?.draw_face ?? current.draw_face,
-    draw_skeleton: snapshot.display?.draw_skeleton ?? current.draw_skeleton,
-    draw_zones: snapshot.display?.draw_zones ?? current.draw_zones,
-    face_det_score: snapshot.operational?.face_detection_confidence ?? current.face_det_score,
-    human_det_score: snapshot.operational?.face_human_confidence ?? current.human_det_score,
-    face_rec_score: recognitionThreshold ?? current.face_rec_score,
-    confirmation_threshold:
-      snapshot.display?.confirmation_threshold ?? current.confirmation_threshold,
-  };
-};
+): BackendProcessingSettings => ({
+  ...current,
+  force: typeof snapshot.force === "boolean" ? snapshot.force : current.force,
+  draw_box: snapshot.display?.draw_box ?? current.draw_box,
+  draw_face: snapshot.display?.draw_face ?? current.draw_face,
+  draw_skeleton: snapshot.display?.draw_skeleton ?? current.draw_skeleton,
+  draw_zones: snapshot.display?.draw_zones ?? current.draw_zones,
+  // Never alias face_recognition_threshold to face_rec_score: they have
+  // different meanings in the current backend.
+  face_rec_score:
+    typeof snapshot.face_rec_score === "number" ? snapshot.face_rec_score : current.face_rec_score,
+  confirmation_threshold:
+    snapshot.display?.confirmation_threshold ?? current.confirmation_threshold,
+});
 
 const navigationTabs: NavigationTab[] = [
   { id: "frontend", label: "رابط و رفتار", icon: LayoutDashboard },
@@ -542,13 +540,12 @@ export default function GeneralSettingsPage() {
       toastError("سطح حاشیه باید بین ۱ تا ۵ باشد", "خطای اعتبارسنجی");
       return false;
     }
-    const scores = [processingSettings.face_rec_score, processingSettings.face_det_score, processingSettings.human_det_score, processingSettings.confirmation_threshold];
-    if (scores.some((score) => score < 0 || score > 1)) {
-      toastError("امتیازها و آستانه‌ها باید بین ۰ و ۱ باشند", "خطای اعتبارسنجی");
+    if (processingSettings.confirmation_threshold < 0 || processingSettings.confirmation_threshold > 1) {
+      toastError("آستانه تأیید هویت باید بین ۰ و ۱ باشد", "خطای اعتبارسنجی");
       return false;
     }
-    if (processingSettings.face_rec_score > processingSettings.confirmation_threshold) {
-      toastError("آستانه تشخیص چهره نمی‌تواند بیشتر از آستانه تأیید هویت باشد", "خطای اعتبارسنجی");
+    if (processingSettings.confirmation_threshold < processingSettings.face_rec_score) {
+      toastError("confirmation_threshold باید بزرگ‌تر یا مساوی face_rec_score باشد", "خطای اعتبارسنجی");
       return false;
     }
     return true;
@@ -570,11 +567,6 @@ export default function GeneralSettingsPage() {
           draw_skeleton: processingSettings.draw_skeleton,
           draw_zones: processingSettings.draw_zones,
           confirmation_threshold: clampScore(processingSettings.confirmation_threshold),
-        },
-        operational: {
-          face_recognition_threshold: clampScore(processingSettings.face_rec_score),
-          face_detection_confidence: clampScore(processingSettings.face_det_score),
-          face_human_confidence: clampScore(processingSettings.human_det_score),
         },
       };
       const response = await authFetch(URLs.fastapi.generalSettings, {
@@ -1062,17 +1054,17 @@ export default function GeneralSettingsPage() {
                     </span>
                     <div>
                       <h3>امتیازها و آستانه‌ها</h3>
-                      <p>مقادیر واقعی endpoint تنظیمات عمومی؛ با همان اعتبارسنجی قبلی.</p>
+                      <p>فقط فیلدهایی که endpoint جدید واقعاً منتشر می‌کند قابل ویرایش‌اند؛ آستانه‌های پردازش source به مدیریت منابع منتقل شده‌اند.</p>
                     </div>
                     <span className={styles.scopeBadge}>بازه ۰ تا ۱</span>
                   </div>
 
                   <div className={styles.processingGrid}>
                     <RangeControl label="سطح حاشیه" description="backend فعلی فیلد margin_level ارائه نمی‌کند." value={processingSettings.margin_level} min={1} max={5} step={0.1} suffix="سطح" disabled onChange={(value) => updateProcessingSetting("margin_level", clampMargin(value))} />
-                    <RangeControl label="استانه تشخیص چهره" description="face_det_score؛ مقدار مجاز ۰ تا ۱" value={processingSettings.face_det_score} min={0} max={1} step={0.01} disabled={processingLoading || !canEditProcessingSettings} onChange={(value) => updateProcessingSetting("face_det_score", clampScore(value))} />
-                    <RangeControl label="آستانه پایین" description="face_recognition_threshold؛ کمتر از این مقدار ناشناس است." value={processingSettings.face_rec_score} min={0} max={1} step={0.01} disabled={processingLoading || !canEditProcessingSettings} onChange={(value) => updateProcessingSetting("face_rec_score", clampScore(value))} />
-                    <RangeControl label="استانه تشخیص انسان" description="human_det_score؛ مقدار مجاز ۰ تا ۱" value={processingSettings.human_det_score} min={0} max={1} step={0.01} disabled={processingLoading || !canEditProcessingSettings} onChange={(value) => updateProcessingSetting("human_det_score", clampScore(value))} />
-                    <RangeControl label="آستانه بالا" description="confirmation_threshold؛ برابر یا بیشتر از این مقدار قطعی است." value={processingSettings.confirmation_threshold} min={0} max={1} step={0.01} disabled={processingLoading || !canEditProcessingSettings} onChange={(value) => updateProcessingSetting("confirmation_threshold", clampScore(value))} />
+                    <RangeControl label="تشخیص چهره در source" description="face_detection_confidence اکنون در /api/v1/sources نگهداری می‌شود؛ از دوربین/ویدیوی ثابت/مدیریت منابع تنظیم کنید." value={processingSettings.face_det_score} min={0} max={1} step={0.01} disabled onChange={(value) => updateProcessingSetting("face_det_score", clampScore(value))} />
+                    <RangeControl label="آستانه پایین طبقه‌بندی" description="face_rec_score با face_recognition_threshold متفاوت است. این backend فیلد face_rec_score را در GET/PATCH /settings/general منتشر نمی‌کند، بنابراین فرانت آن را صوری ذخیره نمی‌کند." value={processingSettings.face_rec_score} min={0} max={1} step={0.01} disabled onChange={(value) => updateProcessingSetting("face_rec_score", clampScore(value))} />
+                    <RangeControl label="تشخیص انسان در source" description="face_human_confidence اکنون در /api/v1/sources نگهداری می‌شود؛ از تنظیمات همان source تغییر دهید." value={processingSettings.human_det_score} min={0} max={1} step={0.01} disabled onChange={(value) => updateProcessingSetting("human_det_score", clampScore(value))} />
+                    <RangeControl label="آستانه بالا" description="confirmation_threshold؛ این فیلد واقعاً توسط /settings/general خوانده و ذخیره می‌شود و طبق backend نباید از face_rec_score کمتر باشد." value={processingSettings.confirmation_threshold} min={processingSettings.face_rec_score} max={1} step={0.01} disabled={processingLoading || !canEditProcessingSettings} onChange={(value) => updateProcessingSetting("confirmation_threshold", clampScore(value))} />
                   </div>
                 </article>
               </div>

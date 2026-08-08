@@ -60,7 +60,8 @@ const thresholdOptions: Record<ProcessingType, ThresholdOption[]> = {
   face: [
     { key: "face_human_confidence", label: "تشخیص انسان" },
     { key: "face_detection_confidence", label: "تشخیص چهره" },
-    { key: "face_recognition_threshold", label: "آستانه پایین" },
+    { key: "face_recognition_threshold", label: "آستانه تطبیق مدل" },
+    { key: "face_rec_score", label: "آستانه پایین" },
     { key: "confirmation_threshold", label: "آستانه بالا" },
   ],
   plate: [
@@ -270,7 +271,7 @@ export default function TaskConfigModal({
     }
     if (
       draft.enabledProcesses.includes("face")
-      && draft.thresholds.confirmation_threshold < draft.thresholds.face_recognition_threshold
+      && draft.thresholds.confirmation_threshold < draft.thresholds.face_rec_score
     ) {
       setValidationError("آستانه بالا باید بزرگ‌تر یا مساوی آستانه پایین باشد.");
       return;

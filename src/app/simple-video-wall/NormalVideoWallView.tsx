@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import VideoPlayer from "../components/video/VideoPlayer";
+import NormalVideoPlayer from "../components/video/NormalVideoPlayer";
 import { useTheme } from "../providers/ThemeProvider";
 import type { SourceVideoRecord } from "../types/videoSource";
 import { fetchSourceVideoRecords } from "../services/sourceVideoApi";
@@ -52,6 +53,7 @@ export function NormalVideoWallView() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [isLoadingCameras, setIsLoadingCameras] = useState(true);
   const [cameraLoadError, setCameraLoadError] = useState<string | null>(null);
+  const [normalStreamBackend, setNormalStreamBackend] = useState<"gpu" | "cpu">("gpu");
   const [gridViewportSize, setGridViewportSize] = useState({ width: 0, height: 0 });
   const hasInitializedGridRef = useRef(false);
   const gridContainerRef = useRef<HTMLDivElement | null>(null);
@@ -68,9 +70,9 @@ export function NormalVideoWallView() {
         cache: "no-store",
         signal: controller.signal,
       });
-      const simpleCameras = nextCameras.filter((camera) =>
-        camera.source_type === "rtsp" && camera.tasks.length > 0,
-      );
+      // The normal wall is a playback view, not an AI-task view. Keep every
+      // registered source (camera + static video, including tasks=[] play-only).
+      const simpleCameras = nextCameras;
       const enabledCameras = simpleCameras.filter((camera) => camera.enabled);
       const enabledCameraIds = new Set(
         enabledCameras.map((camera) => camera.id),
@@ -99,7 +101,7 @@ export function NormalVideoWallView() {
     } catch (error) {
       if (controller.signal.aborted) return;
       console.error("Failed to fetch cameras", error);
-      setCameraLoadError("خطا در دریافت دوربین‌های دارای مدل");
+      setCameraLoadError("خطا در دریافت منابع ویدیویی");
     } finally {
       if (activeCameraRequestRef.current === controller) {
         activeCameraRequestRef.current = null;
@@ -354,7 +356,7 @@ export function NormalVideoWallView() {
                     margin: 0,
                   }}
                 >
-                  📹 دوربین‌ها
+                  📹 منابع تصویری
                 </h3>
                 <span
                   style={{
@@ -384,7 +386,7 @@ export function NormalVideoWallView() {
                 </span>
                 <input
                   type="text"
-                  placeholder="جستجوی دوربین..."
+                  placeholder="جستجوی منبع تصویری..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   style={{
@@ -418,7 +420,7 @@ export function NormalVideoWallView() {
                   color: theme === "dark" ? "#94a3b8" : "#64748b",
                 }}
               >
-                <span>{assignedCameraIds.length} دوربین در دیوار</span>
+                <span>{assignedCameraIds.length} منبع در دیوار</span>
                 <span>اسلات‌های خالی: {Math.max(0, gridLayout - gridSlots.slice(0, gridLayout).filter((cameraId) => cameraId !== null).length)}</span>
               </div>
             </div>
@@ -441,7 +443,7 @@ export function NormalVideoWallView() {
                   }}
                 >
                   <div style={{ fontSize: "2rem", marginBottom: "10px" }}>⏳</div>
-                  <div style={{ fontSize: "0.85rem", fontWeight: "500" }}>در حال دریافت دوربین‌ها…</div>
+                  <div style={{ fontSize: "0.85rem", fontWeight: "500" }}>در حال دریافت منابع تصویری…</div>
                 </div>
               ) : cameraLoadError && availableCameras.length === 0 ? (
                 <div
@@ -477,7 +479,7 @@ export function NormalVideoWallView() {
                   }}
                 >
                   <div style={{ fontSize: "2.5rem", marginBottom: "10px", opacity: 0.5 }}>🔍</div>
-                  <div style={{ fontSize: "0.85rem", fontWeight: "500" }}>دوربینی یافت نشد</div>
+                  <div style={{ fontSize: "0.85rem", fontWeight: "500" }}>منبع تصویری یافت نشد</div>
                 </div>
               ) : (
                 filteredCameras.map((camera) => {
@@ -624,7 +626,7 @@ export function NormalVideoWallView() {
                 textAlign: "center",
               }}
             >
-              💡 برای افزودن، بکشید یا کلیک کنید
+              💡 برای افزودن منبع، بکشید یا کلیک کنید
             </div>
           </div>
         )}
@@ -681,6 +683,49 @@ export function NormalVideoWallView() {
                     }}
                   >
                     <GridIcon size={size} isActive={isActive} color={theme === "dark" ? "#94a3b8" : "#64748b"} activeColor="#ffffff" />
+                  </button>
+                );
+              })}
+            </div>
+
+            <div
+              role="group"
+              aria-label="روش پخش ویدیوی عادی"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "4px",
+                padding: "4px",
+                borderRadius: "10px",
+                border: `1px solid ${theme === "dark" ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.08)"}`,
+                background: theme === "dark" ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.025)",
+              }}
+            >
+              {([
+                ["gpu", "⚡ GPU", "پیش‌فرض؛ Live Branch بدون AI"],
+                ["cpu", "🖥️ CPU", "جایگزین؛ WebSocket بدون AI"],
+              ] as const).map(([mode, label, title]) => {
+                const active = normalStreamBackend === mode;
+                return (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => setNormalStreamBackend(mode)}
+                    title={title}
+                    style={{
+                      minHeight: "34px",
+                      padding: "6px 11px",
+                      borderRadius: "8px",
+                      border: active ? "1px solid rgba(var(--accent-rgb), 0.45)" : "1px solid transparent",
+                      background: active ? "var(--accent-gradient)" : "transparent",
+                      color: active ? "#fff" : theme === "dark" ? "#cbd5e1" : "#475569",
+                      cursor: "pointer",
+                      fontSize: "0.78rem",
+                      fontWeight: 800,
+                      boxShadow: active ? "0 4px 12px rgba(var(--accent-rgb), 0.25)" : "none",
+                    }}
+                  >
+                    {label}{mode === "gpu" ? " · پیش‌فرض" : " · جایگزین"}
                   </button>
                 );
               })}
@@ -768,19 +813,42 @@ export function NormalVideoWallView() {
                         overflow: "hidden",
                       }}
                     >
-                      <VideoPlayer
-                        streamMode="simple"
-                        routeBase="/simple-video-wall"
-                        cameraId={camera.source_id}
-                        title={camera.name}
-                        isSpotlight={gridLayout === 1}
-                        onRemove={() => clearSlot(index)}
-                      />
+                      {normalStreamBackend === "gpu" ? (
+                        <>
+                          <NormalVideoPlayer
+                            sourceUri={camera.source_id}
+                            title={camera.name}
+                            isSpotlight={gridLayout === 1}
+                          />
+                          <button
+                            type="button"
+                            className="gpu-slot-remove"
+                            onClick={(event) => {
+                              event.preventDefault();
+                              event.stopPropagation();
+                              clearSlot(index);
+                            }}
+                            aria-label={`حذف ${camera.name} از دیوار ویدیویی`}
+                            title="حذف از اسلات"
+                          >
+                            ×
+                          </button>
+                        </>
+                      ) : (
+                        <VideoPlayer
+                          streamMode="simple"
+                          routeBase="/simple-video-wall"
+                          cameraId={camera.source_id}
+                          title={camera.name}
+                          isSpotlight={gridLayout === 1}
+                          onRemove={() => clearSlot(index)}
+                        />
+                      )}
                     </div>
                   ) : (
                     <div style={{ color: theme === "dark" ? "#475569" : "#94a3b8", textAlign: "center", fontSize: "0.85rem", pointerEvents: "none" }}>
                       <div style={{ fontSize: "2rem", marginBottom: "8px", opacity: 0.5 }}>📥</div>
-                      <p>دوربین را اینجا رها کنید</p>
+                      <p>منبع ویدیویی را اینجا رها کنید</p>
                       <p style={{ fontSize: "var(--app-font-size-xs)", marginTop: "4px", opacity: 0.7 }}>اسلات #{index + 1}</p>
                     </div>
                   )}
@@ -793,11 +861,43 @@ export function NormalVideoWallView() {
 
       <style jsx global>{`
         .square-video-content,
-        .square-video-content > * {
+        .square-video-content > :first-child {
           width: 100% !important;
           height: 100% !important;
           min-width: 0 !important;
           min-height: 0 !important;
+        }
+
+
+        .gpu-slot-remove {
+          position: absolute !important;
+          top: 5px !important;
+          right: 5px !important;
+          z-index: 20 !important;
+          display: grid !important;
+          place-items: center !important;
+          width: 22px !important;
+          height: 22px !important;
+          min-width: 22px !important;
+          min-height: 22px !important;
+          padding: 0 !important;
+          border: 1px solid rgba(255, 255, 255, 0.14) !important;
+          border-radius: 6px !important;
+          background: rgba(2, 6, 23, 0.54) !important;
+          color: rgba(255, 255, 255, 0.88) !important;
+          font: 700 15px/1 Arial, sans-serif !important;
+          cursor: pointer !important;
+          opacity: 0.68;
+          backdrop-filter: blur(5px);
+          transition: opacity 140ms ease, background 140ms ease, transform 140ms ease;
+        }
+
+        .gpu-slot-remove:hover,
+        .gpu-slot-remove:focus-visible {
+          opacity: 1;
+          background: rgba(220, 38, 38, 0.88) !important;
+          transform: scale(1.04);
+          outline: none;
         }
 
         .square-video-content video,

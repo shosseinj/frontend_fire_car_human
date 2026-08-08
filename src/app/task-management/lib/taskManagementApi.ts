@@ -33,6 +33,7 @@ export type ProcessingSourceMediaPatch = {
   sourceType: "rtsp" | "static_video";
   loop?: boolean;
   cameraApiId?: string;
+  staticVideoApiId?: string;
   metadata?: Record<string, unknown>;
 };
 
@@ -163,10 +164,11 @@ const parseEffectiveSettings = (
   const overrides = isRecord(metadata._settings_overrides)
     ? metadata._settings_overrides
     : {};
-  Object.assign(settings, overrides);
-
+  // Source-owned thresholds come from the top-level /sources response.
+  // Only the two presentation-classification thresholds remain legacy
+  // metadata overrides in this backend.
   if (typeof overrides.face_rec_score === "number") {
-    settings.face_recognition_threshold = overrides.face_rec_score;
+    settings.face_rec_score = overrides.face_rec_score;
   }
   if (typeof overrides.confirmation_threshold === "number") {
     settings.confirmation_threshold = overrides.confirmation_threshold;
@@ -218,6 +220,10 @@ const parseSource = (
     displaySourceUri,
     frameWidth: asNumber(value.frame_width),
     frameHeight: asNumber(value.frame_height),
+    roomId: asNumber(value.room_id) ?? null,
+    fps: asNumber(value.fps) ?? null,
+    loop: typeof value.loop === "boolean" ? value.loop : true,
+    countsForAttendance: typeof value.counts_for_attendance === "boolean" ? value.counts_for_attendance : true,
     metadata,
     effectiveSettings: parseEffectiveSettings(value, metadata),
     createdAt: asString(value.created_at_utc),
@@ -377,6 +383,7 @@ export const buildTaskSourceCandidates = (
       frameHeight: source?.frameHeight ?? 640,
       sourceType: "static_video",
       loop: video.loop,
+      staticVideoApiId: String(video.id),
       metadata: {
         ...(source?.metadata ?? {}),
         static_video_source_uri: video.source_uri,
@@ -476,7 +483,7 @@ const buildTaskConfigPayload = (
     task_title: title?.trim() || mediaPatch?.name || "",
     _settings_overrides: {
       ...currentOverrides,
-      face_rec_score: thresholds.face_recognition_threshold,
+      face_rec_score: thresholds.face_rec_score,
       confirmation_threshold: thresholds.confirmation_threshold,
     },
   };
@@ -560,10 +567,10 @@ export const createProcessingSourceTaskConfig = async (
     sourceType: candidate.sourceType,
     loop: candidate.loop,
     cameraApiId: candidate.cameraApiId,
+    staticVideoApiId: candidate.staticVideoApiId,
     metadata: candidate.metadata,
   };
-  const body = {
-    source_uri: candidate.sourceUri,
+  const body: Record<string, unknown> = {
     name: candidate.name,
     frame_width: candidate.frameWidth,
     frame_height: candidate.frameHeight,
@@ -579,6 +586,12 @@ export const createProcessingSourceTaskConfig = async (
       mediaPatch,
     ),
   };
+  if (candidate.type === "static-video" && candidate.staticVideoApiId) {
+    body.static_video_id = Number(candidate.staticVideoApiId);
+    delete body.source_uri;
+  } else {
+    body.source_uri = candidate.sourceUri;
+  }
 
   const response = await authFetch(URLs.fastapi.sources, {
     method: "POST",
@@ -598,6 +611,7 @@ export const createProcessingSourceTaskConfig = async (
     displaySourceUri: candidate.displaySourceUri,
     frameWidth: candidate.frameWidth,
     frameHeight: candidate.frameHeight,
+    loop: candidate.loop,
     metadata: candidate.metadata,
     effectiveSettings: {},
   };

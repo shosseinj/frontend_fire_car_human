@@ -67,6 +67,7 @@ const processingFields = [
   "draw_skeleton",
   "draw_zones",
   "face_recognition_threshold",
+  "face_rec_score",
   "face_det_score",
   "human_det_score",
   "confirmation_threshold",
@@ -153,6 +154,7 @@ export default function CameraSettingsModal({
   const [drawSkeleton, setDrawSkeleton] = useState(false);
   const [drawZones, setDrawZones] = useState(true);
   const [faceDetScore, setFaceDetScore] = useState(0.4);
+  const [faceRecognitionThreshold, setFaceRecognitionThreshold] = useState(0.45);
   const [faceRecScore, setFaceRecScore] = useState(0.4);
   const [humanDetScore, setHumanDetScore] = useState(0.4);
   const [confirmationThreshold, setConfirmationThreshold] = useState(0.6);
@@ -171,7 +173,8 @@ export default function CameraSettingsModal({
       setDrawSkeleton(initialSettings.draw_skeleton ?? false);
       setDrawZones(initialSettings.draw_zones ?? true);
       setFaceDetScore(clampScore(initialSettings.face_det_score ?? initialSettings.detection_threshold ?? 0.4));
-      setFaceRecScore(clampScore(initialSettings.face_recognition_threshold ?? initialSettings.face_rec_score ?? initialSettings.confidence_threshold ?? 0.4));
+      setFaceRecognitionThreshold(clampScore(initialSettings.face_recognition_threshold ?? initialSettings.confidence_threshold ?? 0.45));
+      setFaceRecScore(clampScore(initialSettings.face_rec_score ?? 0.4));
       setHumanDetScore(clampScore(initialSettings.human_det_score ?? 0.4));
       setConfirmationThreshold(clampScore(initialSettings.confirmation_threshold ?? 0.6));
     }, 0);
@@ -192,7 +195,8 @@ export default function CameraSettingsModal({
     formData.append("draw_skeleton", drawSkeleton.toString());
     formData.append("draw_zones", drawZones.toString());
     formData.append("face_det_score", faceDetScore.toString());
-    formData.append("face_recognition_threshold", faceRecScore.toString());
+    formData.append("face_recognition_threshold", faceRecognitionThreshold.toString());
+    formData.append("face_rec_score", faceRecScore.toString());
     formData.append("human_det_score", humanDetScore.toString());
     formData.append("confirmation_threshold", confirmationThreshold.toString());
   };
@@ -295,7 +299,8 @@ export default function CameraSettingsModal({
             <div className={styles.rangeGrid}>
               <RangeControl label="سطح حاشیه" description="margin_level؛ بازه ۱ تا ۵" value={marginLevel} min={1} max={5} step={0.1} suffix="سطح" disabled={controlsDisabled} onChange={(value) => setMarginLevel(clampMargin(value))} />
               <RangeControl label="تشخیص چهره" description="face_det_score؛ بازه ۰ تا ۱" value={faceDetScore} min={0} max={1} step={0.01} disabled={controlsDisabled} onChange={(value) => setFaceDetScore(clampScore(value))} />
-              <RangeControl label="آستانه پایین" description="face_recognition_threshold؛ کمتر از این مقدار ناشناس است" value={faceRecScore} min={0} max={1} step={0.01} disabled={controlsDisabled} onChange={(value) => setFaceRecScore(clampScore(value))} />
+              <RangeControl label="آستانه تطبیق مدل" description="face_recognition_threshold؛ آستانه داخلی موتور شناسایی و مستقل از طبقه‌بندی کارت‌ها" value={faceRecognitionThreshold} min={0} max={1} step={0.01} disabled={controlsDisabled} onChange={(value) => setFaceRecognitionThreshold(clampScore(value))} />
+              <RangeControl label="آستانه پایین طبقه‌بندی" description="face_rec_score؛ کمتر از این مقدار ناشناس است" value={faceRecScore} min={0} max={1} step={0.01} disabled={controlsDisabled} onChange={(value) => setFaceRecScore(clampScore(value))} />
               <RangeControl label="تشخیص انسان" description="human_det_score؛ بازه ۰ تا ۱" value={humanDetScore} min={0} max={1} step={0.01} disabled={controlsDisabled} onChange={(value) => setHumanDetScore(clampScore(value))} />
               <RangeControl label="آستانه بالا" description="confirmation_threshold؛ باید بزرگ‌تر یا مساوی آستانه پایین باشد" value={confirmationThreshold} min={0} max={1} step={0.01} disabled={controlsDisabled} onChange={(value) => setConfirmationThreshold(clampScore(value))} />
             </div>

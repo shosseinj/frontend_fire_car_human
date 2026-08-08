@@ -16,6 +16,14 @@ type PreviewSource = {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
+const readNullableNumber = (value: unknown): number | null =>
+  typeof value === "number" && Number.isFinite(value) ? value : null;
+
+const readNullablePositiveInteger = (value: unknown): number | null => {
+  const numeric = Number(value);
+  return Number.isInteger(numeric) && numeric > 0 ? numeric : null;
+};
+
 const extractList = (value: unknown): unknown[] => {
   if (Array.isArray(value)) return value;
   if (!isRecord(value)) return [];
@@ -117,6 +125,26 @@ const parseSourceVideoRecords = (
       frame_width: typeof item.frame_width === "number" ? item.frame_width : 640,
       frame_height: typeof item.frame_height === "number" ? item.frame_height : 640,
       source_type: sourceType as SourceVideoType,
+      static_video_id: readNullablePositiveInteger(item.static_video_id),
+      room_id: readNullablePositiveInteger(item.room_id),
+      fps: readNullableNumber(item.fps),
+      loop: typeof item.loop === "boolean" ? item.loop : true,
+      counts_for_attendance: typeof item.counts_for_attendance === "boolean" ? item.counts_for_attendance : true,
+      draw_human: typeof item.draw_human === "boolean" ? item.draw_human : true,
+      draw_zone: typeof item.draw_zone === "boolean" ? item.draw_zone : true,
+      draw_fire: typeof item.draw_fire === "boolean" ? item.draw_fire : true,
+      draw_smoke: typeof item.draw_smoke === "boolean" ? item.draw_smoke : true,
+      draw_vehicle: typeof item.draw_vehicle === "boolean" ? item.draw_vehicle : true,
+      draw_plate: typeof item.draw_plate === "boolean" ? item.draw_plate : true,
+      fire_confidence: readNullableNumber(item.fire_confidence),
+      smoke_confidence: readNullableNumber(item.smoke_confidence),
+      plate_confidence: readNullableNumber(item.plate_confidence),
+      plate_iou: readNullableNumber(item.plate_iou),
+      vehicle_confidence: readNullableNumber(item.vehicle_confidence),
+      vehicle_iou: readNullableNumber(item.vehicle_iou),
+      face_human_confidence: readNullableNumber(item.face_human_confidence),
+      face_detection_confidence: readNullableNumber(item.face_detection_confidence),
+      face_recognition_threshold: readNullableNumber(item.face_recognition_threshold),
       metadata: isRecord(item.metadata) ? { ...item.metadata } : {},
       display_source_uri: displaySourceUri,
       source_uri: realSourceUri,

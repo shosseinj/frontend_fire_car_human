@@ -12,7 +12,11 @@ export type TaskThresholds = {
   vehicle_iou: number;
   face_human_confidence: number;
   face_detection_confidence: number;
+  /** Face model match threshold used by the recognition processor. */
   face_recognition_threshold: number;
+  /** Lower presentation/classification boundary used by recent-detection cards. */
+  face_rec_score: number;
+  /** Upper presentation/classification boundary used by recent-detection cards. */
   confirmation_threshold: number;
 };
 
@@ -71,6 +75,10 @@ export type ProcessingSource = {
   displaySourceUri?: string;
   frameWidth?: number;
   frameHeight?: number;
+  roomId?: number | null;
+  fps?: number | null;
+  loop?: boolean;
+  countsForAttendance?: boolean;
   metadata: Record<string, unknown>;
   effectiveSettings: Record<string, unknown>;
   createdAt?: string;
@@ -90,6 +98,7 @@ export type TaskSourceCandidate = {
   sourceType: "rtsp" | "static_video";
   loop?: boolean;
   cameraApiId?: string;
+  staticVideoApiId?: string;
   metadata: Record<string, unknown>;
   /** Existing source row, if the media has already been registered. */
   source?: ProcessingSource;
@@ -125,6 +134,7 @@ export const DEFAULT_THRESHOLDS: TaskThresholds = {
   face_human_confidence: 0.4,
   face_detection_confidence: 0.5,
   face_recognition_threshold: 0.45,
+  face_rec_score: 0.4,
   confirmation_threshold: 0.6,
 };
 

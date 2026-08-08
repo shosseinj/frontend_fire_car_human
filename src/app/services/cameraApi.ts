@@ -18,22 +18,19 @@ export interface FetchCameraPageOptions extends FetchCameraRecordsOptions {
 }
 
 let cameraRecordsInflight: Promise<CameraResponse[]> | null = null;
-let cameraPreviewPayload: unknown | undefined;
 let cameraPreviewInflight: Promise<unknown> | null = null;
 
 async function fetchCameraPreviewPayload(): Promise<unknown> {
-  if (cameraPreviewPayload !== undefined) return cameraPreviewPayload;
   if (cameraPreviewInflight) return cameraPreviewInflight;
 
+  // preview-config is the authoritative unredacted runtime-source snapshot and
+  // changes whenever a camera/static-video source is added or edited. Deduplicate
+  // only concurrent requests; never cache it across refreshes.
   cameraPreviewInflight = authFetch(URLs.fastapi.sourcePreviewConfig, {
     cache: "no-store",
   })
     .then(async (response) => (response.ok ? response.json() : null))
     .catch(() => null)
-    .then((payload) => {
-      cameraPreviewPayload = payload;
-      return payload;
-    })
     .finally(() => {
       cameraPreviewInflight = null;
     });
@@ -48,12 +45,20 @@ export async function fetchCameraPage(
     cache: options.cache ?? "no-store",
     signal: options.signal,
   };
+  const search = options.search?.trim().toLocaleLowerCase("fa-IR") ?? "";
+  const requestedSkip = options.skip ?? 0;
+  const requestedLimit = options.limit ?? 100;
+  // /api/v1/cams supports skip/limit/section_id/source_type, but no search
+  // parameter. When AG Grid requests a quick-filter, fetch the bounded camera
+  // collection once and filter/slice it on the frontend instead of sending an
+  // ignored query parameter and pretending the backend filtered it.
+  const backendSkip = search ? 0 : requestedSkip;
+  const backendLimit = search ? 1000 : requestedLimit;
   const [cameraResponse, previewPayload] = await Promise.all([
     authFetch(
       buildUrl(URLs.fastapi.cameras, {
-        skip: options.skip ?? 0,
-        limit: options.limit ?? 100,
-        search: options.search || undefined,
+        skip: backendSkip,
+        limit: backendLimit,
       }),
       requestInit,
     ),
@@ -63,7 +68,21 @@ export async function fetchCameraPage(
     throw new Error(`Camera request failed with status ${cameraResponse.status}`);
   }
   const cameraPayload = (await cameraResponse.json()) as unknown;
-  const items = mergeCameraSourceState(parseCameraResponseList(cameraPayload), previewPayload);
+  const parsedItems = mergeCameraSourceState(parseCameraResponseList(cameraPayload), previewPayload);
+  const filteredItems = search
+    ? parsedItems.filter((camera) =>
+        [
+          camera.camera_name,
+          camera.url,
+          camera.source_type,
+          String(camera.camera_number),
+          String(camera.section_id),
+        ].some((value) => value.toLocaleLowerCase("fa-IR").includes(search)),
+      )
+    : parsedItems;
+  const items = search
+    ? filteredItems.slice(requestedSkip, requestedSkip + requestedLimit)
+    : filteredItems;
   const record = cameraPayload && typeof cameraPayload === "object" ? cameraPayload as Record<string, unknown> : null;
   const rawHeaderTotal = cameraResponse.headers.get("x-total-count");
   const headerTotalValue = rawHeaderTotal === null ? Number.NaN : Number(rawHeaderTotal);
@@ -73,6 +92,13 @@ export async function fetchCameraPage(
     : Number.isFinite(bodyTotalValue)
       ? bodyTotalValue
       : null;
+  if (search) {
+    return {
+      items,
+      total: filteredItems.length,
+      totalKnown: true,
+    };
+  }
   return {
     items,
     total: suppliedTotal === null ? items.length : Math.max(0, Math.trunc(suppliedTotal)),

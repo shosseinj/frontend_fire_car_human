@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { useRouter } from "next/navigation";
 import PersonPanel from "./components/panels/PersonPanel";
 import NormalVideoPlayer from "./components/video/NormalVideoPlayer";
+import VideoPlayer from "./components/video/VideoPlayer";
 import { useDetections, type DetectionPerson } from "./components/hooks/useDetections";
 import {
   beginDetectionStoreMutation,
@@ -25,6 +26,7 @@ import {
 } from "./utils/logReclassification";
 import { matchLogPersonToPersonnel } from "./utils/logPersonSelection";
 import { fetchBroadcastGpuSources } from "./services/liveBranchApi";
+import { fetchSourceVideoRecords } from "./services/sourceVideoApi";
 import styles from "./Dashboard.module.css";
 import modalStyles from "./components/modals/AppModal.module.css";
 
@@ -46,6 +48,7 @@ interface PersonnelOptionSource {
 
 type ManualTarget = Exclude<LogCategory, "middle">;
 type DragState = { person: DetectionPerson; category: LogCategory } | null;
+type NormalStreamBackend = "gpu" | "cpu";
 
 const MAX_CAMERAS_LIMIT = 16;
 const STORAGE_KEY = "user_selected_cameras";
@@ -69,6 +72,7 @@ export function LiveDashboardView() {
   const [pendingKnownLog, setPendingKnownLog] = useState<DetectionPerson | null>(null);
   const [dragState, setDragState] = useState<DragState>(null);
   const [moveBusyId, setMoveBusyId] = useState<number | null>(null);
+  const [normalStreamBackend, setNormalStreamBackend] = useState<NormalStreamBackend>("gpu");
 
   const loadSavedSelections = useCallback((availableCameras: SelectorCamera[]) => {
     try {
@@ -103,26 +107,72 @@ export function LiveDashboardView() {
     try {
       setIsLoadingCameras(true);
       setCameraError(null);
-      const result = await fetchBroadcastGpuSources();
-      if (!result.enabled) {
-        setCameraError("قابلیت پخش ویدیوی عادی در سرور فعال نیست");
-        setCameras([]);
-        setIsLoadingStorage(false);
-        return;
-      }
 
-      if (result.sources.length > 0) {
-        const selectorCameras = result.sources.map((source) => ({
+      // Source discovery must not depend on the GPU branch. If the GPU path is
+      // unavailable, users still need the same registry list for CPU fallback.
+      const [sourceResult, gpuResult] = await Promise.allSettled([
+        fetchSourceVideoRecords({ cache: "no-store" }),
+        fetchBroadcastGpuSources(),
+      ]);
+
+      const gpuSources = gpuResult.status === "fulfilled" ? gpuResult.value.sources : [];
+      const gpuStatusByUri = new Map(
+        gpuSources.map((source) => [source.source_uri, source] as const),
+      );
+
+      const sourceRecords = sourceResult.status === "fulfilled" ? sourceResult.value : [];
+      const selectorByRuntimeId = new Map<string, SelectorCamera>();
+
+      sourceRecords.forEach((source) => {
+        const gpuStatus = gpuStatusByUri.get(source.source_uri);
+        selectorByRuntimeId.set(source.source_id, {
           id: source.source_id,
+          wsId: source.source_id,
+          name: source.name,
+          enabled: source.enabled,
+          active: gpuStatus?.active ?? false,
+          location: `${source.source_type === "static_video" ? "ویدیوی ثابت" : "دوربین"} · ${source.frame_width || "--"}×${source.frame_height || "--"}${source.enabled ? "" : " · غیرفعال"}${gpuStatus?.active ? " · GPU آماده" : ""}`,
+        });
+      });
+
+      // Merge any GPU-registry-only rows as well. This keeps the selector as
+      // complete as possible if preview-config temporarily omits one source.
+      gpuSources.forEach((source) => {
+        if (selectorByRuntimeId.has(source.source_uri)) return;
+        selectorByRuntimeId.set(source.source_uri, {
+          id: source.source_uri,
           wsId: source.source_uri,
           name: source.name,
           enabled: source.enabled,
           active: source.active,
-          location: `${source.source_type === "static_video" ? "ویدیوی ثابت" : "دوربین"} · ویدیوی عادی بدون پردازش · ${source.frame_width || "--"}×${source.frame_height || "--"}${source.enabled && source.active ? "" : " · در حال آماده‌سازی"}`,
-        }));
+          location: `${source.source_type === "static_video" ? "ویدیوی ثابت" : "دوربین"} · ${source.frame_width || "--"}×${source.frame_height || "--"}${source.enabled ? "" : " · غیرفعال"}${source.enabled && source.active ? " · GPU آماده" : ""}`,
+        });
+      });
+
+      const selectorCameras = [...selectorByRuntimeId.values()];
+      selectorCameras.sort((left, right) => {
+        const rank = (camera: SelectorCamera) => camera.enabled && camera.active ? 2 : camera.enabled ? 1 : 0;
+        const rankDelta = rank(right) - rank(left);
+        if (rankDelta !== 0) return rankDelta;
+        return left.name.localeCompare(right.name, "fa");
+      });
+
+      if (selectorCameras.length > 0) {
         setCameras(selectorCameras);
         loadSavedSelections(selectorCameras);
+        if (sourceResult.status === "rejected") {
+          console.warn("Source preview list unavailable; using GPU registry fallback", sourceResult.reason);
+        }
       } else {
+        const sourceError = sourceResult.status === "rejected" ? sourceResult.reason : null;
+        const gpuError = gpuResult.status === "rejected" ? gpuResult.reason : null;
+        if (sourceError || gpuError) {
+          throw sourceError instanceof Error
+            ? sourceError
+            : gpuError instanceof Error
+              ? gpuError
+              : new Error("منابع ویدیویی دریافت نشد");
+        }
         setCameraError("هیچ منبع ویدیویی ثبت‌شده‌ای یافت نشد");
         setCameras([]);
         setIsLoadingStorage(false);
@@ -395,18 +445,42 @@ export function LiveDashboardView() {
 
         <section className={styles.centerColumn}>
           <div className={styles.selectorBar}>
-            <CameraSelector
-              availableCameras={cameras.map((camera) => ({
-                id: camera.id,
-                name: camera.name,
-                location: camera.location,
-              }))}
-              selectedCameraIds={selectedCameraIds}
-              onSelectionChange={handleCameraSelectionChange}
-              isOpen={isSelectorOpen}
-              onOpenChange={setIsSelectorOpen}
-              maxSelection={MAX_CAMERAS_LIMIT}
-            />
+            <div className={styles.selectorToolbar}>
+              <div className={styles.selectorControl}>
+                <CameraSelector
+                  availableCameras={cameras.map((camera) => ({
+                    id: camera.id,
+                    name: camera.name,
+                    location: camera.location,
+                  }))}
+                  selectedCameraIds={selectedCameraIds}
+                  onSelectionChange={handleCameraSelectionChange}
+                  isOpen={isSelectorOpen}
+                  onOpenChange={setIsSelectorOpen}
+                  maxSelection={MAX_CAMERAS_LIMIT}
+                />
+              </div>
+              <div className={styles.streamBackendSwitch} role="group" aria-label="روش پخش ویدیوی عادی">
+                <button
+                  type="button"
+                  className={`${styles.streamBackendButton} ${normalStreamBackend === "gpu" ? styles.streamBackendButtonActive : ""}`}
+                  onClick={() => setNormalStreamBackend("gpu")}
+                  title="پخش بدون پردازش با GPU / Live Branch"
+                >
+                  GPU
+                  <span>پیش‌فرض</span>
+                </button>
+                <button
+                  type="button"
+                  className={`${styles.streamBackendButton} ${normalStreamBackend === "cpu" ? styles.streamBackendButtonActive : ""}`}
+                  onClick={() => setNormalStreamBackend("cpu")}
+                  title="پخش بدون پردازش با CPU / Video Wall WebSocket"
+                >
+                  CPU
+                  <span>جایگزین</span>
+                </button>
+              </div>
+            </div>
           </div>
 
           <div className={styles.videoStage}>
@@ -441,19 +515,31 @@ export function LiveDashboardView() {
                   <div className={`${styles.cameraRail} ${styles.leftCameraRail}`} aria-label="پیش‌نمایش منابع سمت چپ">
                     {leftPreviewCameras.map((camera) => (
                       <div className={styles.cameraTile} key={camera.id}>
-                        <NormalVideoPlayer sourceUri={camera.wsId} title={camera.name} compact onClick={() => setSpotlightCameraId(camera.id)} />
+                        {normalStreamBackend === "gpu" ? (
+                          <NormalVideoPlayer sourceUri={camera.wsId} title={camera.name} compact onClick={() => setSpotlightCameraId(camera.id)} />
+                        ) : (
+                          <VideoPlayer streamMode="simple" cameraId={camera.wsId} title={camera.name} compact onClick={() => setSpotlightCameraId(camera.id)} routeBase="/" />
+                        )}
                       </div>
                     ))}
                   </div>
                 )}
                 <div className={styles.spotlight}>
-                  <NormalVideoPlayer sourceUri={spotlightCamera.wsId} title={`${spotlightCamera.name} - ${spotlightCamera.location}`} isSpotlight />
+                  {normalStreamBackend === "gpu" ? (
+                    <NormalVideoPlayer sourceUri={spotlightCamera.wsId} title={`${spotlightCamera.name} - ${spotlightCamera.location}`} isSpotlight />
+                  ) : (
+                    <VideoPlayer streamMode="simple" cameraId={spotlightCamera.wsId} title={`${spotlightCamera.name} - ${spotlightCamera.location}`} isSpotlight routeBase="/" />
+                  )}
                 </div>
                 {hasRightPreviewCameras && (
                   <div className={`${styles.cameraRail} ${styles.rightCameraRail}`} aria-label="پیش‌نمایش منابع سمت راست">
                     {rightPreviewCameras.map((camera) => (
                       <div className={styles.cameraTile} key={camera.id}>
-                        <NormalVideoPlayer sourceUri={camera.wsId} title={camera.name} compact onClick={() => setSpotlightCameraId(camera.id)} />
+                        {normalStreamBackend === "gpu" ? (
+                          <NormalVideoPlayer sourceUri={camera.wsId} title={camera.name} compact onClick={() => setSpotlightCameraId(camera.id)} />
+                        ) : (
+                          <VideoPlayer streamMode="simple" cameraId={camera.wsId} title={camera.name} compact onClick={() => setSpotlightCameraId(camera.id)} routeBase="/" />
+                        )}
                       </div>
                     ))}
                   </div>
@@ -461,12 +547,17 @@ export function LiveDashboardView() {
               </div>
             ) : spotlightCamera ? (
               <div className={styles.singleCameraStage}>
-                <NormalVideoPlayer sourceUri={spotlightCamera.wsId} title={`${spotlightCamera.name} - ${spotlightCamera.location}`} isSpotlight />
+                {normalStreamBackend === "gpu" ? (
+                    <NormalVideoPlayer sourceUri={spotlightCamera.wsId} title={`${spotlightCamera.name} - ${spotlightCamera.location}`} isSpotlight />
+                  ) : (
+                    <VideoPlayer streamMode="simple" cameraId={spotlightCamera.wsId} title={`${spotlightCamera.name} - ${spotlightCamera.location}`} isSpotlight routeBase="/" />
+                  )}
               </div>
             ) : null}
 
             <div className={styles.statusBar}>
               <span className={styles.statusItem}>📹 {selectedCameraCount} منبع</span>
+              <span className={styles.statusItem}>{normalStreamBackend === "gpu" ? "⚡ GPU · بدون AI" : "🖥️ CPU · بدون AI"}</span>
               <span className={styles.statusItem}>✓ {leftLogs.length} شناخته‌شده</span>
               <span className={styles.statusItem}>؟ {middleLogs.length} نامطمئن</span>
               <span className={styles.statusItem}>× {rightLogs.length} ناشناس</span>

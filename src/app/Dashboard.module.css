@@ -62,6 +62,69 @@
   width: 100%;
 }
 
+.selectorToolbar {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  width: 100%;
+}
+
+.selectorControl {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.streamBackendSwitch {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--card-border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--card-bg) 92%, transparent);
+  box-shadow: 0 8px 20px rgba(2, 6, 23, 0.08);
+}
+
+.streamBackendButton {
+  display: inline-flex;
+  min-width: 76px;
+  min-height: 38px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 4px 10px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 900;
+  line-height: 1.1;
+  transition: 160ms ease;
+}
+
+.streamBackendButton span {
+  font-size: 0.63rem;
+  font-weight: 700;
+  opacity: 0.78;
+}
+
+.streamBackendButton:hover {
+  color: var(--text-primary);
+  background: rgba(var(--accent-rgb), 0.08);
+}
+
+.streamBackendButtonActive {
+  border-color: rgba(var(--accent-rgb), 0.35);
+  background: var(--accent-gradient);
+  color: #fff;
+  box-shadow: 0 5px 14px rgba(var(--accent-rgb), 0.25);
+}
+
 .videoStage {
   position: relative;
   height: 100%;
@@ -485,6 +548,18 @@
 }
 
 @media (max-width: 680px) {
+  .selectorToolbar {
+    flex-direction: column;
+  }
+
+  .streamBackendSwitch {
+    align-self: stretch;
+  }
+
+  .streamBackendButton {
+    flex: 1 1 50%;
+  }
+
   .dashboard {
     grid-template-rows: auto 390px 390px;
     gap: 10px;

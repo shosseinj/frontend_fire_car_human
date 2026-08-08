@@ -676,22 +676,6 @@ function PersonDetailsContent() {
   const reportColumns = useMemo<AGGridColumn<PersonReportRow>[]>(
     () => [
       {
-        field: "display_person",
-        headerName: "کد ملی",
-        minWidth: 140,
-        flex: 1,
-        filter: true,
-        sortable: true,
-      },
-      {
-        field: "display_name",
-        headerName: "نام و نام خانوادگی",
-        minWidth: 180,
-        flex: 1.2,
-        filter: true,
-        sortable: true,
-      },
-      {
         field: "building_name",
         headerName: "ساختمان",
         minWidth: 140,

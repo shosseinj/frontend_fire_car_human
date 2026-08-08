@@ -71,6 +71,7 @@ const parseTask = (value: unknown): TaskItem | null => {
       face_human_confidence: readThreshold(thresholds, "face_human_confidence", "face"),
       face_detection_confidence: readThreshold(thresholds, "face_detection_confidence", "face"),
       face_recognition_threshold: readThreshold(thresholds, "face_recognition_threshold", "face"),
+      face_rec_score: readThreshold(thresholds, "face_rec_score", "face"),
       confirmation_threshold: readThreshold(thresholds, "confirmation_threshold"),
     },
     drawOptions: readDrawOptions(value.drawOptions),

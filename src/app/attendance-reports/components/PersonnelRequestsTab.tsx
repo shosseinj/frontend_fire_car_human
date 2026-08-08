@@ -6,11 +6,10 @@ import dynamic from "next/dynamic";
 import AGGridTable from "../../components/ui/ag-grid-table";
 import { TableActionButton } from "../../components/ui/TableActionButton";
 import type { AGGridColumn } from "../../components/ui/ag-grid-table/types";
-import type { AGGridServerSideFetch } from "../../components/ui/ag-grid-table/serverSideData";
 import { URLs, buildUrl } from "../../config/urls";
 import { authFetch } from "../../providers/AuthProvider";
 import { toastError } from "../../utils/alerts";
-import { normalizeApiPage } from "../../utils/apiResponse";
+import { normalizeApiList } from "../../utils/apiResponse";
 import { Card, ActionBtn, DeleteModal } from "./UI";
 import { ThemeCtx, token, topBarStyle } from "../utils/shared";
 import { useAlerts } from "../hooks";
@@ -303,10 +302,6 @@ export default function PersonnelRequestsTab({
   const requestsById = useMemo(() => new Map(requests.map((request) => [request.id, request] as const)), [requests]);
   const [durationFilter, setDurationFilter] =
     useState<RequestDurationType>("daily");
-  const [dailyRequestsCount, setDailyRequestsCount] = useState(0);
-  const [hourlyRequestsCount, setHourlyRequestsCount] = useState(0);
-  const [allRequestsCount, setAllRequestsCount] = useState(0);
-  const [serverSideRefreshKey, setServerSideRefreshKey] = useState(0);
   const [loading, setLoading] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [reviewRequest, setReviewRequest] =
@@ -328,18 +323,24 @@ export default function PersonnelRequestsTab({
 
   const BASE_URL = URLs.fastapi.api;
 
-  const fetchRequests = useCallback<AGGridServerSideFetch<PersonnelRequestRow>>(
-    async (request) => {
-      try {
-        setLoading(true);
+  const fetchRequests = useCallback(async () => {
+    setLoading(true);
+
+    try {
+      const pageSize = 1000;
+      const collected: PersonnelRequest[] = [];
+      let skip = 0;
+
+      // The current backend exposes a plain paginated list and does not support
+      // duration_type/search filters or count headers. Load every page once and
+      // keep the tab filtering/counting authoritative on the client.
+      for (let pageIndex = 0; pageIndex < 100; pageIndex += 1) {
         const response = await authFetch(
           buildUrl(`${BASE_URL}/personnel-requests/`, {
-            duration_type: durationFilter,
-            search: request.quickFilter || undefined,
-            skip: request.skip,
-            limit: request.limit,
+            skip,
+            limit: pageSize,
           }),
-          { cache: "no-store", signal: request.signal },
+          { cache: "no-store" },
         );
 
         if (!response.ok) {
@@ -352,32 +353,33 @@ export default function PersonnelRequestsTab({
         }
 
         const payload: unknown = await response.json();
-        const page = normalizeApiPage<PersonnelRequest>(response, payload);
-        const rows = normalizeRequestRows(page.items);
-        setRequests(rows);
-        setDailyRequestsCount(Number(response.headers.get("X-Daily-Count")) || 0);
-        setHourlyRequestsCount(Number(response.headers.get("X-Hourly-Count")) || 0);
-        setAllRequestsCount(Number(response.headers.get("X-All-Count")) || page.total);
-        return { rows, totalRows: page.total, meta: { totalRowsExact: page.totalKnown } };
-      } catch (error: unknown) {
-        if (error instanceof DOMException && error.name === "AbortError") throw error;
-        console.error("Error fetching personnel requests:", error);
-        const message =
-          error instanceof Error
-            ? error.message
-            : "خطا در دریافت لیست درخواست‌ها";
-        toastError(message, "خطا");
-        throw error;
-      } finally {
-        if (!request.signal?.aborted) setLoading(false);
+        const pageRows = normalizeApiList<PersonnelRequest>(payload);
+        collected.push(...pageRows);
+
+        if (pageRows.length < pageSize) break;
+        skip += pageRows.length;
       }
-    },
-    [BASE_URL, durationFilter],
-  );
+
+      setRequests(normalizeRequestRows(collected));
+    } catch (error: unknown) {
+      console.error("Error fetching personnel requests:", error);
+      const message =
+        error instanceof Error
+          ? error.message
+          : "خطا در دریافت لیست درخواست‌ها";
+      toastError(message, "خطا");
+    } finally {
+      setLoading(false);
+    }
+  }, [BASE_URL]);
 
   const refreshRequests = useCallback(async () => {
-    setServerSideRefreshKey((current) => current + 1);
-  }, []);
+    await fetchRequests();
+  }, [fetchRequests]);
+
+  useEffect(() => {
+    void fetchRequests();
+  }, [fetchRequests]);
 
   useEffect(() => {
     if (!isModalOpen) return;
@@ -477,6 +479,20 @@ export default function PersonnelRequestsTab({
               `خطا در ثبت درخواست (${response.status})`,
             ),
           );
+        }
+
+        const createdPayload: unknown = await response.json().catch(() => null);
+        const createdRequest =
+          createdPayload && typeof createdPayload === "object"
+            ? normalizeRequestRows([createdPayload as PersonnelRequest])[0]
+            : null;
+
+        if (createdRequest) {
+          setRequests((current) => [
+            createdRequest,
+            ...current.filter((item) => item.id !== createdRequest.id),
+          ]);
+          setDurationFilter(createdRequest.duration_type);
         }
 
         showSuccess("درخواست با موفقیت ثبت شد");
@@ -651,7 +667,19 @@ export default function PersonnelRequestsTab({
     setExpandedImage(null);
   }, []);
 
-  const filteredRequests = requests;
+  const dailyRequestsCount = useMemo(
+    () => requests.filter((request) => request.duration_type === "daily").length,
+    [requests],
+  );
+  const hourlyRequestsCount = useMemo(
+    () => requests.filter((request) => request.duration_type === "hourly").length,
+    [requests],
+  );
+  const allRequestsCount = requests.length;
+  const filteredRequests = useMemo(
+    () => requests.filter((request) => request.duration_type === durationFilter),
+    [durationFilter, requests],
+  );
 
   const openDeleteConfirm = useCallback((request: PersonnelRequestRow) => {
     setDeleteConfirm({
@@ -1049,20 +1077,6 @@ export default function PersonnelRequestsTab({
         <AGGridTable<PersonnelRequestRow>
           data={filteredRequests}
           columns={columns}
-          rowModelType="serverSide"
-          serverSideFetch={fetchRequests}
-          serverSideOptions={{
-            pageSize: 20,
-            minPageSize: 1,
-            maxPageSize: 100,
-            abortPreviousRequests: true,
-          }}
-          serverSideRefreshKey={serverSideRefreshKey}
-          estimatedRowCount={
-            durationFilter === "daily" ? dailyRequestsCount : hourlyRequestsCount
-          }
-          cacheBlockSize={20}
-          maxBlocksInCache={2}
           getRowId={(row) => row.id}
           title=""
           loading={loading}

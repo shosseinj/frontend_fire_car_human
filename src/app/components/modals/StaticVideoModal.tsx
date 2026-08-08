@@ -55,7 +55,8 @@ const THRESHOLDS: Record<ProcessingType, Array<{ key: TaskThresholdKey; label: s
   face: [
     { key: "face_human_confidence", label: "اطمینان انسان" },
     { key: "face_detection_confidence", label: "اطمینان چهره" },
-    { key: "face_recognition_threshold", label: "آستانه پایین" },
+    { key: "face_recognition_threshold", label: "آستانه تطبیق مدل" },
+    { key: "face_rec_score", label: "آستانه پایین" },
     { key: "confirmation_threshold", label: "آستانه بالا" },
   ],
   plate: [
@@ -179,7 +180,7 @@ export default function StaticVideoModal({
     }
     if (
       sourceOptions.processes.includes("face")
-      && sourceOptions.thresholds.confirmation_threshold < sourceOptions.thresholds.face_recognition_threshold
+      && sourceOptions.thresholds.confirmation_threshold < sourceOptions.thresholds.face_rec_score
     ) {
       setActiveTab("ai");
       toastError("آستانه بالا باید بزرگ‌تر یا مساوی آستانه پایین باشد", "خطای آستانه‌ها");

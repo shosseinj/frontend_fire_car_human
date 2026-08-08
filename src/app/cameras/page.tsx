@@ -312,6 +312,7 @@ export default function CamerasPage() {
       frameHeight,
       sourceType: "static_video" as const,
       loop: videoRecord.loop,
+      staticVideoApiId: String(videoRecord.id),
       metadata: {
         ...(existing?.metadata ?? {}),
         static_video_id: videoRecord.id,
@@ -344,6 +345,7 @@ export default function CamerasPage() {
       frameHeight,
       sourceType: "static_video",
       loop: videoRecord.loop,
+      staticVideoApiId: String(videoRecord.id),
       metadata: mediaPatch.metadata,
       locked: false,
     };

@@ -8,13 +8,11 @@ import {
 } from "../../utils/logConfidence";
 
 type EffectiveSettingsResponse = {
-  face_recognition_threshold?: number;
+  /** Global lower presentation/classification boundary, if a future backend exposes it. */
+  face_rec_score?: number;
   effective_settings?: {
-    face_recognition_threshold?: number;
+    face_rec_score?: number;
     confirmation_threshold?: number;
-  };
-  operational?: {
-    face_recognition_threshold?: number;
   };
   display?: {
     confirmation_threshold?: number;
@@ -22,7 +20,6 @@ type EffectiveSettingsResponse = {
   metadata?: {
     _settings_overrides?: {
       face_rec_score?: number;
-      face_recognition_threshold?: number;
       confirmation_threshold?: number;
     };
   };
@@ -38,7 +35,11 @@ const readResponse = async (url: string): Promise<EffectiveSettingsResponse> => 
 
 async function requestThresholds(sourceUri: string | null) {
   const general = await readResponse(URLs.fastapi.generalSettings);
-  const generalLow = general.operational?.face_recognition_threshold;
+  // face_recognition_threshold is a processor/model threshold in the new backend.
+  // It must never be used as the lower known/unsure/unknown classification boundary.
+  // The current /settings/general response does not publish face_rec_score, so the
+  // shared backend default (0.4) remains the safe fallback until that API exposes it.
+  const generalLow = general.face_rec_score ?? DEFAULT_CONFIDENCE_THRESHOLDS.lowLevel;
   const generalHigh = general.display?.confirmation_threshold;
 
   if (!sourceUri) {
@@ -51,9 +52,7 @@ async function requestThresholds(sourceUri: string | null) {
   const source = await readResponse(URLs.fastapi.cameraEffectiveSettings(sourceUri));
   const overrides = source.metadata?._settings_overrides;
   const low =
-    source.effective_settings?.face_recognition_threshold
-    ?? source.face_recognition_threshold
-    ?? overrides?.face_recognition_threshold
+    source.effective_settings?.face_rec_score
     ?? overrides?.face_rec_score
     ?? generalLow;
   const high =
