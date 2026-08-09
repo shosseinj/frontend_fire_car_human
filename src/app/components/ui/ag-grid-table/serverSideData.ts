@@ -92,7 +92,15 @@ export interface AGGridServerSideOptions {
    * - backend: forward the untouched AG Grid request to the host fetcher.
    */
   gridOperationsMode?: 'complete' | 'loaded' | 'backend';
-  /** Keep current quick-filter value in backend requests. */
+  /**
+   * Controls how quick search is resolved in server-side row-model mode.
+   * - loaded: search only rows already cached by the grid; never fetch because of quick search.
+   * - complete: build the complete local cache first, then search locally.
+   * - backend: forward quick search to the host fetcher.
+   * Defaults to loaded so typing in quick search never creates backend traffic.
+   */
+  quickFilterMode?: 'loaded' | 'complete' | 'backend';
+  /** Keep current quick-filter value in datasource requests. */
   quickFilter?: string;
   /** Called before every request; useful for auth/session metadata. */
   getExtraRequestContext?: () => Record<string, unknown>;

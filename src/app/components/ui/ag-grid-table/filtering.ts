@@ -349,6 +349,23 @@ function buildRowQuickFilterText<T>(
   columns.forEach(({ column }) => {
     const rawValue = getColumnFilterValue(row, column);
     appendQuickFilterValues(rawValue, parts, new WeakSet<object>());
+
+    // Reuse a column's text normalizer for quick search too. This is important
+    // for values such as Iranian plates where the displayed form can contain
+    // Persian digits, spaces and separators while the canonical value does not.
+    const textFormatter = column.filterParams?.textFormatter;
+    if (typeof textFormatter === 'function') {
+      try {
+        appendQuickFilterValues(
+          textFormatter(String(rawValue ?? '')),
+          parts,
+          new WeakSet<object>(),
+        );
+      } catch {
+        // Keep the raw value searchable when a custom formatter rejects it.
+      }
+    }
+
     if (!column.valueFormatter) return;
     try {
       const formattedValue = column.valueFormatter({

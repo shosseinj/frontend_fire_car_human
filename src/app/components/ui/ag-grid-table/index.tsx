@@ -2237,23 +2237,33 @@ export default function AGGridTable<
 
       const operationsMode =
         serverSideOptionsRef.current?.gridOperationsMode ?? "complete";
-      // Quick search must cover the whole grid dataset even when a host table
-      // otherwise delegates column operations to the backend.
+      const quickFilterMode =
+        serverSideOptionsRef.current?.quickFilterMode ?? "loaded";
+
+      if (hasQuickFilter && quickFilterMode === "backend") {
+        return serverSideFetch(request);
+      }
       if (operationsMode === "backend" && !hasQuickFilter) {
         return serverSideFetch(request);
       }
 
-      const sourceRows =
-        hasQuickFilter
+      const loadedRows = () => {
+        const cachedRows = getCachedServerSideRows();
+        return cachedRows.length > 0
+          ? cachedRows
+          : Array.from(dataRef.current);
+      };
+
+      // Quick search is intentionally local by default. Typing must never turn
+      // into offset/limit/search traffic to the backend. Consumers that truly
+      // need a complete preloaded cache can opt into quickFilterMode="complete".
+      const sourceRows = hasQuickFilter
+        ? quickFilterMode === "complete"
           ? await ensureCompleteServerSideRows()
-          : operationsMode === "loaded"
-            ? (() => {
-                const cachedRows = getCachedServerSideRows();
-                return cachedRows.length > 0
-                  ? cachedRows
-                  : Array.from(dataRef.current);
-              })()
-            : await ensureCompleteServerSideRows();
+          : loadedRows()
+        : operationsMode === "loaded"
+          ? loadedRows()
+          : await ensureCompleteServerSideRows();
 
       const result = applyAGGridServerSideRequestLocally(
         sourceRows,
@@ -2467,7 +2477,19 @@ export default function AGGridTable<
   useEffect(() => {
     if (!gridApi || !isServerSideMode || !resolvedServerSideDatasource) return;
     gridApi.setGridOption("serverSideDatasource", resolvedServerSideDatasource);
-  }, [gridApi, isServerSideMode, resolvedServerSideDatasource]);
+    // A quick-search result set can be much shorter than the current server
+    // page. Always show its first page instead of leaving the user on an empty
+    // page index after filtering. This does not perform a backend fetch because
+    // non-empty quick search is served from the loaded local cache above.
+    if (debouncedQuickFilter.trim()) {
+      gridApi.paginationGoToFirstPage?.();
+    }
+  }, [
+    debouncedQuickFilter,
+    gridApi,
+    isServerSideMode,
+    resolvedServerSideDatasource,
+  ]);
 
   const largeDataReadinessResult = useMemo(
     () =>

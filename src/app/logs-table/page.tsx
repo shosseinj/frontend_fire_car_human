@@ -132,14 +132,24 @@ const fallbackLogTimeFormatter = new Intl.DateTimeFormat("fa-IR", {
 });
 
 const getLogDateParts = (log: DetectionLog): { date: string; time: string } => {
-  const jalali = cleanText(log.detection_time_jalali);
-  const jalaliMatch = jalali.match(
-    /^(\d{4}[/-]\d{1,2}[/-]\d{1,2})(?:[ T]+(\d{1,2}:\d{2}(?::\d{2})?))?/,
-  );
-  if (jalaliMatch) {
+  const jalaliPattern =
+    /^(1[2-5]\d{2})[/-](\d{1,2})[/-](\d{1,2})(?:[ T]+(\d{1,2}:\d{2}(?::\d{2})?))?/;
+
+  for (const candidate of [
+    log.detection_time_jalali,
+    log.detection_time_local,
+    log.detection_time,
+  ]) {
+    const rawCandidate = cleanText(candidate)
+      .replace(/[۰-۹]/g, (digit) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit)))
+      .replace(/[٠-٩]/g, (digit) => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)));
+    const jalaliMatch = rawCandidate.match(jalaliPattern);
+    if (!jalaliMatch) continue;
+
+    const [, year, month, day, time] = jalaliMatch;
     return {
-      date: jalaliMatch[1].replace(/-/g, "/"),
-      time: jalaliMatch[2] || "—",
+      date: `${year}/${month.padStart(2, "0")}/${day.padStart(2, "0")}`,
+      time: time || "—",
     };
   }
 
