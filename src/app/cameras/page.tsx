@@ -21,11 +21,7 @@ import { parseSectionResponse, type SectionResponse } from "../types/location";
 import { getCameraSectionId, parseCameraHealthCheckResponse, parseCameraResponse, type CameraCreateRequest, type CameraHealthCheckResponse, type CameraResponse, type CameraUpdateRequest } from "../types/camera";
 import { fetchCameraPage } from "../services/cameraApi";
 import { parseStaticVideoResponse, parseStaticVideoResponseList, staticVideoFilename, staticVideoMediaUrl, type StaticVideoResponse } from "../types/staticVideo";
-import {
-  createProcessingSourceTaskConfig,
-  fetchProcessingSources,
-  updateProcessingSourceTaskConfig,
-} from "../task-management/lib/taskManagementApi";
+import { createProcessingSourceTaskConfig, fetchProcessingSources, updateProcessingSourceTaskConfig } from "../task-management/lib/taskManagementApi";
 import type { ProcessingSource, TaskSourceCandidate } from "../task-management/types";
 import { DEFAULT_CAMERA_AUTOMATION_SCHEDULE, DEFAULT_CAMERA_SOURCE_OPTIONS, type CameraAutomationSchedule, type CameraSourceOptions } from "../types/cameraAdvanced";
 
@@ -43,25 +39,32 @@ const sourceTypeLabel = (value: unknown): string => (value === "rtsp" ? "RTSP" :
 
 const staticVideoStatusLabel = (value: unknown): string => {
   switch (value) {
-    case "uploaded": return "آپلود شده";
-    case "queued": return "در صف پردازش";
-    case "processing": return "در حال پردازش";
-    case "completed": return "تکمیل‌شده";
-    case "failed": return "ناموفق";
-    default: return formatNullableText(value);
+    case "uploaded":
+      return "آپلود شده";
+    case "queued":
+      return "در صف پردازش";
+    case "processing":
+      return "در حال پردازش";
+    case "completed":
+      return "تکمیل‌شده";
+    case "failed":
+      return "ناموفق";
+    default:
+      return formatNullableText(value);
   }
 };
 
-const yesNoLabel = (value: unknown): string =>
-  value === null || value === undefined ? "—" : value ? "بله" : "خیر";
+const yesNoLabel = (value: unknown): string => (value === null || value === undefined ? "—" : value ? "بله" : "خیر");
 
-const parseFormJson = <T extends object,>(formData: FormData, key: string, fallback: T): T => {
+const parseFormJson = <T extends object>(formData: FormData, key: string, fallback: T): T => {
   const raw = formData.get(key);
   if (typeof raw !== "string" || !raw.trim()) return fallback;
-  try { return { ...fallback, ...JSON.parse(raw) } as T; }
-  catch { return fallback; }
+  try {
+    return { ...fallback, ...JSON.parse(raw) } as T;
+  } catch {
+    return fallback;
+  }
 };
-
 
 const normalizeComparableSourceUri = (value: string): string =>
   (() => {
@@ -70,9 +73,7 @@ const normalizeComparableSourceUri = (value: string): string =>
       try {
         const url = new URL(normalized);
         const port = url.port ? `:${url.port}` : "";
-        return `${url.protocol}//${url.hostname}${port}${url.pathname}`
-          .replace(/\/+$/, "")
-          .toLocaleLowerCase("en-US");
+        return `${url.protocol}//${url.hostname}${port}${url.pathname}`.replace(/\/+$/, "").toLocaleLowerCase("en-US");
       } catch {
         // Fall through to path-style normalization for malformed legacy rows.
       }
@@ -84,8 +85,7 @@ const sourceMatchesStaticVideo = (source: ProcessingSource, video: StaticVideoRe
   if (source.type !== "static-video") return false;
   if (source.staticVideoApiId) return source.staticVideoApiId === String(video.id);
   const videoUri = normalizeComparableSourceUri(video.source_uri);
-  return [source.sourceUri, source.runtimeSourceId, source.displaySourceUri]
-    .some((value) => Boolean(value && normalizeComparableSourceUri(value) === videoUri));
+  return [source.sourceUri, source.runtimeSourceId, source.displaySourceUri].some((value) => Boolean(value && normalizeComparableSourceUri(value) === videoUri));
 };
 
 const sourceMatchesCamera = (source: ProcessingSource, camera: CameraResponse): boolean => {
@@ -94,16 +94,9 @@ const sourceMatchesCamera = (source: ProcessingSource, camera: CameraResponse): 
 
   // Legacy source rows may not contain camera_api_id. Require both the camera
   // name and URI so cameras that share an RTSP address are never cross-linked.
-  const sourceUris = new Set(
-    [source.sourceUri, source.runtimeSourceId, source.displaySourceUri]
-      .filter((value): value is string => Boolean(value?.trim()))
-      .map(normalizeComparableSourceUri),
-  );
-  return source.name === camera.camera_name
-    && [camera.url, camera.source_id]
-      .some((value) => sourceUris.has(normalizeComparableSourceUri(value)));
+  const sourceUris = new Set([source.sourceUri, source.runtimeSourceId, source.displaySourceUri].filter((value): value is string => Boolean(value?.trim())).map(normalizeComparableSourceUri));
+  return source.name === camera.camera_name && [camera.url, camera.source_id].some((value) => sourceUris.has(normalizeComparableSourceUri(value)));
 };
-
 
 export default function CamerasPage() {
   const router = useRouter();
@@ -203,12 +196,7 @@ export default function CamerasPage() {
     return health;
   };
 
-  const saveCameraSchedule = async (
-    cameraId: number,
-    cameraName: string,
-    sourceUri: string,
-    schedule: CameraAutomationSchedule,
-  ) => {
+  const saveCameraSchedule = async (cameraId: number, cameraName: string, sourceUri: string, schedule: CameraAutomationSchedule) => {
     const scheduleResponse = await fetch(`/api/mock/cameras/${cameraId}/schedule`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -223,11 +211,7 @@ export default function CamerasPage() {
     if (!scheduleResponse.ok) throw new Error("ذخیره برنامه آزمایشی دوربین ناموفق بود");
   };
 
-  const syncCameraAdvancedOptions = async (
-    cameraRecord: CameraResponse,
-    sourceOptions: CameraSourceOptions,
-    existingOverride?: ProcessingSource,
-  ): Promise<ProcessingSource | null> => {
+  const syncCameraAdvancedOptions = async (cameraRecord: CameraResponse, sourceOptions: CameraSourceOptions, existingOverride?: ProcessingSource): Promise<ProcessingSource | null> => {
     const existing = existingOverride ?? processingSources.find((source) => sourceMatchesCamera(source, cameraRecord));
     const mediaPatch = {
       sourceUri: cameraRecord.url,
@@ -243,15 +227,7 @@ export default function CamerasPage() {
     };
 
     if (existing) {
-      return updateProcessingSourceTaskConfig(
-        existing,
-        sourceOptions.processes,
-        sourceOptions.thresholds,
-        sourceOptions.drawOptions,
-        sourceOptions.enabled,
-        cameraRecord.camera_name,
-        mediaPatch,
-      );
+      return updateProcessingSourceTaskConfig(existing, sourceOptions.processes, sourceOptions.thresholds, sourceOptions.drawOptions, sourceOptions.enabled, cameraRecord.camera_name, mediaPatch);
     }
 
     // On create, an untouched AI tab means the user wants only a camera row.
@@ -271,19 +247,10 @@ export default function CamerasPage() {
       metadata: mediaPatch.metadata,
       locked: false,
     };
-    return createProcessingSourceTaskConfig(
-      candidate,
-      sourceOptions.processes,
-      sourceOptions.thresholds,
-      sourceOptions.drawOptions,
-      sourceOptions.enabled,
-      cameraRecord.camera_name,
-    );
+    return createProcessingSourceTaskConfig(candidate, sourceOptions.processes, sourceOptions.thresholds, sourceOptions.drawOptions, sourceOptions.enabled, cameraRecord.camera_name);
   };
 
-  const waitForRegisteredStaticVideoSource = async (
-    videoRecord: StaticVideoResponse,
-  ): Promise<{ source?: ProcessingSource; sources: ProcessingSource[] }> => {
+  const waitForRegisteredStaticVideoSource = async (videoRecord: StaticVideoResponse): Promise<{ source?: ProcessingSource; sources: ProcessingSource[] }> => {
     let latestSources: ProcessingSource[] = [];
     for (let attempt = 0; attempt < 4; attempt += 1) {
       latestSources = await fetchProcessingSources();
@@ -296,13 +263,8 @@ export default function CamerasPage() {
     return { sources: latestSources };
   };
 
-  const syncStaticVideoAdvancedOptions = async (
-    videoRecord: StaticVideoResponse,
-    sourceOptions: CameraSourceOptions,
-    existingOverride?: ProcessingSource,
-  ): Promise<ProcessingSource | null> => {
-    const existing = existingOverride
-      ?? processingSources.find((source) => sourceMatchesStaticVideo(source, videoRecord));
+  const syncStaticVideoAdvancedOptions = async (videoRecord: StaticVideoResponse, sourceOptions: CameraSourceOptions, existingOverride?: ProcessingSource): Promise<ProcessingSource | null> => {
+    const existing = existingOverride ?? processingSources.find((source) => sourceMatchesStaticVideo(source, videoRecord));
     const frameWidth = existing?.frameWidth ?? 640;
     const frameHeight = existing?.frameHeight ?? 640;
     const mediaPatch = {
@@ -321,15 +283,7 @@ export default function CamerasPage() {
     };
 
     if (existing) {
-      return updateProcessingSourceTaskConfig(
-        existing,
-        sourceOptions.processes,
-        sourceOptions.thresholds,
-        sourceOptions.drawOptions,
-        sourceOptions.enabled,
-        videoRecord.name,
-        mediaPatch,
-      );
+      return updateProcessingSourceTaskConfig(existing, sourceOptions.processes, sourceOptions.thresholds, sourceOptions.drawOptions, sourceOptions.enabled, videoRecord.name, mediaPatch);
     }
 
     if (sourceOptions.processes.length === 0) return null;
@@ -351,14 +305,7 @@ export default function CamerasPage() {
     };
 
     try {
-      return await createProcessingSourceTaskConfig(
-        candidate,
-        sourceOptions.processes,
-        sourceOptions.thresholds,
-        sourceOptions.drawOptions,
-        sourceOptions.enabled,
-        videoRecord.name,
-      );
+      return await createProcessingSourceTaskConfig(candidate, sourceOptions.processes, sourceOptions.thresholds, sourceOptions.drawOptions, sourceOptions.enabled, videoRecord.name);
     } catch (createError) {
       // A backend may register the static-video source asynchronously. If it
       // appeared while POST was attempted, update that row instead of failing
@@ -366,23 +313,15 @@ export default function CamerasPage() {
       const registered = await waitForRegisteredStaticVideoSource(videoRecord);
       setProcessingSources(registered.sources);
       if (!registered.source) throw createError;
-      return updateProcessingSourceTaskConfig(
-        registered.source,
-        sourceOptions.processes,
-        sourceOptions.thresholds,
-        sourceOptions.drawOptions,
-        sourceOptions.enabled,
-        videoRecord.name,
-        {
-          ...mediaPatch,
-          frameWidth: registered.source.frameWidth ?? frameWidth,
-          frameHeight: registered.source.frameHeight ?? frameHeight,
-          metadata: {
-            ...registered.source.metadata,
-            static_video_source_uri: videoRecord.source_uri,
-          },
+      return updateProcessingSourceTaskConfig(registered.source, sourceOptions.processes, sourceOptions.thresholds, sourceOptions.drawOptions, sourceOptions.enabled, videoRecord.name, {
+        ...mediaPatch,
+        frameWidth: registered.source.frameWidth ?? frameWidth,
+        frameHeight: registered.source.frameHeight ?? frameHeight,
+        metadata: {
+          ...registered.source.metadata,
+          static_video_source_uri: videoRecord.source_uri,
         },
-      );
+      });
     }
   };
 
@@ -438,12 +377,7 @@ export default function CamerasPage() {
       toastWarning(`دوربین ساخته شد، اما ${warnings.join("؛ ")}. می‌توانید source را بعداً از مدیریت منابع تصویری اختصاص دهید.`, "ثبت ناقص");
       return;
     }
-    await alertSuccess(
-      sourceOptions.processes.length > 0
-        ? "دوربین و source پردازشی آن با موفقیت ایجاد شدند"
-        : "دوربین با موفقیت ایجاد شد؛ source پردازشی برای آن ساخته نشد",
-      "ثبت موفق",
-    );
+    await alertSuccess(sourceOptions.processes.length > 0 ? "دوربین و source پردازشی آن با موفقیت ایجاد شدند" : "دوربین با موفقیت ایجاد شد؛ source پردازشی برای آن ساخته نشد", "ثبت موفق");
   };
 
   const createStaticVideo = async (formData: FormData) => {
@@ -455,10 +389,7 @@ export default function CamerasPage() {
     const upload = new FormData();
     upload.set("file", file);
 
-    const response = await authFetch(
-      buildUrl(URLs.fastapi.staticVideos, { name: name || undefined, loop }),
-      { method: "POST", body: upload },
-    );
+    const response = await authFetch(buildUrl(URLs.fastapi.staticVideos, { name: name || undefined, loop }), { method: "POST", body: upload });
     if (!response.ok) throw await readApiResponseError(response, "خطا در آپلود ویدیوی ثابت");
 
     const createdPayload: unknown = await response.json().catch(() => null);
@@ -492,15 +423,8 @@ export default function CamerasPage() {
       toastWarning(`ویدیو آپلود شد، اما ${warnings.join("؛ ")}. می‌توانید source را بعداً از مدیریت منابع تصویری تنظیم کنید.`, "ثبت ناقص");
       return;
     }
-    await alertSuccess(
-      sourceOptions.processes.length > 0
-        ? "ویدیوی ثابت و source پردازشی آن با موفقیت ایجاد شدند"
-        : "ویدیوی ثابت با موفقیت آپلود شد؛ پردازش هوش مصنوعی برای آن انتخاب نشد",
-      "ثبت موفق",
-    );
+    await alertSuccess(sourceOptions.processes.length > 0 ? "ویدیوی ثابت و source پردازشی آن با موفقیت ایجاد شدند" : "ویدیوی ثابت با موفقیت آپلود شد؛ پردازش هوش مصنوعی برای آن انتخاب نشد", "ثبت موفق");
   };
-
-
 
   const updateCamera = async (formData: FormData) => {
     if (!canWrite) throw new Error(adminOnlyMessage);
@@ -595,15 +519,8 @@ export default function CamerasPage() {
       toastWarning(`ویدیو ویرایش شد، اما ${warnings.join("؛ ")}.`, "ویرایش ناقص");
       return;
     }
-    await alertSuccess(
-      sourceOptions.processes.length > 0
-        ? "ویدیوی ثابت و source پردازشی آن با موفقیت همگام شدند"
-        : "ویدیوی ثابت با موفقیت ویرایش شد",
-      "ویرایش موفق",
-    );
+    await alertSuccess(sourceOptions.processes.length > 0 ? "ویدیوی ثابت و source پردازشی آن با موفقیت همگام شدند" : "ویدیوی ثابت با موفقیت ویرایش شد", "ویرایش موفق");
   };
-
-
 
   const deleteCamera = async (camera: CameraResponse) => {
     if (!canDelete) {
@@ -696,7 +613,7 @@ export default function CamerasPage() {
       {
         field: "actions",
         headerName: "عملیات",
-        width: 150,
+        width: 220,
         pinned: "left",
         sortable: false,
         filter: false,
@@ -724,7 +641,7 @@ export default function CamerasPage() {
                   fontWeight: 600,
                 }}
               >
-                👁️ مشاهده
+                👁️
               </button>
               {canWrite && (
                 <TableActionButton
@@ -867,24 +784,11 @@ export default function CamerasPage() {
     [canDelete, canWrite, previewStaticVideo?.source_uri],
   );
 
-  const editingCameraSource = useMemo(
-    () => editingCamera
-      ? processingSources.find((source) => sourceMatchesCamera(source, editingCamera)) ?? null
-      : null,
-    [editingCamera, processingSources],
-  );
+  const editingCameraSource = useMemo(() => (editingCamera ? (processingSources.find((source) => sourceMatchesCamera(source, editingCamera)) ?? null) : null), [editingCamera, processingSources]);
 
-  const editingStaticVideoSource = useMemo(
-    () => editingStaticVideo
-      ? processingSources.find((source) => sourceMatchesStaticVideo(source, editingStaticVideo)) ?? null
-      : null,
-    [editingStaticVideo, processingSources],
-  );
+  const editingStaticVideoSource = useMemo(() => (editingStaticVideo ? (processingSources.find((source) => sourceMatchesStaticVideo(source, editingStaticVideo)) ?? null) : null), [editingStaticVideo, processingSources]);
 
-  const staticVideoDataVersion = useMemo(
-    () => staticVideos.map((video) => `${video.id}:${video.name}:${video.loop ? 1 : 0}:${video.processing_status}`).join("|"),
-    [staticVideos],
-  );
+  const staticVideoDataVersion = useMemo(() => staticVideos.map((video) => `${video.id}:${video.name}:${video.loop ? 1 : 0}:${video.processing_status}`).join("|"), [staticVideos]);
 
   const isCameraTable = activeTable === "cameras";
   const activeCount = isCameraTable ? cameras.length : staticVideos.length;

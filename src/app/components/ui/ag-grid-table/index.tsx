@@ -2472,6 +2472,11 @@ export default function AGGridTable<
     serverSideFetchWithGridOperations,
     serverSideMaxPageSize,
     serverSideMinPageSize,
+    // A CRUD refresh must produce a brand-new SSRM datasource/store.
+    // Purging the existing store alone can leave AG Grid attached to stale
+    // datasource state, which is why mutations were not visible until a full
+    // browser refresh on multiple pages.
+    serverSideRefreshKey,
   ]);
 
   useEffect(() => {
@@ -3854,7 +3859,13 @@ export default function AGGridTable<
     if (previousServerSideRefreshKeyRef.current === serverSideRefreshKey) return;
     previousServerSideRefreshKeyRef.current = serverSideRefreshKey;
     if (!gridApi || !isServerSideMode) return;
-    gridApi.refreshServerSide({ purge: true });
+
+    // `resolvedServerSideDatasource` is recreated from `serverSideRefreshKey`
+    // above and the datasource effect installs it on the grid. Reset the
+    // visible page as well so a create/delete cannot leave the user on a stale
+    // page index after the row count changes. Do not call refreshServerSide()
+    // here: doing both would issue a duplicate request for the same mutation.
+    gridApi.paginationGoToFirstPage?.();
   }, [gridApi, isServerSideMode, serverSideRefreshKey]);
 
   const syncGroupColumns = useCallback(() => {
