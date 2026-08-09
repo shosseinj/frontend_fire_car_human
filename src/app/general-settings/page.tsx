@@ -318,6 +318,24 @@ const textToneOptions: { value: AppTextTone; label: string }[] = [
   { value: "soft", label: "نرم" },
 ];
 
+const paletteLabels: Record<ThemePalette, string> = {
+  cyan: "فیروزه‌ای",
+  blue: "آبی",
+  emerald: "زمردی",
+  violet: "بنفش",
+  rose: "رز",
+  ocean: "اقیانوسی",
+  orange: "نارنجی",
+  grape: "انگوری",
+  pink: "صورتی",
+  mint: "نعنایی",
+  amber: "کهربایی",
+  crimson: "قرمز تیره",
+  indigo: "نیلی",
+  teal: "سبزآبی",
+  gold: "طلایی",
+};
+
 const readStoredSettings = (): StoredSettings => {
   if (typeof window === "undefined") return {};
   try {
@@ -416,10 +434,13 @@ export default function GeneralSettingsPage() {
   const [fireSmokeSettingsSaving, setFireSmokeSettingsSaving] = useState(false);
   const [fireSmokeSettingsLastSync, setFireSmokeSettingsLastSync] = useState<string>("");
 
-  const colorThemeOptions = useMemo(() => palettes.map((item) => ({ value: item.value, label: item.label })), [palettes]);
+  const colorThemeOptions = useMemo(
+    () => palettes.map((item) => ({ value: item.value, label: paletteLabels[item.value] })),
+    [palettes],
+  );
 
   const activePalette = palettes.find((item) => item.value === palette) ?? palettes[0];
-  const activePaletteLabel = activePalette?.label ?? palette;
+  const activePaletteLabel = activePalette ? paletteLabels[activePalette.value] : paletteLabels[palette];
   const backendStatusLabel = backendStatus === "online" ? "آنلاین" : backendStatus === "offline" ? "قطع" : "نامشخص";
   const refreshLabel = refreshIntervalOptions.find((item) => item.value === frontendSettings.refreshInterval)?.label ?? `${frontendSettings.refreshInterval} ثانیه`;
   const frontendActiveCount = useMemo(() => [frontendSettings.autoRefresh, frontendSettings.compactTables, frontendSettings.showTableToolbars, frontendSettings.websocketStatusCheck].filter(Boolean).length, [frontendSettings]);
@@ -1381,7 +1402,7 @@ export default function GeneralSettingsPage() {
                           <span className={styles.paletteSwatch} style={{ backgroundColor: item.color }}>
                             {selected && <Check size={16} />}
                           </span>
-                          <span>{item.label}</span>
+                          <span>{paletteLabels[item.value]}</span>
                         </button>
                       );
                     })}

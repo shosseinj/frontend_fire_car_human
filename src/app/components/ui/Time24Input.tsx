@@ -144,9 +144,11 @@ const Time24Input = forwardRef<HTMLInputElement, Time24InputProps>(
     const inputRef = useRef<HTMLInputElement>(null);
     const pickerRef = useRef<HTMLDivElement>(null);
     const hourInputRef = useRef<HTMLInputElement>(null);
+    const minuteInputRef = useRef<HTMLInputElement>(null);
     const [pickerOpen, setPickerOpen] = useState(false);
     const [pickerHour, setPickerHour] = useState("00");
     const [pickerMinute, setPickerMinute] = useState("00");
+    const [pickerStep, setPickerStep] = useState<"hour" | "minute">("hour");
     const [pickerPosition, setPickerPosition] =
       useState<PickerPosition | null>(null);
 
@@ -201,6 +203,7 @@ const Time24Input = forwardRef<HTMLInputElement, Time24InputProps>(
     const openPicker = useCallback(() => {
       if (pickerDisabled) return;
       syncPickerFromValue();
+      setPickerStep("hour");
       updatePickerPosition();
       setPickerOpen(true);
     }, [pickerDisabled, syncPickerFromValue, updatePickerPosition]);
@@ -214,6 +217,19 @@ const Time24Input = forwardRef<HTMLInputElement, Time24InputProps>(
       inputRef.current?.focus({ preventScroll: true });
     }, [dismissPicker]);
 
+    const moveToMinuteStep = useCallback(() => {
+      if (!isValidPickerPart(pickerHour, 23)) return;
+
+      const hour = normalizePickerPart(pickerHour, 23);
+      setPickerHour(hour);
+      setPickerStep("minute");
+
+      window.requestAnimationFrame(() => {
+        minuteInputRef.current?.focus({ preventScroll: true });
+        minuteInputRef.current?.select();
+      });
+    }, [pickerHour]);
+
     const confirmPickerValue = useCallback(() => {
       if (!pickerValueValid) return;
       const hour = normalizePickerPart(pickerHour, 23);
@@ -224,6 +240,14 @@ const Time24Input = forwardRef<HTMLInputElement, Time24InputProps>(
       onValueChange(`${hour}:${minute}`);
       closePicker();
     }, [closePicker, onValueChange, pickerHour, pickerMinute, pickerValueValid]);
+
+    const handlePickerConfirm = useCallback(() => {
+      if (pickerStep === "hour") {
+        moveToMinuteStep();
+        return;
+      }
+      confirmPickerValue();
+    }, [confirmPickerValue, moveToMinuteStep, pickerStep]);
 
     const clearPickerValue = useCallback(() => {
       inputRef.current?.setCustomValidity("");
@@ -253,6 +277,7 @@ const Time24Input = forwardRef<HTMLInputElement, Time24InputProps>(
       if (!pickerOpen) return;
       const frame = window.requestAnimationFrame(() => {
         updatePickerPosition();
+        setPickerStep("hour");
         hourInputRef.current?.focus({ preventScroll: true });
         hourInputRef.current?.select();
       });
@@ -329,10 +354,15 @@ const Time24Input = forwardRef<HTMLInputElement, Time24InputProps>(
     ) => {
       if (event.key === "ArrowUp" || event.key === "ArrowDown") {
         event.preventDefault();
+        setPickerStep(part);
         adjustPickerPart(part, event.key === "ArrowUp" ? 1 : -1);
       } else if (event.key === "Enter") {
         event.preventDefault();
-        confirmPickerValue();
+        if (part === "hour") {
+          moveToMinuteStep();
+        } else {
+          confirmPickerValue();
+        }
       }
     };
 
@@ -374,12 +404,15 @@ const Time24Input = forwardRef<HTMLInputElement, Time24InputProps>(
                   <div className="app-time-picker-24-stepper">
                     <input
                       id={`${pickerId}-minute`}
+                      ref={minuteInputRef}
                       value={pickerMinute}
-                      onChange={(event) =>
+                      onFocus={() => setPickerStep("minute")}
+                      onChange={(event) => {
+                        setPickerStep("minute");
                         setPickerMinute(
                           sanitizePickerPart(event.target.value, 59),
-                        )
-                      }
+                        );
+                      }}
                       onBlur={() =>
                         setPickerMinute(normalizePickerPart(pickerMinute, 59))
                       }
@@ -399,7 +432,10 @@ const Time24Input = forwardRef<HTMLInputElement, Time24InputProps>(
                     >
                       <button
                         type="button"
-                        onClick={() => adjustPickerPart("minute", 1)}
+                        onClick={() => {
+                          setPickerStep("minute");
+                          adjustPickerPart("minute", 1);
+                        }}
                         aria-label="یک دقیقه افزایش"
                         tabIndex={-1}
                       >
@@ -407,7 +443,10 @@ const Time24Input = forwardRef<HTMLInputElement, Time24InputProps>(
                       </button>
                       <button
                         type="button"
-                        onClick={() => adjustPickerPart("minute", -1)}
+                        onClick={() => {
+                          setPickerStep("minute");
+                          adjustPickerPart("minute", -1);
+                        }}
                         aria-label="یک دقیقه کاهش"
                         tabIndex={-1}
                       >
@@ -432,9 +471,11 @@ const Time24Input = forwardRef<HTMLInputElement, Time24InputProps>(
                       id={`${pickerId}-hour`}
                       ref={hourInputRef}
                       value={pickerHour}
-                      onChange={(event) =>
-                        setPickerHour(sanitizePickerPart(event.target.value, 23))
-                      }
+                      onFocus={() => setPickerStep("hour")}
+                      onChange={(event) => {
+                        setPickerStep("hour");
+                        setPickerHour(sanitizePickerPart(event.target.value, 23));
+                      }}
                       onBlur={() =>
                         setPickerHour(normalizePickerPart(pickerHour, 23))
                       }
@@ -454,7 +495,10 @@ const Time24Input = forwardRef<HTMLInputElement, Time24InputProps>(
                     >
                       <button
                         type="button"
-                        onClick={() => adjustPickerPart("hour", 1)}
+                        onClick={() => {
+                          setPickerStep("hour");
+                          adjustPickerPart("hour", 1);
+                        }}
                         aria-label="یک ساعت افزایش"
                         tabIndex={-1}
                       >
@@ -462,7 +506,10 @@ const Time24Input = forwardRef<HTMLInputElement, Time24InputProps>(
                       </button>
                       <button
                         type="button"
-                        onClick={() => adjustPickerPart("hour", -1)}
+                        onClick={() => {
+                          setPickerStep("hour");
+                          adjustPickerPart("hour", -1);
+                        }}
                         aria-label="یک ساعت کاهش"
                         tabIndex={-1}
                       >
@@ -482,7 +529,10 @@ const Time24Input = forwardRef<HTMLInputElement, Time24InputProps>(
                       key={minute}
                       type="button"
                       className={pickerMinute === minute ? "is-selected" : ""}
-                      onClick={() => setPickerMinute(minute)}
+                      onClick={() => {
+                        setPickerStep("minute");
+                        setPickerMinute(minute);
+                      }}
                       aria-pressed={pickerMinute === minute}
                     >
                       {minute}
@@ -513,8 +563,12 @@ const Time24Input = forwardRef<HTMLInputElement, Time24InputProps>(
                 <button
                   type="button"
                   className="app-time-picker-24-confirm"
-                  onClick={confirmPickerValue}
-                  disabled={!pickerValueValid}
+                  onClick={handlePickerConfirm}
+                  disabled={
+                    pickerStep === "hour"
+                      ? !isValidPickerPart(pickerHour, 23)
+                      : !pickerValueValid
+                  }
                 >
                   <Check size={15} aria-hidden="true" />
                   تأیید

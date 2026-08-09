@@ -883,13 +883,14 @@ const PersianDatePicker: React.FC<PersianDatePickerProps> = ({
       return;
     }
 
+    // While the user is typing, keep the raw sanitized value as-is.
+    // Do not pad/format month or day yet; final validation and formatting
+    // happen on blur or Enter inside commitManualInput().
     const parsed = parseJalaliDate(nextValue);
     if (!parsed) return;
 
-    const formatted = formatJalaliDate(...parsed);
     setViewYear(parsed[0]);
     setViewMonth(parsed[1]);
-    onChange(formatted);
   };
 
   const handleInputKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {

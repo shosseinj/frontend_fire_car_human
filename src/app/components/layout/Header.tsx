@@ -7,7 +7,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import ThemeToggle from "../ui/ThemeToggle";
-import { clearAuthStorage, useAuth } from "../../providers/AuthProvider";
+import { useAuth } from "../../providers/AuthProvider";
 import { roleLabel } from "../../utils/permissions";
 import { safeProfileImageUrl } from "../../utils/safeMediaUrl";
 
@@ -197,10 +197,15 @@ const Header: React.FC<HeaderProps> = ({ title, className = "", showThemeToggle 
     router.push(path);
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     setShowUserMenu(false);
-    clearAuthStorage();
-    void logout();
+
+    try {
+      await logout();
+    } finally {
+      router.replace("/auth/login");
+      router.refresh();
+    }
   };
 
   const menuItems: HeaderMenuItem[] = [

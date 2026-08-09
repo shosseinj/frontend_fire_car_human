@@ -1,3 +1,5 @@
+export type HelpRequiredRole = "user" | "admin" | "superadmin";
+
 export type HelpIconName =
   | "rocket"
   | "login"
@@ -44,6 +46,7 @@ export type HelpBlock =
 
 export type HelpArticle = {
   id: string;
+  requiredRole?: HelpRequiredRole;
   title: string;
   summary: string;
   keywords: string[];
@@ -55,6 +58,7 @@ export type HelpArticle = {
 
 export type HelpCategory = {
   id: string;
+  requiredRole?: HelpRequiredRole;
   title: string;
   description: string;
   icon: HelpIconName;
@@ -65,4 +69,17 @@ export type HelpSearchResult = {
   category: HelpCategory;
   article: HelpArticle;
   score: number;
+};
+
+export type HelpQuickLink = {
+  categoryId: string;
+  articleId: string;
+  label: string;
+};
+
+export type HelpSyncMeta = {
+  totalRoutes: number;
+  navigationRoutes: number;
+  directRoutes: number;
+  generatedArticles: number;
 };
