@@ -3,12 +3,12 @@
 
 /* eslint-disable @next/next/no-img-element */
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import ThemeToggle from "../ui/ThemeToggle";
 import { useAuth } from "../../providers/AuthProvider";
-import { roleLabel } from "../../utils/permissions";
+import { hasRoleAtLeast, roleLabel } from "../../utils/permissions";
 import { safeProfileImageUrl } from "../../utils/safeMediaUrl";
 
 type HeaderProps = {
@@ -22,7 +22,7 @@ type HeaderProps = {
   isMenuOpen?: boolean;
 };
 
-type HeaderIconName = "user" | "settings" | "sliders" | "calendar" | "help" | "logout" | "chevron" | "arrow" | "shield";
+type HeaderIconName = "user" | "settings" | "sliders" | "calendar" | "help" | "logout" | "chevron" | "arrow" | "shield" | "search" | "close";
 
 type HeaderMenuItem =
   | {
@@ -41,6 +41,52 @@ type HeaderIconProps = {
   size?: number;
   className?: string;
 };
+
+type SearchRequiredRole = "admin" | "superadmin";
+
+type SiteSearchItem = {
+  path: string;
+  label: string;
+  category: string;
+  keywords: string[];
+  requiredRole?: SearchRequiredRole;
+};
+
+const SITE_SEARCH_ITEMS: SiteSearchItem[] = [
+  { path: "/", label: "کنترل تردد", category: "نمای کلی", keywords: ["داشبورد", "خانه", "صفحه اصلی", "تردد"] },
+  { path: "/cameras", label: "مدیریت دوربین‌ها", category: "نظارت تصویری", keywords: ["دوربین", "camera", "ویدیو", "منبع تصویری"] },
+  { path: "/visual-map", label: "محل قرارگیری دوربین‌ها", category: "نظارت تصویری", keywords: ["نقشه", "موقعیت", "دوربین", "visual map"] },
+  { path: "/task-management", label: "مدیریت منابع تصویری", category: "نظارت تصویری", keywords: ["وظایف", "تسک", "source", "منابع"] },
+  { path: "/logs-table", label: "تردد انسان", category: "رویدادها و تشخیص", keywords: ["تشخیص چهره", "افراد", "لاگ", "رویداد"] },
+  { path: "/plate-logs", label: "تردد خودرو", category: "رویدادها و تشخیص", keywords: ["پلاک", "خودرو", "ماشین", "لاگ پلاک"] },
+  { path: "/fire-logs", label: "تشخیص آتش و دود", category: "رویدادها و تشخیص", keywords: ["حریق", "آتش", "دود", "fire"] },
+  { path: "/attendance-reports", label: "حضور و غیاب", category: "مدیریت حضور و غیاب", keywords: ["شیفت", "تایم شیت", "گزارش حضور", "کارکرد"] },
+  { path: "/holidays", label: "تقویم کاری", category: "مدیریت حضور و غیاب", keywords: ["تعطیلات", "تعطیلی", "تقویم", "روز کاری"] },
+  { path: "/report-center", label: "گزارش‌گیری حضور و غیاب", category: "مدیریت حضور و غیاب", keywords: ["گزارش", "نمودار", "حضور", "کارکرد"] },
+  { path: "/buildings", label: "ساختمان‌ها", category: "اطلاعات پایه", keywords: ["ساختمان", "building", "مکان"] },
+  { path: "/section", label: "بخش‌ها", category: "اطلاعات پایه", keywords: ["بخش", "واحد", "section"] },
+  { path: "/rooms", label: "مدیریت نواحی", category: "اطلاعات پایه", keywords: ["ناحیه", "اتاق", "room", "area"] },
+  { path: "/car-plates", label: "خودروهای مجاز", category: "اطلاعات پایه", keywords: ["پلاک مجاز", "خودرو", "ماشین"] },
+  { path: "/users", label: "مدیریت کاربران", category: "مدیریت سامانه", keywords: ["کاربر", "users", "نقش", "دسترسی"], requiredRole: "admin" },
+  { path: "/model-exports", label: "خروجی مدل‌ها", category: "مدیریت سامانه", keywords: ["مدل", "خروجی", "export"], requiredRole: "superadmin" },
+  { path: "/developer", label: "مرکز توسعه‌دهندگان", category: "مدیریت سامانه", keywords: ["developer", "api", "توسعه", "درخواست"], requiredRole: "admin" },
+  { path: "/profile", label: "پروفایل", category: "حساب کاربری", keywords: ["حساب", "کاربری", "رمز", "تصویر پروفایل"] },
+  { path: "/general-settings", label: "تنظیمات عمومی", category: "حساب کاربری", keywords: ["تنظیمات", "عمومی", "settings", "ظاهر"] },
+  { path: "/help", label: "راهنما", category: "راهنما", keywords: ["کمک", "آموزش", "help", "راهنما"] },
+  { path: "/create-person", label: "مدیریت اشخاص", category: "اشخاص و تشخیص چهره", keywords: ["شخص", "افراد", "چهره", "person", "ثبت شخص"] },
+  { path: "/personnel-requests", label: "درخواست‌های پرسنلی", category: "مدیریت حضور و غیاب", keywords: ["مرخصی", "ماموریت", "مأموریت", "اضافه کاری", "درخواست"] },
+  { path: "/?tab=video-wall&mode=normal", label: "دیوار ویدیویی عادی", category: "نظارت تصویری", keywords: ["ویدیو", "دوربین ساده", "بدون هوش مصنوعی", "video wall"] },
+  { path: "/?tab=video-wall&mode=ai", label: "دیوار ویدیویی هوشمند", category: "نظارت تصویری", keywords: ["ویدیو", "هوش مصنوعی", "ai", "video wall"] },
+];
+
+const normalizeSiteSearch = (value: string) =>
+  value
+    .trim()
+    .toLocaleLowerCase("fa")
+    .replace(/ي/g, "ی")
+    .replace(/ك/g, "ک")
+    .replace(/\u200c/g, " ")
+    .replace(/\s+/g, " ");
 
 function HeaderIcon({ name, size = 19, className }: HeaderIconProps) {
   const commonProps = {
@@ -149,6 +195,22 @@ function HeaderIcon({ name, size = 19, className }: HeaderIconProps) {
         </svg>
       );
 
+    case "search":
+      return (
+        <svg {...commonProps}>
+          <circle cx="11" cy="11" r="7" />
+          <path d="m20 20-4-4" />
+        </svg>
+      );
+
+    case "close":
+      return (
+        <svg {...commonProps}>
+          <path d="M6 6l12 12" />
+          <path d="M18 6 6 18" />
+        </svg>
+      );
+
     default:
       return null;
   }
@@ -159,8 +221,12 @@ const Header: React.FC<HeaderProps> = ({ title, className = "", showThemeToggle 
   const { user, logout } = useAuth();
 
   const [showUserMenu, setShowUserMenu] = useState(false);
+  const [siteSearchExpanded, setSiteSearchExpanded] = useState(false);
+  const [siteSearchQuery, setSiteSearchQuery] = useState("");
 
   const userMenuRef = useRef<HTMLDivElement>(null);
+  const siteSearchRef = useRef<HTMLDivElement>(null);
+  const siteSearchInputRef = useRef<HTMLInputElement>(null);
 
   const profileImageUrl = safeProfileImageUrl(user?.profilePicture);
 
@@ -170,14 +236,21 @@ const Header: React.FC<HeaderProps> = ({ title, className = "", showThemeToggle 
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
-      if (userMenuRef.current && !userMenuRef.current.contains(event.target as Node)) {
+      const target = event.target as Node;
+
+      if (userMenuRef.current && !userMenuRef.current.contains(target)) {
         setShowUserMenu(false);
+      }
+
+      if (siteSearchRef.current && !siteSearchRef.current.contains(target)) {
+        setSiteSearchExpanded(false);
       }
     };
 
     const handleEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setShowUserMenu(false);
+        setSiteSearchExpanded(false);
       }
     };
 
@@ -192,7 +265,49 @@ const Header: React.FC<HeaderProps> = ({ title, className = "", showThemeToggle 
     };
   }, []);
 
+  const availableSearchItems = useMemo(
+    () =>
+      SITE_SEARCH_ITEMS.filter(
+        (item) => !item.requiredRole || hasRoleAtLeast(user?.role, item.requiredRole),
+      ),
+    [user?.role],
+  );
+
+  const siteSearchResults = useMemo(() => {
+    const query = normalizeSiteSearch(siteSearchQuery);
+    if (!query) return [];
+
+    return availableSearchItems
+      .map((item) => {
+        const label = normalizeSiteSearch(item.label);
+        const category = normalizeSiteSearch(item.category);
+        const keywords = item.keywords.map(normalizeSiteSearch);
+        let score = 0;
+
+        if (label === query) score += 100;
+        else if (label.startsWith(query)) score += 60;
+        else if (label.includes(query)) score += 40;
+
+        if (category.includes(query)) score += 16;
+        if (keywords.some((keyword) => keyword === query)) score += 28;
+        else if (keywords.some((keyword) => keyword.includes(query))) score += 18;
+
+        return { item, score };
+      })
+      .filter(({ score }) => score > 0)
+      .sort((first, second) => second.score - first.score || first.item.label.localeCompare(second.item.label, "fa"))
+      .slice(0, 6)
+      .map(({ item }) => item);
+  }, [availableSearchItems, siteSearchQuery]);
+
   const navigateTo = (path: string) => {
+    setShowUserMenu(false);
+    router.push(path);
+  };
+
+  const handleSiteSearchNavigation = (path: string) => {
+    setSiteSearchQuery("");
+    setSiteSearchExpanded(false);
     setShowUserMenu(false);
     router.push(path);
   };
@@ -284,6 +399,7 @@ const Header: React.FC<HeaderProps> = ({ title, className = "", showThemeToggle 
             type="button"
             onClick={() => {
               setShowUserMenu(false);
+              setSiteSearchExpanded(false);
               onMenuClick?.();
             }}
             className={`site-header__menu-button ${isMenuOpen ? "site-header__menu-button--open" : ""}`}
@@ -303,7 +419,10 @@ const Header: React.FC<HeaderProps> = ({ title, className = "", showThemeToggle 
             <div ref={userMenuRef} className="site-header__user-wrapper">
               <button
                 type="button"
-                onClick={() => setShowUserMenu((currentValue) => !currentValue)}
+                onClick={() => {
+                  setSiteSearchExpanded(false);
+                  setShowUserMenu((currentValue) => !currentValue);
+                }}
                 className={`site-header__profile-button ${showUserMenu ? "site-header__profile-button--open" : ""}`}
                 aria-label="باز کردن منوی حساب کاربری"
                 aria-haspopup="menu"
@@ -382,6 +501,99 @@ const Header: React.FC<HeaderProps> = ({ title, className = "", showThemeToggle 
               )}
             </div>
           )}
+
+          <div
+            ref={siteSearchRef}
+            className={`site-header-search ${siteSearchExpanded ? "site-header-search--expanded" : ""}`}
+          >
+            <div className="site-header-search__control">
+              <input
+                ref={siteSearchInputRef}
+                type="search"
+                value={siteSearchQuery}
+                onChange={(event) => setSiteSearchQuery(event.target.value)}
+                onFocus={() => {
+                  setShowUserMenu(false);
+                  setSiteSearchExpanded(true);
+                }}
+                onClick={() => setSiteSearchExpanded(true)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && siteSearchResults[0]) {
+                    event.preventDefault();
+                    handleSiteSearchNavigation(siteSearchResults[0].path);
+                  }
+                }}
+                className="site-header-search__input"
+                placeholder="جستجو در سامانه..."
+                aria-label="جستجوی کلی در سامانه"
+                aria-expanded={siteSearchExpanded}
+                aria-controls="site-header-search-results"
+                autoComplete="off"
+                spellCheck={false}
+              />
+
+              <button
+                type="button"
+                className="site-header-search__trigger"
+                onClick={() => {
+                  setShowUserMenu(false);
+                  setSiteSearchExpanded(true);
+                  requestAnimationFrame(() => siteSearchInputRef.current?.focus());
+                }}
+                aria-label="باز کردن جستجوی سامانه"
+                tabIndex={siteSearchExpanded ? -1 : 0}
+              >
+                <HeaderIcon name="search" size={19} />
+              </button>
+
+              {siteSearchExpanded && siteSearchQuery && (
+                <button
+                  type="button"
+                  className="site-header-search__clear"
+                  onClick={() => {
+                    setSiteSearchQuery("");
+                    siteSearchInputRef.current?.focus();
+                  }}
+                  aria-label="پاک کردن جستجو"
+                >
+                  <HeaderIcon name="close" size={15} />
+                </button>
+              )}
+            </div>
+
+            {siteSearchExpanded && siteSearchQuery.trim() && (
+              <div
+                id="site-header-search-results"
+                className="site-header-search__results"
+                role="listbox"
+                aria-label="نتایج جستجوی سامانه"
+              >
+                {siteSearchResults.length > 0 ? (
+                  siteSearchResults.map((item) => (
+                    <button
+                      key={item.path}
+                      type="button"
+                      className="site-header-search__result"
+                      onClick={() => handleSiteSearchNavigation(item.path)}
+                      role="option"
+                      aria-selected="false"
+                    >
+                      <span className="site-header-search__result-copy">
+                        <strong>{item.label}</strong>
+                        <small>{item.category}</small>
+                      </span>
+                      <span className="site-header-search__result-arrow">‹</span>
+                    </button>
+                  ))
+                ) : (
+                  <div className="site-header-search__empty">
+                    <strong>نتیجه‌ای پیدا نشد</strong>
+                    <span>نام صفحه یا بخش دیگری را جستجو کنید.</span>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="site-header__center">

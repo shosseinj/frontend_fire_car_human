@@ -35,8 +35,21 @@ const sourceTypeLabel = (value: CameraResponse["source_type"]): string =>
 
 function ArrowRightIcon({ size = 18, className }: IconProps) {
   return (
-    <svg aria-hidden="true" className={className} fill="none" height={size} viewBox="0 0 24 24" width={size}>
-      <path d="M19 12H5m0 0 6 6m-6-6 6-6" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" />
+    <svg
+      aria-hidden="true"
+      className={className}
+      fill="none"
+      height={size}
+      viewBox="0 0 24 24"
+      width={size}
+    >
+      <path
+        d="M19 12H5m0 0 6 6m-6-6 6-6"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="2.8"
+      />
     </svg>
   );
 }
@@ -165,7 +178,7 @@ export default function CameraDetailsPage() {
         <header className="page-header">
           <div className="page-header__main">
             <button aria-label="بازگشت" className="back-button" onClick={() => router.back()} type="button">
-              <ArrowRightIcon size={20} />
+              <ArrowRightIcon size={28} />
             </button>
             <div className="page-header__copy">
               <span>مرکز مانیتورینگ / جزئیات دوربین</span>
@@ -412,24 +425,41 @@ export default function CameraDetailsPage() {
           }
 
           .back-button {
-            width: 42px;
-            height: 42px;
+            width: 48px;
+            height: 48px;
+            min-width: 48px;
+            min-height: 48px;
+            padding: 0;
             display: inline-flex;
             align-items: center;
             justify-content: center;
             flex: 0 0 auto;
-            border: 1px solid var(--border);
-            border-radius: 12px;
+            border: 1.5px solid var(--border-strong);
+            border-radius: 13px;
             background: var(--surface);
-            color: var(--text-secondary-local);
+            color: var(--text);
             cursor: pointer;
-            transition: transform 0.18s ease, border-color 0.18s ease, background 0.18s ease;
+            box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+            transition:
+              transform 0.18s ease,
+              border-color 0.18s ease,
+              background 0.18s ease,
+              box-shadow 0.18s ease;
+          }
+
+          .back-button :global(svg) {
+            width: 28px;
+            height: 28px;
+            flex-shrink: 0;
+            display: block;
           }
 
           .back-button:hover {
             transform: translateX(3px);
-            border-color: var(--border-strong);
-            background: var(--surface-subtle);
+            border-color: var(--primary);
+            background: var(--primary-soft);
+            color: var(--primary);
+            box-shadow: 0 6px 16px rgba(var(--accent-rgb, 37, 99, 235), 0.16);
           }
 
           .page-header__copy span {

@@ -90,6 +90,23 @@ const formatClock = (value: string | null | undefined): string => {
   return value.slice(0, 5);
 };
 
+const formatEmployeeType = (
+  value: string | null | undefined,
+): string => {
+  const normalized = value?.trim().toLocaleLowerCase("en-US");
+  if (!normalized) return "—";
+
+  const labels: Record<string, string> = {
+    employee: "کارکنان",
+    contractor: "پیمانکار",
+    customer: "مشتری",
+    guest: "مهمان",
+    unknown: "ناشناس",
+  };
+
+  return labels[normalized] ?? "نامشخص";
+};
+
 const formatFailureReason = (reason: string): string => {
   switch (reason) {
     case "personnel_not_found":
@@ -392,6 +409,7 @@ export default function BulkShiftAssignmentModal({
         person.national_code,
         person.department_name ?? "",
         person.employee_type ?? "",
+        formatEmployeeType(person.employee_type),
         person.shift_name ?? "",
       ].some((value) =>
         value.toLocaleLowerCase("fa-IR").includes(normalizedSearch),
@@ -437,17 +455,70 @@ export default function BulkShiftAssignmentModal({
     setSelectedPersonnelIds(new Set(allPersonnel.map((person) => person.id)));
   }, [allPersonnel]);
 
+  const allVisibleSelected =
+    visiblePersonnel.length > 0 &&
+    visiblePersonnel.every((person) => selectedPersonnelIds.has(person.id));
+
+  const toggleVisiblePersonnel = useCallback(() => {
+    if (allVisibleSelected) {
+      removeVisiblePersonnel();
+    } else {
+      addVisiblePersonnel();
+    }
+  }, [addVisiblePersonnel, allVisibleSelected, removeVisiblePersonnel]);
+
   const columns = useMemo<AGGridColumn<PersonnelOption>[]>(
     () => [
       {
         field: "selected",
         headerName: "انتخاب",
-        width: 90,
-        minWidth: 90,
-        maxWidth: 90,
+        width: 116,
+        minWidth: 116,
+        maxWidth: 116,
         pinned: "right",
         filter: false,
         sortable: false,
+        headerComponent: () => (
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation();
+              toggleVisiblePersonnel();
+            }}
+            disabled={submitting || visiblePersonnel.length === 0}
+            title={
+              allVisibleSelected
+                ? "لغو انتخاب سطرهای نمایش داده‌شده"
+                : "انتخاب سطرهای نمایش داده‌شده"
+            }
+            aria-label={
+              allVisibleSelected
+                ? "لغو انتخاب سطرهای نمایش داده‌شده"
+                : "انتخاب سطرهای نمایش داده‌شده"
+            }
+            style={{
+              width: "100%",
+              minHeight: "30px",
+              padding: "4px 8px",
+              border: "1px solid var(--modal-border)",
+              borderRadius: "8px",
+              background: "var(--modal-surface)",
+              color: "var(--text-primary)",
+              font: "inherit",
+              fontSize: "var(--app-font-size-xs)",
+              fontWeight: 700,
+              cursor:
+                submitting || visiblePersonnel.length === 0
+                  ? "not-allowed"
+                  : "pointer",
+              opacity:
+                submitting || visiblePersonnel.length === 0 ? 0.55 : 1,
+              whiteSpace: "nowrap",
+            }}
+          >
+            {allVisibleSelected ? "لغو سطرها" : "انتخاب سطرها"}
+          </button>
+        ),
         cellRenderer: (params: ICellRendererParams<PersonnelOption>) => {
           const person = params.data;
           if (!person) return null;
@@ -516,7 +587,10 @@ export default function BulkShiftAssignmentModal({
         width: 145,
         filter: false,
         sortable: true,
-        valueFormatter: (params) => params.value || "—",
+        valueFormatter: (params) =>
+          formatEmployeeType(
+            typeof params.value === "string" ? params.value : null,
+          ),
       },
       {
         field: "shift_name",
@@ -528,7 +602,13 @@ export default function BulkShiftAssignmentModal({
         valueFormatter: (params) => params.value || "بدون شیفت",
       },
     ],
-    [submitting, togglePersonnel],
+    [
+      allVisibleSelected,
+      submitting,
+      togglePersonnel,
+      toggleVisiblePersonnel,
+      visiblePersonnel.length,
+    ],
   );
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -885,10 +965,6 @@ export default function BulkShiftAssignmentModal({
   }
 
   const isLoadingPersonnel = loadingInitialData || loadingSectionPersonnel;
-  const allVisibleSelected =
-    visiblePersonnel.length > 0 &&
-    visiblePersonnel.every((person) => selectedPersonnelIds.has(person.id));
-
   return (
     <div
       className={styles.overlay}
@@ -1062,8 +1138,9 @@ export default function BulkShiftAssignmentModal({
 
           <section
             style={{
-              flex: "1 1 auto",
+              flex: "1 1 0",
               minHeight: 0,
+              overflow: "hidden",
               display: "flex",
               flexDirection: "column",
               gap: "12px",
@@ -1071,7 +1148,6 @@ export default function BulkShiftAssignmentModal({
               border: "1px solid var(--modal-border)",
               borderRadius: "18px",
               background: "var(--modal-panel)",
-              overflow: "hidden",
             }}
           >
             <div
@@ -1116,10 +1192,14 @@ export default function BulkShiftAssignmentModal({
                   type="button"
                   className={styles.secondaryAction}
                   onClick={selectAllPersonnel}
-                  disabled={submitting || allPersonnel.length === 0}
+                  disabled={
+                    submitting ||
+                    allPersonnel.length === 0 ||
+                    selectedPersonnelIds.size === allPersonnel.length
+                  }
                   style={{ minHeight: "38px", padding: "7px 12px" }}
                 >
-                  انتخاب همه پرسنل
+                  انتخاب همه سطرها
                 </button>
                 <button
                   type="button"
@@ -1128,7 +1208,9 @@ export default function BulkShiftAssignmentModal({
                   disabled={submitting || visiblePersonnel.length === 0}
                   style={{ minHeight: "38px", padding: "7px 12px" }}
                 >
-                  {allVisibleSelected ? "لغو انتخاب فهرست فعلی" : "انتخاب فهرست فعلی"}
+                  {allVisibleSelected
+                    ? "لغو انتخاب سطرهای فعلی"
+                    : "انتخاب سطرهای فعلی"}
                 </button>
                 <button
                   type="button"
@@ -1152,12 +1234,38 @@ export default function BulkShiftAssignmentModal({
               style={{ flex: "0 0 auto", minHeight: "44px" }}
             />
 
+            <style>{`
+              .bulk-shift-grid-scroll .ag-grid-table-root,
+              .bulk-shift-grid-scroll .ag-grid-table-shell,
+              .bulk-shift-grid-scroll .ag-theme-alpine,
+              .bulk-shift-grid-scroll .ag-root-wrapper,
+              .bulk-shift-grid-scroll .ag-root-wrapper-body,
+              .bulk-shift-grid-scroll .ag-root,
+              .bulk-shift-grid-scroll .ag-body {
+                height: 100% !important;
+                min-height: 0 !important;
+              }
+
+              .bulk-shift-grid-scroll .ag-body-viewport,
+              .bulk-shift-grid-scroll .ag-center-cols-viewport {
+                overflow-y: auto !important;
+                scrollbar-width: thin;
+              }
+
+              .bulk-shift-grid-scroll .ag-body-vertical-scroll {
+                display: block !important;
+              }
+            `}</style>
+
             <div
+              className="bulk-shift-grid-scroll"
               style={{
-                flex: "1 1 auto",
+                flex: "1 1 0",
                 minHeight: 0,
+                height: "100%",
                 overflow: "hidden",
                 borderRadius: "12px",
+                position: "relative",
               }}
             >
               <AGGridTable<PersonnelOption>
@@ -1183,8 +1291,8 @@ export default function BulkShiftAssignmentModal({
                 withStats={false}
                 rowHeight={46}
                 headerHeight={42}
-                minGridHeight={390}
-                className="h-full min-h-0"
+                minGridHeight="100%"
+                className="h-full min-h-0 w-full"
                 storageKey="bulk-shift-assignment-personnel-list-v1"
                 autoPersistColumnState={false}
                 autoRestoreColumnState={false}

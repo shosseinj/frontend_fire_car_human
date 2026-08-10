@@ -227,7 +227,7 @@ export default function ShiftTab() {
               borderRadius: "14px",
               border: "1px solid rgba(var(--accent-rgb), 0.24)",
               background: "rgba(var(--accent-rgb), 0.1)",
-              color: "var(--accent)",
+              color: isDark ? "#ffffff" : "#000000",
               fontSize: "var(--app-font-size-xs)",
               fontWeight: 700,
             }}
@@ -255,7 +255,7 @@ export default function ShiftTab() {
               background: isDark
                 ? "rgba(148, 163, 184, 0.08)"
                 : "rgba(100, 116, 139, 0.08)",
-              color: isDark ? "#cbd5e1" : "#475569",
+              color: isDark ? "#ffffff" : "#000000",
               fontSize: "var(--app-font-size-xs)",
               fontWeight: 700,
             }}
@@ -294,7 +294,7 @@ export default function ShiftTab() {
               borderRadius: "13px",
               border: "1px solid rgba(var(--accent-rgb), 0.2)",
               background: "rgba(var(--accent-rgb), 0.08)",
-              color: "var(--accent)",
+              color: isDark ? "#ffffff" : "#000000",
               fontFamily: "var(--app-font-family)",
               fontSize: "var(--app-font-size-sm)",
               fontWeight: 650,
@@ -358,7 +358,7 @@ export default function ShiftTab() {
                 borderRadius: "14px",
                 border: "1px solid rgba(var(--accent-rgb), 0.2)",
                 background: "rgba(var(--accent-rgb), 0.08)",
-                color: "var(--accent)",
+                color: isDark ? "#ffffff" : "#000000",
                 fontSize: "var(--app-font-size-sm)",
                 fontWeight: 700,
               }}
@@ -558,7 +558,7 @@ export default function ShiftTab() {
                 borderRadius: "12px",
                 border: "1px solid rgba(var(--accent-rgb), 0.18)",
                 background: "rgba(var(--accent-rgb), 0.07)",
-                color: "var(--accent)",
+                color: isDark ? "#ffffff" : "#000000",
                 fontSize: "var(--app-font-size-sm)",
                 fontWeight: 750,
               }}
@@ -597,7 +597,7 @@ export default function ShiftTab() {
                   border: "1px solid rgba(139, 92, 246, 0.2)",
                   borderRadius: "8px",
                   padding: "4px 10px",
-                  color: "#8b5cf6",
+                  color: isDark ? "#ffffff" : "#000000",
                   cursor: "pointer",
                   fontSize: "var(--app-font-size-sm)",
                   fontWeight: "500",
