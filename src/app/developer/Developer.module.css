@@ -3699,3 +3699,285 @@
 :global([data-font-scale="comfortable"]) .endpointMiniList {
   max-height: min(520px, 58dvh);
 }
+
+/* Request tester: optional Swagger-like field editors for query/body. */
+.requestInputBlock {
+  margin-top: 12px;
+  padding: 14px;
+  border: 1px solid var(--dev-border, var(--card-border));
+  border-radius: var(--dev-radius-sm, 12px);
+  background: color-mix(in srgb, var(--card-bg) 82%, var(--body-bg));
+}
+
+.requestInputHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.requestInputHeader > div:first-child {
+  min-width: 0;
+}
+
+.requestInputHeader p {
+  margin: 5px 0 0;
+  color: var(--text-tertiary);
+  font-size: var(--app-font-size-xs);
+  line-height: 1.7;
+}
+
+.requestInputHeader .fieldLabel b {
+  color: #ef4444;
+}
+
+.inputModeSwitch {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--dev-border, var(--card-border));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--card-bg) 92%, var(--body-bg));
+}
+
+.inputModeSwitch button {
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--app-font-size-xs);
+  font-weight: 800;
+  cursor: pointer;
+  transition: background 150ms ease, color 150ms ease, box-shadow 150ms ease;
+}
+
+.inputModeSwitch button:hover:not(:disabled) {
+  color: var(--text-primary);
+  background: rgba(var(--accent-rgb), 0.07);
+}
+
+.inputModeSwitch button:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.inputModeSwitch .inputModeActive {
+  color: var(--accent);
+  background: rgba(var(--accent-rgb), 0.12);
+  box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.2);
+}
+
+.requestFieldsGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 11px;
+  margin-top: 13px;
+}
+
+.requestField {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 11px;
+  border: 1px solid var(--dev-border, var(--card-border));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--card-bg) 94%, var(--body-bg));
+}
+
+.requestFieldWide {
+  grid-column: 1 / -1;
+}
+
+.requestFieldHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--text-secondary);
+  font-size: var(--app-font-size-xs);
+  font-weight: 800;
+}
+
+.requestFieldHeader > span {
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.requestFieldHeader code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-primary);
+  font-size: var(--app-font-size-xs);
+}
+
+.requestFieldHeader b {
+  color: #ef4444;
+}
+
+.requestFieldHeader small {
+  flex: 0 0 auto;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(var(--accent-rgb), 0.07);
+  color: var(--text-tertiary);
+  font-size: var(--app-font-size-2xs);
+  font-weight: 700;
+}
+
+.requestField input,
+.requestField select,
+.requestField textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid var(--dev-border, var(--card-border));
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--card-bg) 98%, var(--body-bg));
+  color: var(--text-primary);
+  outline: none;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: var(--app-font-size-xs);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.requestField input,
+.requestField select {
+  min-height: 39px;
+  padding: 8px 10px;
+}
+
+.requestField textarea {
+  min-height: 92px;
+  padding: 10px;
+  resize: vertical;
+  line-height: 1.65;
+  text-align: left;
+}
+
+.requestField input:hover,
+.requestField select:hover,
+.requestField textarea:hover {
+  border-color: var(--dev-border-strong, var(--card-border));
+}
+
+.requestField input:focus,
+.requestField select:focus,
+.requestField textarea:focus {
+  border-color: var(--accent);
+  box-shadow: var(--dev-shadow-focus, 0 0 0 3px rgba(var(--accent-rgb), 0.12));
+}
+
+.requestFieldDescription {
+  color: var(--text-tertiary);
+  font-size: var(--app-font-size-2xs);
+  line-height: 1.65;
+}
+
+.noRequestFields {
+  margin-top: 12px;
+  padding: 13px;
+  border: 1px dashed var(--dev-border, var(--card-border));
+  border-radius: 9px;
+  color: var(--text-tertiary);
+  text-align: center;
+  font-size: var(--app-font-size-xs);
+}
+
+.requestInputBlock > .jsonEditor {
+  margin-top: 12px;
+}
+
+@media (max-width: 760px) {
+  .requestInputHeader {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .inputModeSwitch {
+    align-self: flex-start;
+  }
+
+  .requestFieldsGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .requestFieldWide {
+    grid-column: auto;
+  }
+}
+
+/* Request tester utilities: final request tools and optional client timeout. */
+.requestOptions {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: stretch;
+  padding: 13px 14px;
+  border: 1px solid var(--dev-border, var(--card-border));
+  border-radius: var(--dev-radius-sm, 12px);
+  background: color-mix(in srgb, var(--card-bg) 88%, var(--body-bg));
+}
+
+.requestOptionCopy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.requestOptionCopy > span {
+  color: var(--text-primary);
+  font-size: var(--app-font-size-sm);
+  font-weight: 850;
+}
+
+.requestOptionCopy > p,
+.requestOptionControl > small {
+  margin: 0;
+  color: var(--text-tertiary);
+  font-size: var(--app-font-size-2xs);
+  line-height: 1.65;
+}
+
+.requestOptionCopy > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.requestOptionCopy .secondaryButton {
+  min-height: 34px;
+  padding: 7px 10px;
+}
+
+.requestOptionControl {
+  min-width: 180px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+}
+
+@media (max-width: 760px) {
+  .requestOptions {
+    grid-template-columns: 1fr;
+  }
+
+  .requestOptionControl {
+    min-width: 0;
+  }
+}
