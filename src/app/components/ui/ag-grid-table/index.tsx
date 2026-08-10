@@ -57,6 +57,7 @@ import {
   toPersianDigits,
   getPersianLocaleText,
   avgRoundedAggFunc,
+  isNationalCodeColumn,
   createJalaliDateFilter,
   computeSelectionMetrics,
   computeFormulaOnRange,
@@ -503,9 +504,32 @@ function isActionColumnDefinition<T>(column: AGGridColumn<T>): boolean {
   return false;
 }
 
-function getSampleValue<T>(rows: T[], field: keyof T | string): unknown {
+function getPathValue(row: unknown, path: string): unknown {
+  if (!row || typeof row !== "object") return undefined;
+  const record = row as Record<string, unknown>;
+  if (Object.prototype.hasOwnProperty.call(record, path)) return record[path];
+  return path.split(".").reduce<unknown>((current, key) => {
+    if (!current || typeof current !== "object") return undefined;
+    return (current as Record<string, unknown>)[key];
+  }, row);
+}
+
+function getSampleValue<T>(rows: T[], column: AGGridColumn<T>): unknown {
   for (const row of rows) {
-    const value = (row as Record<string, unknown>)[String(field)];
+    let value: unknown;
+    if (column.valueGetter) {
+      try {
+        value = column.valueGetter({
+          data: row,
+          node: { data: row, group: false },
+          getValue: (field: string) => getPathValue(row, field),
+        });
+      } catch {
+        value = getPathValue(row, String(column.field));
+      }
+    } else {
+      value = getPathValue(row, String(column.field));
+    }
     if (value !== null && value !== undefined && value !== "") return value;
   }
   return undefined;
@@ -515,11 +539,36 @@ function getColumnFieldType<T>(column: AGGridColumn<T>, rows: T[]) {
   if (column.fieldType) return column.fieldType;
   if (column.isDateField || column.filter === "jalaliDate") return "jalaliDate";
 
-  const sample = getSampleValue(rows, column.field);
+  const sample = getSampleValue(rows, column);
   if (sample instanceof Date) return "date";
   if (typeof sample === "number") return "number";
   if (typeof sample === "boolean") return "boolean";
   return "text";
+}
+
+function readGroupAggregateValue(
+  params: any,
+  stableColId: string,
+  field: string,
+): { found: boolean; value?: unknown } {
+  const rowData = params?.data as Record<string, unknown> | undefined;
+  const aggData = params?.node?.aggData as Record<string, unknown> | undefined;
+  const isGroupRow = Boolean(
+    params?.node?.group ||
+      rowData?.__agGridGroupId ||
+      Object.prototype.hasOwnProperty.call(rowData ?? {}, "__agGridGroupKey"),
+  );
+  if (!isGroupRow) return { found: false };
+
+  for (const source of [aggData, rowData]) {
+    if (!source) continue;
+    for (const key of [stableColId, field]) {
+      if (Object.prototype.hasOwnProperty.call(source, key)) {
+        return { found: true, value: source[key] };
+      }
+    }
+  }
+  return { found: false };
 }
 
 interface RowGroupCellRendererProps<T extends Record<string, unknown>>
@@ -2885,6 +2934,11 @@ export default function AGGridTable<
       const field = String(col.field);
       const stableColId = resolveStableColumnId(columns, col, columnIndex);
       const isActionColumn = isActionColumnDefinition(col);
+      const isNationalCode = !isActionColumn && isNationalCodeColumn({
+        field: col.field,
+        colId: stableColId,
+        headerName: col.headerName,
+      });
       const getColumnSearchHeaderClass = () => {
         const classes = ["ag-center-header"];
         const isMatch = columnSearchMatchFieldsRef.current.has(stableColId);
@@ -2910,6 +2964,27 @@ export default function AGGridTable<
             (isString || isBoolean) &&
             col.filter !== false));
       const isNumeric = fieldType === "number";
+      const standardAggFuncs = [
+        "sum",
+        "avg",
+        "min",
+        "max",
+        "count",
+        "first",
+        "last",
+      ];
+      const textAggFuncs = ["count", "first", "last"];
+      const dateAggFuncs = ["count", "first", "last", "min", "max"];
+      const nonNumericAggFuncs = isDate ? dateAggFuncs : textAggFuncs;
+      const resolvedAllowedAggFuncs = isActionColumn
+        ? []
+        : isNationalCode
+          ? standardAggFuncs
+          : Array.isArray(col.allowedAggFuncs)
+            ? col.allowedAggFuncs
+            : isNumeric
+              ? standardAggFuncs
+              : nonNumericAggFuncs;
       const headerLength = String(col.headerName ?? col.field ?? "").length;
       const effectiveGridWidth = Math.min(
         viewportWidth || 1440,
@@ -2977,16 +3052,40 @@ export default function AGGridTable<
             const value = params.value;
             if (value === null || value === undefined) return "-";
 
+            const isGroupRow = Boolean((params as any).node?.group);
+            const activeAggFunc = String(
+              (params as any).column?.getAggFunc?.() ?? "",
+            );
+
+            // A count aggregate is a new numeric value, not the original cell
+            // value. Page-specific formatters (date/percent/text substring, ...)
+            // must not reinterpret it as a leaf value.
+            if (isGroupRow && activeAggFunc === "count") {
+              const count = Number(value);
+              if (Number.isFinite(count)) {
+                return isFa
+                  ? toPersianDigits(Math.trunc(count).toLocaleString("en-US"))
+                  : Math.trunc(count).toLocaleString("en-US");
+              }
+              return String(value);
+            }
+
             if (typeof value === "boolean") {
               if (isFa) return value ? "فعال" : "غیرفعال";
               return value ? "Active" : "Inactive";
             }
 
-            if (col.valueFormatter) return col.valueFormatter(params);
+            if (col.valueFormatter) {
+              try {
+                return col.valueFormatter(params);
+              } catch {
+                return String(value);
+              }
+            }
 
             if (isDate) {
               const date = parseDateTimeValue(value);
-              return date ? formatJalali(date) : "-";
+              return date ? formatJalali(date) : String(value);
             }
 
             if (typeof value === "number") {
@@ -3001,6 +3100,12 @@ export default function AGGridTable<
 
       const safeValueGetter = col.valueGetter
         ? (params: any) => {
+            const aggregateValue = readGroupAggregateValue(
+              params,
+              stableColId,
+              field,
+            );
+            if (aggregateValue.found) return aggregateValue.value;
             try {
               return col.valueGetter!(params);
             } catch {
@@ -3062,8 +3167,15 @@ export default function AGGridTable<
         valueGetter: safeValueGetter,
         aggFunc: isActionColumn
           ? undefined
-          : col.aggFunc || (isNumeric ? "sum" : undefined),
-        allowedAggFuncs: isActionColumn ? [] : undefined,
+          : isNationalCode
+            ? "count"
+            : col.aggFunc || (isNumeric ? "sum" : undefined),
+        defaultAggFunc: isActionColumn
+          ? undefined
+          : isNationalCode
+            ? "count"
+            : col.defaultAggFunc ?? (isNumeric ? "sum" : "count"),
+        allowedAggFuncs: resolvedAllowedAggFuncs,
         // Action/button columns stay visible and manageable in the main Columns panel,
         // but are excluded from pivot, row-group and aggregation targets above.
         suppressColumnsToolPanel: (col as any).suppressColumnsToolPanel,
@@ -3148,6 +3260,9 @@ export default function AGGridTable<
             if (isGroupRow) {
               const value = params.value;
               if (value === undefined || value === null) return "";
+              if (params.valueFormatted !== undefined && params.valueFormatted !== null) {
+                return String(params.valueFormatted);
+              }
               if (value instanceof Date) return formatJalali(value);
               return String(value);
             }

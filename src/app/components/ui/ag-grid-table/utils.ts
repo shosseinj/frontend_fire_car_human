@@ -151,6 +151,31 @@ export const getPersianLocaleText = () => ({
 });
 
 // ------------------------------------------------------------
+// Shared semantic column helpers
+// ------------------------------------------------------------
+export function isNationalCodeColumn(column: {
+  field?: unknown;
+  colId?: unknown;
+  headerName?: unknown;
+}): boolean {
+  const normalizeLatin = (value: unknown) =>
+    String(value ?? '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '');
+  const normalizeFa = (value: unknown) =>
+    String(value ?? '')
+      .replace(/[ي]/g, 'ی')
+      .replace(/[ك]/g, 'ک')
+      .replace(/[\s_–—:؛،,.(){}-]+/g, '');
+
+  const fieldSignals = [column.field, column.colId].map(normalizeLatin);
+  if (fieldSignals.some((value) => value === 'nationalcode')) return true;
+
+  const header = normalizeFa(column.headerName);
+  return header.includes('کدملی');
+}
+
+// ------------------------------------------------------------
 // Custom avgRounded Aggregation
 // ------------------------------------------------------------
 export const avgRoundedAggFunc: IAggFunc = (params: IAggFuncParams) => {

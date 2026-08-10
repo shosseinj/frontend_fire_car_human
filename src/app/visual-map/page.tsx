@@ -15,6 +15,7 @@ import InspectorPanel from "./components/InspectorPanel";
 import LiveCameraPreview from "./components/LiveCameraPreview";
 import RoomNameDialog from "./components/RoomNameDialog";
 import VisualMapStyles from "./components/VisualMapStyles";
+import SelectionOverlay from "./components/SelectionOverlay";
 import { ResizeHandle, RotateHandle } from "./components/MapHandles";
 import {
   DEFAULT_FLOOR_ID,
@@ -26,10 +27,12 @@ import {
   type FloorShape,
   type MapItem,
   type Section,
+  type SelectionMarqueeState,
   type SpatialEquipment,
   type SpatialEquipmentKind,
 } from "./types";
 import { dedupeMapItems } from "./utils/mapUtils";
+import { boxesIntersect, getShapeSelectionBounds } from "./utils/selectionUtils";
 
 export default function VisualMapPage() {
   const { theme } = useTheme();
@@ -39,6 +42,15 @@ export default function VisualMapPage() {
   const [cameras, setCameras] = useState<Camera[]>([]);
   const [mapItems, setMapItems] = useState<MapItem[]>([]);
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
+  const [selectedItemIds, setSelectedItemIds] = useState<string[]>([]);
+  const [selectedShapeIds, setSelectedShapeIds] = useState<string[]>([]);
+  const [selectionMarquee, setSelectionMarquee] =
+    useState<SelectionMarqueeState | null>(null);
+  const [isGroupDragging, setIsGroupDragging] = useState(false);
+  const groupDragSnapshotRef = useRef<{
+    items: Map<string, { x: number; y: number }>;
+    shapes: Map<string, { x: number; y: number }>;
+  } | null>(null);
 
   // Live camera preview uses the exact same VideoPlayer/source_id contract
   // as the existing camera details page.
@@ -395,6 +407,79 @@ export default function VisualMapPage() {
     });
   };
 
+  const clearSelection = () => {
+    setSelectedItemId(null);
+    setSelectedShapeId(null);
+    setSelectedItemIds([]);
+    setSelectedShapeIds([]);
+  };
+
+  const isItemMultiSelected = (itemId: string) => selectedItemIds.includes(itemId);
+  const isShapeMultiSelected = (shapeId: string) => selectedShapeIds.includes(shapeId);
+
+  const normalizeSelectionPrimary = (
+    itemIds: string[],
+    shapeIds: string[],
+    preferredItemId?: string,
+    preferredShapeId?: string,
+  ) => {
+    const nextItemId =
+      preferredItemId && itemIds.includes(preferredItemId)
+        ? preferredItemId
+        : itemIds[0] ?? null;
+    const nextShapeId =
+      preferredShapeId && shapeIds.includes(preferredShapeId)
+        ? preferredShapeId
+        : shapeIds[0] ?? null;
+
+    if (nextItemId) {
+      setSelectedItemId(nextItemId);
+      setSelectedShapeId(null);
+    } else if (nextShapeId) {
+      setSelectedShapeId(nextShapeId);
+      setSelectedItemId(null);
+    } else {
+      setSelectedItemId(null);
+      setSelectedShapeId(null);
+    }
+  };
+
+  const toggleItemSelection = (itemId: string) => {
+    const nextItemIds = selectedItemIds.includes(itemId)
+      ? selectedItemIds.filter((id) => id !== itemId)
+      : [...selectedItemIds, itemId];
+    setSelectedItemIds(nextItemIds);
+    normalizeSelectionPrimary(nextItemIds, selectedShapeIds, itemId);
+  };
+
+  const toggleShapeSelection = (shapeId: string) => {
+    const nextShapeIds = selectedShapeIds.includes(shapeId)
+      ? selectedShapeIds.filter((id) => id !== shapeId)
+      : [...selectedShapeIds, shapeId];
+    setSelectedShapeIds(nextShapeIds);
+    normalizeSelectionPrimary(selectedItemIds, nextShapeIds, undefined, shapeId);
+  };
+
+  const beginGroupDrag = (clientX: number, clientY: number) => {
+    const items = new Map<string, { x: number; y: number }>();
+    const shapes = new Map<string, { x: number; y: number }>();
+
+    mapItems.forEach((item) => {
+      if (selectedItemIds.includes(item.id)) {
+        items.set(item.id, { x: item.x, y: item.y });
+      }
+    });
+    floorShapes.forEach((shape) => {
+      if (selectedShapeIds.includes(shape.id)) {
+        shapes.set(shape.id, { x: shape.x, y: shape.y });
+      }
+    });
+
+    groupDragSnapshotRef.current = { items, shapes };
+    setDragStart({ x: clientX, y: clientY });
+    setIsGroupDragging(items.size + shapes.size > 1);
+  };
+
   const handleMouseDown = (
     e: React.MouseEvent,
     item: MapItem,
@@ -406,8 +491,40 @@ export default function VisualMapPage() {
     e.preventDefault();
     setActiveTool("select");
     setEditLayer("equipment");
-    setSelectedShapeId(null);
-    setSelectedItemId(item.id);
+
+    const additive = e.shiftKey || e.ctrlKey || e.metaKey;
+
+    if (action === "drag") {
+      if (additive) {
+        toggleItemSelection(item.id);
+        return;
+      }
+
+      if (!isItemMultiSelected(item.id)) {
+        setSelectedItemIds([item.id]);
+        setSelectedShapeIds([]);
+        setSelectedShapeId(null);
+        setSelectedItemId(item.id);
+      } else {
+        setSelectedItemId(item.id);
+        setSelectedShapeId(null);
+      }
+
+      const totalSelected =
+        (isItemMultiSelected(item.id) ? selectedItemIds.length : 1) +
+        (isItemMultiSelected(item.id) ? selectedShapeIds.length : 0);
+
+      if (totalSelected > 1) {
+        beginGroupDrag(e.clientX, e.clientY);
+        return;
+      }
+    } else {
+      setSelectedItemIds([item.id]);
+      setSelectedShapeIds([]);
+      setSelectedShapeId(null);
+      setSelectedItemId(item.id);
+    }
+
     setIsDragging(action === "drag");
     setIsResizing(action === "resize");
     setIsRotating(action === "rotate");
@@ -420,10 +537,33 @@ export default function VisualMapPage() {
     e.preventDefault();
     setActiveTool("select");
     setEditLayer("floor");
-    setSelectedItemId(null);
-    setSelectedShapeId(shape.id);
+
+    const additive = e.shiftKey || e.ctrlKey || e.metaKey;
+    if (additive) {
+      toggleShapeSelection(shape.id);
+      return;
+    }
+
+    if (!isShapeMultiSelected(shape.id)) {
+      setSelectedShapeIds([shape.id]);
+      setSelectedItemIds([]);
+      setSelectedItemId(null);
+      setSelectedShapeId(shape.id);
+    } else {
+      setSelectedShapeId(shape.id);
+      setSelectedItemId(null);
+    }
 
     if (layoutLocked) return;
+
+    const totalSelected =
+      (isShapeMultiSelected(shape.id) ? selectedShapeIds.length : 1) +
+      (isShapeMultiSelected(shape.id) ? selectedItemIds.length : 0);
+
+    if (totalSelected > 1) {
+      beginGroupDrag(e.clientX, e.clientY);
+      return;
+    }
 
     setIsShapeDragging(true);
     setShapeDragStart({ x: e.clientX, y: e.clientY });
@@ -504,9 +644,37 @@ export default function VisualMapPage() {
       return;
     }
 
-    if (target === mapRef.current || target.classList.contains("canvas-world")) {
-      setSelectedItemId(null);
-      setSelectedShapeId(null);
+    if (
+      activeTool === "select" &&
+      event.button === 0 &&
+      (target === mapRef.current || target.classList.contains("canvas-world"))
+    ) {
+      event.preventDefault();
+      const rect = mapRef.current?.getBoundingClientRect();
+      if (!rect) return;
+
+      const localX = event.clientX - rect.left;
+      const localY = event.clientY - rect.top;
+      const world = getWorldPoint(event.clientX, event.clientY);
+      const additive = event.shiftKey || event.ctrlKey || event.metaKey;
+
+      if (!additive) {
+        clearSelection();
+      }
+
+      setSelectionMarquee({
+        startLocalX: localX,
+        startLocalY: localY,
+        currentLocalX: localX,
+        currentLocalY: localY,
+        startWorldX: world.x,
+        startWorldY: world.y,
+        currentWorldX: world.x,
+        currentWorldY: world.y,
+        additive,
+        baseItemIds: additive ? selectedItemIds : [],
+        baseShapeIds: additive ? selectedShapeIds : [],
+      });
     }
   };
 
@@ -554,6 +722,63 @@ export default function VisualMapPage() {
                 }
               : equipment,
           ),
+        );
+        return;
+      }
+
+      if (selectionMarquee) {
+        const rect = mapRef.current?.getBoundingClientRect();
+        if (!rect) return;
+        const world = getWorldPoint(e.clientX, e.clientY);
+        setSelectionMarquee((current) =>
+          current
+            ? {
+                ...current,
+                currentLocalX: e.clientX - rect.left,
+                currentLocalY: e.clientY - rect.top,
+                currentWorldX: world.x,
+                currentWorldY: world.y,
+              }
+            : null,
+        );
+        return;
+      }
+
+      if (isGroupDragging && groupDragSnapshotRef.current) {
+        const rawDx = (e.clientX - dragStart.x) / zoom;
+        const rawDy = (e.clientY - dragStart.y) / zoom;
+        const dx = snapToGrid
+          ? Math.round(rawDx / gridSize) * gridSize
+          : rawDx;
+        const dy = snapToGrid
+          ? Math.round(rawDy / gridSize) * gridSize
+          : rawDy;
+        const snapshot = groupDragSnapshotRef.current;
+
+        setMapItems((current) =>
+          current.map((item) => {
+            const start = snapshot.items.get(item.id);
+            return start
+              ? {
+                  ...item,
+                  x: start.x + dx,
+                  y: start.y + dy,
+                }
+              : item;
+          }),
+        );
+
+        setFloorShapes((current) =>
+          current.map((shape) => {
+            const start = snapshot.shapes.get(shape.id);
+            return start
+              ? {
+                  ...shape,
+                  x: start.x + dx,
+                  y: start.y + dy,
+                }
+              : shape;
+          }),
         );
         return;
       }
@@ -625,6 +850,65 @@ export default function VisualMapPage() {
     };
 
     const handleMouseUp = () => {
+      if (selectionMarquee) {
+        const selectionBox = {
+          left: Math.min(selectionMarquee.startWorldX, selectionMarquee.currentWorldX),
+          top: Math.min(selectionMarquee.startWorldY, selectionMarquee.currentWorldY),
+          right: Math.max(selectionMarquee.startWorldX, selectionMarquee.currentWorldX),
+          bottom: Math.max(selectionMarquee.startWorldY, selectionMarquee.currentWorldY),
+        };
+
+        const movedEnough =
+          Math.abs(selectionMarquee.currentLocalX - selectionMarquee.startLocalX) > 4 ||
+          Math.abs(selectionMarquee.currentLocalY - selectionMarquee.startLocalY) > 4;
+
+        if (movedEnough) {
+          const hitItemIds = mapItems
+            .filter(
+              (item) =>
+                (item.floorId ?? DEFAULT_FLOOR_ID) === activeFloorId,
+            )
+            .filter((item) =>
+              boxesIntersect(selectionBox, {
+                left: item.x,
+                top: item.y,
+                right: item.x + item.width,
+                bottom: item.y + item.height,
+              }),
+            )
+            .map((item) => item.id);
+
+          const hitShapeIds = floorShapes
+            .filter(
+              (shape) =>
+                (shape.floorId ?? DEFAULT_FLOOR_ID) === activeFloorId,
+            )
+            .filter((shape) => boxesIntersect(selectionBox, getShapeSelectionBounds(shape)))
+            .map((shape) => shape.id);
+
+          const nextItemIds = Array.from(
+            new Set([...selectionMarquee.baseItemIds, ...hitItemIds]),
+          );
+          const nextShapeIds = Array.from(
+            new Set([...selectionMarquee.baseShapeIds, ...hitShapeIds]),
+          );
+
+          setSelectedItemIds(nextItemIds);
+          setSelectedShapeIds(nextShapeIds);
+          normalizeSelectionPrimary(nextItemIds, nextShapeIds);
+
+          if (nextItemIds.length > 0 && nextShapeIds.length > 0) {
+            setEditLayer("all");
+          } else if (nextShapeIds.length > 0) {
+            setEditLayer("floor");
+          } else if (nextItemIds.length > 0) {
+            setEditLayer("equipment");
+          }
+        }
+
+        setSelectionMarquee(null);
+      }
+
       if (drawingDraft) {
         const shape = buildDraftShape(drawingDraft);
         const minimumSize =
@@ -665,6 +949,8 @@ export default function VisualMapPage() {
       setIsPanning(false);
       setIsShapeDragging(false);
       setEquipmentDragging(false);
+      setIsGroupDragging(false);
+      groupDragSnapshotRef.current = null;
       setDrawingDraft(null);
       setItemStart(null);
       setShapeStart(null);
@@ -678,6 +964,8 @@ export default function VisualMapPage() {
       isPanning ||
       isShapeDragging ||
       equipmentDragging ||
+      isGroupDragging ||
+      selectionMarquee ||
       drawingDraft
     ) {
       window.addEventListener("mousemove", handleMouseMove);
@@ -715,6 +1003,10 @@ export default function VisualMapPage() {
     equipmentDragStart,
     equipmentStart,
     spatialEquipment,
+    isGroupDragging,
+    selectionMarquee,
+    selectedItemIds,
+    selectedShapeIds,
   ]);
 
   // 3D orbit interaction
@@ -758,13 +1050,42 @@ export default function VisualMapPage() {
         e.target instanceof HTMLSelectElement;
 
       if ((e.key === "Delete" || e.key === "Backspace") && !isTyping) {
-        if (selectedItemId) {
+        if (selectedItemIds.length > 0 || selectedShapeIds.length > 0) {
+          setMapItems((prev) =>
+            prev.filter((item) => !selectedItemIds.includes(item.id)),
+          );
+          setFloorShapes((prev) =>
+            prev.filter((shape) => !selectedShapeIds.includes(shape.id)),
+          );
+          clearSelection();
+        } else if (selectedItemId) {
           setMapItems((prev) => prev.filter((i) => i.id !== selectedItemId));
           setSelectedItemId(null);
         } else if (selectedShapeId) {
           setFloorShapes((prev) => prev.filter((shape) => shape.id !== selectedShapeId));
           setSelectedShapeId(null);
         }
+        return;
+      }
+
+      if (!isTyping && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") {
+        e.preventDefault();
+        const itemIds = mapItems
+          .filter(
+            (item) =>
+              (item.floorId ?? DEFAULT_FLOOR_ID) === activeFloorId,
+          )
+          .map((item) => item.id);
+        const shapeIds = floorShapes
+          .filter(
+            (shape) =>
+              (shape.floorId ?? DEFAULT_FLOOR_ID) === activeFloorId,
+          )
+          .map((shape) => shape.id);
+        setSelectedItemIds(itemIds);
+        setSelectedShapeIds(shapeIds);
+        normalizeSelectionPrimary(itemIds, shapeIds);
+        setEditLayer(itemIds.length > 0 && shapeIds.length > 0 ? "all" : shapeIds.length > 0 ? "floor" : "equipment");
         return;
       }
 
@@ -806,9 +1127,9 @@ export default function VisualMapPage() {
         }
 
         setDrawingDraft(null);
+        setSelectionMarquee(null);
         setIsPanning(false);
-        setSelectedItemId(null);
-        setSelectedShapeId(null);
+        clearSelection();
         setActiveTool("select");
         return;
       }
@@ -849,6 +1170,8 @@ export default function VisualMapPage() {
     viewMode,
     navigation3d,
     walkYaw,
+    selectedItemIds,
+    selectedShapeIds,
   ]);
 
   // 5. Actions
@@ -861,6 +1184,8 @@ export default function VisualMapPage() {
       setActiveFloorId(existingItem.floorId ?? DEFAULT_FLOOR_ID);
       setSelectedEquipmentId(null);
       setSelectedShapeId(null);
+      setSelectedShapeIds([]);
+      setSelectedItemIds([existingItem.id]);
       setSelectedItemId(existingItem.id);
       setViewMode("2d");
       void alertInfo(
@@ -890,6 +1215,9 @@ export default function VisualMapPage() {
     };
 
     setMapItems((current) => dedupeMapItems([...current, newItem]));
+    setSelectedItemIds([newItem.id]);
+    setSelectedShapeIds([]);
+    setSelectedShapeId(null);
     setSelectedItemId(newItem.id);
   };
 
@@ -904,6 +1232,8 @@ export default function VisualMapPage() {
       ]);
       setActiveFloorId(DEFAULT_FLOOR_ID);
       setSelectedItemId(null);
+      setSelectedItemIds([]);
+      setSelectedShapeIds([]);
       setSelectedEquipmentId(null);
       setSelectedShapeId(null);
       setDrawingDraft(null);
@@ -1011,12 +1341,14 @@ export default function VisualMapPage() {
   const removeSelectedItem = () => {
     if (!selectedItemId) return;
     setMapItems((prev) => prev.filter((item) => item.id !== selectedItemId));
+    setSelectedItemIds((current) => current.filter((id) => id !== selectedItemId));
     setSelectedItemId(null);
   };
 
   const removeSelectedShape = () => {
     if (!selectedShapeId) return;
     setFloorShapes((prev) => prev.filter((shape) => shape.id !== selectedShapeId));
+    setSelectedShapeIds((current) => current.filter((id) => id !== selectedShapeId));
     setSelectedShapeId(null);
   };
 
@@ -1038,6 +1370,8 @@ export default function VisualMapPage() {
     setPendingRoomDraft(null);
     setRoomNameValue("");
     setSelectedItemId(null);
+    setSelectedItemIds([]);
+    setSelectedShapeIds([finalRoom.id]);
     setSelectedShapeId(finalRoom.id);
     setActiveTool("select");
   };
@@ -1050,6 +1384,8 @@ export default function VisualMapPage() {
 
   const selectFloorLayer = (shapeId: string) => {
     setSelectedItemId(null);
+    setSelectedItemIds([]);
+    setSelectedShapeIds([shapeId]);
     setSelectedShapeId(shapeId);
     setActiveTool("select");
     setEditLayer("floor");
@@ -1074,7 +1410,9 @@ export default function VisualMapPage() {
     setWorkspaceMode("overview");
     setViewMode("2d");
     setSelectedItemId(null);
+    setSelectedItemIds([]);
     setSelectedShapeId(null);
+    setSelectedShapeIds([]);
     setSelectedEquipmentId(null);
 
     localStorage.setItem(
@@ -1089,7 +1427,9 @@ export default function VisualMapPage() {
     setViewMode("2d");
     setNavigation3d("orbit");
     setSelectedItemId(null);
+    setSelectedItemIds([]);
     setSelectedShapeId(null);
+    setSelectedShapeIds([]);
     setSelectedEquipmentId(null);
     setPan({ x: 0, y: 0 });
     setZoom(1);
@@ -1133,13 +1473,94 @@ export default function VisualMapPage() {
     setFloorShapes(nextFloorShapes);
     setSpatialEquipment(nextSpatialEquipment);
     setSelectedItemId(null);
+    setSelectedItemIds([]);
     setSelectedShapeId(null);
+    setSelectedShapeIds([]);
     setSelectedEquipmentId(null);
     setWorkspaceMode("overview");
 
     const nextActiveFloor = remainingFloors[0];
     if (nextActiveFloor) {
       setActiveFloorId(nextActiveFloor.id);
+    }
+
+    if (selectedBuildingId) {
+      localStorage.setItem(
+        `visual_map_floors_${selectedBuildingId}`,
+        JSON.stringify(remainingFloors),
+      );
+      localStorage.setItem(
+        `visual_map_building_${selectedBuildingId}`,
+        JSON.stringify(dedupeMapItems(nextMapItems)),
+      );
+      localStorage.setItem(
+        `visual_map_floor_${selectedBuildingId}`,
+        JSON.stringify(nextFloorShapes),
+      );
+      localStorage.setItem(
+        `visual_map_spatial_equipment_${selectedBuildingId}`,
+        JSON.stringify(nextSpatialEquipment),
+      );
+    }
+  };
+
+  const deleteFloors = async (floorIds: string[]) => {
+    const uniqueFloorIds = Array.from(new Set(floorIds)).filter((floorId) =>
+      buildingFloors.some((floor) => floor.id === floorId),
+    );
+
+    if (uniqueFloorIds.length === 0) return;
+
+    if (uniqueFloorIds.length >= buildingFloors.length) {
+      void alertInfo("حداقل یک طبقه باید در ساختمان باقی بماند");
+      return;
+    }
+
+    const selectedFloors = buildingFloors.filter((floor) =>
+      uniqueFloorIds.includes(floor.id),
+    );
+
+    const confirmed = await confirmApp(
+      `آیا از حذف ${selectedFloors.length.toLocaleString("fa-IR")} طبقه انتخاب‌شده اطمینان دارید؟\n\n${selectedFloors
+        .sort((a, b) => a.level - b.level)
+        .map((floor) => `• ${floor.name}`)
+        .join("\n")}\n\nتمام اتاق‌ها، دیوارها، بخش‌ها و دوربین‌های قرارگرفته روی این طبقات نیز از نقشه حذف می‌شوند.`,
+    );
+    if (!confirmed) return;
+
+    const deletedIds = new Set(uniqueFloorIds);
+    const remainingFloors = buildingFloors
+      .filter((floor) => !deletedIds.has(floor.id))
+      .sort((a, b) => a.level - b.level)
+      .map((floor, index) => ({
+        ...floor,
+        level: index,
+        elevation: index * 320,
+      }));
+
+    const nextMapItems = mapItems.filter(
+      (item) => !deletedIds.has(item.floorId ?? DEFAULT_FLOOR_ID),
+    );
+    const nextFloorShapes = floorShapes.filter(
+      (shape) => !deletedIds.has(shape.floorId ?? DEFAULT_FLOOR_ID),
+    );
+    const nextSpatialEquipment = spatialEquipment.filter(
+      (equipment) => !deletedIds.has(equipment.floorId),
+    );
+
+    setBuildingFloors(remainingFloors);
+    setMapItems(nextMapItems);
+    setFloorShapes(nextFloorShapes);
+    setSpatialEquipment(nextSpatialEquipment);
+    clearSelection();
+    setSelectedEquipmentId(null);
+    setWorkspaceMode("overview");
+
+    const currentFloorStillExists = remainingFloors.some(
+      (floor) => floor.id === activeFloorId,
+    );
+    if (!currentFloorStillExists && remainingFloors[0]) {
+      setActiveFloorId(remainingFloors[0].id);
     }
 
     if (selectedBuildingId) {
@@ -1644,6 +2065,7 @@ export default function VisualMapPage() {
                 onAddFloor={addFloor}
                 onOpenFloor={focusFloor}
                 onDeleteFloor={(floorId) => void deleteFloor(floorId)}
+                onDeleteFloors={(floorIds) => void deleteFloors(floorIds)}
               />
             ) : (
               <>
@@ -1654,7 +2076,9 @@ export default function VisualMapPage() {
                 onClick={() => {
                   setWorkspaceMode("overview");
                   setSelectedItemId(null);
+                  setSelectedItemIds([]);
                   setSelectedShapeId(null);
+                  setSelectedShapeIds([]);
                   setSelectedEquipmentId(null);
                 }}
               >
@@ -1710,7 +2134,13 @@ export default function VisualMapPage() {
                 <button type="button" onClick={zoomIn} aria-label="بزرگ‌نمایی">+</button>
               </div>
 
-              {selectedItem && (
+              <SelectionOverlay
+                marquee={selectionMarquee}
+                selectedCount={selectedItemIds.length + selectedShapeIds.length}
+                onClearSelection={clearSelection}
+              />
+
+              {selectedItem && selectedItemIds.length + selectedShapeIds.length <= 1 && (
                 <div className="selection-dock">
                   <div className="selection-dock__info">
                     <span className={`dock-dot dock-dot--${selectedItem.type}`} />
@@ -1734,7 +2164,7 @@ export default function VisualMapPage() {
                 </div>
               )}
 
-              {selectedShape && (
+              {selectedShape && selectedItemIds.length + selectedShapeIds.length <= 1 && (
                 <div className="selection-dock selection-dock--shape">
                   <div className="selection-dock__info">
                     <span className={`shape-kind-dot shape-kind-dot--${selectedShape.type}`} />
@@ -1780,7 +2210,7 @@ export default function VisualMapPage() {
               >
                 {/* Spatial drawing layer */}
                 {activeFloorShapes.map((shape) => {
-                  const isSelected = selectedShapeId === shape.id;
+                  const isSelected = selectedShapeIds.includes(shape.id) || selectedShapeId === shape.id;
 
                   if (shape.type === "room") {
                     return (
@@ -1866,7 +2296,7 @@ export default function VisualMapPage() {
 
                 {/* Existing system entities */}
                 {activeFloorItems.map((item) => {
-                  const isSelected = selectedItemId === item.id;
+                  const isSelected = selectedItemIds.includes(item.id) || selectedItemId === item.id;
 
                   if (item.type === "section") {
                     return (
@@ -2382,15 +2812,23 @@ export default function VisualMapPage() {
                                       <span>●</span>
                                       <i />
                                     </div>
-                                    {showFov && (
-                                      <div
-                                        className="camera3d-fov"
-                                        style={{
-                                          width: item.fovRadius,
-                                          height: Math.max(60, item.fovRadius * 0.65),
-                                        }}
-                                      />
-                                    )}
+                                    {showFov && (() => {
+                                      const halfFovWidth = Math.max(
+                                        18,
+                                        item.fovRadius *
+                                          Math.tan((item.fovAngle * Math.PI) / 360),
+                                      );
+
+                                      return (
+                                        <div
+                                          className="camera3d-fov"
+                                          style={{
+                                            width: item.fovRadius,
+                                            height: halfFovWidth * 2,
+                                          }}
+                                        />
+                                      );
+                                    })()}
                                     <div className="camera3d-label">{item.entityName}</div>
                                   </div>
                                 ))}

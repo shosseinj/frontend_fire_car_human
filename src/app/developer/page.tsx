@@ -16,7 +16,6 @@ import {
   History,
   KeyRound,
   Layers3,
-  Link2,
   LockKeyhole,
   Network,
   Play,
@@ -27,7 +26,6 @@ import {
   ShieldCheck,
   ShieldX,
   TableProperties,
-  Terminal,
   Timer,
   Trash2,
   TriangleAlert,
@@ -48,7 +46,7 @@ import { formatBrowserLocalDateTime } from "../utils/dateUtils";
 import EndpointDetails from "./components/EndpointDetails";
 import ContractAuditWorkspace from "./components/ContractAuditWorkspace";
 import JsonEditor from "./components/JsonEditor";
-import { buildDeveloperCurlCommand, buildDeveloperEndpointUrl, executeDeveloperEndpointRequest } from "./request";
+import { executeDeveloperEndpointRequest } from "./request";
 import type {
   DeveloperApp,
   DeveloperAppsResponse,
@@ -84,26 +82,9 @@ const HTTP_METHODS: Array<Exclude<HttpMethod, "WEBSOCKET">> = ["GET", "POST", "P
 const ALL_VALUE = "__all__";
 const MAX_HISTORY = 20;
 
-const REQUEST_TIMEOUT_OPTIONS = [
-  { value: "0", label: "بدون محدودیت" },
-  { value: "5000", label: "۵ ثانیه" },
-  { value: "10000", label: "۱۰ ثانیه" },
-  { value: "30000", label: "۳۰ ثانیه" },
-  { value: "60000", label: "۶۰ ثانیه" },
-];
-
 type ApiState = "idle" | "loading" | "available" | "unavailable";
 type HistoryStatusFilter = "all" | "success" | "error";
 type ResponseDisplayMode = "body" | "full";
-type RequestInputMode = "fields" | "json";
-
-type RequestFormField = {
-  name: string;
-  required: boolean;
-  description?: string | null;
-  schema: JsonObject;
-  sampleValue?: JsonValue;
-};
 
 const TESTER_METHOD_OPTIONS = HTTP_METHODS.map((method) => ({ value: method, label: method }));
 const HISTORY_METHOD_OPTIONS = [
@@ -239,162 +220,6 @@ const getStatusClass = (status: number) => {
   return styles.statusSuccess;
 };
 
-const isJsonObjectValue = (value: JsonValue | undefined): value is JsonObject =>
-  Boolean(value && typeof value === "object" && !Array.isArray(value));
-
-const getSchemaType = (schema: JsonObject, sampleValue?: JsonValue) => {
-  const directType = typeof schema.type === "string" ? schema.type : "";
-  if (directType) return directType;
-  const alternatives = Array.isArray(schema.anyOf) ? schema.anyOf : Array.isArray(schema.oneOf) ? schema.oneOf : [];
-  for (const alternative of alternatives) {
-    if (alternative && typeof alternative === "object" && !Array.isArray(alternative)) {
-      const candidate = (alternative as JsonObject).type;
-      if (typeof candidate === "string" && candidate !== "null") return candidate;
-    }
-  }
-  if (Array.isArray(sampleValue)) return "array";
-  if (sampleValue !== null && typeof sampleValue === "object") return "object";
-  if (typeof sampleValue === "boolean") return "boolean";
-  if (typeof sampleValue === "number") return Number.isInteger(sampleValue) ? "integer" : "number";
-  return "string";
-};
-
-const serializeFormValue = (value: JsonValue | undefined) => {
-  if (value === undefined || value === null) return "";
-  if (typeof value === "string") return value;
-  if (typeof value === "number" || typeof value === "boolean") return String(value);
-  return JSON.stringify(value, null, 2);
-};
-
-const parseFormValue = (field: RequestFormField, rawValue: string): JsonValue | undefined => {
-  const trimmed = rawValue.trim();
-  if (!trimmed) {
-    if (field.required) throw new Error(`فیلد «${field.name}» الزامی است.`);
-    return undefined;
-  }
-  const type = getSchemaType(field.schema, field.sampleValue);
-  if (type === "integer") {
-    const value = Number(trimmed);
-    if (!Number.isInteger(value)) throw new Error(`فیلد «${field.name}» باید عدد صحیح باشد.`);
-    return value;
-  }
-  if (type === "number") {
-    const value = Number(trimmed);
-    if (!Number.isFinite(value)) throw new Error(`فیلد «${field.name}» باید عدد معتبر باشد.`);
-    return value;
-  }
-  if (type === "boolean") {
-    if (trimmed === "true") return true;
-    if (trimmed === "false") return false;
-    throw new Error(`فیلد «${field.name}» باید true یا false باشد.`);
-  }
-  if (type === "array" || type === "object") {
-    try {
-      const parsed = JSON.parse(trimmed) as JsonValue;
-      if (type === "array" && !Array.isArray(parsed)) throw new Error();
-      if (type === "object" && !isJsonObjectValue(parsed)) throw new Error();
-      return parsed;
-    } catch {
-      throw new Error(`JSON فیلد «${field.name}» معتبر نیست.`);
-    }
-  }
-  return rawValue;
-};
-
-const getBodyFormFields = (endpoint: DeveloperEndpoint | null): RequestFormField[] => {
-  if (!endpoint) return [];
-  const schema = endpoint.request_schema ?? {};
-  const properties = isJsonObjectValue(schema.properties as JsonValue | undefined)
-    ? schema.properties as JsonObject
-    : {};
-  const requiredNames = new Set(Array.isArray(schema.required) ? schema.required.filter((item): item is string => typeof item === "string") : []);
-  const sample = isJsonObjectValue(endpoint.test_request.body)
-    ? endpoint.test_request.body
-    : isJsonObjectValue(endpoint.sample_request_body)
-      ? endpoint.sample_request_body
-      : {};
-  const names = new Set([...Object.keys(properties), ...Object.keys(sample)]);
-  return Array.from(names).map((name) => {
-    const propertySchema = isJsonObjectValue(properties[name]) ? properties[name] as JsonObject : {};
-    return {
-      name,
-      required: requiredNames.has(name),
-      description: typeof propertySchema.description === "string" ? propertySchema.description : null,
-      schema: propertySchema,
-      sampleValue: sample[name],
-    };
-  });
-};
-
-const buildObjectFromFormFields = (fields: RequestFormField[], values: Record<string, string>): JsonObject => {
-  const result: JsonObject = {};
-  for (const field of fields) {
-    const parsed = parseFormValue(field, values[field.name] ?? "");
-    if (parsed !== undefined) result[field.name] = parsed;
-  }
-  return result;
-};
-
-type RequestFieldInputProps = {
-  field: RequestFormField;
-  value: string;
-  onChange: (value: string) => void;
-};
-
-const RequestFieldInput = memo(function RequestFieldInput({ field, value, onChange }: RequestFieldInputProps) {
-  const fieldType = getSchemaType(field.schema, field.sampleValue);
-  const fieldFormat = typeof field.schema.format === "string" ? field.schema.format : "";
-  const enumValues = Array.isArray(field.schema.enum)
-    ? field.schema.enum.filter((item): item is string | number | boolean => ["string", "number", "boolean"].includes(typeof item))
-    : [];
-  const placeholderValue = field.schema.example ?? field.schema.default ?? field.sampleValue;
-  const placeholder = placeholderValue === undefined || placeholderValue === null
-    ? (field.description || field.name)
-    : serializeFormValue(placeholderValue as JsonValue);
-  const complex = fieldType === "array" || fieldType === "object";
-
-  return (
-    <label className={`${styles.requestField} ${complex ? styles.requestFieldWide : ""}`}>
-      <span className={styles.requestFieldHeader}>
-        <span><code dir="ltr">{field.name}</code>{field.required && <b>*</b>}</span>
-        <small dir="ltr">{fieldType}{fieldFormat ? ` · ${fieldFormat}` : ""}</small>
-      </span>
-      {enumValues.length > 0 ? (
-        <select dir="ltr" value={value} onChange={(event) => onChange(event.target.value)}>
-          <option value="">— بدون مقدار —</option>
-          {enumValues.map((option) => <option key={String(option)} value={String(option)}>{String(option)}</option>)}
-        </select>
-      ) : fieldType === "boolean" ? (
-        <select dir="ltr" value={value} onChange={(event) => onChange(event.target.value)}>
-          <option value="">— بدون مقدار —</option>
-          <option value="true">true</option>
-          <option value="false">false</option>
-        </select>
-      ) : complex ? (
-        <textarea
-          dir="ltr"
-          rows={4}
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-          placeholder={placeholder}
-          spellCheck={false}
-        />
-      ) : (
-        <input
-          dir="ltr"
-          type={fieldType === "integer" || fieldType === "number" ? "number" : fieldFormat === "email" ? "email" : "text"}
-          step={fieldType === "integer" ? 1 : fieldType === "number" ? "any" : undefined}
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-          placeholder={placeholder}
-          autoComplete="off"
-        />
-      )}
-      {field.description && <span className={styles.requestFieldDescription}>{field.description}</span>}
-    </label>
-  );
-});
-
 export default function DeveloperPage() {
   const { theme } = useTheme();
   const { user, isLoading: authLoading } = useAuth();
@@ -433,13 +258,6 @@ export default function DeveloperPage() {
   const [queryText, setQueryText] = useState("{}");
   const [headersText, setHeadersText] = useState("{}");
   const [bodyText, setBodyText] = useState("null");
-  const [queryInputMode, setQueryInputMode] = useState<RequestInputMode>("fields");
-  const [headersInputMode, setHeadersInputMode] = useState<RequestInputMode>("fields");
-  const [bodyInputMode, setBodyInputMode] = useState<RequestInputMode>("fields");
-  const [queryFieldValues, setQueryFieldValues] = useState<Record<string, string>>({});
-  const [headerFieldValues, setHeaderFieldValues] = useState<Record<string, string>>({});
-  const [bodyFieldValues, setBodyFieldValues] = useState<Record<string, string>>({});
-  const [requestTimeoutMs, setRequestTimeoutMs] = useState("0");
   const [requestRunning, setRequestRunning] = useState(false);
   const [testResult, setTestResult] = useState<TestExecution | null>(null);
   const [history, setHistory] = useState<TestExecution[]>([]);
@@ -600,28 +418,6 @@ export default function DeveloperPage() {
     [endpointByOptionValue, selectedEndpointValue],
   );
 
-  const queryFormFields = useMemo<RequestFormField[]>(() => (selectedEndpoint?.parameters.query ?? []).map((parameter) => ({
-    name: parameter.name,
-    required: parameter.required,
-    description: parameter.description,
-    schema: parameter.schema ?? {},
-    sampleValue: selectedEndpoint?.test_request.query?.[parameter.name],
-  })), [selectedEndpoint]);
-
-  const headerFormFields = useMemo<RequestFormField[]>(() => (selectedEndpoint?.parameters.header ?? [])
-    .filter((parameter) => parameter.name.toLowerCase() !== "authorization")
-    .map((parameter) => ({
-      name: parameter.name,
-      required: parameter.required,
-      description: parameter.description,
-      schema: parameter.schema ?? {},
-      sampleValue: selectedEndpoint?.test_request.headers?.[parameter.name],
-    })), [selectedEndpoint]);
-
-  const bodyFormFields = useMemo<RequestFormField[]>(() => getBodyFormFields(selectedEndpoint), [selectedEndpoint]);
-  const headersFieldsAvailable = headerFormFields.length > 0;
-  const bodyFieldsAvailable = bodyFormFields.length > 0;
-
   const testerOptions = useMemo(() => endpoints.filter(isEndpointTestable).map((endpoint) => ({
     value: buildEndpointOptionValue(endpoint),
     label: buildEndpointOptionLabel(endpoint),
@@ -639,35 +435,10 @@ export default function DeveloperPage() {
     setSelectedEndpointValue(buildEndpointOptionValue(endpoint));
     setTesterMethod(endpoint.method as Exclude<HttpMethod, "WEBSOCKET">);
     setPathTemplate(endpoint.path);
-    const sampleQuery = endpoint.test_request.query ?? {};
-    const sampleBody = endpoint.test_request.body ?? endpoint.sample_request_body ?? null;
-    const endpointQueryFields: RequestFormField[] = endpoint.parameters.query.map((parameter) => ({
-      name: parameter.name,
-      required: parameter.required,
-      description: parameter.description,
-      schema: parameter.schema ?? {},
-      sampleValue: sampleQuery[parameter.name],
-    }));
-    const endpointHeaderFields: RequestFormField[] = endpoint.parameters.header
-      .filter((parameter) => parameter.name.toLowerCase() !== "authorization")
-      .map((parameter) => ({
-        name: parameter.name,
-        required: parameter.required,
-        description: parameter.description,
-        schema: parameter.schema ?? {},
-        sampleValue: sampleHeaders[parameter.name],
-      }));
-    const endpointBodyFields = getBodyFormFields(endpoint);
     setPathValues(initialPathValues);
-    setQueryText(formatJson(sampleQuery));
-    setQueryFieldValues(Object.fromEntries(endpointQueryFields.map((field) => [field.name, serializeFormValue(sampleQuery[field.name])])));
+    setQueryText(formatJson(endpoint.test_request.query ?? {}));
     setHeadersText(formatJson(sampleHeaders));
-    setHeaderFieldValues(Object.fromEntries(endpointHeaderFields.map((field) => [field.name, serializeFormValue(sampleHeaders[field.name])])));
-    setBodyText(formatJson(sampleBody));
-    setBodyFieldValues(Object.fromEntries(endpointBodyFields.map((field) => [field.name, serializeFormValue(isJsonObjectValue(sampleBody) ? sampleBody[field.name] : field.sampleValue)])));
-    setQueryInputMode("fields");
-    setHeadersInputMode(endpointHeaderFields.length > 0 ? "fields" : "json");
-    setBodyInputMode(endpointBodyFields.length > 0 ? "fields" : "json");
+    setBodyText(formatJson(endpoint.test_request.body ?? endpoint.sample_request_body ?? null));
     testerSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, []);
 
@@ -700,125 +471,42 @@ export default function DeveloperPage() {
   const clearHeadersEditor = useCallback(() => setHeadersText("{}"), []);
   const clearBodyEditor = useCallback(() => setBodyText("null"), []);
 
-  const switchQueryInputMode = useCallback((nextMode: RequestInputMode) => {
-    if (nextMode === queryInputMode) return;
-    try {
-      if (nextMode === "json") {
-        setQueryText(formatJson(buildObjectFromFormFields(queryFormFields, queryFieldValues)));
-      } else {
-        const parsed = parseJsonObject(queryText, "Query");
-        setQueryFieldValues(Object.fromEntries(queryFormFields.map((field) => [field.name, serializeFormValue(parsed[field.name])])));
-      }
-      setQueryInputMode(nextMode);
-    } catch (error) {
-      toastError(error instanceof Error ? error.message : "تبدیل Query انجام نشد.");
-    }
-  }, [queryFieldValues, queryFormFields, queryInputMode, queryText]);
-
-  const switchHeadersInputMode = useCallback((nextMode: RequestInputMode) => {
-    if (nextMode === headersInputMode) return;
-    if (nextMode === "fields" && !headersFieldsAvailable) {
-      toastInfo("برای این endpoint پارامتر Header تعریف‌شده‌ای وجود ندارد؛ از حالت JSON استفاده کنید.");
-      return;
-    }
-    try {
-      if (nextMode === "json") {
-        const currentHeaders = parseJsonObject(headersText, "Headers");
-        const fieldHeaders = buildObjectFromFormFields(headerFormFields, headerFieldValues);
-        for (const field of headerFormFields) {
-          if (field.name in fieldHeaders) currentHeaders[field.name] = fieldHeaders[field.name];
-          else delete currentHeaders[field.name];
-        }
-        setHeadersText(formatJson(currentHeaders));
-      } else {
-        const parsed = parseJsonObject(headersText, "Headers");
-        setHeaderFieldValues(Object.fromEntries(headerFormFields.map((field) => [field.name, serializeFormValue(parsed[field.name])])));
-      }
-      setHeadersInputMode(nextMode);
-    } catch (error) {
-      toastError(error instanceof Error ? error.message : "تبدیل Headers انجام نشد.");
-    }
-  }, [headerFieldValues, headerFormFields, headersFieldsAvailable, headersInputMode, headersText]);
-
-  const switchBodyInputMode = useCallback((nextMode: RequestInputMode) => {
-    if (nextMode === bodyInputMode) return;
-    if (nextMode === "fields" && !bodyFieldsAvailable) {
-      toastInfo("برای این بدنه schema فیلدی قابل نمایش نیست؛ از حالت JSON استفاده کنید.");
-      return;
-    }
-    try {
-      if (nextMode === "json") {
-        const formBody = buildObjectFromFormFields(bodyFormFields, bodyFieldValues);
-        const nextBody: JsonValue = Object.keys(formBody).length === 0 && !selectedEndpoint?.request_body_required ? null : formBody;
-        setBodyText(formatJson(nextBody));
-      } else {
-        const parsed = parseJsonValue(bodyText, "Body");
-        if (!isJsonObjectValue(parsed)) throw new Error("برای نمایش فیلدی، Body باید یک شیء JSON باشد.");
-        setBodyFieldValues(Object.fromEntries(bodyFormFields.map((field) => [field.name, serializeFormValue(parsed[field.name])])));
-      }
-      setBodyInputMode(nextMode);
-    } catch (error) {
-      toastError(error instanceof Error ? error.message : "تبدیل Body انجام نشد.");
-    }
-  }, [bodyFieldValues, bodyFieldsAvailable, bodyFormFields, bodyInputMode, bodyText, selectedEndpoint?.request_body_required]);
-
-  const copyText = useCallback(async (value: string, message: string) => {
-    try {
-      await navigator.clipboard.writeText(value);
-      toastInfo(message);
-    } catch {
-      toastError("کپی انجام نشد.");
-    }
-  }, []);
-
-  const buildCurrentRequestPayload = useCallback((includeRuntimeAuth: boolean): DeveloperTestPayload => {
-    if (!pathTemplate.trim()) throw new Error("ابتدا یک endpoint را انتخاب کنید.");
-    if (testerMethod === "GET" && selectedEndpoint?.method === "WEBSOCKET") {
-      throw new Error("WebSocket از طریق این تستر HTTP قابل اجرا نیست.");
-    }
-
-    const query = queryInputMode === "fields"
-      ? buildObjectFromFormFields(queryFormFields, queryFieldValues)
-      : parseJsonObject(queryText, "Query");
-    const headerObject = parseJsonObject(headersText, "Headers");
-    if (headersInputMode === "fields" && headersFieldsAvailable) {
-      const fieldHeaders = buildObjectFromFormFields(headerFormFields, headerFieldValues);
-      for (const field of headerFormFields) {
-        if (field.name in fieldHeaders) headerObject[field.name] = fieldHeaders[field.name];
-        else delete headerObject[field.name];
-      }
-    }
-    const headers = normalizeHeadersObject(headerObject);
-    const bodyFromFields = bodyInputMode === "fields" && bodyFieldsAvailable
-      ? buildObjectFromFormFields(bodyFormFields, bodyFieldValues)
-      : null;
-    const body = bodyInputMode === "fields" && bodyFieldsAvailable
-      ? (bodyFromFields && Object.keys(bodyFromFields).length === 0 && !selectedEndpoint?.request_body_required ? null : bodyFromFields)
-      : parseJsonValue(bodyText, "Body");
-    const requiredNames = selectedEndpoint?.parameters.path.filter((parameter) => parameter.required).map((parameter) => parameter.name) ?? [];
-    const executedPath = replacePathParameters(pathTemplate, pathValues, requiredNames);
-    if (/\{[^}]+\}/.test(executedPath)) throw new Error("همه پارامترهای مسیر باید تکمیل شوند.");
-
-    if (includeRuntimeAuth && selectedEndpoint?.auth_required) {
-      const token = window.localStorage.getItem("access_token");
-      if (!token) throw new Error("برای اجرای endpoint احراز هویت‌شده، توکن دسترسی موجود نیست.");
-      headers.Authorization = `Bearer ${token}`;
-    }
-
-    return { method: testerMethod, path: executedPath, query, headers, body };
-  }, [bodyFieldValues, bodyFieldsAvailable, bodyFormFields, bodyInputMode, bodyText, headerFieldValues, headerFormFields, headersFieldsAvailable, headersInputMode, headersText, pathTemplate, pathValues, queryFieldValues, queryFormFields, queryInputMode, queryText, selectedEndpoint, testerMethod]);
-
   const executeRequest = async () => {
-    let timeoutId: number | undefined;
-    const controller = new AbortController();
+    if (!pathTemplate.trim()) {
+      toastError("ابتدا یک endpoint را انتخاب کنید.");
+      return;
+    }
+    if (testerMethod === "GET" && selectedEndpoint?.method === "WEBSOCKET") {
+      toastError("WebSocket از طریق این تستر HTTP قابل اجرا نیست.");
+      return;
+    }
+
     try {
-      const payload = buildCurrentRequestPayload(true);
-      const timeoutMs = Number(requestTimeoutMs);
-      if (timeoutMs > 0) timeoutId = window.setTimeout(() => controller.abort(), timeoutMs);
+      const query = parseJsonObject(queryText, "Query");
+      const headerObject = parseJsonObject(headersText, "Headers");
+      const headers = normalizeHeadersObject(headerObject);
+      const body = parseJsonValue(bodyText, "Body");
+      const requiredNames = selectedEndpoint?.parameters.path.filter((parameter) => parameter.required).map((parameter) => parameter.name) ?? [];
+      const executedPath = replacePathParameters(pathTemplate, pathValues, requiredNames);
+      if (/\{[^}]+\}/.test(executedPath)) throw new Error("همه پارامترهای مسیر باید تکمیل شوند.");
+
+      if (selectedEndpoint?.auth_required) {
+        const token = window.localStorage.getItem("access_token");
+        if (!token) throw new Error("برای اجرای endpoint احراز هویت‌شده، توکن دسترسی موجود نیست.");
+        headers.Authorization = `Bearer ${token}`;
+      }
+
+      const payload: DeveloperTestPayload = {
+        method: testerMethod,
+        path: executedPath,
+        query,
+        headers,
+        body,
+      };
 
       setRequestRunning(true);
       const startedAt = performance.now();
-      const result = await executeDeveloperEndpointRequest(payload, { signal: controller.signal });
+      const result = await executeDeveloperEndpointRequest(payload);
       const durationMs = Math.max(0, Math.round(performance.now() - startedAt));
       const execution = sanitizeTestExecution({
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
@@ -830,35 +518,11 @@ export default function DeveloperPage() {
       setHistory((current) => [execution, ...current].slice(0, MAX_HISTORY));
       toastSuccess(`درخواست با کد ${result.response.status_code} اجرا شد.`);
     } catch (error) {
-      if (controller.signal.aborted) {
-        toastError("مهلت اجرای درخواست به پایان رسید.");
-      } else {
-        toastError(error instanceof Error ? error.message : "اجرای درخواست انجام نشد.");
-      }
+      toastError(error instanceof Error ? error.message : "اجرای درخواست انجام نشد.");
     } finally {
-      if (timeoutId !== undefined) window.clearTimeout(timeoutId);
       setRequestRunning(false);
     }
   };
-
-  const copyCurrentRequestUrl = useCallback(async () => {
-    try {
-      const payload = buildCurrentRequestPayload(false);
-      await copyText(buildDeveloperEndpointUrl(payload.path, payload.query), "URL نهایی درخواست کپی شد.");
-    } catch (error) {
-      toastError(error instanceof Error ? error.message : "ساخت URL انجام نشد.");
-    }
-  }, [buildCurrentRequestPayload, copyText]);
-
-  const copyCurrentCurl = useCallback(async () => {
-    try {
-      const payload = buildCurrentRequestPayload(false);
-      const curl = buildDeveloperCurlCommand(payload, { includeAuthorizationPlaceholder: Boolean(selectedEndpoint?.auth_required) });
-      await copyText(curl, "دستور cURL کپی شد.");
-    } catch (error) {
-      toastError(error instanceof Error ? error.message : "ساخت cURL انجام نشد.");
-    }
-  }, [buildCurrentRequestPayload, copyText, selectedEndpoint?.auth_required]);
 
   const reuseExecution = useCallback((execution: TestExecution) => {
     const request = execution.result.request;
@@ -869,12 +533,6 @@ export default function DeveloperPage() {
     setQueryText(formatJson(request.query));
     setHeadersText(formatJson(maskSensitiveHeaders(request.headers)));
     setBodyText(formatJson(request.body));
-    setQueryFieldValues({});
-    setHeaderFieldValues({});
-    setBodyFieldValues({});
-    setQueryInputMode("json");
-    setHeadersInputMode("json");
-    setBodyInputMode("json");
     setTestResult(execution);
     testerSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, []);
@@ -911,6 +569,15 @@ export default function DeveloperPage() {
     () => createDeveloperGridDataVersion(historyGridRows),
     [historyGridRows],
   );
+
+  const copyText = useCallback(async (value: string, message: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      toastInfo(message);
+    } catch {
+      toastError("کپی انجام نشد.");
+    }
+  }, []);
 
   const exportEndpointsJson = () => {
     downloadText(JSON.stringify(filteredEndpoints, null, 2), createTimestampedFileName("developer-endpoints", "json"), "application/json;charset=utf-8");
@@ -1323,119 +990,9 @@ export default function DeveloperPage() {
                 </div>
               )}
 
-              <div className={styles.requestInputBlock}>
-                <div className={styles.requestInputHeader}>
-                  <div>
-                    <span className={styles.fieldLabel}>Query parameters</span>
-                    <p>پارامترهای Query را به‌صورت فیلد یا JSON وارد کنید.</p>
-                  </div>
-                  <div className={styles.inputModeSwitch} role="group" aria-label="حالت ورود Query">
-                    <button type="button" className={queryInputMode === "fields" ? styles.inputModeActive : ""} onClick={() => switchQueryInputMode("fields")}><TableProperties size={15} /> فیلدها</button>
-                    <button type="button" className={queryInputMode === "json" ? styles.inputModeActive : ""} onClick={() => switchQueryInputMode("json")}><Braces size={15} /> JSON</button>
-                  </div>
-                </div>
-                {queryInputMode === "fields" ? (
-                  queryFormFields.length > 0 ? (
-                    <div className={styles.requestFieldsGrid}>
-                      {queryFormFields.map((field) => (
-                        <RequestFieldInput
-                          key={field.name}
-                          field={field}
-                          value={queryFieldValues[field.name] ?? ""}
-                          onChange={(value) => setQueryFieldValues((current) => ({ ...current, [field.name]: value }))}
-                        />
-                      ))}
-                    </div>
-                  ) : (
-                    <div className={styles.noRequestFields}>این endpoint پارامتر Query تعریف‌شده‌ای ندارد.</div>
-                  )
-                ) : (
-                  <JsonEditor id="developer-query" label="Query JSON" value={queryText} onChange={setQueryText} onFormat={formatQueryEditor} onReset={resetTesterToSample} onClear={clearQueryEditor} rows={7} description="مقدار نهایی باید یک شیء JSON باشد." />
-                )}
-              </div>
-
-              <div className={styles.requestInputBlock}>
-                <div className={styles.requestInputHeader}>
-                  <div>
-                    <span className={styles.fieldLabel}>Headers</span>
-                    <p>Headerهای تعریف‌شده در OpenAPI را به‌صورت فیلد یا JSON وارد کنید. Authorization کامل نمایش یا ذخیره نمی‌شود.</p>
-                  </div>
-                  <div className={styles.inputModeSwitch} role="group" aria-label="حالت ورود Headers">
-                    <button
-                      type="button"
-                      className={headersInputMode === "fields" ? styles.inputModeActive : ""}
-                      onClick={() => switchHeadersInputMode("fields")}
-                      disabled={!headersFieldsAvailable}
-                      title={headersFieldsAvailable ? "ورود فیلدی" : "Header پارامتری برای این endpoint تعریف نشده است"}
-                    ><TableProperties size={15} /> فیلدها</button>
-                    <button type="button" className={headersInputMode === "json" ? styles.inputModeActive : ""} onClick={() => switchHeadersInputMode("json")}><Braces size={15} /> JSON</button>
-                  </div>
-                </div>
-                {headersInputMode === "fields" && headersFieldsAvailable ? (
-                  <div className={styles.requestFieldsGrid}>
-                    {headerFormFields.map((field) => (
-                      <RequestFieldInput
-                        key={field.name}
-                        field={field}
-                        value={headerFieldValues[field.name] ?? ""}
-                        onChange={(value) => setHeaderFieldValues((current) => ({ ...current, [field.name]: value }))}
-                      />
-                    ))}
-                  </div>
-                ) : (
-                  <JsonEditor id="developer-headers" label="Headers JSON" value={headersText} onChange={setHeadersText} onFormat={formatHeadersEditor} onReset={resetTesterToSample} onClear={clearHeadersEditor} rows={7} description="مقدار نهایی باید یک شیء JSON باشد." />
-                )}
-              </div>
-
-              {showBodyEditor && (
-                <div className={styles.requestInputBlock}>
-                  <div className={styles.requestInputHeader}>
-                    <div>
-                      <span className={styles.fieldLabel}>Request body {selectedEndpoint?.request_body_required && <b>*</b>}</span>
-                      <p>بدنه درخواست را مانند Swagger به‌صورت فیلد یا با JSON خام وارد کنید.</p>
-                    </div>
-                    <div className={styles.inputModeSwitch} role="group" aria-label="حالت ورود Body">
-                      <button
-                        type="button"
-                        className={bodyInputMode === "fields" ? styles.inputModeActive : ""}
-                        onClick={() => switchBodyInputMode("fields")}
-                        disabled={!bodyFieldsAvailable}
-                        title={bodyFieldsAvailable ? "ورود فیلدی" : "schema فیلدی برای این Body موجود نیست"}
-                      ><TableProperties size={15} /> فیلدها</button>
-                      <button type="button" className={bodyInputMode === "json" ? styles.inputModeActive : ""} onClick={() => switchBodyInputMode("json")}><Braces size={15} /> JSON</button>
-                    </div>
-                  </div>
-                  {bodyInputMode === "fields" && bodyFieldsAvailable ? (
-                    <div className={styles.requestFieldsGrid}>
-                      {bodyFormFields.map((field) => (
-                        <RequestFieldInput
-                          key={field.name}
-                          field={field}
-                          value={bodyFieldValues[field.name] ?? ""}
-                          onChange={(value) => setBodyFieldValues((current) => ({ ...current, [field.name]: value }))}
-                        />
-                      ))}
-                    </div>
-                  ) : (
-                    <JsonEditor id="developer-body" label="Body JSON" value={bodyText} onChange={setBodyText} onFormat={formatBodyEditor} onReset={resetTesterToSample} onClear={clearBodyEditor} rows={11} />
-                  )}
-                </div>
-              )}
-
-              <div className={styles.requestOptions}>
-                <div className={styles.requestOptionCopy}>
-                  <span>ابزار درخواست</span>
-                  <p>URL نهایی یا cURL امن را از همین مقادیر بسازید؛ توکن واقعی داخل cURL قرار نمی‌گیرد.</p>
-                  <div>
-                    <button type="button" className={styles.secondaryButton} onClick={() => void copyCurrentRequestUrl()} disabled={!pathTemplate}><Link2 size={16} /> کپی URL</button>
-                    <button type="button" className={styles.secondaryButton} onClick={() => void copyCurrentCurl()} disabled={!pathTemplate}><Terminal size={16} /> کپی cURL</button>
-                  </div>
-                </div>
-                <div className={styles.requestOptionControl}>
-                  <ComboBox<string> options={REQUEST_TIMEOUT_OPTIONS} value={requestTimeoutMs} onChange={setRequestTimeoutMs} label="مهلت درخواست" width="180px" />
-                  <small>پیش‌فرض بدون timeout است؛ بنابراین رفتار قبلی حفظ می‌شود.</small>
-                </div>
-              </div>
+              <JsonEditor id="developer-query" label="Query parameters" value={queryText} onChange={setQueryText} onFormat={formatQueryEditor} onReset={resetTesterToSample} onClear={clearQueryEditor} rows={7} description="مقدار نهایی باید یک شیء JSON باشد." />
+              <JsonEditor id="developer-headers" label="Headers" value={headersText} onChange={setHeadersText} onFormat={formatHeadersEditor} onReset={resetTesterToSample} onClear={clearHeadersEditor} rows={7} description="Authorization کامل نمایش یا ذخیره نمی‌شود." />
+              {showBodyEditor && <JsonEditor id="developer-body" label="Request body" value={bodyText} onChange={setBodyText} onFormat={formatBodyEditor} onReset={resetTesterToSample} onClear={clearBodyEditor} rows={11} />}
 
               <div className={styles.testerActions}>
                 <button type="button" className={styles.secondaryButton} onClick={resetTesterToSample} disabled={!selectedEndpoint}><RefreshCw size={17} /> بازنشانی نمونه</button>

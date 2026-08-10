@@ -68,6 +68,20 @@ export type SpatialEquipment = {
   floorId: string;
 };
 
+export type SelectionMarqueeState = {
+  startLocalX: number;
+  startLocalY: number;
+  currentLocalX: number;
+  currentLocalY: number;
+  startWorldX: number;
+  startWorldY: number;
+  currentWorldX: number;
+  currentWorldY: number;
+  additive: boolean;
+  baseItemIds: string[];
+  baseShapeIds: string[];
+};
+
 export type DrawingDraft = {
   type: FloorShapeType;
   startX: number;

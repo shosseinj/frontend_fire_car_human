@@ -7,20 +7,157 @@ import { registerAGGridTableModules } from "./ag-grid-table/agGridRuntime";
 import { configureAGGridEnterpriseLicense } from "./ag-grid-table/agGridLicense";
 import { useTheme } from "../../providers/ThemeProvider";
 import TableSearch from "./TableSearch";
-import { getPersianLocaleText } from "./ag-grid-table/utils";
+import { getPersianLocaleText, isNationalCodeColumn } from "./ag-grid-table/utils";
 import {
   getUniqueColumnFilterValues,
   normalizePersianFilterText,
 } from "./ag-grid-table/filtering";
 
 
+
+const STANDARD_AGG_FUNCS = ["sum", "avg", "min", "max", "count", "first", "last"];
+const TEXT_AGG_FUNCS = ["count", "first", "last"];
+
+function getPathValue(row: unknown, path: string): unknown {
+  if (!row || typeof row !== "object") return undefined;
+  const record = row as Record<string, unknown>;
+  if (Object.prototype.hasOwnProperty.call(record, path)) return record[path];
+  return path.split(".").reduce<unknown>((current, key) => {
+    if (!current || typeof current !== "object") return undefined;
+    return (current as Record<string, unknown>)[key];
+  }, row);
+}
+
+function getColumnSampleValue(column: any, rows: any[]): unknown {
+  for (const row of rows) {
+    let value: unknown;
+    if (typeof column?.valueGetter === "function") {
+      try {
+        value = column.valueGetter({
+          data: row,
+          node: { data: row, group: false },
+          getValue: (field: string) => getPathValue(row, field),
+        });
+      } catch {
+        value = getPathValue(row, String(column?.field ?? ""));
+      }
+    } else {
+      value = getPathValue(row, String(column?.field ?? ""));
+    }
+    if (value !== null && value !== undefined && value !== "") return value;
+  }
+  return undefined;
+}
+
+function isActionLikeColumn(column: any): boolean {
+  const field = String(column?.field ?? column?.colId ?? "").toLowerCase();
+  const header = String(column?.headerName ?? "").replace(/\s+/g, "").toLowerCase();
+  return (
+    field === "actions" ||
+    field === "action" ||
+    header.includes("عملیات") ||
+    header.includes("جزئیات") ||
+    header.includes("action") ||
+    header.includes("operation")
+  );
+}
+
+function getGroupAggregateValue(params: any, column: any): { found: boolean; value?: unknown } {
+  if (!params?.node?.group) return { found: false };
+  const keys = [column?.colId, column?.field].filter(Boolean).map(String);
+  for (const source of [params?.node?.aggData, params?.data]) {
+    if (!source || typeof source !== "object") continue;
+    for (const key of keys) {
+      if (Object.prototype.hasOwnProperty.call(source, key)) {
+        return { found: true, value: source[key] };
+      }
+    }
+  }
+  return { found: false };
+}
+
+function prepareAggregationColumn(column: any, rows: any[]): any {
+  if (isActionLikeColumn(column)) {
+    return {
+      ...column,
+      enableValue: false,
+      enablePivot: false,
+      enableRowGroup: false,
+      allowedAggFuncs: [],
+    };
+  }
+
+  const sampleValue = getColumnSampleValue(column, rows);
+  const isNationalCode = isNationalCodeColumn(column);
+  const isNumeric = column?.fieldType === "number" || typeof sampleValue === "number";
+  const allowedAggFuncs = Array.isArray(column?.allowedAggFuncs)
+    ? column.allowedAggFuncs
+    : isNationalCode || isNumeric
+      ? STANDARD_AGG_FUNCS
+      : TEXT_AGG_FUNCS;
+  const originalValueGetter = typeof column?.valueGetter === "function" ? column.valueGetter : null;
+  const originalValueFormatter = typeof column?.valueFormatter === "function" ? column.valueFormatter : null;
+  const originalCellRenderer = typeof column?.cellRenderer === "function" ? column.cellRenderer : null;
+
+  return {
+    ...column,
+    enableValue: column?.enableValue !== false,
+    aggFunc: isNationalCode ? "count" : column?.aggFunc,
+    defaultAggFunc: isNationalCode
+      ? "count"
+      : column?.defaultAggFunc ?? (isNumeric ? "sum" : "count"),
+    allowedAggFuncs,
+    ...(originalValueGetter
+      ? {
+          valueGetter: (params: any) => {
+            const aggregateValue = getGroupAggregateValue(params, column);
+            if (aggregateValue.found) return aggregateValue.value;
+            return originalValueGetter(params);
+          },
+        }
+      : {}),
+    ...(originalValueFormatter
+      ? {
+          valueFormatter: (params: any) => {
+            const aggFunc = String(params?.column?.getAggFunc?.() ?? "");
+            if (params?.node?.group && aggFunc === "count") {
+              return String(params.value ?? 0);
+            }
+            try {
+              return originalValueFormatter(params);
+            } catch {
+              return String(params.value ?? "");
+            }
+          },
+        }
+      : {}),
+    ...(originalCellRenderer
+      ? {
+          cellRenderer: (params: any) => {
+            if (params?.node?.group) {
+              if (params.valueFormatted !== undefined && params.valueFormatted !== null) {
+                return String(params.valueFormatted);
+              }
+              return params.value == null ? "" : String(params.value);
+            }
+            return originalCellRenderer(params);
+          },
+        }
+      : {}),
+  };
+}
+
 function prepareFilterColumnDefs(
   columnDefs: any[],
   rowDataRef: React.MutableRefObject<any[]>,
   enableFilter: boolean,
 ): any[] {
-  return columnDefs.map((column) => {
-    if (!enableFilter || column?.filter === false) return column;
+  return columnDefs.map((rawColumn) => {
+    const column = prepareAggregationColumn(rawColumn, rowDataRef.current);
+
+    if (!enableFilter || column?.filter === false) {
+      return column;
+    }
 
     const filterType =
       typeof column?.filter === "string"
@@ -189,7 +326,7 @@ const AGGridTable: React.FC<AGGridTableProps> = ({
           enableRowGroup: enableRowGroup,
           enablePivot: enablePivot,
           enableValue: true,
-          allowedAggFuncs: ["sum", "avg", "min", "max", "count"],
+          allowedAggFuncs: ["sum", "avg", "min", "max", "count", "first", "last"],
           filterParams: {
             buttons: ["clear", "reset", "apply"],
             closeOnApply: true,

@@ -487,7 +487,7 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
         sortable: true,
         enableValue: true,
         aggFunc: "count",
-        allowedAggFuncs: ["count"],
+        defaultAggFunc: "count",
       },
       {
         field: "employee_type",

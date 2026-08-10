@@ -173,6 +173,7 @@ const AttendanceReportTable: React.FC<AttendanceReportTableProps> = ({ data, loa
       {
         field: "delay_minutes",
         headerName: "تاخیر (دق)",
+        fieldType: "number",
         width: 110,
         filter: true,
         sortable: true,
@@ -185,6 +186,7 @@ const AttendanceReportTable: React.FC<AttendanceReportTableProps> = ({ data, loa
       {
         field: "early_leave_minutes",
         headerName: "تعجیل (دق)",
+        fieldType: "number",
         width: 110,
         filter: true,
         sortable: true,
@@ -197,6 +199,7 @@ const AttendanceReportTable: React.FC<AttendanceReportTableProps> = ({ data, loa
       {
         field: "overtime_minutes",
         headerName: "اضافه‌کاری",
+        fieldType: "number",
         width: 130,
         filter: true,
         sortable: true,
@@ -209,6 +212,7 @@ const AttendanceReportTable: React.FC<AttendanceReportTableProps> = ({ data, loa
       {
         field: "absence_minutes",
         headerName: "غیبت",
+        fieldType: "number",
         width: 110,
         filter: true,
         sortable: true,

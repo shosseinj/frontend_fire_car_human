@@ -28,33 +28,6 @@ export const buildDeveloperEndpointUrl = (path: string, query: JsonObject = {}) 
   return url.toString();
 };
 
-const shellQuote = (value: string) => `'${value.replace(/'/g, `'"'"'`)}'`;
-
-export const buildDeveloperCurlCommand = (
-  payload: DeveloperTestPayload,
-  options: { includeAuthorizationPlaceholder?: boolean } = {},
-) => {
-  const url = buildDeveloperEndpointUrl(payload.path, payload.query);
-  const headers = new Headers(payload.headers);
-  const authorizationHeader = [...headers.keys()].find((name) => name.toLowerCase() === "authorization");
-  if (authorizationHeader) headers.delete(authorizationHeader);
-  if (options.includeAuthorizationPlaceholder) {
-    headers.set("Authorization", "Bearer <access-token>");
-  }
-
-  const hasBody = payload.body !== null && payload.method !== "GET";
-  if (hasBody && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
-
-  const parts = ["curl", "-X", payload.method, shellQuote(url)];
-  for (const [name, value] of headers.entries()) {
-    parts.push("-H", shellQuote(`${name}: ${value}`));
-  }
-  if (hasBody) {
-    parts.push("--data-raw", shellQuote(JSON.stringify(payload.body)));
-  }
-  return parts.join(" ");
-};
-
 const readResponseBody = async (response: Response): Promise<JsonValue> => {
   if (response.status === 204) return null;
   const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
