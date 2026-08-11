@@ -172,7 +172,11 @@
   border: 0;
   font-family: inherit;
   cursor: pointer;
-  transition: transform 160ms ease, box-shadow 160ms ease, background 160ms ease, opacity 160ms ease;
+  transition:
+    transform 160ms ease,
+    box-shadow 160ms ease,
+    background 160ms ease,
+    opacity 160ms ease;
 }
 
 .primaryButton,
@@ -767,12 +771,36 @@
   white-space: nowrap;
 }
 
-.methodGET { color: #0284c7; background: rgba(14, 165, 233, 0.12); border: 1px solid rgba(14, 165, 233, 0.22); }
-.methodPOST { color: #16a34a; background: rgba(34, 197, 94, 0.12); border: 1px solid rgba(34, 197, 94, 0.22); }
-.methodPUT { color: #d97706; background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.22); }
-.methodPATCH { color: #7c3aed; background: rgba(139, 92, 246, 0.12); border: 1px solid rgba(139, 92, 246, 0.22); }
-.methodDELETE { color: #dc2626; background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.22); }
-.methodWEBSOCKET { color: #0891b2; background: rgba(6, 182, 212, 0.12); border: 1px solid rgba(6, 182, 212, 0.22); }
+.methodGET {
+  color: #0284c7;
+  background: rgba(14, 165, 233, 0.12);
+  border: 1px solid rgba(14, 165, 233, 0.22);
+}
+.methodPOST {
+  color: #16a34a;
+  background: rgba(34, 197, 94, 0.12);
+  border: 1px solid rgba(34, 197, 94, 0.22);
+}
+.methodPUT {
+  color: #d97706;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.22);
+}
+.methodPATCH {
+  color: #7c3aed;
+  background: rgba(139, 92, 246, 0.12);
+  border: 1px solid rgba(139, 92, 246, 0.22);
+}
+.methodDELETE {
+  color: #dc2626;
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.22);
+}
+.methodWEBSOCKET {
+  color: #0891b2;
+  background: rgba(6, 182, 212, 0.12);
+  border: 1px solid rgba(6, 182, 212, 0.22);
+}
 
 .booleanTrue,
 .activeBadge {
@@ -908,7 +936,9 @@
   background: color-mix(in srgb, var(--card-bg) 88%, rgba(2, 6, 23, 0.08));
   color: var(--text-primary);
   outline: none;
-  transition: border-color 160ms ease, box-shadow 160ms ease;
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease;
 }
 
 .textField input {
@@ -1297,34 +1327,65 @@
 }
 
 @keyframes spin {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 @keyframes shimmer {
-  to { background-position: -220% 0; }
+  to {
+    background-position: -220% 0;
+  }
 }
 
 @media (max-width: 1250px) {
   .metricsGrid,
-  .skeletonGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .reportsGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .reportsGrid > :last-child { grid-column: 1 / -1; }
-  .filterGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .skeletonGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .reportsGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .reportsGrid > :last-child {
+    grid-column: 1 / -1;
+  }
+  .filterGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 980px) {
   .hero,
-  .sectionHeaderWithActions { flex-direction: column; align-items: stretch; }
-  .heroActions { min-width: 0; }
+  .sectionHeaderWithActions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .heroActions {
+    min-width: 0;
+  }
   .appExplorer,
-  .testerGrid { grid-template-columns: 1fr; }
-  .responsePanel { position: static; }
-  .reportsGrid { grid-template-columns: 1fr; }
-  .reportsGrid > :last-child { grid-column: auto; }
+  .testerGrid {
+    grid-template-columns: 1fr;
+  }
+  .responsePanel {
+    position: static;
+  }
+  .reportsGrid {
+    grid-template-columns: 1fr;
+  }
+  .reportsGrid > :last-child {
+    grid-column: auto;
+  }
   .metricsGrid,
-  .skeletonGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .filterGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .detailJsonGrid { grid-template-columns: 1fr; }
+  .skeletonGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .filterGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .detailJsonGrid {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 680px) {
@@ -1334,11 +1395,22 @@
     padding-top: 12px;
   }
   .responseCode,
-  .codeBlock { max-height: min(62vh, 620px); }
+  .codeBlock {
+    max-height: min(62vh, 620px);
+  }
   .hero,
-  .section { border-radius: 17px; padding: 16px; }
-  .localNav { top: 5px; overflow-x: auto; flex-wrap: nowrap; }
-  .localNav a { white-space: nowrap; }
+  .section {
+    border-radius: 17px;
+    padding: 16px;
+  }
+  .localNav {
+    top: 5px;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+  }
+  .localNav a {
+    white-space: nowrap;
+  }
   .metricsGrid,
   .skeletonGrid,
   .filterGrid,
@@ -1347,41 +1419,69 @@
   .responseStats,
   .detailMetaGrid,
   .dynamicFields,
-  .formGridWide { grid-template-columns: 1fr; }
-  .metricCard { min-height: 112px; }
-  .sectionHeaderWithActions { align-items: stretch; }
-  .exportActions > button { flex: 1; }
-  .pathTemplateBox { align-items: stretch; flex-direction: column; }
-  .pathTemplateBox > div { align-items: stretch; flex-direction: column; }
-  .authNotice { align-self: flex-start; }
-  .tableMeta { flex-direction: column; }
-  .parameterRow { grid-template-columns: 1fr; }
-  .drawer { width: 100%; }
+  .formGridWide {
+    grid-template-columns: 1fr;
+  }
+  .metricCard {
+    min-height: 112px;
+  }
+  .sectionHeaderWithActions {
+    align-items: stretch;
+  }
+  .exportActions > button {
+    flex: 1;
+  }
+  .pathTemplateBox {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .pathTemplateBox > div {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .authNotice {
+    align-self: flex-start;
+  }
+  .tableMeta {
+    flex-direction: column;
+  }
+  .parameterRow {
+    grid-template-columns: 1fr;
+  }
+  .drawer {
+    width: 100%;
+  }
   .drawerHeader,
   .drawerBody,
-  .drawerFooter { padding: 14px; }
+  .drawerFooter {
+    padding: 14px;
+  }
   .responseActions > button,
-  .testerActions > button { flex: 1 1 100%; }
+  .testerActions > button {
+    flex: 1 1 100%;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .spin,
   .spinner,
-  .skeletonCard { animation: none; }
+  .skeletonCard {
+    animation: none;
+  }
   .primaryButton,
   .secondaryButton,
   .executeButton,
   .dangerButton,
-  .gridActions button { transition: none; }
+  .gridActions button {
+    transition: none;
+  }
 }
 
 /* ==================== Frontend contract audit ==================== */
 .auditWorkspace {
   overflow: hidden;
   border-color: color-mix(in srgb, var(--accent) 34%, var(--card-border));
-  background:
-    radial-gradient(circle at 7% 2%, rgba(var(--accent-rgb), 0.11), transparent 28%),
-    color-mix(in srgb, var(--card-bg) 96%, transparent);
+  background: radial-gradient(circle at 7% 2%, rgba(var(--accent-rgb), 0.11), transparent 28%), color-mix(in srgb, var(--card-bg) 96%, transparent);
 }
 
 .auditHero {
@@ -1424,7 +1524,10 @@
   font-weight: 900;
   cursor: pointer;
   box-shadow: 0 12px 30px rgba(var(--accent-rgb), 0.28);
-  transition: transform 160ms ease, box-shadow 160ms ease, opacity 160ms ease;
+  transition:
+    transform 160ms ease,
+    box-shadow 160ms ease,
+    opacity 160ms ease;
 }
 
 .auditRunButton {
@@ -2090,9 +2193,15 @@
 }
 
 @media (max-width: 1280px) {
-  .auditModuleChips { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .auditInfoGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .auditSummaryGrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .auditModuleChips {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .auditInfoGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .auditSummaryGrid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 980px) {
@@ -2102,15 +2211,32 @@
   }
 
   .auditHero,
-  .auditScorePanel { align-items: stretch; flex-direction: column; }
-  .auditHeroActions { align-self: stretch; }
+  .auditScorePanel {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .auditHeroActions {
+    align-self: stretch;
+  }
   .auditRunButton,
-  .auditCancelButton { width: 100%; }
-  .auditControlBar { grid-template-columns: 1fr 1fr; }
-  .auditContractMeta { grid-column: 1 / -1; }
-  .auditCrudGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .auditExportButtons { justify-content: flex-start; }
-  .auditFilters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .auditCancelButton {
+    width: 100%;
+  }
+  .auditControlBar {
+    grid-template-columns: 1fr 1fr;
+  }
+  .auditContractMeta {
+    grid-column: 1 / -1;
+  }
+  .auditCrudGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .auditExportButtons {
+    justify-content: flex-start;
+  }
+  .auditFilters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 680px) {
@@ -2119,21 +2245,38 @@
     min-height: 560px;
   }
 
-  .auditHero { padding-bottom: 16px; }
+  .auditHero {
+    padding-bottom: 16px;
+  }
   .auditControlBar,
   .auditModuleChips,
   .auditInfoGrid,
   .auditCrudGrid,
   .auditSummaryGrid,
-  .auditFilters { grid-template-columns: 1fr; }
-  .auditContractMeta { grid-column: auto; }
+  .auditFilters {
+    grid-template-columns: 1fr;
+  }
+  .auditContractMeta {
+    grid-column: auto;
+  }
   .auditPickerHeader,
   .auditProgressTimes,
-  .auditHistoryHeader { align-items: stretch; flex-direction: column; }
-  .auditPickerHeader > div:last-child { width: 100%; }
-  .auditPickerHeader button { flex: 1; }
-  .auditScoreRing { align-self: center; }
-  .auditExportButtons button { flex: 1; }
+  .auditHistoryHeader {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .auditPickerHeader > div:last-child {
+    width: 100%;
+  }
+  .auditPickerHeader button {
+    flex: 1;
+  }
+  .auditScoreRing {
+    align-self: center;
+  }
+  .auditExportButtons button {
+    flex: 1;
+  }
 }
 
 .auditFilterStatus {
@@ -2286,9 +2429,7 @@
   padding: clamp(26px, 3.2vw, 46px);
   border-radius: var(--dev-radius-xl);
   box-shadow: var(--dev-shadow-md);
-  background:
-    linear-gradient(118deg, rgba(var(--accent-rgb), 0.105), transparent 38%),
-    var(--dev-surface);
+  background: linear-gradient(118deg, rgba(var(--accent-rgb), 0.105), transparent 38%), var(--dev-surface);
 }
 
 .hero::before {
@@ -2306,8 +2447,7 @@
   width: 430px;
   height: 430px;
   opacity: 0.72;
-  background:
-    radial-gradient(circle, rgba(var(--accent-rgb), 0.15), transparent 66%);
+  background: radial-gradient(circle, rgba(var(--accent-rgb), 0.15), transparent 66%);
 }
 
 .heroCopy {
@@ -2539,7 +2679,11 @@
   gap: 15px;
   padding: 18px;
   overflow: hidden;
-  transition: border-color 180ms ease, background 180ms ease, transform 180ms ease, box-shadow 180ms ease;
+  transition:
+    border-color 180ms ease,
+    background 180ms ease,
+    transform 180ms ease,
+    box-shadow 180ms ease;
 }
 
 .metricCard::after {
@@ -2693,7 +2837,10 @@
   border-color: var(--dev-border);
   border-radius: 10px;
   background: color-mix(in srgb, var(--card-bg) 76%, transparent);
-  transition: border-color 160ms ease, background 160ms ease, transform 160ms ease;
+  transition:
+    border-color 160ms ease,
+    background 160ms ease,
+    transform 160ms ease;
 }
 
 .endpointMiniItem:hover {
@@ -2748,12 +2895,32 @@
   letter-spacing: 0.015em;
 }
 
-.methodGET { color: #0891b2; background: rgba(6, 182, 212, 0.1); border-color: rgba(6, 182, 212, 0.22); }
-.methodPOST { color: #2563eb; background: rgba(37, 99, 235, 0.1); border-color: rgba(37, 99, 235, 0.22); }
+.methodGET {
+  color: #0891b2;
+  background: rgba(6, 182, 212, 0.1);
+  border-color: rgba(6, 182, 212, 0.22);
+}
+.methodPOST {
+  color: #2563eb;
+  background: rgba(37, 99, 235, 0.1);
+  border-color: rgba(37, 99, 235, 0.22);
+}
 .methodPUT,
-.methodPATCH { color: var(--dev-warning); background: rgba(var(--dev-warning-rgb), 0.1); border-color: rgba(var(--dev-warning-rgb), 0.22); }
-.methodDELETE { color: var(--dev-danger); background: rgba(var(--dev-danger-rgb), 0.1); border-color: rgba(var(--dev-danger-rgb), 0.22); }
-.methodWEBSOCKET { color: var(--dev-purple); background: rgba(var(--dev-purple-rgb), 0.1); border-color: rgba(var(--dev-purple-rgb), 0.22); }
+.methodPATCH {
+  color: var(--dev-warning);
+  background: rgba(var(--dev-warning-rgb), 0.1);
+  border-color: rgba(var(--dev-warning-rgb), 0.22);
+}
+.methodDELETE {
+  color: var(--dev-danger);
+  background: rgba(var(--dev-danger-rgb), 0.1);
+  border-color: rgba(var(--dev-danger-rgb), 0.22);
+}
+.methodWEBSOCKET {
+  color: var(--dev-purple);
+  background: rgba(var(--dev-purple-rgb), 0.1);
+  border-color: rgba(var(--dev-purple-rgb), 0.22);
+}
 
 .gridActions button,
 .iconButton,
@@ -2959,9 +3126,7 @@
 /* Audit workspace */
 .auditWorkspace {
   border-color: color-mix(in srgb, var(--dev-border) 72%, rgba(var(--dev-purple-rgb), 0.28));
-  background:
-    linear-gradient(145deg, rgba(var(--dev-purple-rgb), 0.035), transparent 32%),
-    var(--dev-surface);
+  background: linear-gradient(145deg, rgba(var(--dev-purple-rgb), 0.035), transparent 32%), var(--dev-surface);
 }
 
 .auditHero {
@@ -2971,9 +3136,7 @@
   border: 1px solid var(--dev-border);
   border-radius: 18px;
   overflow: hidden;
-  background:
-    linear-gradient(120deg, rgba(var(--dev-purple-rgb), 0.075), transparent 44%),
-    color-mix(in srgb, var(--card-bg) 94%, var(--body-bg));
+  background: linear-gradient(120deg, rgba(var(--dev-purple-rgb), 0.075), transparent 44%), color-mix(in srgb, var(--card-bg) 94%, var(--body-bg));
 }
 
 .auditHero::after {
@@ -3141,7 +3304,11 @@
   border-color: var(--dev-border);
   border-radius: 10px;
   background: color-mix(in srgb, var(--card-bg) 78%, var(--body-bg));
-  transition: border-color 160ms ease, background 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+  transition:
+    border-color 160ms ease,
+    background 160ms ease,
+    box-shadow 160ms ease,
+    transform 160ms ease;
 }
 
 .auditModuleChips button:hover:not(:disabled) {
@@ -3174,9 +3341,15 @@
   background: var(--accent);
 }
 
-.auditProgressCompleted::before { background: var(--dev-success); }
-.auditProgressCancelled::before { background: var(--dev-warning); }
-.auditProgressRunning::before { background: var(--dev-info); }
+.auditProgressCompleted::before {
+  background: var(--dev-success);
+}
+.auditProgressCancelled::before {
+  background: var(--dev-warning);
+}
+.auditProgressRunning::before {
+  background: var(--dev-info);
+}
 
 .auditProgressTrack {
   height: 8px;
@@ -3230,7 +3403,10 @@
 
 .auditCrudCard {
   padding: 17px;
-  transition: transform 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+  transition:
+    transform 160ms ease,
+    border-color 160ms ease,
+    box-shadow 160ms ease;
 }
 
 .auditCrudCard:hover {
@@ -3249,9 +3425,7 @@
   min-height: 176px;
   padding: 20px;
   border-radius: 17px;
-  background:
-    linear-gradient(110deg, rgba(var(--accent-rgb), 0.055), transparent 38%),
-    var(--dev-surface-soft);
+  background: linear-gradient(110deg, rgba(var(--accent-rgb), 0.055), transparent 38%), var(--dev-surface-soft);
 }
 
 .auditScoreCopy {
@@ -3296,7 +3470,9 @@
   height: 124px;
   flex-basis: 124px;
   padding: 4px;
-  box-shadow: 0 0 0 1px rgba(var(--accent-rgb), 0.08), 0 10px 26px rgba(2, 6, 23, 0.08);
+  box-shadow:
+    0 0 0 1px rgba(var(--accent-rgb), 0.08),
+    0 10px 26px rgba(2, 6, 23, 0.08);
 }
 
 .auditScoreRing::before {
@@ -3318,7 +3494,10 @@
   padding: 13px;
   border-radius: 13px;
   overflow: hidden;
-  transition: transform 160ms ease, border-color 160ms ease, background 160ms ease;
+  transition:
+    transform 160ms ease,
+    border-color 160ms ease,
+    background 160ms ease;
 }
 
 .auditSummaryCard::after {
@@ -3439,7 +3618,10 @@
   border-color: var(--dev-border);
   border-radius: 11px;
   background: color-mix(in srgb, var(--card-bg) 86%, var(--body-bg));
-  transition: transform 150ms ease, border-color 150ms ease, background 150ms ease;
+  transition:
+    transform 150ms ease,
+    border-color 150ms ease,
+    background 150ms ease;
 }
 
 .auditHistoryList button:hover {
@@ -3457,9 +3639,7 @@
 .loadingBlock,
 .auditEmptyReport {
   border-radius: var(--dev-radius-md);
-  background:
-    radial-gradient(circle at center, rgba(var(--accent-rgb), 0.05), transparent 58%),
-    color-mix(in srgb, var(--card-bg) 78%, var(--body-bg));
+  background: radial-gradient(circle at center, rgba(var(--accent-rgb), 0.05), transparent 58%), color-mix(in srgb, var(--card-bg) 78%, var(--body-bg));
 }
 
 .emptyState > svg,
@@ -3698,4 +3878,291 @@
 
 :global([data-font-scale="comfortable"]) .endpointMiniList {
   max-height: min(520px, 58dvh);
+}
+
+/* Request tester: optional Swagger-like field editors for query/body. */
+.requestInputBlock {
+  margin-top: 12px;
+  padding: 14px;
+  border: 1px solid var(--dev-border, var(--card-border));
+  border-radius: var(--dev-radius-sm, 12px);
+  background: color-mix(in srgb, var(--card-bg) 82%, var(--body-bg));
+}
+
+.requestInputHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.requestInputHeader > div:first-child {
+  min-width: 0;
+}
+
+.requestInputHeader p {
+  margin: 5px 0 0;
+  color: var(--text-tertiary);
+  font-size: var(--app-font-size-xs);
+  line-height: 1.7;
+}
+
+.requestInputHeader .fieldLabel b {
+  color: #ef4444;
+}
+
+.inputModeSwitch {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--dev-border, var(--card-border));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--card-bg) 92%, var(--body-bg));
+}
+
+.inputModeSwitch button {
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--app-font-size-xs);
+  font-weight: 800;
+  cursor: pointer;
+  transition:
+    background 150ms ease,
+    color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.inputModeSwitch button:hover:not(:disabled) {
+  color: var(--text-primary);
+  background: rgba(var(--accent-rgb), 0.07);
+}
+
+.inputModeSwitch button:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.inputModeSwitch .inputModeActive {
+  color: var(--accent);
+  background: rgba(var(--accent-rgb), 0.12);
+  box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.2);
+}
+
+.requestFieldsGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 11px;
+  margin-top: 13px;
+}
+
+.requestField {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 11px;
+  border: 1px solid var(--dev-border, var(--card-border));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--card-bg) 94%, var(--body-bg));
+}
+
+.requestFieldWide {
+  grid-column: 1 / -1;
+}
+
+.requestFieldHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--text-secondary);
+  font-size: var(--app-font-size-xs);
+  font-weight: 800;
+}
+
+.requestFieldHeader > span {
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.requestFieldHeader code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-primary);
+  font-size: var(--app-font-size-xs);
+}
+
+.requestFieldHeader b {
+  color: #ef4444;
+}
+
+.requestFieldHeader small {
+  flex: 0 0 auto;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(var(--accent-rgb), 0.07);
+  color: var(--text-tertiary);
+  font-size: var(--app-font-size-2xs);
+  font-weight: 700;
+}
+
+.requestField input,
+.requestField select,
+.requestField textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid var(--dev-border, var(--card-border));
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--card-bg) 98%, var(--body-bg));
+  color: var(--text-primary);
+  outline: none;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: var(--app-font-size-xs);
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.requestField input,
+.requestField select {
+  min-height: 39px;
+  padding: 8px 10px;
+}
+
+.requestField textarea {
+  min-height: 92px;
+  padding: 10px;
+  resize: vertical;
+  line-height: 1.65;
+  text-align: left;
+}
+
+.requestField input:hover,
+.requestField select:hover,
+.requestField textarea:hover {
+  border-color: var(--dev-border-strong, var(--card-border));
+}
+
+.requestField input:focus,
+.requestField select:focus,
+.requestField textarea:focus {
+  border-color: var(--accent);
+  box-shadow: var(--dev-shadow-focus, 0 0 0 3px rgba(var(--accent-rgb), 0.12));
+}
+
+.requestFieldDescription {
+  color: var(--text-tertiary);
+  font-size: var(--app-font-size-2xs);
+  line-height: 1.65;
+}
+
+.noRequestFields {
+  margin-top: 12px;
+  padding: 13px;
+  border: 1px dashed var(--dev-border, var(--card-border));
+  border-radius: 9px;
+  color: var(--text-tertiary);
+  text-align: center;
+  font-size: var(--app-font-size-xs);
+}
+
+.requestInputBlock > .jsonEditor {
+  margin-top: 12px;
+}
+
+@media (max-width: 760px) {
+  .requestInputHeader {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .inputModeSwitch {
+    align-self: flex-start;
+  }
+
+  .requestFieldsGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .requestFieldWide {
+    grid-column: auto;
+  }
+}
+
+/* Request tester utilities: final request tools and optional client timeout. */
+.requestOptions {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: stretch;
+  padding: 13px 14px;
+  border: 1px solid var(--dev-border, var(--card-border));
+  border-radius: var(--dev-radius-sm, 12px);
+  background: color-mix(in srgb, var(--card-bg) 88%, var(--body-bg));
+}
+
+.requestOptionCopy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.requestOptionCopy > span {
+  color: var(--text-primary);
+  font-size: var(--app-font-size-sm);
+  font-weight: 850;
+}
+
+.requestOptionCopy > p,
+.requestOptionControl > small {
+  margin: 0;
+  color: var(--text-tertiary);
+  font-size: var(--app-font-size-2xs);
+  line-height: 1.65;
+}
+
+.requestOptionCopy > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.requestOptionCopy .secondaryButton {
+  min-height: 34px;
+  padding: 7px 10px;
+}
+
+.requestOptionControl {
+  min-width: 180px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+}
+
+@media (max-width: 760px) {
+  .requestOptions {
+    grid-template-columns: 1fr;
+  }
+
+  .requestOptionControl {
+    min-width: 0;
+  }
 }

@@ -4,13 +4,15 @@ import type { DeveloperTestPayload } from "./types";
 
 describe("developer request helpers", () => {
   it("builds the final endpoint URL with scalar, repeated array, and object query values", () => {
-    const url = new URL(buildDeveloperEndpointUrl("/api/v1/logs/filter", {
-      skip: 0,
-      active: true,
-      camera_id: [1, 2],
-      meta: { source: "camera" },
-      ignored: null,
-    }));
+    const url = new URL(
+      buildDeveloperEndpointUrl("/api/v1/logs/filter", {
+        skip: 0,
+        active: true,
+        camera_id: [1, 2],
+        meta: { source: "camera" },
+        ignored: null,
+      }),
+    );
 
     expect(url.pathname).toBe("/api/v1/logs/filter");
     expect(url.searchParams.get("skip")).toBe("0");
