@@ -575,6 +575,87 @@ function readGroupingValue<T>(
     : getPathValue(row, columnId);
 }
 
+interface AGGridLocalValueColumn {
+  sourceId: string;
+  resultKeys: string[];
+  aggFunc: string;
+}
+
+function resolveLocalValueColumn(rawColumn: unknown): AGGridLocalValueColumn | null {
+  if (!rawColumn || typeof rawColumn !== 'object') return null;
+  const column = rawColumn as Record<string, unknown>;
+  const field = String(column.field ?? '').trim();
+  const colId = String(column.id ?? column.colId ?? '').trim();
+  const sourceId = field || colId;
+  const aggFunc = String(column.aggFunc ?? '').trim();
+  if (!sourceId || !aggFunc) return null;
+
+  return {
+    sourceId,
+    resultKeys: Array.from(new Set([field, colId].filter(Boolean))),
+    aggFunc,
+  };
+}
+
+function aggregateLocalValues(values: readonly unknown[], aggFunc: string): unknown {
+  const normalizedAggFunc = aggFunc.trim();
+  const presentValues = values.filter((value) => !isBlankFilterValue(value));
+
+  if (normalizedAggFunc === 'count') return presentValues.length;
+  if (normalizedAggFunc === 'first') return presentValues.length > 0 ? presentValues[0] : null;
+  if (normalizedAggFunc === 'last') return presentValues.length > 0 ? presentValues[presentValues.length - 1] : null;
+
+  const numericValues = presentValues
+    .map((value) => parseFilterNumber(value))
+    .filter((value): value is number => value !== null && Number.isFinite(value));
+
+  if (normalizedAggFunc === 'sum') {
+    return numericValues.reduce((total, value) => total + value, 0);
+  }
+  if (normalizedAggFunc === 'avg' || normalizedAggFunc === 'avgRounded') {
+    if (numericValues.length === 0) return null;
+    const average = numericValues.reduce((total, value) => total + value, 0) / numericValues.length;
+    return normalizedAggFunc === 'avgRounded' ? Math.round(average) : average;
+  }
+  if (normalizedAggFunc === 'min') {
+    if (numericValues.length > 0) return Math.min(...numericValues);
+    if (presentValues.length === 0) return null;
+    return presentValues.reduce((minimum, value) =>
+      compareLocalValues(value, minimum) < 0 ? value : minimum,
+    );
+  }
+  if (normalizedAggFunc === 'max') {
+    if (numericValues.length > 0) return Math.max(...numericValues);
+    if (presentValues.length === 0) return null;
+    return presentValues.reduce((maximum, value) =>
+      compareLocalValues(value, maximum) > 0 ? value : maximum,
+    );
+  }
+
+  return null;
+}
+
+function applyLocalGroupAggregations<T>(
+  target: Record<string, unknown>,
+  rows: readonly T[],
+  rawValueCols: readonly unknown[],
+  columns: readonly AGGridFilterColumnDescriptor<T>[],
+  protectedKeys: ReadonlySet<string>,
+): void {
+  rawValueCols
+    .map(resolveLocalValueColumn)
+    .filter((column): column is AGGridLocalValueColumn => Boolean(column))
+    .forEach((valueColumn) => {
+      const values = rows.map((row) =>
+        readGroupingValue(row, valueColumn.sourceId, columns),
+      );
+      const aggregatedValue = aggregateLocalValues(values, valueColumn.aggFunc);
+      valueColumn.resultKeys.forEach((key) => {
+        if (!protectedKeys.has(key)) target[key] = aggregatedValue;
+      });
+    });
+}
+
 /**
  * Applies AG Grid's SSRM request contract in memory. This compatibility layer is
  * used when the existing backend only supports offset pagination and does not
@@ -591,12 +672,14 @@ export function applyAGGridServerSideRequestLocally<T>(
     sortModel?: readonly { colId: string; sort: 'asc' | 'desc' }[];
     rowGroupCols?: readonly unknown[];
     groupKeys?: readonly string[];
+    valueCols?: readonly unknown[];
   },
   columns: readonly AGGridFilterColumnDescriptor<T>[],
 ): AGGridLocalServerSideResult<T> {
   const quickFilteredRows = applyAGGridQuickFilter(rows, request.quickFilter, columns);
   const filteredRows = applyAGGridFilterModel(quickFilteredRows, request.filterModel, columns);
   const rowGroupCols = Array.isArray(request.rowGroupCols) ? request.rowGroupCols : [];
+  const valueCols = Array.isArray(request.valueCols) ? request.valueCols : [];
   const route = Array.isArray(request.groupKeys) ? request.groupKeys : [];
 
   let scopedRows = filteredRows;
@@ -611,22 +694,40 @@ export function applyAGGridServerSideRequestLocally<T>(
   const currentLevel = route.length;
   if (currentLevel < rowGroupCols.length) {
     const columnId = resolveRowGroupColumnId(rowGroupCols[currentLevel]);
-    const groups = new Map<string, { value: unknown; childCount: number }>();
+    const groups = new Map<string, { value: unknown; childCount: number; rows: T[] }>();
 
     scopedRows.forEach((row) => {
       const value = readGroupingValue(row, columnId, columns);
       const key = groupKey(value);
       const existing = groups.get(key);
-      if (existing) existing.childCount += 1;
-      else groups.set(key, { value: isBlankFilterValue(value) ? null : value, childCount: 1 });
+      if (existing) {
+        existing.childCount += 1;
+        existing.rows.push(row);
+      } else {
+        groups.set(key, {
+          value: isBlankFilterValue(value) ? null : value,
+          childCount: 1,
+          rows: [row],
+        });
+      }
     });
 
-    let groupRows: Array<Record<string, unknown>> = Array.from(groups.entries()).map(([key, group]) => ({
-      [columnId]: group.value,
-      __agGridGroupKey: key,
-      __agGridGroupId: `group:${[...route, key].map(encodeURIComponent).join('/')}`,
-      __agGridChildCount: group.childCount,
-    }));
+    let groupRows: Array<Record<string, unknown>> = Array.from(groups.entries()).map(([key, group]) => {
+      const groupRow: Record<string, unknown> = {
+        [columnId]: group.value,
+        __agGridGroupKey: key,
+        __agGridGroupId: `group:${[...route, key].map(encodeURIComponent).join('/')}`,
+        __agGridChildCount: group.childCount,
+      };
+      applyLocalGroupAggregations(
+        groupRow,
+        group.rows,
+        valueCols,
+        columns,
+        new Set([columnId]),
+      );
+      return groupRow;
+    });
 
     const groupSort = request.sortModel?.find(
       (sort) => sort.colId === columnId || resolveDescriptor(sort.colId, columns)?.field === columnId,

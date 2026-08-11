@@ -72,6 +72,8 @@ export interface AGGridColumn<T = any> {
   valueFormatter?: (params: ValueFormatterParams) => string;
   valueGetter?: (params: any) => any;
   aggFunc?: string;
+  defaultAggFunc?: string;
+  allowedAggFuncs?: string[];
   checkboxSelection?: boolean;
   headerCheckboxSelection?: boolean;
   filterParams?: any;

@@ -2612,7 +2612,7 @@ export default function VisualMapStyles() {
           .camera3d-head {
             position: absolute;
             left: -16px;
-            top: -13px;
+            top: -11px;
             width: 32px;
             height: 22px;
             display: flex;
@@ -2641,10 +2641,10 @@ export default function VisualMapStyles() {
 
           .camera3d-fov {
             position: absolute;
-            left: 13px;
-            top: 0;
+            left: 30px;
+            top: 50%;
             transform-origin: 0 50%;
-            transform: translateZ(25px);
+            transform: translateY(-50%) translateZ(34px);
             clip-path: polygon(0 50%, 100% 0, 100% 100%);
             background:
               linear-gradient(
@@ -4392,6 +4392,340 @@ export default function VisualMapStyles() {
             font-size: 0.62rem;
           }
 
+
+
+          /* ===== Building overview: real 2D + 3D modes ===== */
+          .building-overview__header-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex: 0 0 auto;
+          }
+
+          .overview-view-switch {
+            height: 38px;
+            padding: 3px;
+            display: inline-flex;
+            align-items: center;
+            gap: 3px;
+            border: 1px solid var(--vm-border);
+            border-radius: 9px;
+            background: var(--vm-surface);
+          }
+
+          .overview-view-switch button {
+            min-width: 46px;
+            height: 30px;
+            padding: 0 10px;
+            border: 0;
+            border-radius: 7px;
+            background: transparent;
+            color: var(--vm-text-3);
+            font: inherit;
+            font-size: 0.61rem;
+            font-weight: 800;
+            cursor: pointer;
+          }
+
+          .overview-view-switch button.is-active {
+            background: var(--accent);
+            color: #fff;
+            box-shadow: 0 3px 9px rgba(var(--accent-rgb), 0.2);
+          }
+
+          .overview-add-floor {
+            height: 38px !important;
+          }
+
+          .building-overview-2d-grid {
+            flex: 1;
+            min-height: 0;
+            padding: 14px 2px 8px;
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            align-content: start;
+            gap: 10px;
+            overflow-y: auto;
+            scrollbar-width: thin;
+          }
+
+          .overview-floor-2d-card {
+            min-width: 0;
+            padding: 8px;
+            display: flex;
+            flex-direction: column;
+            gap: 7px;
+            border: 1px solid var(--vm-border);
+            border-radius: 11px;
+            background: var(--vm-surface);
+            color: var(--vm-text);
+            font: inherit;
+            text-align: right;
+            cursor: pointer;
+            transition: border-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+          }
+
+          .overview-floor-2d-card:hover {
+            transform: translateY(-1px);
+            border-color: rgba(var(--accent-rgb), 0.3);
+            box-shadow: 0 8px 22px rgba(15,23,42,0.07);
+          }
+
+          .overview-floor-2d-card__head {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+          }
+
+          .overview-floor-2d-card__head > span {
+            width: 26px;
+            height: 26px;
+            display: grid;
+            place-items: center;
+            border-radius: 7px;
+            background: rgba(var(--accent-rgb), 0.09);
+            color: var(--accent);
+            font-size: 0.54rem;
+            font-weight: 800;
+          }
+
+          .overview-floor-2d-card__head strong {
+            min-width: 0;
+            overflow: hidden;
+            font-size: 0.62rem;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+          }
+
+          .overview-floor-plan {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            min-height: 180px;
+            overflow: hidden;
+            border: 1px solid var(--vm-border);
+            border-radius: 9px;
+            background: var(--vm-bg);
+          }
+
+          .overview-floor-plan.is-compact {
+            min-height: 130px;
+          }
+
+          .overview-floor-plan__grid {
+            position: absolute;
+            inset: 0;
+            background:
+              linear-gradient(rgba(100,116,139,0.06) 1px, transparent 1px),
+              linear-gradient(90deg, rgba(100,116,139,0.06) 1px, transparent 1px);
+            background-size: 16px 16px;
+            pointer-events: none;
+          }
+
+          .overview-plan-room,
+          .overview-plan-section,
+          .overview-plan-wall,
+          .overview-plan-camera {
+            position: absolute;
+            box-sizing: border-box;
+          }
+
+          .overview-plan-room {
+            min-width: 3px;
+            min-height: 3px;
+            border: 1px solid rgba(var(--accent-rgb), 0.5);
+            background: rgba(var(--accent-rgb), 0.075);
+          }
+
+          .overview-plan-section {
+            min-width: 4px;
+            min-height: 4px;
+            border: 1px solid rgba(139,92,246,0.58);
+            border-radius: 3px;
+            background: rgba(139,92,246,0.13);
+          }
+
+          .overview-plan-room small,
+          .overview-plan-section small {
+            position: absolute;
+            inset: 50% auto auto 50%;
+            max-width: 90%;
+            overflow: hidden;
+            color: var(--vm-text-2);
+            font-size: 0.42rem;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            transform: translate(-50%, -50%);
+          }
+
+          .overview-plan-wall {
+            height: 2px;
+            border-radius: 2px;
+            background: var(--vm-text-2);
+            transform-origin: 0 50%;
+            opacity: 0.65;
+          }
+
+          .overview-plan-camera {
+            width: 8px;
+            height: 8px;
+            border: 2px solid rgba(255,255,255,0.85);
+            border-radius: 50%;
+            background: #ef4444;
+            box-shadow: 0 2px 5px rgba(239,68,68,0.25);
+            transform-origin: 50% 50%;
+          }
+
+          .overview-plan-camera i {
+            position: absolute;
+            top: 50%;
+            left: 6px;
+            width: 9px;
+            height: 2px;
+            border-radius: 1px;
+            background: #ef4444;
+            transform: translateY(-50%);
+          }
+
+          .overview-floor-plan__empty {
+            position: absolute;
+            inset: 50% auto auto 50%;
+            color: var(--vm-text-3);
+            font-size: 0.52rem;
+            white-space: nowrap;
+            transform: translate(-50%, -50%);
+          }
+
+          .building-overview-3d-scene {
+            position: relative;
+            flex: 1;
+            min-height: 290px;
+            margin-top: 8px;
+            overflow: hidden;
+            border: 1px solid var(--vm-border);
+            border-radius: 12px;
+            background:
+              radial-gradient(circle at 50% 28%, rgba(var(--accent-rgb), 0.09), transparent 45%),
+              linear-gradient(180deg, color-mix(in srgb, var(--vm-bg) 60%, #111827 40%), var(--vm-bg));
+            perspective: 1200px;
+          }
+
+          .overview-building-3d-world {
+            position: absolute;
+            top: 54%;
+            left: 50%;
+            width: min(74%, 520px);
+            aspect-ratio: 1.55;
+            transform: translate(-50%, -50%) rotateX(61deg) rotateZ(-34deg);
+            transform-style: preserve-3d;
+          }
+
+          .overview-building-3d-floor {
+            position: absolute;
+            inset: 0;
+            padding: 0;
+            overflow: visible;
+            border: 2px solid rgba(var(--accent-rgb), 0.36);
+            border-radius: 8px;
+            background: color-mix(in srgb, var(--vm-surface) 88%, transparent);
+            color: inherit;
+            font: inherit;
+            cursor: pointer;
+            transform-style: preserve-3d;
+            box-shadow: 0 18px 34px rgba(0,0,0,0.13);
+            transition: border-color 0.15s ease, filter 0.15s ease;
+          }
+
+          .overview-building-3d-floor:hover {
+            border-color: var(--accent);
+            filter: brightness(1.08);
+          }
+
+          .overview-building-3d-floor .overview-floor-plan {
+            width: 100%;
+            height: 100%;
+            min-height: 0;
+            border: 0;
+            border-radius: 6px;
+            background: rgba(15,23,42,0.12);
+          }
+
+          .overview-building-3d-floor__label {
+            position: absolute;
+            top: 7px;
+            right: 7px;
+            padding: 3px 6px;
+            border: 1px solid rgba(148,163,184,0.18);
+            border-radius: 5px;
+            background: rgba(15,23,42,0.78);
+            color: #e2e8f0;
+            font-size: 0.48rem;
+            font-weight: 750;
+            transform: translateZ(8px);
+          }
+
+          .overview-building-3d-floor__enter {
+            position: absolute;
+            left: 50%;
+            bottom: 12px;
+            z-index: 12;
+            min-height: 28px;
+            padding: 0 9px;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            border: 1px solid rgba(var(--accent-rgb), 0.32);
+            border-radius: 8px;
+            background: rgba(15, 23, 42, 0.84);
+            color: #f8fafc;
+            font-size: 0.5rem;
+            font-weight: 750;
+            opacity: 0;
+            transform: translateX(-50%) translateZ(12px) translateY(4px);
+            transition: opacity 0.14s ease, transform 0.14s ease;
+            pointer-events: none;
+            white-space: nowrap;
+          }
+
+          .overview-building-3d-floor__enter b {
+            color: var(--accent);
+            font-size: 0.65rem;
+          }
+
+          .overview-building-3d-floor:hover .overview-building-3d-floor__enter,
+          .overview-building-3d-floor:focus-visible .overview-building-3d-floor__enter {
+            opacity: 1;
+            transform: translateX(-50%) translateZ(12px) translateY(0);
+          }
+
+          .overview-building-3d-floor:focus-visible {
+            outline: 3px solid rgba(var(--accent-rgb), 0.28);
+            outline-offset: 3px;
+          }
+
+          .overview-building-3d-caption {
+            position: absolute;
+            right: 12px;
+            bottom: 12px;
+            padding: 7px 9px;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            border: 1px solid rgba(148,163,184,0.14);
+            border-radius: 8px;
+            background: rgba(15,23,42,0.72);
+            backdrop-filter: blur(12px);
+          }
+
+          .overview-building-3d-caption strong {
+            color: #f8fafc;
+            font-size: 0.57rem;
+          }
+
+          .overview-building-3d-caption span {
+            color: #94a3b8;
+            font-size: 0.46rem;
+          }
           @media (max-width: 980px) {
             .editor-shell.no-building-mode,
             .editor-shell.floor-setup-mode,
@@ -4507,6 +4841,306 @@ export default function VisualMapStyles() {
 
           /* The building is context, not another drawable rectangle.
              Its large canvas outline has intentionally been removed. */
+
+
+
+
+          /* ===== Bulk floor selection + interactive overview 3D ===== */
+          .floor-bulk-actions {
+            position: sticky;
+            top: 0;
+            z-index: 8;
+            min-height: 46px;
+            padding: 6px 7px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            border: 1px solid var(--vm-border);
+            border-radius: 10px;
+            background: color-mix(in srgb, var(--vm-surface-2) 94%, transparent);
+            backdrop-filter: blur(14px);
+          }
+
+          .floor-bulk-select-all {
+            min-height: 32px;
+            padding: 0 8px;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            border: 1px solid var(--vm-border);
+            border-radius: 8px;
+            background: var(--vm-surface);
+            color: var(--vm-text-2);
+            font-size: 0.56rem;
+            font-weight: 700;
+            cursor: pointer;
+          }
+
+          .floor-bulk-select-all input,
+          .floor-overview-card__select input {
+            width: 14px;
+            height: 14px;
+            margin: 0;
+            accent-color: var(--accent);
+            cursor: pointer;
+          }
+
+          .floor-bulk-count {
+            color: var(--vm-text-3);
+            font-size: 0.54rem;
+            white-space: nowrap;
+          }
+
+          .floor-bulk-delete {
+            height: 32px;
+            margin-inline-start: auto;
+            padding: 0 10px;
+            border: 1px solid rgba(239, 68, 68, 0.2);
+            border-radius: 8px;
+            background: rgba(239, 68, 68, 0.07);
+            color: #ef4444;
+            font: inherit;
+            font-size: 0.55rem;
+            font-weight: 750;
+            cursor: pointer;
+          }
+
+          .floor-bulk-delete:hover:not(:disabled) {
+            border-color: rgba(239, 68, 68, 0.38);
+            background: rgba(239, 68, 68, 0.12);
+          }
+
+          .floor-bulk-delete:disabled {
+            opacity: 0.35;
+            cursor: not-allowed;
+          }
+
+          .floor-overview-card {
+            grid-template-columns: 26px 40px minmax(0, 1fr) auto;
+            transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+          }
+
+          .floor-overview-card.is-selected {
+            border-color: rgba(var(--accent-rgb), 0.38);
+            background: rgba(var(--accent-rgb), 0.055);
+            box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.035);
+          }
+
+          .floor-overview-card__select {
+            width: 26px;
+            height: 36px;
+            display: grid;
+            place-items: center;
+            cursor: pointer;
+          }
+
+          .building-overview-3d-scene {
+            min-height: 360px;
+            cursor: grab;
+            touch-action: none;
+          }
+
+          .building-overview-3d-scene.is-orbiting {
+            cursor: grabbing;
+          }
+
+          .overview-building-3d-world {
+            transform-style: preserve-3d;
+            transform-origin: 50% 50%;
+            will-change: transform;
+          }
+
+          .overview-building-3d-floor {
+            user-select: none;
+          }
+
+          .overview-3d-controls {
+            position: absolute;
+            top: 12px;
+            left: 12px;
+            z-index: 40;
+            min-height: 36px;
+            padding: 4px;
+            display: flex;
+            align-items: center;
+            gap: 3px;
+            border: 1px solid rgba(148, 163, 184, 0.16);
+            border-radius: 10px;
+            background: rgba(15, 23, 42, 0.78);
+            box-shadow: 0 10px 28px rgba(0, 0, 0, 0.18);
+            backdrop-filter: blur(14px);
+          }
+
+          .overview-3d-controls button {
+            height: 28px;
+            min-width: 28px;
+            padding: 0 7px;
+            border: 1px solid rgba(148, 163, 184, 0.12);
+            border-radius: 7px;
+            background: rgba(255, 255, 255, 0.05);
+            color: #e2e8f0;
+            font: inherit;
+            font-size: 0.65rem;
+            font-weight: 750;
+            cursor: pointer;
+          }
+
+          .overview-3d-controls button:hover {
+            background: rgba(255, 255, 255, 0.1);
+          }
+
+          .overview-3d-controls > span {
+            min-width: 42px;
+            color: #cbd5e1;
+            font-size: 0.53rem;
+            font-weight: 700;
+            text-align: center;
+          }
+
+          .overview-3d-controls button.is-reset {
+            min-width: 76px;
+            margin-inline-start: 3px;
+            color: #cbd5e1;
+            font-size: 0.52rem;
+          }
+
+          @media (max-width: 720px) {
+            .floor-bulk-actions {
+              align-items: stretch;
+              flex-wrap: wrap;
+            }
+
+            .floor-bulk-delete {
+              width: 100%;
+              margin-inline-start: 0;
+            }
+
+            .floor-overview-card {
+              grid-template-columns: 24px 36px minmax(0, 1fr);
+            }
+
+            .floor-overview-card__actions {
+              grid-column: 2 / -1;
+              justify-content: flex-end;
+            }
+
+            .overview-3d-controls {
+              top: 8px;
+              left: 8px;
+            }
+          }
+
+
+          /* ===== Windows-like marquee / multi selection ===== */
+          .selection-marquee {
+            position: absolute;
+            z-index: 80;
+            box-sizing: border-box;
+            border: 1px solid rgba(var(--accent-rgb), 0.9);
+            border-radius: 3px;
+            background: rgba(var(--accent-rgb), 0.13);
+            box-shadow: inset 0 0 0 1px rgba(255,255,255,0.12);
+            pointer-events: none;
+          }
+
+          .multi-selection-hud {
+            position: absolute;
+            top: 36px;
+            left: 50%;
+            z-index: 82;
+            min-width: 360px;
+            min-height: 48px;
+            padding: 7px 8px 7px 10px;
+            display: grid;
+            grid-template-columns: 34px minmax(0, 1fr) auto;
+            align-items: center;
+            gap: 9px;
+            border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--vm-border));
+            border-radius: 13px;
+            background: color-mix(in srgb, var(--vm-surface) 93%, transparent);
+            box-shadow: 0 16px 38px rgba(15,23,42,0.15);
+            backdrop-filter: blur(20px) saturate(140%);
+            transform: translateX(-50%);
+          }
+
+          .multi-selection-hud__count {
+            width: 32px;
+            height: 32px;
+            display: grid;
+            place-items: center;
+            border-radius: 9px;
+            background: var(--accent);
+            color: #fff;
+            font-size: 0.66rem;
+            font-weight: 850;
+            box-shadow: 0 5px 12px rgba(var(--accent-rgb),0.22);
+          }
+
+          .multi-selection-hud > div {
+            min-width: 0;
+          }
+
+          .multi-selection-hud strong,
+          .multi-selection-hud small {
+            display: block;
+          }
+
+          .multi-selection-hud strong {
+            color: var(--vm-text);
+            font-size: 0.64rem;
+          }
+
+          .multi-selection-hud small {
+            margin-top: 2px;
+            color: var(--vm-text-3);
+            font-size: 0.5rem;
+          }
+
+          .multi-selection-hud button {
+            height: 31px;
+            padding: 0 9px;
+            border: 1px solid var(--vm-border);
+            border-radius: 8px;
+            background: var(--vm-surface-2);
+            color: var(--vm-text-2);
+            font: inherit;
+            font-size: 0.55rem;
+            font-weight: 700;
+            cursor: pointer;
+          }
+
+          .multi-selection-hud button:hover {
+            border-color: rgba(var(--accent-rgb),0.3);
+            color: var(--accent);
+          }
+
+          .map-section.is-selected,
+          .map-camera.is-selected,
+          .floor-room.is-selected,
+          .floor-line.is-selected {
+            outline-offset: 3px;
+          }
+
+          .map-section.is-selected,
+          .floor-room.is-selected {
+            outline: 1px solid rgba(var(--accent-rgb),0.72);
+          }
+
+          .map-camera.is-selected {
+            outline: 1px solid rgba(239,68,68,0.7);
+            border-radius: 50%;
+          }
+
+          @media (max-width: 720px) {
+            .multi-selection-hud {
+              min-width: 0;
+              width: calc(100% - 28px);
+            }
+
+            .multi-selection-hud small {
+              display: none;
+            }
+          }
 `}</style>
   );
 }

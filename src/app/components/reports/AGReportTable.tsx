@@ -429,6 +429,7 @@ const AGReportTable: React.FC<AGReportTableProps> = ({ data, loading = false, ti
       {
         field: "confidence",
         headerName: "سطح اعتماد",
+        fieldType: "number",
         width: 130,
         filter: true,
         sortable: true,
