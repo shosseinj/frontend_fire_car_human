@@ -114,7 +114,7 @@ export default function EmployeeTypesTab() {
     event.preventDefault();
     const name = form.name.trim();
     if (!name) {
-      toastError("نام نوع استخدام الزامی است", "خطا");
+      toastError("نام نوع افراد الزامی است", "خطا");
       return;
     }
 
@@ -133,22 +133,22 @@ export default function EmployeeTypesTab() {
         }),
       });
       if (!response.ok) {
-        throw new Error(await readResponseError(response, isEdit ? "خطا در ویرایش نوع استخدام" : "خطا در ایجاد نوع استخدام"));
+        throw new Error(await readResponseError(response, isEdit ? "خطا در ویرایش نوع افراد" : "خطا در ایجاد نوع افراد"));
       }
 
       closeModal();
       await fetchEmployeeTypes();
-      await alertSuccess(isEdit ? "نوع استخدام با موفقیت ویرایش شد." : "نوع استخدام با موفقیت ایجاد شد.", isEdit ? "ویرایش موفق" : "ثبت موفق");
+      await alertSuccess(isEdit ? "نوع افراد با موفقیت ویرایش شد." : "نوع افراد با موفقیت ایجاد شد.", isEdit ? "ویرایش موفق" : "ثبت موفق");
     } catch (error) {
       console.error("Error saving employee type:", error);
-      toastError(error instanceof Error ? error.message : "خطا در ذخیره نوع استخدام", "خطا");
+      toastError(error instanceof Error ? error.message : "خطا در ذخیره نوع افراد", "خطا");
     } finally {
       setSaving(false);
     }
   };
 
   const handleDelete = async (item: EmployeeType) => {
-    const confirmed = await confirmApp(`آیا از حذف نوع استخدام «${item.name}» اطمینان دارید؟`);
+    const confirmed = await confirmApp(`آیا از حذف نوع افراد «${item.name}» اطمینان دارید؟`);
     if (!confirmed) return;
 
     try {
@@ -156,13 +156,13 @@ export default function EmployeeTypesTab() {
         method: "DELETE",
       });
       if (!response.ok) {
-        throw new Error(await readResponseError(response, "خطا در حذف نوع استخدام"));
+        throw new Error(await readResponseError(response, "خطا در حذف نوع افراد"));
       }
       await fetchEmployeeTypes();
-      await alertSuccess(`نوع استخدام «${item.name}» با موفقیت حذف شد.`, "حذف موفق");
+      await alertSuccess(`نوع افراد «${item.name}» با موفقیت حذف شد.`, "حذف موفق");
     } catch (error) {
       console.error("Error deleting employee type:", error);
-      toastError(error instanceof Error ? error.message : "خطا در حذف نوع استخدام", "خطا");
+      toastError(error instanceof Error ? error.message : "خطا در حذف نوع افراد", "خطا");
     }
   };
 
@@ -170,7 +170,7 @@ export default function EmployeeTypesTab() {
     () => [
       {
         field: "name",
-        headerName: "نام نوع استخدام",
+        headerName: "نام نوع افراد",
         minWidth: 180,
         flex: 1,
         filter: true,
@@ -287,7 +287,7 @@ export default function EmployeeTypesTab() {
               whiteSpace: "nowrap",
             }}
           >
-            + نوع استخدام جدید
+            + نوع افراد جدید
           </button>
         </div>
       </div>
@@ -319,10 +319,10 @@ export default function EmployeeTypesTab() {
         />
       </Card>
 
-      <SimpleModal isOpen={isModalOpen} onClose={closeModal} title={editingItem ? "✏️ ویرایش نوع استخدام" : "➕ ایجاد نوع استخدام"}>
+      <SimpleModal isOpen={isModalOpen} onClose={closeModal} title={editingItem ? "✏️ ویرایش نوع افراد" : "➕ ایجاد نوع افراد"}>
         <form onSubmit={handleSubmit} style={{ display: "grid", gap: 14 }} dir="rtl">
           <label style={{ display: "grid", gap: 6, fontWeight: 700, color: isDark ? "#f8fafc" : "#0f172a" }}>
-            نام نوع استخدام
+            نام نوع افراد
             <input value={form.name} onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} maxLength={200} required disabled={saving} style={fieldStyle} placeholder="مثلاً کارمند، پیمانکار یا مهمان" />
           </label>
 
@@ -334,13 +334,13 @@ export default function EmployeeTypesTab() {
               disabled={saving}
               rows={4}
               style={{ ...fieldStyle, resize: "vertical", minHeight: 92 }}
-              placeholder="توضیح اختیاری درباره این نوع استخدام"
+              placeholder="توضیح اختیاری درباره این نوع افراد"
             />
           </label>
 
           <label style={{ display: "flex", alignItems: "center", gap: 9, cursor: "pointer", color: isDark ? "#f8fafc" : "#0f172a", fontWeight: 700 }}>
             <input type="checkbox" checked={form.is_active} onChange={(event) => setForm((current) => ({ ...current, is_active: event.target.checked }))} disabled={saving} />
-            فعال باشد و در انتخاب نوع استخدام قابل استفاده باشد
+            فعال باشد و در انتخاب نوع افراد قابل استفاده باشد
           </label>
 
           <label style={{ display: "flex", alignItems: "flex-start", gap: 9, cursor: "pointer", color: isDark ? "#f8fafc" : "#0f172a", fontWeight: 700 }}>
@@ -382,7 +382,7 @@ export default function EmployeeTypesTab() {
                 opacity: saving ? 0.65 : 1,
               }}
             >
-              {saving ? "در حال ذخیره..." : editingItem ? "ذخیره تغییرات" : "ایجاد نوع استخدام"}
+              {saving ? "در حال ذخیره..." : editingItem ? "ذخیره تغییرات" : "ایجاد نوع افراد"}
             </button>
           </div>
         </form>

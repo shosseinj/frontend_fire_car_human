@@ -859,7 +859,7 @@ const PersonModal: React.FC<PersonModalProps> = ({ isOpen, onClose, onSubmit, mo
         return false;
       }
       if (employeeTypeId === null) {
-        notifyError("انتخاب نوع استخدام الزامی است");
+        notifyError("انتخاب نوع افراد الزامی است");
         return false;
       }
       return true;
@@ -894,7 +894,7 @@ const PersonModal: React.FC<PersonModalProps> = ({ isOpen, onClose, onSubmit, mo
       return false;
     }
     if (employeeTypeId === null) {
-      notifyError("انتخاب نوع استخدام الزامی است");
+      notifyError("انتخاب نوع افراد الزامی است");
       return false;
     }
     if (selectedImages.length === 0) {
@@ -923,7 +923,7 @@ const PersonModal: React.FC<PersonModalProps> = ({ isOpen, onClose, onSubmit, mo
         return false;
       }
       if (logModeEmployeeTypeId === null) {
-        notifyError("انتخاب نوع استخدام الزامی است");
+        notifyError("انتخاب نوع افراد الزامی است");
         return false;
       }
     } else {
@@ -1470,12 +1470,12 @@ const PersonModal: React.FC<PersonModalProps> = ({ isOpen, onClose, onSubmit, mo
         options={options}
         value={value}
         onChange={(nextValue) => onChange(nextValue)}
-        placeholder={isLoadingEmployeeTypes ? "در حال بارگذاری..." : "انتخاب نوع استخدام"}
+        placeholder={isLoadingEmployeeTypes ? "در حال بارگذاری..." : "انتخاب نوع افراد"}
         loading={isLoadingEmployeeTypes}
         disabled={isSubmitting || isLoadingEmployeeTypes}
         required
         icon="🪪"
-        emptyMessage="نوع استخدام فعالی تعریف نشده است"
+        emptyMessage="نوع افراد فعالی تعریف نشده است"
       />
     );
   };
@@ -1635,7 +1635,7 @@ const PersonModal: React.FC<PersonModalProps> = ({ isOpen, onClose, onSubmit, mo
         )}
 
         <div className={personStyles.fullField}>
-          <span className={personStyles.label}>نوع استخدام</span>
+          <span className={personStyles.label}>نوع افراد</span>
           {renderEmployeeTypePicker(values.typeValue, setters.setTypeValue)}
         </div>
       </div>
@@ -1965,7 +1965,7 @@ const PersonModal: React.FC<PersonModalProps> = ({ isOpen, onClose, onSubmit, mo
                         />
                       </div>
                       <div className={personStyles.fullField}>
-                        <span className={personStyles.label}>نوع استخدام</span>
+                        <span className={personStyles.label}>نوع افراد</span>
                         {renderEmployeeTypePicker(logModeEmployeeTypeId, setLogModeEmployeeTypeId)}
                       </div>
                     </div>

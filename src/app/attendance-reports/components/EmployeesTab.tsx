@@ -20,10 +20,7 @@ import { normalizeApiPage } from "../../utils/apiResponse";
 import { ThemeCtx } from "../utils/shared";
 import { useAlerts } from "../hooks";
 import { formatBrowserLocalDateTime } from "../../utils/dateUtils";
-import {
-  PERSONNEL_APPEND_IMAGE_FIELD,
-  PERSONNEL_CREATE_IMAGE_FIELD,
-} from "../../utils/personnelMultipart";
+import { PERSONNEL_APPEND_IMAGE_FIELD, PERSONNEL_CREATE_IMAGE_FIELD } from "../../utils/personnelMultipart";
 
 const ImageModal = dynamic(() => import("../../components/modals/ImageModal"), {
   ssr: false,
@@ -35,10 +32,7 @@ const ImportModal = dynamic(() => import("../../components/modals/ImportModal"),
 const PersonModal = dynamic(() => import("../../components/modals/PersonModal"), {
   ssr: false,
 });
-const PersonnelShiftAssignmentsModal = dynamic(
-  () => import("../../components/modals/PersonnelShiftAssignmentsModal"),
-  { ssr: false },
-);
+const PersonnelShiftAssignmentsModal = dynamic(() => import("../../components/modals/PersonnelShiftAssignmentsModal"), { ssr: false });
 
 // Types
 type Personnel = {
@@ -169,11 +163,13 @@ const getEmployeeTypeStyle = (type: string): { icon: string; color: string; bgCo
       bgColor: "rgba(107, 114, 128, 0.15)",
     },
   };
-  return styles[type] || {
-    icon: "🪪",
-    color: "var(--accent)",
-    bgColor: "rgba(var(--accent-rgb), 0.12)",
-  };
+  return (
+    styles[type] || {
+      icon: "🪪",
+      color: "var(--accent)",
+      bgColor: "rgba(var(--accent-rgb), 0.12)",
+    }
+  );
 };
 
 type EmployeesTabProps = {
@@ -214,41 +210,44 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
   const BASE_URL = URLs.fastapi.api;
 
   // Server-paginated personnel list
-  const fetchPersonnel = useCallback<AGGridServerSideFetch<Personnel>>(async (request) => {
-    const isDerivedRequest = request.purpose === "derived-cache";
-    try {
-      if (!isDerivedRequest) setLoading(true);
-      const response = await authFetch(
-        buildUrl(`${BASE_URL}/personnel/`, {
-          search: request.quickFilter || undefined,
-          skip: request.skip,
-          limit: request.limit,
-        }),
-        {
-          method: "GET",
-          headers: { "Content-Type": "application/json" },
-          signal: request.signal,
-        },
-      );
-      if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
-      const page = normalizeApiPage<PersonnelApiResponse>(response, await response.json());
-      const rows = page.items.map(normalizePersonnel);
-      if (!isDerivedRequest) {
-        setPersonnel(rows);
-        setTotalPersonnel(page.total);
+  const fetchPersonnel = useCallback<AGGridServerSideFetch<Personnel>>(
+    async (request) => {
+      const isDerivedRequest = request.purpose === "derived-cache";
+      try {
+        if (!isDerivedRequest) setLoading(true);
+        const response = await authFetch(
+          buildUrl(`${BASE_URL}/personnel/`, {
+            search: request.quickFilter || undefined,
+            skip: request.skip,
+            limit: request.limit,
+          }),
+          {
+            method: "GET",
+            headers: { "Content-Type": "application/json" },
+            signal: request.signal,
+          },
+        );
+        if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+        const page = normalizeApiPage<PersonnelApiResponse>(response, await response.json());
+        const rows = page.items.map(normalizePersonnel);
+        if (!isDerivedRequest) {
+          setPersonnel(rows);
+          setTotalPersonnel(page.total);
+        }
+        return { rows, totalRows: page.total, meta: { totalRowsExact: page.totalKnown } };
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") throw err;
+        if (!isDerivedRequest) {
+          console.error("Error fetching personnel:", err);
+          toastError("خطا در دریافت لیست افراد", "خطا");
+        }
+        throw err;
+      } finally {
+        if (!isDerivedRequest && !request.signal?.aborted) setLoading(false);
       }
-      return { rows, totalRows: page.total, meta: { totalRowsExact: page.totalKnown } };
-    } catch (err) {
-      if (err instanceof DOMException && err.name === "AbortError") throw err;
-      if (!isDerivedRequest) {
-        console.error("Error fetching personnel:", err);
-        toastError("خطا در دریافت لیست افراد", "خطا");
-      }
-      throw err;
-    } finally {
-      if (!isDerivedRequest && !request.signal?.aborted) setLoading(false);
-    }
-  }, [BASE_URL]);
+    },
+    [BASE_URL],
+  );
 
   const refreshPersonnel = useCallback(async () => {
     setServerSideRefreshKey((current) => current + 1);
@@ -330,7 +329,7 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
         throw new Error("فیلدهای نام، نام خانوادگی و کد ملی الزامی هستند");
       }
       if (employeeTypeId === null) {
-        throw new Error("انتخاب نوع استخدام الزامی است");
+        throw new Error("انتخاب نوع افراد الزامی است");
       }
 
       const payload: PersonnelUpdatePayload = {
@@ -366,14 +365,7 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
     if (!selectedPersonnel) return;
     try {
       const uploadData = new FormData();
-      formData.forEach((value, key) =>
-        uploadData.append(
-          key === PERSONNEL_CREATE_IMAGE_FIELD
-            ? PERSONNEL_APPEND_IMAGE_FIELD
-            : key,
-          value,
-        ),
-      );
+      formData.forEach((value, key) => uploadData.append(key === PERSONNEL_CREATE_IMAGE_FIELD ? PERSONNEL_APPEND_IMAGE_FIELD : key, value));
       const response = await authFetch(`${BASE_URL}/personnel/${selectedPersonnel.id}/images`, {
         method: "POST",
         body: uploadData,
@@ -503,8 +495,7 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
         width: 130,
         filter: true,
         sortable: true,
-        valueGetter: (params: ValueGetterParams<Personnel>) =>
-          getEmployeeTypeLabel(params.data?.employee_type || "unknown"),
+        valueGetter: (params: ValueGetterParams<Personnel>) => getEmployeeTypeLabel(params.data?.employee_type || "unknown"),
         cellRenderer: (params: ICellRendererParams<Personnel, string>) => {
           const type = params.data?.employee_type || "unknown";
           const { icon, color, bgColor } = getEmployeeTypeStyle(type);
@@ -625,14 +616,7 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
                 height: "100%",
               }}
             >
-              <TableActionButton
-                action="edit"
-                icon={<History size={16} aria-hidden="true" />}
-                label="تاریخچه شیفت ها"
-                title="تاریخچه شیفت ها"
-                className="personnel-shifts-btn"
-                data-person-id={person.id}
-              />
+              <TableActionButton action="edit" icon={<History size={16} aria-hidden="true" />} label="تاریخچه شیفت ها" title="تاریخچه شیفت ها" className="personnel-shifts-btn" data-person-id={person.id} />
               <TableActionButton action="edit" className="edit-btn" data-person-id={person.id} />
               <TableActionButton action="delete" className="delete-btn" data-person-id={person.id} data-person-name={`${person.fname || ""} ${person.lname || ""}`.trim()} />
             </div>
@@ -888,43 +872,43 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
 
       {/* Modals */}
       {isPersonModalOpen && (
-      <PersonModal
-        isOpen
-        onClose={() => {
-          setIsPersonModalOpen(false);
-          setEditingPerson(null);
-        }}
-        onSubmit={async (formData) => {
-          const isAddImagesOnly = formData.get("isAddImagesOnly") === "true";
-          if (isAddImagesOnly) {
-            await refreshPersonnel();
-            const resultStr = formData.get("result");
-            return resultStr ? JSON.parse(resultStr.toString()) : undefined;
+        <PersonModal
+          isOpen
+          onClose={() => {
+            setIsPersonModalOpen(false);
+            setEditingPerson(null);
+          }}
+          onSubmit={async (formData) => {
+            const isAddImagesOnly = formData.get("isAddImagesOnly") === "true";
+            if (isAddImagesOnly) {
+              await refreshPersonnel();
+              const resultStr = formData.get("result");
+              return resultStr ? JSON.parse(resultStr.toString()) : undefined;
+            }
+            if (modalMode === "create") {
+              return handleCreatePersonnel(formData);
+            } else {
+              return handleUpdatePersonnel(formData);
+            }
+          }}
+          mode={modalMode}
+          initialData={
+            editingPerson
+              ? {
+                  id: editingPerson.id,
+                  fname: editingPerson.fname,
+                  lname: editingPerson.lname,
+                  national_code: editingPerson.national_code,
+                  employee_type: editingPerson.employee_type,
+                  employee_type_id: editingPerson.employee_type_id,
+                  department_id: editingPerson.department_id,
+                  department_name: editingPerson.department_name || null,
+                  created_at: editingPerson.created_at,
+                  degree: editingPerson.degree || null,
+                }
+              : null
           }
-          if (modalMode === "create") {
-            return handleCreatePersonnel(formData);
-          } else {
-            return handleUpdatePersonnel(formData);
-          }
-        }}
-        mode={modalMode}
-        initialData={
-          editingPerson
-            ? {
-                id: editingPerson.id,
-                fname: editingPerson.fname,
-                lname: editingPerson.lname,
-                national_code: editingPerson.national_code,
-                employee_type: editingPerson.employee_type,
-                employee_type_id: editingPerson.employee_type_id,
-                department_id: editingPerson.department_id,
-                department_name: editingPerson.department_name || null,
-                created_at: editingPerson.created_at,
-                degree: editingPerson.degree || null,
-              }
-            : null
-        }
-      />
+        />
       )}
 
       {shiftDetailsPerson && (
@@ -959,9 +943,7 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
         />
       )}
 
-      {isImportModalOpen && (
-        <ImportModal isOpen onClose={() => setIsImportModalOpen(false)} onImportSuccess={handleImportSuccess} baseUrl={BASE_URL} updateExisting={false} skipInvalidRows />
-      )}
+      {isImportModalOpen && <ImportModal isOpen onClose={() => setIsImportModalOpen(false)} onImportSuccess={handleImportSuccess} baseUrl={BASE_URL} updateExisting={false} skipInvalidRows />}
 
       {deleteConfirm.show && deleteConfirm.type === "person" && (
         <DeleteModal

@@ -13,18 +13,10 @@ import type { AGGridServerSideFetch } from "../components/ui/ag-grid-table/serve
 import { buildUrl, URLs } from "../config/urls";
 import { useTheme } from "../providers/ThemeProvider";
 import { authFetch } from "../providers/AuthProvider";
-import {
-  alertSuccess,
-  confirmApp,
-  toastError,
-  toastSuccess,
-} from "../utils/alerts";
+import { alertSuccess, confirmApp, toastError, toastSuccess } from "../utils/alerts";
 import { formatBrowserLocalDateTime } from "../utils/dateUtils";
 import { normalizeApiPage } from "../utils/apiResponse";
-import {
-  PERSONNEL_APPEND_IMAGE_FIELD,
-  PERSONNEL_CREATE_IMAGE_FIELD,
-} from "../utils/personnelMultipart";
+import { PERSONNEL_APPEND_IMAGE_FIELD, PERSONNEL_CREATE_IMAGE_FIELD } from "../utils/personnelMultipart";
 
 const ImageModal = dynamic(() => import("../components/modals/ImageModal"), {
   ssr: false,
@@ -125,13 +117,8 @@ const getEmployeeTypeLabel = (type: string): string => {
 };
 
 // Helper function to get icon and color for employee type
-const getEmployeeTypeStyle = (
-  type: string,
-): { icon: string; color: string; bgColor: string } => {
-  const styles: Record<
-    string,
-    { icon: string; color: string; bgColor: string }
-  > = {
+const getEmployeeTypeStyle = (type: string): { icon: string; color: string; bgColor: string } => {
+  const styles: Record<string, { icon: string; color: string; bgColor: string }> = {
     contractor: {
       icon: "🔧",
       color: "#f59e0b",
@@ -158,11 +145,13 @@ const getEmployeeTypeStyle = (
       bgColor: "rgba(107, 114, 128, 0.15)",
     },
   };
-  return styles[type] || {
-    icon: "🪪",
-    color: "var(--accent)",
-    bgColor: "rgba(var(--accent-rgb), 0.12)",
-  };
+  return (
+    styles[type] || {
+      icon: "🪪",
+      color: "var(--accent)",
+      bgColor: "rgba(var(--accent-rgb), 0.12)",
+    }
+  );
 };
 
 export default function CreatePersonPage() {
@@ -179,8 +168,7 @@ export default function CreatePersonPage() {
   // Modal state
   const [isPersonModalOpen, setIsPersonModalOpen] = useState(false);
   const [isImageModalOpen, setIsImageModalOpen] = useState(false);
-  const [selectedPersonnel, setSelectedPersonnel] =
-    useState<PersonnelWithImages | null>(null);
+  const [selectedPersonnel, setSelectedPersonnel] = useState<PersonnelWithImages | null>(null);
   const [editingPerson, setEditingPerson] = useState<Personnel | null>(null);
   const [modalMode, setModalMode] = useState<"create" | "edit">("create");
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
@@ -229,10 +217,7 @@ export default function CreatePersonPage() {
   // Fetch single personnel with images
   const fetchPersonnelWithImages = async (id: number) => {
     try {
-      const [personResponse, imagesResponse] = await Promise.all([
-        authFetch(`${URLs.fastapi.personnel}/${id}`, { method: "GET" }),
-        authFetch(`${URLs.fastapi.personnel}/${id}/images`, { method: "GET" }),
-      ]);
+      const [personResponse, imagesResponse] = await Promise.all([authFetch(`${URLs.fastapi.personnel}/${id}`, { method: "GET" }), authFetch(`${URLs.fastapi.personnel}/${id}/images`, { method: "GET" })]);
 
       if (!personResponse.ok) {
         throw new Error(`HTTP error! status: ${personResponse.status}`);
@@ -241,10 +226,7 @@ export default function CreatePersonPage() {
         throw new Error(`HTTP error! status: ${imagesResponse.status}`);
       }
 
-      const [personData, images] = await Promise.all([
-        personResponse.json(),
-        imagesResponse.json(),
-      ]);
+      const [personData, images] = await Promise.all([personResponse.json(), imagesResponse.json()]);
       setSelectedPersonnel({ ...personData, images: Array.isArray(images) ? images : [] });
       setIsImageModalOpen(true);
     } catch (error) {
@@ -280,9 +262,7 @@ export default function CreatePersonPage() {
       });
 
       if (!response.ok) {
-        throw new Error(
-          await readResponseError(response, `HTTP error! status: ${response.status}`),
-        );
+        throw new Error(await readResponseError(response, `HTTP error! status: ${response.status}`));
       }
 
       const result = await response.json();
@@ -290,10 +270,7 @@ export default function CreatePersonPage() {
       return result;
     } catch (error) {
       console.error("Error creating personnel:", error);
-      toastError(
-        error instanceof Error ? error.message : "خطا در ایجاد شخص",
-        "خطا",
-      );
+      toastError(error instanceof Error ? error.message : "خطا در ایجاد شخص", "خطا");
       throw error;
     }
   };
@@ -313,29 +290,24 @@ export default function CreatePersonPage() {
         throw new Error("فیلدهای نام، نام خانوادگی و کد ملی الزامی هستند");
       }
       if (employeeTypeId === null) {
-        throw new Error("انتخاب نوع استخدام الزامی است");
+        throw new Error("انتخاب نوع افراد الزامی است");
       }
 
-      const response = await authFetch(
-        `${BASE_URL}/personnel/${editingPerson.id}`,
-        {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            fname,
-            lname,
-            national_code: nationalCode,
-            employee_type_id: employeeTypeId,
-            department_id: departmentId,
-            degree,
-          }),
-        },
-      );
+      const response = await authFetch(`${BASE_URL}/personnel/${editingPerson.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fname,
+          lname,
+          national_code: nationalCode,
+          employee_type_id: employeeTypeId,
+          department_id: departmentId,
+          degree,
+        }),
+      });
 
       if (!response.ok) {
-        throw new Error(
-          await readResponseError(response, `HTTP error! status: ${response.status}`),
-        );
+        throw new Error(await readResponseError(response, `HTTP error! status: ${response.status}`));
       }
 
       setIsPersonModalOpen(false);
@@ -344,23 +316,14 @@ export default function CreatePersonPage() {
       await alertSuccess("شخص با موفقیت به‌روزرسانی شد!", "ویرایش موفق");
     } catch (error) {
       console.error("Error updating personnel:", error);
-      toastError(
-        error instanceof Error ? error.message : "خطا در به‌روزرسانی شخص",
-        "خطا",
-      );
+      toastError(error instanceof Error ? error.message : "خطا در به‌روزرسانی شخص", "خطا");
       throw error;
     }
   };
 
   // Handle delete personnel
-  const handleDeletePersonnel = async (
-    personId: number,
-    personnelName: string,
-  ) => {
-    const confirmed = await confirmApp(
-      `آیا از حذف شخص "${personnelName}" اطمینان دارید؟`,
-      "تأیید حذف شخص",
-    );
+  const handleDeletePersonnel = async (personId: number, personnelName: string) => {
+    const confirmed = await confirmApp(`آیا از حذف شخص "${personnelName}" اطمینان دارید؟`, "تأیید حذف شخص");
     if (!confirmed) return;
 
     try {
@@ -370,31 +333,20 @@ export default function CreatePersonPage() {
 
       if (!response.ok) {
         const errorData = await response.json();
-        throw new Error(
-          errorData.detail || `HTTP error! status: ${response.status}`,
-        );
+        throw new Error(errorData.detail || `HTTP error! status: ${response.status}`);
       }
 
       void refreshPersonnel();
-      await alertSuccess(
-        `شخص "${personnelName}" با موفقیت حذف شد!`,
-        "حذف موفق",
-      );
+      await alertSuccess(`شخص "${personnelName}" با موفقیت حذف شد!`, "حذف موفق");
     } catch (error) {
       console.error("Error deleting personnel:", error);
-      toastError(
-        error instanceof Error ? error.message : "خطا در حذف شخص",
-        "خطا",
-      );
+      toastError(error instanceof Error ? error.message : "خطا در حذف شخص", "خطا");
     }
   };
 
   // Handle delete image
   const handleDeleteImage = async (imageId: number) => {
-    const confirmed = await confirmApp(
-      "آیا از حذف این تصویر اطمینان دارید؟",
-      "تأیید حذف تصویر",
-    );
+    const confirmed = await confirmApp("آیا از حذف این تصویر اطمینان دارید؟", "تأیید حذف تصویر");
     if (!confirmed) return;
 
     try {
@@ -404,9 +356,7 @@ export default function CreatePersonPage() {
 
       if (!response.ok) {
         const errorData = await response.json();
-        throw new Error(
-          errorData.detail || `HTTP error! status: ${response.status}`,
-        );
+        throw new Error(errorData.detail || `HTTP error! status: ${response.status}`);
       }
 
       if (selectedPersonnel) {
@@ -416,10 +366,7 @@ export default function CreatePersonPage() {
       await alertSuccess("تصویر با موفقیت حذف شد!", "حذف موفق");
     } catch (error) {
       console.error("Error deleting image:", error);
-      toastError(
-        error instanceof Error ? error.message : "خطا در حذف تصویر",
-        "خطا",
-      );
+      toastError(error instanceof Error ? error.message : "خطا در حذف تصویر", "خطا");
     }
   };
 
@@ -429,14 +376,7 @@ export default function CreatePersonPage() {
 
     try {
       const uploadData = new FormData();
-      formData.forEach((value, key) =>
-        uploadData.append(
-          key === PERSONNEL_CREATE_IMAGE_FIELD
-            ? PERSONNEL_APPEND_IMAGE_FIELD
-            : key,
-          value,
-        ),
-      );
+      formData.forEach((value, key) => uploadData.append(key === PERSONNEL_CREATE_IMAGE_FIELD ? PERSONNEL_APPEND_IMAGE_FIELD : key, value));
       const response = await authFetch(`${BASE_URL}/personnel/${selectedPersonnel.id}/images`, {
         method: "POST",
         body: uploadData,
@@ -444,9 +384,7 @@ export default function CreatePersonPage() {
 
       if (!response.ok) {
         const errorData = await response.json();
-        throw new Error(
-          errorData.detail || `HTTP error! status: ${response.status}`,
-        );
+        throw new Error(errorData.detail || `HTTP error! status: ${response.status}`);
       }
 
       const result = await response.json();
@@ -456,10 +394,7 @@ export default function CreatePersonPage() {
       toastSuccess("تصاویر با موفقیت اضافه شدند!");
     } catch (error) {
       console.error("Error adding images:", error);
-      toastError(
-        error instanceof Error ? error.message : "خطا در افزودن تصاویر",
-        "خطا",
-      );
+      toastError(error instanceof Error ? error.message : "خطا در افزودن تصاویر", "خطا");
       throw error;
     }
   };
@@ -485,10 +420,7 @@ export default function CreatePersonPage() {
 
   // Open delete confirmation for personnel
   const openDeletePersonnelConfirm = (person: Personnel) => {
-    void handleDeletePersonnel(
-      person.id,
-      `${person.fname} ${person.lname}`.trim(),
-    );
+    void handleDeletePersonnel(person.id, `${person.fname} ${person.lname}`.trim());
   };
 
   // Open delete confirmation for image
@@ -629,8 +561,7 @@ export default function CreatePersonPage() {
       filter: true,
       sortable: true,
       fieldType: "date",
-      valueFormatter: (params: any) =>
-        formatBrowserLocalDateTime(params.value, { placeholder: "" }),
+      valueFormatter: (params: any) => formatBrowserLocalDateTime(params.value, { placeholder: "" }),
     },
     {
       field: "id",
@@ -711,12 +642,7 @@ export default function CreatePersonPage() {
   const isDark = theme === "dark";
 
   return (
-    <Layout
-      title="➕ مدیریت اشخاص"
-      subtitle="ایجاد، ویرایش و حذف اشخاص در سیستم تشخیص چهره"
-      showHeader={true}
-      showFooter={true}
-    >
+    <Layout title="➕ مدیریت اشخاص" subtitle="ایجاد، ویرایش و حذف اشخاص در سیستم تشخیص چهره" showHeader={true} showFooter={true}>
       <style>
         {`
           @keyframes spin {
@@ -750,16 +676,10 @@ export default function CreatePersonPage() {
       >
         <div
           style={{
-            background: isDark
-              ? "rgba(16, 18, 27, 0.7)"
-              : "rgba(255, 255, 255, 0.9)",
+            background: isDark ? "rgba(16, 18, 27, 0.7)" : "rgba(255, 255, 255, 0.9)",
             backdropFilter: "blur(12px)",
-            border: isDark
-              ? "1px solid rgba(255, 255, 255, 0.1)"
-              : "1px solid rgba(0, 0, 0, 0.1)",
-            boxShadow: isDark
-              ? "0 8px 32px rgba(0, 0, 0, 0.3)"
-              : "0 8px 32px rgba(0, 0, 0, 0.1)",
+            border: isDark ? "1px solid rgba(255, 255, 255, 0.1)" : "1px solid rgba(0, 0, 0, 0.1)",
+            boxShadow: isDark ? "0 8px 32px rgba(0, 0, 0, 0.3)" : "0 8px 32px rgba(0, 0, 0, 0.1)",
             borderRadius: "16px",
             flex: 1,
             minHeight: 0,
@@ -878,10 +798,7 @@ export default function CreatePersonPage() {
               }}
             >
               <span>ℹ️</span>
-              <span>
-                مدیریت اشخاص ثبت‌شده در سیستم. برای افزودن شخص جدید، روی دکمه
-                "افزودن شخص جدید" کلیک کنید.
-              </span>
+              <span>مدیریت اشخاص ثبت‌شده در سیستم. برای افزودن شخص جدید، روی دکمه "افزودن شخص جدید" کلیک کنید.</span>
             </div>
 
             {/* Grid */}
@@ -937,47 +854,47 @@ export default function CreatePersonPage() {
 
       {/* Person Modal for Create/Edit */}
       {isPersonModalOpen && (
-      <PersonModal
-        isOpen={isPersonModalOpen}
-        onClose={() => {
-          setIsPersonModalOpen(false);
-          setEditingPerson(null);
-        }}
-        onSubmit={async (formData: FormData) => {
-          // Check if this is an "add images only" operation
-          const isAddImagesOnly = formData.get("isAddImagesOnly") === "true";
+        <PersonModal
+          isOpen={isPersonModalOpen}
+          onClose={() => {
+            setIsPersonModalOpen(false);
+            setEditingPerson(null);
+          }}
+          onSubmit={async (formData: FormData) => {
+            // Check if this is an "add images only" operation
+            const isAddImagesOnly = formData.get("isAddImagesOnly") === "true";
 
-          if (isAddImagesOnly) {
-            await refreshPersonnel();
-            const resultStr = formData.get("result");
-            return resultStr ? JSON.parse(resultStr.toString()) : undefined;
-          }
+            if (isAddImagesOnly) {
+              await refreshPersonnel();
+              const resultStr = formData.get("result");
+              return resultStr ? JSON.parse(resultStr.toString()) : undefined;
+            }
 
-          // Otherwise, handle normal create/edit
-          if (modalMode === "create") {
-            return handleCreatePersonnel(formData);
-          } else {
-            return handleUpdatePersonnel(formData);
+            // Otherwise, handle normal create/edit
+            if (modalMode === "create") {
+              return handleCreatePersonnel(formData);
+            } else {
+              return handleUpdatePersonnel(formData);
+            }
+          }}
+          mode={modalMode}
+          initialData={
+            editingPerson
+              ? {
+                  id: editingPerson.id,
+                  fname: editingPerson.fname,
+                  lname: editingPerson.lname,
+                  national_code: editingPerson.national_code,
+                  employee_type: editingPerson.employee_type,
+                  employee_type_id: editingPerson.employee_type_id,
+                  department_id: editingPerson.department_id || null,
+                  department_name: editingPerson.department_name || null,
+                  created_at: editingPerson.created_at,
+                  degree: editingPerson.degree || null,
+                }
+              : null
           }
-        }}
-        mode={modalMode}
-        initialData={
-          editingPerson
-            ? {
-                id: editingPerson.id,
-                fname: editingPerson.fname,
-                lname: editingPerson.lname,
-                national_code: editingPerson.national_code,
-                employee_type: editingPerson.employee_type,
-                employee_type_id: editingPerson.employee_type_id,
-                department_id: editingPerson.department_id || null,
-                department_name: editingPerson.department_name || null,
-                created_at: editingPerson.created_at,
-                degree: editingPerson.degree || null,
-              }
-            : null
-        }
-      />
+        />
       )}
 
       {/* Image Modal for Viewing/Adding Images */}
@@ -1001,16 +918,7 @@ export default function CreatePersonPage() {
         />
       )}
 
-      {isImportModalOpen && (
-        <ImportModal
-          isOpen
-          onClose={() => setIsImportModalOpen(false)}
-          onImportSuccess={handleImportSuccess}
-          baseUrl={BASE_URL}
-          updateExisting={false}
-          skipInvalidRows={true}
-        />
-      )}
+      {isImportModalOpen && <ImportModal isOpen onClose={() => setIsImportModalOpen(false)} onImportSuccess={handleImportSuccess} baseUrl={BASE_URL} updateExisting={false} skipInvalidRows={true} />}
     </Layout>
   );
 }
