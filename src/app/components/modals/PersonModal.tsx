@@ -12,16 +12,9 @@ import { authFetch } from "@/app/providers/AuthProvider";
 import { parseSectionResponse, type SectionResponse } from "../../types/location";
 import { parsePaginatedResponse } from "../../utils/locationApi";
 import { readApiResponseError } from "../../utils/apiError";
-import {
-  hasPersonnelImageResult,
-  normalizePersonnelImageResult,
-  type PersonnelImageResultSummary,
-} from "../../utils/personnelImageResults";
+import { hasPersonnelImageResult, normalizePersonnelImageResult, type PersonnelImageResultSummary } from "../../utils/personnelImageResults";
 import PersonnelImageResultModal from "./PersonnelImageResultModal";
-import {
-  PERSONNEL_APPEND_IMAGE_FIELD,
-  PERSONNEL_CREATE_IMAGE_FIELD,
-} from "../../utils/personnelMultipart";
+import { PERSONNEL_APPEND_IMAGE_FIELD, PERSONNEL_CREATE_IMAGE_FIELD } from "../../utils/personnelMultipart";
 import styles from "./AppModal.module.css";
 import personStyles from "./PersonModal.module.css";
 
@@ -68,26 +61,19 @@ type ExtractedFramePayload = {
   image_base64?: string;
 };
 
-const parseExtractedFrames = (
-  payload: unknown,
-  logId: number,
-): DetectionFrame[] => {
-  const response = payload && typeof payload === "object"
-    ? payload as { frames?: unknown }
-    : null;
-  const rawFrames = Array.isArray(response?.frames)
-    ? response.frames
-    : Array.isArray(payload)
-      ? payload
-      : [];
+const parseExtractedFrames = (payload: unknown, logId: number): DetectionFrame[] => {
+  const response = payload && typeof payload === "object" ? (payload as { frames?: unknown }) : null;
+  const rawFrames = Array.isArray(response?.frames) ? response.frames : Array.isArray(payload) ? payload : [];
 
   return rawFrames.flatMap((rawFrame, index) => {
     if (typeof rawFrame === "string" && rawFrame.trim()) {
-      return [{
-        id: `frame-${logId}-${index}`,
-        data: rawFrame.trim(),
-        selected: false,
-      }];
+      return [
+        {
+          id: `frame-${logId}-${index}`,
+          data: rawFrame.trim(),
+          selected: false,
+        },
+      ];
     }
     if (!rawFrame || typeof rawFrame !== "object") return [];
     const frame = rawFrame as ExtractedFramePayload;
@@ -95,16 +81,18 @@ const parseExtractedFrames = (
       return [];
     }
     const frameIndex = Number(frame.frame_index ?? frame.frame_number ?? index);
-    return [{
-      id: `frame-${logId}-${Number.isFinite(frameIndex) ? frameIndex : index}`,
-      data: frame.image_base64.trim(),
-      selected: false,
-    }];
+    return [
+      {
+        id: `frame-${logId}-${Number.isFinite(frameIndex) ? frameIndex : index}`,
+        data: frame.image_base64.trim(),
+        selected: false,
+      },
+    ];
   });
 };
 
 const readExtractFramesError = async (response: Response): Promise<string> => {
-  const payload = await response.json().catch(() => null) as { detail?: unknown } | null;
+  const payload = (await response.json().catch(() => null)) as { detail?: unknown } | null;
   if (typeof payload?.detail === "string" && payload.detail.trim()) {
     return payload.detail.trim();
   }
@@ -122,6 +110,7 @@ interface PersonModalProps {
     lname: string;
     national_code: string;
     employee_type: string;
+    employee_type_id?: number | null;
     department_id?: number | null; // <-- Add this
     department_name?: string | null;
     created_at: string;
@@ -144,13 +133,11 @@ type ShiftOption = {
   shift_name: string;
 };
 
-const normalizeJalaliForApi = (value: string): string =>
-  value.trim().replace(/\//g, "-");
+const normalizeJalaliForApi = (value: string): string => value.trim().replace(/\//g, "-");
 
 type DepartmentOption = Pick<SectionResponse, "id" | "name">;
 
-const normalizeRelationName = (value?: string | null) =>
-  value?.trim().replace(/\s+/g, " ") ?? "";
+const normalizeRelationName = (value?: string | null) => value?.trim().replace(/\s+/g, " ") ?? "";
 
 interface DirectionFrame {
   direction: string;
@@ -158,42 +145,33 @@ interface DirectionFrame {
   selectedBest: string | null;
 }
 
-// Employee type options
-const EMPLOYEE_TYPES = [
-  { value: "employee", label: "کارکنان", icon: "👨‍💼", color: "var(--accent)" },
-  { value: "contractor", label: "پیمانکار", icon: "🔧", color: "#f59e0b" },
-  { value: "customer", label: "مشتری", icon: "🤝", color: "#10b981" },
-  { value: "guest", label: "مهمان", icon: "👥", color: "var(--accent-2)" },
-  { value: "unknown", label: "ناشناس", icon: "❓", color: "#6b7280" },
-];
+type EmployeeTypeOption = {
+  id: number;
+  name: string;
+  is_active: boolean;
+  include_in_attendance_reports?: boolean;
+};
 
-const cx = (...classes: Array<string | false | null | undefined>) =>
-  classes.filter(Boolean).join(" ");
+const preferredEmployeeTypeId = (items: EmployeeTypeOption[]): number | null => {
+  const active = items.filter((item) => item.is_active);
+  const preferred = active.find((item) => ["کارمند", "کارکنان", "employee"].includes(item.name.trim().toLocaleLowerCase("fa-IR")));
+  return preferred?.id ?? active[0]?.id ?? null;
+};
 
-const PersonModal: React.FC<PersonModalProps> = ({
-  isOpen,
-  onClose,
-  onSubmit,
-  mode,
-  initialData,
-  isLogMode = false,
-  selectedLogId = null,
-  isAddImagesOnly = false,
-  existingPersonId = null,
-  existingPersonName = "",
-}) => {
+const cx = (...classes: Array<string | false | null | undefined>) => classes.filter(Boolean).join(" ");
+
+const PersonModal: React.FC<PersonModalProps> = ({ isOpen, onClose, onSubmit, mode, initialData, isLogMode = false, selectedLogId = null, isAddImagesOnly = false, existingPersonId = null, existingPersonName = "" }) => {
   // ============ NORMAL MODE STATE ============
   const [webcamStream, setWebcamStream] = useState<MediaStream | null>(null);
   const [fname, setFname] = useState("");
   const [lname, setLname] = useState("");
-  const [employeeType, setEmployeeType] = useState<string>("employee");
+  const [employeeTypeId, setEmployeeTypeId] = useState<number | null>(null);
   const [nationalCode, setNationalCode] = useState("");
   const [degree, setDegree] = useState("");
   const [selectedImages, setSelectedImages] = useState<ImageItem[]>([]);
   const [imageSource, setImageSource] = useState<ImageSource>("upload");
   const [isWebcamActive, setIsWebcamActive] = useState(false);
-  const [detectionStatus, setDetectionStatus] =
-    useState<DetectionStatus>("idle");
+  const [detectionStatus, setDetectionStatus] = useState<DetectionStatus>("idle");
   const [recordingTime, setRecordingTime] = useState(0);
   const [extractedFrames, setExtractedFrames] = useState<DirectionFrame[]>([]);
   const [isModelsLoaded, setIsModelsLoaded] = useState(false);
@@ -202,44 +180,31 @@ const PersonModal: React.FC<PersonModalProps> = ({
   // For normal mode tabs
   const [activeTab, setActiveTab] = useState<"new" | "existing">("new");
   const [selectedPerson, setSelectedPerson] = useState<number | null>(null);
-  const [persons, setPersons] = useState<{ value: number; label: string }[]>(
-    [],
-  );
+  const [persons, setPersons] = useState<{ value: number; label: string }[]>([]);
   const [isLoadingPersons, setIsLoadingPersons] = useState(false);
 
   // ============ LOG MODE STATE ============
   type WizardStep = "select-images" | "choose-action" | "person-form";
   const [currentStep, setCurrentStep] = useState<WizardStep>("select-images");
-  const [selectedAction, setSelectedAction] = useState<"new" | "existing">(
-    "new",
-  );
+  const [selectedAction, setSelectedAction] = useState<"new" | "existing">("new");
   const [detectionFrames, setDetectionFrames] = useState<DetectionFrame[]>([]);
   const [isLoadingFrames, setIsLoadingFrames] = useState(false);
   const [framesError, setFramesError] = useState<string | null>(null);
   const [isLoadingPersonsWizard, setIsLoadingPersonsWizard] = useState(false);
   const [logModeFname, setLogModeFname] = useState("");
   const [logModeLname, setLogModeLname] = useState("");
-  const [logModeEmployeeType, setLogModeEmployeeType] =
-    useState<string>("employee");
+  const [logModeEmployeeTypeId, setLogModeEmployeeTypeId] = useState<number | null>(null);
   const [logModeNationalCode, setLogModeNationalCode] = useState("");
-  const [logModeSelectedPerson, setLogModeSelectedPerson] = useState<
-    number | null
-  >(null);
-  const [logModePersons, setLogModePersons] = useState<
-    { value: number; label: string }[]
-  >([]);
+  const [logModeSelectedPerson, setLogModeSelectedPerson] = useState<number | null>(null);
+  const [logModePersons, setLogModePersons] = useState<{ value: number; label: string }[]>([]);
 
   // For AddImagesOnly mode (using frames from log)
-  const [addImagesOnlyFrames, setAddImagesOnlyFrames] = useState<
-    DetectionFrame[]
-  >([]);
-  const [isLoadingAddImagesFrames, setIsLoadingAddImagesFrames] =
-    useState(false);
-  const [addImagesFramesError, setAddImagesFramesError] = useState<
-    string | null
-  >(null);
-  const [isAddImagesOnlySubmitting, setIsAddImagesOnlySubmitting] =
-    useState(false);
+  const [addImagesOnlyFrames, setAddImagesOnlyFrames] = useState<DetectionFrame[]>([]);
+  const [isLoadingAddImagesFrames, setIsLoadingAddImagesFrames] = useState(false);
+  const [addImagesFramesError, setAddImagesFramesError] = useState<string | null>(null);
+  const [isAddImagesOnlySubmitting, setIsAddImagesOnlySubmitting] = useState(false);
+  const [employeeTypes, setEmployeeTypes] = useState<EmployeeTypeOption[]>([]);
+  const [isLoadingEmployeeTypes, setIsLoadingEmployeeTypes] = useState(false);
   const [shifts, setShifts] = useState<ShiftOption[]>([]);
   const [isLoadingShifts, setIsLoadingShifts] = useState(false);
   const [shiftId, setShiftId] = useState<number | null>(null);
@@ -256,9 +221,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
   const [isLoadingDepartments, setIsLoadingDepartments] = useState(false);
 
   // For Wizard Mode (Log Mode)
-  const [logModeDepartmentId, setLogModeDepartmentId] = useState<number | null>(
-    null,
-  );
+  const [logModeDepartmentId, setLogModeDepartmentId] = useState<number | null>(null);
   const [webcamFeedback, setWebcamFeedback] = useState({
     hasFace: false,
     inGuide: false,
@@ -269,21 +232,14 @@ const PersonModal: React.FC<PersonModalProps> = ({
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [imageResult, setImageResult] = useState<PersonnelImageResultSummary | null>(null);
-  const [imageResultContext, setImageResultContext] = useState<
-    "normal" | "wizard" | "add-images-only" | null
-  >(null);
+  const [imageResultContext, setImageResultContext] = useState<"normal" | "wizard" | "add-images-only" | null>(null);
 
   const notifyError = (message: string) => {
     setError(message);
     toastError(message, "خطای اعتبارسنجی");
   };
 
-  const presentImageResult = (
-    payload: unknown,
-    expectedTotal: number,
-    fileNames: string[],
-    context: "normal" | "wizard" | "add-images-only",
-  ) => {
+  const presentImageResult = (payload: unknown, expectedTotal: number, fileNames: string[], context: "normal" | "wizard" | "add-images-only") => {
     const summary = normalizePersonnelImageResult(payload, {
       expectedTotal,
       fileNames,
@@ -328,11 +284,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
       const modelsPath = "/weights";
       const faceapi = await loadFaceApiModule();
 
-      await Promise.all([
-        faceapi.nets.tinyFaceDetector.loadFromUri(modelsPath),
-        faceapi.nets.faceLandmark68Net.loadFromUri(modelsPath),
-        faceapi.nets.faceRecognitionNet.loadFromUri(modelsPath),
-      ]);
+      await Promise.all([faceapi.nets.tinyFaceDetector.loadFromUri(modelsPath), faceapi.nets.faceLandmark68Net.loadFromUri(modelsPath), faceapi.nets.faceRecognitionNet.loadFromUri(modelsPath)]);
 
       setIsModelsLoaded(true);
       setLoadingProgress("");
@@ -344,9 +296,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
   };
 
   // ============ EXTRACT FRAMES FROM VIDEO ============
-  const extractFramesFromVideo = async (
-    videoBlob: Blob,
-  ): Promise<DirectionFrame[]> => {
+  const extractFramesFromVideo = async (videoBlob: Blob): Promise<DirectionFrame[]> => {
     console.log("Starting frame extraction, blob size:", videoBlob.size);
 
     return new Promise((resolve, reject) => {
@@ -367,27 +317,15 @@ const PersonModal: React.FC<PersonModalProps> = ({
 
         let duration = video.duration;
         if (!isFinite(duration) || duration === Infinity) {
-          console.log(
-            "Duration is Infinity, using estimated duration (12 seconds)",
-          );
+          console.log("Duration is Infinity, using estimated duration (12 seconds)");
           duration = 12;
         }
 
         processFrames(duration, video);
       };
 
-      const processFrames = async (
-        duration: number,
-        videoElement: HTMLVideoElement,
-      ) => {
-        console.log(
-          "Video duration:",
-          duration,
-          "dimensions:",
-          videoElement.videoWidth,
-          "x",
-          videoElement.videoHeight,
-        );
+      const processFrames = async (duration: number, videoElement: HTMLVideoElement) => {
+        console.log("Video duration:", duration, "dimensions:", videoElement.videoWidth, "x", videoElement.videoHeight);
 
         if (duration === 0 || !isFinite(duration)) {
           console.error("Invalid duration:", duration);
@@ -439,13 +377,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
               videoElement.removeEventListener("seeked", seekHandler);
 
               try {
-                ctx.drawImage(
-                  videoElement,
-                  0,
-                  0,
-                  tempCanvas.width,
-                  tempCanvas.height,
-                );
+                ctx.drawImage(videoElement, 0, 0, tempCanvas.width, tempCanvas.height);
                 const frameDataUrl = tempCanvas.toDataURL("image/jpeg", 0.8);
 
                 let direction = "front";
@@ -468,9 +400,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
                     break;
                 }
 
-                const directionFrame = framesByDirection.find(
-                  (df) => df.direction === direction,
-                );
+                const directionFrame = framesByDirection.find((df) => df.direction === direction);
                 if (directionFrame && directionFrame.frames.length < 8) {
                   directionFrame.frames.push(frameDataUrl);
                 }
@@ -536,10 +466,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
     };
 
     mediaRecorder.onstop = async () => {
-      console.log(
-        "Recording stopped, total chunks:",
-        recordedChunksRef.current.length,
-      );
+      console.log("Recording stopped, total chunks:", recordedChunksRef.current.length);
 
       if (recordedChunksRef.current.length === 0) {
         setWebcamFeedback((prev) => ({
@@ -613,8 +540,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
           inGuide: false,
           poseOk: false,
           qualityOk: false,
-          qualityMsg:
-            error instanceof Error ? error.message : "خطا در پردازش ویدئو",
+          qualityMsg: error instanceof Error ? error.message : "خطا در پردازش ویدئو",
         });
         setDetectionStatus("idle");
       }
@@ -646,10 +572,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
       recordingTimerRef.current = null;
     }
 
-    if (
-      mediaRecorderRef.current &&
-      mediaRecorderRef.current.state === "recording"
-    ) {
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state === "recording") {
       mediaRecorderRef.current.stop();
     }
   }, []);
@@ -704,10 +627,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
       recordingTimerRef.current = null;
     }
 
-    if (
-      mediaRecorderRef.current &&
-      mediaRecorderRef.current.state === "recording"
-    ) {
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state === "recording") {
       mediaRecorderRef.current.stop();
     }
 
@@ -761,45 +681,25 @@ const PersonModal: React.FC<PersonModalProps> = ({
 
   const toggleFrameSelection = (frameId: string) => {
     if (isAddImagesOnly) {
-      setAddImagesOnlyFrames((prev) =>
-        prev.map((frame) =>
-          frame.id === frameId
-            ? { ...frame, selected: !frame.selected }
-            : frame,
-        ),
-      );
+      setAddImagesOnlyFrames((prev) => prev.map((frame) => (frame.id === frameId ? { ...frame, selected: !frame.selected } : frame)));
     } else {
-      setDetectionFrames((prev) =>
-        prev.map((frame) =>
-          frame.id === frameId
-            ? { ...frame, selected: !frame.selected }
-            : frame,
-        ),
-      );
+      setDetectionFrames((prev) => prev.map((frame) => (frame.id === frameId ? { ...frame, selected: !frame.selected } : frame)));
     }
   };
 
   const selectAllFrames = () => {
     if (isAddImagesOnly) {
-      setAddImagesOnlyFrames((prev) =>
-        prev.map((frame) => ({ ...frame, selected: true })),
-      );
+      setAddImagesOnlyFrames((prev) => prev.map((frame) => ({ ...frame, selected: true })));
     } else {
-      setDetectionFrames((prev) =>
-        prev.map((frame) => ({ ...frame, selected: true })),
-      );
+      setDetectionFrames((prev) => prev.map((frame) => ({ ...frame, selected: true })));
     }
   };
 
   const deselectAllFrames = () => {
     if (isAddImagesOnly) {
-      setAddImagesOnlyFrames((prev) =>
-        prev.map((frame) => ({ ...frame, selected: false })),
-      );
+      setAddImagesOnlyFrames((prev) => prev.map((frame) => ({ ...frame, selected: false })));
     } else {
-      setDetectionFrames((prev) =>
-        prev.map((frame) => ({ ...frame, selected: false })),
-      );
+      setDetectionFrames((prev) => prev.map((frame) => ({ ...frame, selected: false })));
     }
   };
 
@@ -830,9 +730,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
       setAddImagesOnlyFrames(frames);
     } catch (err) {
       console.error("Error loading frames:", err);
-      setAddImagesFramesError(
-        err instanceof Error ? err.message : "خطا در بارگذاری تصاویر. لطفاً دوباره تلاش کنید.",
-      );
+      setAddImagesFramesError(err instanceof Error ? err.message : "خطا در بارگذاری تصاویر. لطفاً دوباره تلاش کنید.");
     } finally {
       setIsLoadingAddImagesFrames(false);
     }
@@ -902,21 +800,11 @@ const PersonModal: React.FC<PersonModalProps> = ({
       resultFormData.append("personnelId", existingPersonId.toString());
 
       await onSubmit(resultFormData);
-      presentImageResult(
-        result,
-        selectedFrames.length,
-        fileNames,
-        "add-images-only",
-      );
+      presentImageResult(result, selectedFrames.length, fileNames, "add-images-only");
     } catch (err) {
       console.error("Error adding images:", err);
       if (hasPersonnelImageResult(err)) {
-        presentImageResult(
-          err,
-          selectedFrames.length,
-          fileNames,
-          "add-images-only",
-        );
+        presentImageResult(err, selectedFrames.length, fileNames, "add-images-only");
       } else {
         toastApiError(err, "خطا در افزودن تصاویر چهره");
       }
@@ -970,6 +858,10 @@ const PersonModal: React.FC<PersonModalProps> = ({
         notifyError("کد ملی باید ۱۰ رقم باشد");
         return false;
       }
+      if (employeeTypeId === null) {
+        notifyError("انتخاب نوع استخدام الزامی است");
+        return false;
+      }
       return true;
     }
 
@@ -1001,6 +893,10 @@ const PersonModal: React.FC<PersonModalProps> = ({
       notifyError("کد ملی باید ۱۰ رقم باشد");
       return false;
     }
+    if (employeeTypeId === null) {
+      notifyError("انتخاب نوع استخدام الزامی است");
+      return false;
+    }
     if (selectedImages.length === 0) {
       notifyError("لطفاً حداقل یک تصویر را انتخاب کنید");
       return false;
@@ -1022,11 +918,12 @@ const PersonModal: React.FC<PersonModalProps> = ({
         notifyError("کد ملی الزامی است");
         return false;
       }
-      if (
-        logModeNationalCode.length !== 10 ||
-        !/^\d+$/.test(logModeNationalCode)
-      ) {
+      if (logModeNationalCode.length !== 10 || !/^\d+$/.test(logModeNationalCode)) {
         notifyError("کد ملی باید ۱۰ رقم باشد");
+        return false;
+      }
+      if (logModeEmployeeTypeId === null) {
+        notifyError("انتخاب نوع استخدام الزامی است");
         return false;
       }
     } else {
@@ -1044,9 +941,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
     if (!validateNormalForm()) return;
 
     setIsSubmitting(true);
-    const selectedFileNames = selectedImages.map(
-      (image, index) => image.name || `image_${index}.jpg`,
-    );
+    const selectedFileNames = selectedImages.map((image, index) => image.name || `image_${index}.jpg`);
 
     try {
       if (mode === "edit" && initialData?.id) {
@@ -1054,15 +949,12 @@ const PersonModal: React.FC<PersonModalProps> = ({
         formData.append("fname", fname);
         formData.append("lname", lname);
         formData.append("national_code", nationalCode);
-        formData.append("employee_type", employeeType);
+        if (employeeTypeId !== null) formData.append("employee_type_id", employeeTypeId.toString());
         if (degree.trim()) formData.append("degree", degree.trim());
 
         // Always include relation fields in edit mode so selecting
         // "انتخاب نشده" explicitly clears the existing foreign key.
-        formData.append(
-          "department_id",
-          departmentId !== null ? departmentId.toString() : "",
-        );
+        formData.append("department_id", departmentId !== null ? departmentId.toString() : "");
 
         // ❌ Remove this line if it exists (using 'department' string)
         // if (department) formData.append("department", department);
@@ -1075,44 +967,32 @@ const PersonModal: React.FC<PersonModalProps> = ({
         formData.append("fname", fname);
         formData.append("lname", lname);
         formData.append("national_code", nationalCode);
-        formData.append("employee_type", employeeType);
+        if (employeeTypeId !== null) formData.append("employee_type_id", employeeTypeId.toString());
         if (degree.trim()) formData.append("degree", degree.trim());
-        if (departmentId !== null)
-          formData.append("department_id", departmentId.toString());
+        if (departmentId !== null) formData.append("department_id", departmentId.toString());
         if (shiftId !== null) {
           formData.append("shift_id", shiftId.toString());
           formData.append("shift_start_date", normalizeJalaliForApi(shiftStartDate));
           formData.append("shift_end_date", normalizeJalaliForApi(shiftEndDate));
         }
 
-        const needCropping = selectedImages.some(
-          (img) => img.needCropping !== false,
-        );
+        const needCropping = selectedImages.some((img) => img.needCropping !== false);
         formData.append("enable_cropping", needCropping ? "true" : "false");
 
         for (let i = 0; i < selectedImages.length; i++) {
           const image = selectedImages[i];
           let base64String = image.data;
-          if (base64String.includes(","))
-            base64String = base64String.split(",")[1];
+          if (base64String.includes(",")) base64String = base64String.split(",")[1];
           const byteCharacters = atob(base64String);
           const byteNumbers = new Array(byteCharacters.length);
-          for (let j = 0; j < byteCharacters.length; j++)
-            byteNumbers[j] = byteCharacters.charCodeAt(j);
+          for (let j = 0; j < byteCharacters.length; j++) byteNumbers[j] = byteCharacters.charCodeAt(j);
           const byteArray = new Uint8Array(byteNumbers);
           const blob = new Blob([byteArray], { type: "image/jpeg" });
           formData.append(PERSONNEL_CREATE_IMAGE_FIELD, blob, `image_${i}.jpg`);
         }
 
         const result = await onSubmit(formData);
-        if (
-          !presentImageResult(
-            result,
-            selectedImages.length,
-            selectedFileNames,
-            "normal",
-          )
-        ) {
+        if (!presentImageResult(result, selectedImages.length, selectedFileNames, "normal")) {
           resetNormalForm();
           onClose();
         }
@@ -1136,9 +1016,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
           const blob = new Blob([byteArray], { type: "image/jpeg" });
           formData.append(PERSONNEL_APPEND_IMAGE_FIELD, blob, `image_${i}.jpg`);
         }
-        const needCropping = selectedImages.some(
-          (img) => img.needCropping !== false,
-        );
+        const needCropping = selectedImages.some((img) => img.needCropping !== false);
         formData.append("enable_cropping", needCropping ? "true" : "false");
         const url = `${URLs.fastapi.personnel}/${selectedPerson}/images`;
 
@@ -1158,22 +1036,12 @@ const PersonModal: React.FC<PersonModalProps> = ({
           await onSubmit(successFormData);
         }
 
-        presentImageResult(
-          result,
-          selectedImages.length,
-          selectedFileNames,
-          "normal",
-        );
+        presentImageResult(result, selectedImages.length, selectedFileNames, "normal");
       }
     } catch (err) {
       console.error(err);
       if (mode === "create" && hasPersonnelImageResult(err)) {
-        presentImageResult(
-          err,
-          selectedImages.length,
-          selectedFileNames,
-          "normal",
-        );
+        presentImageResult(err, selectedImages.length, selectedFileNames, "normal");
       } else {
         toastApiError(err, "خطا در ثبت اطلاعات پرسنل");
       }
@@ -1215,13 +1083,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
         const byteArray = new Uint8Array(byteNumbers);
         const blob = new Blob([byteArray], { type: "image/jpeg" });
 
-        formData.append(
-          selectedAction === "new"
-            ? PERSONNEL_CREATE_IMAGE_FIELD
-            : PERSONNEL_APPEND_IMAGE_FIELD,
-          blob,
-          `frame_${i}.jpg`,
-        );
+        formData.append(selectedAction === "new" ? PERSONNEL_CREATE_IMAGE_FIELD : PERSONNEL_APPEND_IMAGE_FIELD, blob, `frame_${i}.jpg`);
       }
 
       let url = "";
@@ -1230,13 +1092,11 @@ const PersonModal: React.FC<PersonModalProps> = ({
         formData.append("fname", logModeFname);
         formData.append("lname", logModeLname);
         formData.append("national_code", logModeNationalCode);
-        formData.append("employee_type", logModeEmployeeType);
-        if (logModeDepartmentId)
-          formData.append("department_id", logModeDepartmentId.toString());
+        if (logModeEmployeeTypeId !== null) formData.append("employee_type_id", logModeEmployeeTypeId.toString());
+        if (logModeDepartmentId) formData.append("department_id", logModeDepartmentId.toString());
         formData.append("enable_cropping", "false");
       } else {
-        if (!logModeSelectedPerson)
-          throw new Error("شناسه پرسنل انتخاب نشده است");
+        if (!logModeSelectedPerson) throw new Error("شناسه پرسنل انتخاب نشده است");
         url = `${URLs.fastapi.personnel}/${logModeSelectedPerson}/images`;
         formData.append("enable_cropping", "false");
       }
@@ -1257,21 +1117,11 @@ const PersonModal: React.FC<PersonModalProps> = ({
       }
 
       await onSubmit(resultFormData);
-      presentImageResult(
-        result,
-        selectedFrames.length,
-        fileNames,
-        "wizard",
-      );
+      presentImageResult(result, selectedFrames.length, fileNames, "wizard");
     } catch (err: unknown) {
       console.error(err);
       if (hasPersonnelImageResult(err)) {
-        presentImageResult(
-          err,
-          selectedFrames.length,
-          fileNames,
-          "wizard",
-        );
+        presentImageResult(err, selectedFrames.length, fileNames, "wizard");
       } else {
         toastApiError(err, "خطا در ثبت تصاویر پرسنل");
       }
@@ -1284,7 +1134,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
   const resetNormalForm = () => {
     setFname("");
     setLname("");
-    setEmployeeType("employee");
+    setEmployeeTypeId(null);
     setNationalCode("");
     setDegree("");
     setSelectedImages([]);
@@ -1311,7 +1161,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
     setLogModeFname("");
     setLogModeLname("");
     setLogModeNationalCode("");
-    setLogModeEmployeeType("employee");
+    setLogModeEmployeeTypeId(null);
     setLogModeDepartmentId(null);
   };
 
@@ -1379,9 +1229,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
       setDetectionFrames(frames);
     } catch (err) {
       console.error("Error loading frames:", err);
-      setFramesError(
-        err instanceof Error ? err.message : "خطا در بارگذاری تصاویر. لطفاً دوباره تلاش کنید.",
-      );
+      setFramesError(err instanceof Error ? err.message : "خطا در بارگذاری تصاویر. لطفاً دوباره تلاش کنید.");
     } finally {
       setIsLoadingFrames(false);
     }
@@ -1425,7 +1273,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
     if (mode === "edit" && initialData && !isLogMode && !isAddImagesOnly) {
       setFname(initialData.fname || "");
       setLname(initialData.lname || "");
-      setEmployeeType(initialData.employee_type || "employee");
+      setEmployeeTypeId(initialData.employee_type_id ?? null);
       setNationalCode(initialData.national_code || "");
       setDegree(initialData.degree || "");
       setDepartmentId(initialData.department_id ?? null);
@@ -1443,29 +1291,15 @@ const PersonModal: React.FC<PersonModalProps> = ({
       return;
     }
 
-    const requestedDepartmentName = normalizeRelationName(
-      initialData.department_name,
-    );
+    const requestedDepartmentName = normalizeRelationName(initialData.department_name);
 
-    const resolvedDepartmentId =
-      initialData.department_id ??
-      departments.find(
-        (item) =>
-          normalizeRelationName(item.name) === requestedDepartmentName,
-      )?.id ??
-      null;
+    const resolvedDepartmentId = initialData.department_id ?? departments.find((item) => normalizeRelationName(item.name) === requestedDepartmentName)?.id ?? null;
 
     setDepartmentId(resolvedDepartmentId);
   }, [mode, initialData, isLogMode, isAddImagesOnly, departments]);
 
   useEffect(() => {
-    if (
-      !isLogMode &&
-      activeTab === "existing" &&
-      mode !== "edit" &&
-      !isAddImagesOnly
-    )
-      fetchPersons();
+    if (!isLogMode && activeTab === "existing" && mode !== "edit" && !isAddImagesOnly) fetchPersons();
   }, [isLogMode, activeTab, mode, isAddImagesOnly]);
 
   useEffect(() => {
@@ -1481,10 +1315,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
   useEffect(() => {
     return () => {
       if (recordingTimerRef.current) clearInterval(recordingTimerRef.current);
-      if (
-        mediaRecorderRef.current &&
-        mediaRecorderRef.current.state === "recording"
-      ) {
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state === "recording") {
         mediaRecorderRef.current.stop();
       }
     };
@@ -1492,6 +1323,41 @@ const PersonModal: React.FC<PersonModalProps> = ({
 
   useEffect(() => {
     if (isOpen && !isAddImagesOnly) {
+      const fetchEmployeeTypes = async () => {
+        setIsLoadingEmployeeTypes(true);
+        try {
+          const res = await authFetch(`${URLs.fastapi.employeeTypes}/`, {
+            headers: { Accept: "application/json" },
+          });
+          if (!res.ok) {
+            throw new Error(`HTTP ${res.status}`);
+          }
+          const data: unknown = await res.json();
+          const parsed = Array.isArray(data)
+            ? data.filter((item): item is EmployeeTypeOption =>
+                Boolean(item && typeof item === "object" && typeof (item as EmployeeTypeOption).id === "number" && typeof (item as EmployeeTypeOption).name === "string" && typeof (item as EmployeeTypeOption).is_active === "boolean"),
+              )
+            : [];
+          setEmployeeTypes(parsed);
+
+          const defaultId = preferredEmployeeTypeId(parsed);
+          if (isLogMode) {
+            setLogModeEmployeeTypeId((current) => current ?? defaultId);
+          } else if (mode === "create") {
+            setEmployeeTypeId((current) => current ?? defaultId);
+          } else if (mode === "edit" && initialData) {
+            const fallbackByName = parsed.find((item) => item.name.trim() === initialData.employee_type?.trim());
+            setEmployeeTypeId((current) => current ?? initialData.employee_type_id ?? fallbackByName?.id ?? null);
+          }
+        } catch (err) {
+          console.error("Error fetching employee types:", err);
+          setEmployeeTypes([]);
+          toastError("خطا در دریافت فهرست انواع افراد", "خطا");
+        } finally {
+          setIsLoadingEmployeeTypes(false);
+        }
+      };
+
       // Shift assignment is available only while creating personnel.
       const fetchShifts = async () => {
         setIsLoadingShifts(true);
@@ -1505,14 +1371,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
           setShifts(
             Array.isArray(data)
               ? data
-                  .filter((item): item is ShiftOption =>
-                    Boolean(
-                      item &&
-                      typeof item === "object" &&
-                      typeof (item as ShiftOption).id === "number" &&
-                      typeof (item as ShiftOption).shift_name === "string",
-                    ),
-                  )
+                  .filter((item): item is ShiftOption => Boolean(item && typeof item === "object" && typeof (item as ShiftOption).id === "number" && typeof (item as ShiftOption).shift_name === "string"))
                   .map((item) => ({
                     id: item.id,
                     shift_name: item.shift_name,
@@ -1532,18 +1391,13 @@ const PersonModal: React.FC<PersonModalProps> = ({
       const fetchDepartments = async () => {
         setIsLoadingDepartments(true);
         try {
-          const res = await authFetch(
-            buildUrl(`${URLs.fastapi.sections}/`, { skip: 0, limit: 1000 }),
-          );
+          const res = await authFetch(buildUrl(`${URLs.fastapi.sections}/`, { skip: 0, limit: 1000 }));
           if (!res.ok) {
             throw new Error(`HTTP ${res.status}`);
           }
 
           const data: unknown = await res.json();
-          const sectionResponse = parsePaginatedResponse(
-            data,
-            parseSectionResponse,
-          );
+          const sectionResponse = parsePaginatedResponse(data, parseSectionResponse);
           setDepartments(
             sectionResponse.items.map((section) => ({
               id: section.id,
@@ -1559,10 +1413,11 @@ const PersonModal: React.FC<PersonModalProps> = ({
         }
       };
 
+      fetchEmployeeTypes();
       if (!isLogMode && mode === "create") fetchShifts();
       fetchDepartments();
     }
-  }, [isOpen, isLogMode, isAddImagesOnly, mode]);
+  }, [isOpen, isLogMode, isAddImagesOnly, mode, initialData]);
 
   const departmentComboOptions = [
     {
@@ -1586,12 +1441,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
     })),
   ];
 
-  const renderHeader = (
-    badge: string,
-    title: string,
-    description: string,
-    titleId: string,
-  ) => (
+  const renderHeader = (badge: string, title: string, description: string, titleId: string) => (
     <header className={cx(styles.header, personStyles.modalHeader)}>
       <div className={styles.headerCopy}>
         <span className={personStyles.headerBadge}>{badge}</span>
@@ -1600,56 +1450,39 @@ const PersonModal: React.FC<PersonModalProps> = ({
         </h2>
         <p className={styles.description}>{description}</p>
       </div>
-      <button
-        type="button"
-        className={styles.closeButton}
-        onClick={onClose}
-        aria-label="بستن"
-      >
+      <button type="button" className={styles.closeButton} onClick={onClose} aria-label="بستن">
         ×
       </button>
     </header>
   );
 
-  const renderEmployeeTypePicker = (
-    value: string,
-    onChange: (nextValue: string) => void,
-  ) => (
-    <div className={personStyles.typeGrid}>
-      {EMPLOYEE_TYPES.map((type) => (
-        <button
-          key={type.value}
-          type="button"
-          onClick={() => onChange(type.value)}
-          className={cx(
-            personStyles.typeButton,
-            value === type.value && personStyles.typeButtonActive,
-          )}
-          style={
-            {
-              "--person-type-color": type.color,
-            } as React.CSSProperties
-          }
-          aria-pressed={value === type.value}
-        >
-          <span className={personStyles.typeIcon}>{type.icon}</span>
-          <span>{type.label}</span>
-        </button>
-      ))}
-    </div>
-  );
+  const renderEmployeeTypePicker = (value: number | null, onChange: (nextValue: number | null) => void) => {
+    const options = employeeTypes
+      .filter((type) => type.is_active || type.id === value)
+      .map((type) => ({
+        value: type.id,
+        label: type.is_active ? type.name : `${type.name} (غیرفعال)`,
+        disabled: !type.is_active && type.id !== value,
+      }));
 
-  const renderFrames = (
-    frames: DetectionFrame[],
-    loading: boolean,
-    frameError: string | null,
-  ) => {
+    return (
+      <ComboBox<number>
+        options={options}
+        value={value}
+        onChange={(nextValue) => onChange(nextValue)}
+        placeholder={isLoadingEmployeeTypes ? "در حال بارگذاری..." : "انتخاب نوع استخدام"}
+        loading={isLoadingEmployeeTypes}
+        disabled={isSubmitting || isLoadingEmployeeTypes}
+        required
+        icon="🪪"
+        emptyMessage="نوع استخدام فعالی تعریف نشده است"
+      />
+    );
+  };
+
+  const renderFrames = (frames: DetectionFrame[], loading: boolean, frameError: string | null) => {
     if (loading) {
-      return (
-        <div className={personStyles.loadingState}>
-          در حال بارگذاری تصاویر...
-        </div>
-      );
+      return <div className={personStyles.loadingState}>در حال بارگذاری تصاویر...</div>;
     }
 
     if (frameError) {
@@ -1657,11 +1490,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
     }
 
     if (frames.length === 0) {
-      return (
-        <div className={personStyles.emptyState}>
-          تصویری برای انتخاب وجود ندارد.
-        </div>
-      );
+      return <div className={personStyles.emptyState}>تصویری برای انتخاب وجود ندارد.</div>;
     }
 
     return (
@@ -1670,24 +1499,13 @@ const PersonModal: React.FC<PersonModalProps> = ({
           <button
             key={frame.id}
             type="button"
-            className={cx(
-              personStyles.frameCard,
-              frame.selected && personStyles.frameCardSelected,
-            )}
+            className={cx(personStyles.frameCard, frame.selected && personStyles.frameCardSelected)}
             onClick={() => toggleFrameSelection(frame.id)}
             aria-pressed={frame.selected}
             aria-label={frame.selected ? "حذف تصویر از انتخاب" : "انتخاب تصویر"}
           >
-            <img
-              src={base64ToImageUrl(frame.data)}
-              loading="lazy"
-              decoding="async"
-              alt="تصویر استخراج‌شده"
-              className={personStyles.frameImage}
-            />
-            {frame.selected && (
-              <span className={personStyles.selectedMark}>✓</span>
-            )}
+            <img src={base64ToImageUrl(frame.data)} loading="lazy" decoding="async" alt="تصویر استخراج‌شده" className={personStyles.frameImage} />
+            {frame.selected && <span className={personStyles.selectedMark}>✓</span>}
           </button>
         ))}
       </div>
@@ -1703,30 +1521,15 @@ const PersonModal: React.FC<PersonModalProps> = ({
         <div className={personStyles.previewHeader}>
           <div className={personStyles.sectionTitleWrap}>
             <h3 className={personStyles.sectionTitle}>تصاویر انتخاب‌شده</h3>
-            <p className={personStyles.sectionDescription}>
-              این تصاویر در ثبت نهایی استفاده می‌شوند.
-            </p>
+            <p className={personStyles.sectionDescription}>این تصاویر در ثبت نهایی استفاده می‌شوند.</p>
           </div>
-          <span className={personStyles.countBadge}>
-            {selectedFrames.length}
-          </span>
+          <span className={personStyles.countBadge}>{selectedFrames.length}</span>
         </div>
         <div className={personStyles.selectedStrip}>
           {selectedFrames.slice(0, 8).map((frame) => (
-            <img
-              key={frame.id}
-              src={base64ToImageUrl(frame.data)}
-              loading="lazy"
-              decoding="async"
-              alt="تصویر انتخاب‌شده"
-              className={personStyles.selectedThumb}
-            />
+            <img key={frame.id} src={base64ToImageUrl(frame.data)} loading="lazy" decoding="async" alt="تصویر انتخاب‌شده" className={personStyles.selectedThumb} />
           ))}
-          {selectedFrames.length > 8 && (
-            <span className={personStyles.moreThumb}>
-              +{selectedFrames.length - 8}
-            </span>
-          )}
+          {selectedFrames.length > 8 && <span className={personStyles.moreThumb}>+{selectedFrames.length - 8}</span>}
         </div>
       </section>
     );
@@ -1738,7 +1541,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
       lastName: string;
       nationalCodeValue: string;
       degreeValue?: string;
-      typeValue: string;
+      typeValue: number | null;
       departmentValue: number | null;
       shiftValue?: number | null;
       shiftStartDateValue?: string;
@@ -1749,7 +1552,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
       setLastName: (value: string) => void;
       setNationalCodeValue: (value: string) => void;
       setDegreeValue?: (value: string) => void;
-      setTypeValue: (value: string) => void;
+      setTypeValue: (value: number | null) => void;
       setDepartmentValue: (value: number | null) => void;
       setShiftValue?: (value: number | null) => void;
       setShiftStartDateValue?: (value: string) => void;
@@ -1760,63 +1563,29 @@ const PersonModal: React.FC<PersonModalProps> = ({
     <section className={personStyles.section}>
       <div className={personStyles.sectionTitleWrap}>
         <h3 className={personStyles.sectionTitle}>اطلاعات فردی و سازمانی</h3>
-        <p className={personStyles.sectionDescription}>
-          اطلاعات پایه شخص و محل فعالیت را تکمیل کنید.
-        </p>
+        <p className={personStyles.sectionDescription}>اطلاعات پایه شخص و محل فعالیت را تکمیل کنید.</p>
       </div>
 
       <div className={personStyles.fieldGrid}>
         <label className={personStyles.field}>
           <span className={personStyles.label}>نام</span>
-          <input
-            type="text"
-            value={values.firstName}
-            onChange={(event) => setters.setFirstName(event.target.value)}
-            className={styles.input}
-            placeholder="نام"
-            autoComplete="given-name"
-          />
+          <input type="text" value={values.firstName} onChange={(event) => setters.setFirstName(event.target.value)} className={styles.input} placeholder="نام" autoComplete="given-name" />
         </label>
 
         <label className={personStyles.field}>
           <span className={personStyles.label}>نام خانوادگی</span>
-          <input
-            type="text"
-            value={values.lastName}
-            onChange={(event) => setters.setLastName(event.target.value)}
-            className={styles.input}
-            placeholder="نام خانوادگی"
-            autoComplete="family-name"
-          />
+          <input type="text" value={values.lastName} onChange={(event) => setters.setLastName(event.target.value)} className={styles.input} placeholder="نام خانوادگی" autoComplete="family-name" />
         </label>
 
         <label className={personStyles.fullField}>
           <span className={personStyles.label}>کد ملی</span>
-          <input
-            type="text"
-            inputMode="numeric"
-            value={values.nationalCodeValue}
-            onChange={(event) =>
-              setters.setNationalCodeValue(event.target.value)
-            }
-            className={styles.input}
-            placeholder="کد ملی ۱۰ رقمی"
-            maxLength={10}
-            autoComplete="off"
-          />
+          <input type="text" inputMode="numeric" value={values.nationalCodeValue} onChange={(event) => setters.setNationalCodeValue(event.target.value)} className={styles.input} placeholder="کد ملی ۱۰ رقمی" maxLength={10} autoComplete="off" />
         </label>
 
         {setters.setDegreeValue && (
           <label className={personStyles.field}>
             <span className={personStyles.label}>مدرک تحصیلی</span>
-            <input
-              type="text"
-              value={values.degreeValue ?? ""}
-              onChange={(event) => setters.setDegreeValue?.(event.target.value)}
-              className={styles.input}
-              placeholder="مدرک تحصیلی"
-              autoComplete="off"
-            />
+            <input type="text" value={values.degreeValue ?? ""} onChange={(event) => setters.setDegreeValue?.(event.target.value)} className={styles.input} placeholder="مدرک تحصیلی" autoComplete="off" />
           </label>
         )}
 
@@ -1825,12 +1594,8 @@ const PersonModal: React.FC<PersonModalProps> = ({
           <ComboBox
             options={departmentComboOptions}
             value={values.departmentValue ?? 0}
-            onChange={(value) =>
-              setters.setDepartmentValue(value === 0 ? null : value)
-            }
-            placeholder={
-              isLoadingDepartments ? "در حال بارگذاری..." : "انتخاب بخش"
-            }
+            onChange={(value) => setters.setDepartmentValue(value === 0 ? null : value)}
+            placeholder={isLoadingDepartments ? "در حال بارگذاری..." : "انتخاب بخش"}
             icon="🏢"
           />
         </div>
@@ -1859,30 +1624,18 @@ const PersonModal: React.FC<PersonModalProps> = ({
 
         {options?.showShift && values.shiftValue && setters.setShiftStartDateValue && (
           <div className={personStyles.field}>
-            <PersianDatePicker
-              label="تاریخ شروع تخصیص شیفت"
-              value={values.shiftStartDateValue ?? ""}
-              onChange={setters.setShiftStartDateValue}
-              placeholder="انتخاب تاریخ شروع"
-              disabled={isSubmitting}
-            />
+            <PersianDatePicker label="تاریخ شروع تخصیص شیفت" value={values.shiftStartDateValue ?? ""} onChange={setters.setShiftStartDateValue} placeholder="انتخاب تاریخ شروع" disabled={isSubmitting} />
           </div>
         )}
 
         {options?.showShift && values.shiftValue && setters.setShiftEndDateValue && (
           <div className={personStyles.field}>
-            <PersianDatePicker
-              label="تاریخ پایان تخصیص شیفت"
-              value={values.shiftEndDateValue ?? ""}
-              onChange={setters.setShiftEndDateValue}
-              placeholder="انتخاب تاریخ پایان"
-              disabled={isSubmitting}
-            />
+            <PersianDatePicker label="تاریخ پایان تخصیص شیفت" value={values.shiftEndDateValue ?? ""} onChange={setters.setShiftEndDateValue} placeholder="انتخاب تاریخ پایان" disabled={isSubmitting} />
           </div>
         )}
 
         <div className={personStyles.fullField}>
-          <span className={personStyles.label}>نوع شخص</span>
+          <span className={personStyles.label}>نوع استخدام</span>
           {renderEmployeeTypePicker(values.typeValue, setters.setTypeValue)}
         </div>
       </div>
@@ -1894,9 +1647,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
       <div className={personStyles.uploadToolbar}>
         <div className={personStyles.sectionTitleWrap}>
           <h3 className={personStyles.sectionTitle}>تصاویر چهره</h3>
-          <p className={personStyles.sectionDescription}>
-            فایل انتخاب کنید یا یک ویدیوی کوتاه با وب‌کم ضبط کنید.
-          </p>
+          <p className={personStyles.sectionDescription}>فایل انتخاب کنید یا یک ویدیوی کوتاه با وب‌کم ضبط کنید.</p>
         </div>
         <div className={personStyles.sourceTabs}>
           <button
@@ -1905,10 +1656,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
               setImageSource("upload");
               if (isWebcamActive) stopWebcam();
             }}
-            className={cx(
-              personStyles.sourceButton,
-              imageSource === "upload" && personStyles.sourceButtonActive,
-            )}
+            className={cx(personStyles.sourceButton, imageSource === "upload" && personStyles.sourceButtonActive)}
           >
             آپلود فایل
           </button>
@@ -1918,41 +1666,23 @@ const PersonModal: React.FC<PersonModalProps> = ({
               setImageSource("webcam");
               startWebcam();
             }}
-            className={cx(
-              personStyles.sourceButton,
-              imageSource === "webcam" && personStyles.sourceButtonActive,
-            )}
+            className={cx(personStyles.sourceButton, imageSource === "webcam" && personStyles.sourceButtonActive)}
           >
             وب‌کم
           </button>
         </div>
       </div>
 
-      {loadingProgress && !isModelsLoaded && (
-        <div className={personStyles.webcamStatus}>{loadingProgress}</div>
-      )}
+      {loadingProgress && !isModelsLoaded && <div className={personStyles.webcamStatus}>{loadingProgress}</div>}
 
       {imageSource === "upload" && (
         <div className={personStyles.uploadRow}>
           <div className={personStyles.uploadCopy}>
             <span className={personStyles.uploadTitle}>انتخاب تصاویر جدید</span>
-            <span className={personStyles.uploadDescription}>
-              JPG، PNG یا GIF — امکان انتخاب چند فایل وجود دارد.
-            </span>
+            <span className={personStyles.uploadDescription}>JPG، PNG یا GIF — امکان انتخاب چند فایل وجود دارد.</span>
           </div>
-          <input
-            type="file"
-            ref={fileInputRef}
-            onChange={handleFileSelect}
-            accept="image/*"
-            multiple
-            hidden
-          />
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className={styles.secondaryButton}
-          >
+          <input type="file" ref={fileInputRef} onChange={handleFileSelect} accept="image/*" multiple hidden />
+          <button type="button" onClick={() => fileInputRef.current?.click()} className={styles.secondaryButton}>
             انتخاب فایل‌ها
           </button>
         </div>
@@ -1963,19 +1693,10 @@ const PersonModal: React.FC<PersonModalProps> = ({
           {!isWebcamActive ? (
             <div className={personStyles.uploadRow}>
               <div className={personStyles.uploadCopy}>
-                <span className={personStyles.uploadTitle}>
-                  وب‌کم غیرفعال است
-                </span>
-                <span className={personStyles.uploadDescription}>
-                  برای ضبط و استخراج تصاویر، دوربین را فعال کنید.
-                </span>
+                <span className={personStyles.uploadTitle}>وب‌کم غیرفعال است</span>
+                <span className={personStyles.uploadDescription}>برای ضبط و استخراج تصاویر، دوربین را فعال کنید.</span>
               </div>
-              <button
-                type="button"
-                onClick={startWebcam}
-                className={styles.primaryButton}
-                disabled={!isModelsLoaded && loadingProgress !== ""}
-              >
+              <button type="button" onClick={startWebcam} className={styles.primaryButton} disabled={!isModelsLoaded && loadingProgress !== ""}>
                 فعال‌کردن وب‌کم
               </button>
             </div>
@@ -1984,68 +1705,38 @@ const PersonModal: React.FC<PersonModalProps> = ({
               <div className={personStyles.webcamStatus}>
                 <span>
                   {detectionStatus === "idle" && "آماده ضبط"}
-                  {detectionStatus === "recording" &&
-                    `در حال ضبط — ${recordingTime} ثانیه`}
-                  {detectionStatus === "processing" &&
-                    "در حال پردازش و استخراج فریم‌ها"}
+                  {detectionStatus === "recording" && `در حال ضبط — ${recordingTime} ثانیه`}
+                  {detectionStatus === "processing" && "در حال پردازش و استخراج فریم‌ها"}
                   {detectionStatus === "done" && "ضبط با موفقیت انجام شد"}
                 </span>
-                {webcamFeedback.qualityMsg && (
-                  <span>{webcamFeedback.qualityMsg}</span>
-                )}
+                {webcamFeedback.qualityMsg && <span>{webcamFeedback.qualityMsg}</span>}
               </div>
               <div className={personStyles.webcamViewport}>
-                <video
-                  ref={videoRef}
-                  autoPlay
-                  playsInline
-                  muted
-                  className={personStyles.webcamVideo}
-                />
+                <video ref={videoRef} autoPlay playsInline muted className={personStyles.webcamVideo} />
                 <canvas ref={canvasRef} hidden />
               </div>
               <div className={personStyles.buttonRow}>
                 {detectionStatus === "idle" && (
                   <>
-                    <button
-                      type="button"
-                      onClick={stopWebcam}
-                      className={styles.secondaryButton}
-                    >
+                    <button type="button" onClick={stopWebcam} className={styles.secondaryButton}>
                       توقف وب‌کم
                     </button>
-                    <button
-                      type="button"
-                      onClick={startRecording}
-                      className={styles.successButton}
-                    >
+                    <button type="button" onClick={startRecording} className={styles.successButton}>
                       شروع ضبط ۱۰ ثانیه‌ای
                     </button>
                   </>
                 )}
                 {detectionStatus === "recording" && (
-                  <button
-                    type="button"
-                    onClick={stopRecording}
-                    className={styles.dangerButton}
-                  >
+                  <button type="button" onClick={stopRecording} className={styles.dangerButton}>
                     توقف ضبط
                   </button>
                 )}
                 {detectionStatus === "done" && (
                   <>
-                    <button
-                      type="button"
-                      onClick={stopWebcam}
-                      className={styles.secondaryButton}
-                    >
+                    <button type="button" onClick={stopWebcam} className={styles.secondaryButton}>
                       بستن وب‌کم
                     </button>
-                    <button
-                      type="button"
-                      onClick={startWebcam}
-                      className={styles.primaryButton}
-                    >
+                    <button type="button" onClick={startWebcam} className={styles.primaryButton}>
                       ضبط مجدد
                     </button>
                   </>
@@ -2060,25 +1751,13 @@ const PersonModal: React.FC<PersonModalProps> = ({
         <div className={personStyles.previewSection}>
           <div className={personStyles.previewHeader}>
             <span className={personStyles.label}>تصاویر انتخاب‌شده</span>
-            <span className={personStyles.countBadge}>
-              {selectedImages.length}
-            </span>
+            <span className={personStyles.countBadge}>{selectedImages.length}</span>
           </div>
           <div className={personStyles.previewGrid}>
             {selectedImages.map((image) => (
               <div key={image.id} className={personStyles.previewCard}>
-                <img
-                  src={image.data}
-                  decoding="async"
-                  alt="تصویر انتخاب‌شده"
-                  className={personStyles.previewImage}
-                />
-                <button
-                  type="button"
-                  onClick={() => removeImage(image.id)}
-                  className={personStyles.removeImageButton}
-                  aria-label="حذف تصویر"
-                >
+                <img src={image.data} decoding="async" alt="تصویر انتخاب‌شده" className={personStyles.previewImage} />
+                <button type="button" onClick={() => removeImage(image.id)} className={personStyles.removeImageButton} aria-label="حذف تصویر">
                   ×
                 </button>
               </div>
@@ -2092,12 +1771,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
   if (!isOpen) return null;
 
   if (imageResult) {
-    return (
-      <PersonnelImageResultModal
-        result={imageResult}
-        onClose={closeImageResult}
-      />
-    );
+    return <PersonnelImageResultModal result={imageResult} onClose={closeImageResult} />;
   }
 
   if (isAddImagesOnly) {
@@ -2105,31 +1779,12 @@ const PersonModal: React.FC<PersonModalProps> = ({
 
     return (
       <div className={styles.overlay} onClick={onClose}>
-        <section
-          className={cx(
-            "app-modal-card",
-            styles.modalCard,
-            personStyles.modalShell,
-            personStyles.compactShell,
-          )}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="person-images-title"
-          onClick={(event) => event.stopPropagation()}
-        >
-          {renderHeader(
-            "مدیریت تصاویر",
-            `افزودن تصاویر به ${existingPersonName || "پرسنل"}`,
-            "تصاویر مناسب را از فریم‌های استخراج‌شده انتخاب کنید.",
-            "person-images-title",
-          )}
+        <section className={cx("app-modal-card", styles.modalCard, personStyles.modalShell, personStyles.compactShell)} role="dialog" aria-modal="true" aria-labelledby="person-images-title" onClick={(event) => event.stopPropagation()}>
+          {renderHeader("مدیریت تصاویر", `افزودن تصاویر به ${existingPersonName || "پرسنل"}`, "تصاویر مناسب را از فریم‌های استخراج‌شده انتخاب کنید.", "person-images-title")}
 
           <div className={personStyles.content}>
             <div className={personStyles.progressTrack}>
-              <div
-                className={personStyles.progressValue}
-                style={{ width: `${getProgress()}%` }}
-              />
+              <div className={personStyles.progressValue} style={{ width: `${getProgress()}%` }} />
             </div>
 
             {error && <div className={personStyles.errorBanner}>{error}</div>}
@@ -2137,62 +1792,31 @@ const PersonModal: React.FC<PersonModalProps> = ({
             <section className={personStyles.section}>
               <div className={personStyles.toolbar}>
                 <div className={personStyles.sectionTitleWrap}>
-                  <h3 className={personStyles.sectionTitle}>
-                    فریم‌های قابل انتخاب
-                  </h3>
-                  <p className={personStyles.sectionDescription}>
-                    {addImagesOnlyFrames.length} تصویر دریافت شده است.
-                  </p>
+                  <h3 className={personStyles.sectionTitle}>فریم‌های قابل انتخاب</h3>
+                  <p className={personStyles.sectionDescription}>{addImagesOnlyFrames.length} تصویر دریافت شده است.</p>
                 </div>
                 <div className={personStyles.buttonRow}>
-                  <button
-                    type="button"
-                    onClick={selectAllFrames}
-                    className={styles.secondaryButton}
-                  >
+                  <button type="button" onClick={selectAllFrames} className={styles.secondaryButton}>
                     انتخاب همه
                   </button>
-                  <button
-                    type="button"
-                    onClick={deselectAllFrames}
-                    className={styles.secondaryButton}
-                  >
+                  <button type="button" onClick={deselectAllFrames} className={styles.secondaryButton}>
                     حذف انتخاب‌ها
                   </button>
                 </div>
               </div>
-              {renderFrames(
-                addImagesOnlyFrames,
-                isLoadingAddImagesFrames,
-                addImagesFramesError,
-              )}
+              {renderFrames(addImagesOnlyFrames, isLoadingAddImagesFrames, addImagesFramesError)}
             </section>
           </div>
 
           <footer className={personStyles.footer}>
             <div className={personStyles.footerSecondary}>
-              <button
-                type="button"
-                onClick={onClose}
-                className={styles.secondaryButton}
-              >
+              <button type="button" onClick={onClose} className={styles.secondaryButton}>
                 انصراف
               </button>
             </div>
             <div className={personStyles.footerPrimary}>
-              <button
-                type="button"
-                onClick={handleAddImagesOnlySubmit}
-                className={styles.primaryButton}
-                disabled={
-                  isAddImagesOnlySubmitting ||
-                  selectedCount === 0 ||
-                  isLoadingAddImagesFrames
-                }
-              >
-                {isAddImagesOnlySubmitting
-                  ? "در حال افزودن..."
-                  : `افزودن ${selectedCount} تصویر`}
+              <button type="button" onClick={handleAddImagesOnlySubmit} className={styles.primaryButton} disabled={isAddImagesOnlySubmitting || selectedCount === 0 || isLoadingAddImagesFrames}>
+                {isAddImagesOnlySubmitting ? "در حال افزودن..." : `افزودن ${selectedCount} تصویر`}
               </button>
             </div>
           </footer>
@@ -2204,24 +1828,8 @@ const PersonModal: React.FC<PersonModalProps> = ({
   if (mode === "edit" && !isLogMode) {
     return (
       <div className={styles.overlay} onClick={onClose}>
-        <section
-          className={cx(
-            "app-modal-card",
-            styles.modalCard,
-            personStyles.modalShell,
-            personStyles.compactShell,
-          )}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="person-edit-title"
-          onClick={(event) => event.stopPropagation()}
-        >
-          {renderHeader(
-            "ویرایش پرسنل",
-            "ویرایش اطلاعات شخص",
-            "اطلاعات فردی و محل خدمت را به‌روزرسانی کنید. مدیریت شیفت‌ها از آیکون تاریخچه شیفت‌ها در ستون عملیات انجام می‌شود.",
-            "person-edit-title",
-          )}
+        <section className={cx("app-modal-card", styles.modalCard, personStyles.modalShell, personStyles.compactShell)} role="dialog" aria-modal="true" aria-labelledby="person-edit-title" onClick={(event) => event.stopPropagation()}>
+          {renderHeader("ویرایش پرسنل", "ویرایش اطلاعات شخص", "اطلاعات فردی و محل خدمت را به‌روزرسانی کنید. مدیریت شیفت‌ها از آیکون تاریخچه شیفت‌ها در ستون عملیات انجام می‌شود.", "person-edit-title")}
 
           <form className={personStyles.formRoot} onSubmit={handleNormalSubmit}>
             <div className={personStyles.formContent}>
@@ -2232,7 +1840,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
                   lastName: lname,
                   nationalCodeValue: nationalCode,
                   degreeValue: degree,
-                  typeValue: employeeType,
+                  typeValue: employeeTypeId,
                   departmentValue: departmentId,
                 },
                 {
@@ -2240,7 +1848,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
                   setLastName: setLname,
                   setNationalCodeValue: setNationalCode,
                   setDegreeValue: setDegree,
-                  setTypeValue: setEmployeeType,
+                  setTypeValue: setEmployeeTypeId,
                   setDepartmentValue: setDepartmentId,
                 },
                 { showShift: false },
@@ -2249,20 +1857,12 @@ const PersonModal: React.FC<PersonModalProps> = ({
 
             <footer className={personStyles.footer}>
               <div className={personStyles.footerSecondary}>
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className={styles.secondaryButton}
-                >
+                <button type="button" onClick={onClose} className={styles.secondaryButton}>
                   انصراف
                 </button>
               </div>
               <div className={personStyles.footerPrimary}>
-                <button
-                  type="submit"
-                  className={styles.primaryButton}
-                  disabled={isSubmitting}
-                >
+                <button type="submit" className={styles.primaryButton} disabled={isSubmitting}>
                   {isSubmitting ? "در حال ثبت..." : "ذخیره تغییرات"}
                 </button>
               </div>
@@ -2274,59 +1874,25 @@ const PersonModal: React.FC<PersonModalProps> = ({
   }
 
   if (isLogMode) {
-    const stepIndex =
-      currentStep === "select-images"
-        ? 0
-        : currentStep === "choose-action"
-          ? 1
-          : 2;
+    const stepIndex = currentStep === "select-images" ? 0 : currentStep === "choose-action" ? 1 : 2;
 
     return (
       <div className={styles.overlay} onClick={onClose}>
-        <section
-          className={cx(
-            "app-modal-card",
-            styles.modalCard,
-            personStyles.modalShell,
-          )}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="person-log-title"
-          onClick={(event) => event.stopPropagation()}
-        >
-          {renderHeader(
-            "ثبت از لاگ",
-            "ثبت یا تکمیل اطلاعات شخص",
-            "تصاویر لاگ را بررسی کنید و سپس شخص جدید یا موجود را انتخاب کنید.",
-            "person-log-title",
-          )}
+        <section className={cx("app-modal-card", styles.modalCard, personStyles.modalShell)} role="dialog" aria-modal="true" aria-labelledby="person-log-title" onClick={(event) => event.stopPropagation()}>
+          {renderHeader("ثبت از لاگ", "ثبت یا تکمیل اطلاعات شخص", "تصاویر لاگ را بررسی کنید و سپس شخص جدید یا موجود را انتخاب کنید.", "person-log-title")}
 
           <div className={personStyles.wizardSteps} aria-label="مراحل ثبت شخص">
-            {["انتخاب تصاویر", "نوع ثبت", "اطلاعات نهایی"].map(
-              (label, index) => (
-                <div
-                  key={label}
-                  className={cx(
-                    personStyles.wizardStep,
-                    index === stepIndex && personStyles.wizardStepActive,
-                    index < stepIndex && personStyles.wizardStepDone,
-                  )}
-                >
-                  <span className={personStyles.stepNumber}>
-                    {index < stepIndex ? "✓" : index + 1}
-                  </span>
-                  <span>{label}</span>
-                </div>
-              ),
-            )}
+            {["انتخاب تصاویر", "نوع ثبت", "اطلاعات نهایی"].map((label, index) => (
+              <div key={label} className={cx(personStyles.wizardStep, index === stepIndex && personStyles.wizardStepActive, index < stepIndex && personStyles.wizardStepDone)}>
+                <span className={personStyles.stepNumber}>{index < stepIndex ? "✓" : index + 1}</span>
+                <span>{label}</span>
+              </div>
+            ))}
           </div>
 
           <div className={personStyles.content}>
             <div className={personStyles.progressTrack}>
-              <div
-                className={personStyles.progressValue}
-                style={{ width: `${getProgress()}%` }}
-              />
+              <div className={personStyles.progressValue} style={{ width: `${getProgress()}%` }} />
             </div>
 
             {error && <div className={personStyles.errorBanner}>{error}</div>}
@@ -2335,26 +1901,14 @@ const PersonModal: React.FC<PersonModalProps> = ({
               <section className={personStyles.section}>
                 <div className={personStyles.toolbar}>
                   <div className={personStyles.sectionTitleWrap}>
-                    <h3 className={personStyles.sectionTitle}>
-                      تصاویر استخراج‌شده از لاگ
-                    </h3>
-                    <p className={personStyles.sectionDescription}>
-                      حداقل یک تصویر مناسب را برای ادامه انتخاب کنید.
-                    </p>
+                    <h3 className={personStyles.sectionTitle}>تصاویر استخراج‌شده از لاگ</h3>
+                    <p className={personStyles.sectionDescription}>حداقل یک تصویر مناسب را برای ادامه انتخاب کنید.</p>
                   </div>
                   <div className={personStyles.buttonRow}>
-                    <button
-                      type="button"
-                      onClick={selectAllFrames}
-                      className={styles.secondaryButton}
-                    >
+                    <button type="button" onClick={selectAllFrames} className={styles.secondaryButton}>
                       انتخاب همه
                     </button>
-                    <button
-                      type="button"
-                      onClick={deselectAllFrames}
-                      className={styles.secondaryButton}
-                    >
+                    <button type="button" onClick={deselectAllFrames} className={styles.secondaryButton}>
                       حذف انتخاب‌ها
                     </button>
                   </div>
@@ -2365,39 +1919,16 @@ const PersonModal: React.FC<PersonModalProps> = ({
 
             {currentStep === "choose-action" && (
               <div className={personStyles.actionGrid}>
-                <button
-                  type="button"
-                  className={cx(
-                    personStyles.actionCard,
-                    selectedAction === "new" && personStyles.actionCardSelected,
-                  )}
-                  onClick={() => setSelectedAction("new")}
-                  aria-pressed={selectedAction === "new"}
-                >
+                <button type="button" className={cx(personStyles.actionCard, selectedAction === "new" && personStyles.actionCardSelected)} onClick={() => setSelectedAction("new")} aria-pressed={selectedAction === "new"}>
                   <span className={personStyles.actionIcon}>👤</span>
                   <h3 className={personStyles.actionTitle}>ایجاد شخص جدید</h3>
-                  <p className={personStyles.actionDescription}>
-                    اطلاعات فردی جدید ثبت و تصاویر انتخاب‌شده به او متصل می‌شود.
-                  </p>
+                  <p className={personStyles.actionDescription}>اطلاعات فردی جدید ثبت و تصاویر انتخاب‌شده به او متصل می‌شود.</p>
                 </button>
 
-                <button
-                  type="button"
-                  className={cx(
-                    personStyles.actionCard,
-                    selectedAction === "existing" &&
-                      personStyles.actionCardSelected,
-                  )}
-                  onClick={() => setSelectedAction("existing")}
-                  aria-pressed={selectedAction === "existing"}
-                >
+                <button type="button" className={cx(personStyles.actionCard, selectedAction === "existing" && personStyles.actionCardSelected)} onClick={() => setSelectedAction("existing")} aria-pressed={selectedAction === "existing"}>
                   <span className={personStyles.actionIcon}>🗂️</span>
-                  <h3 className={personStyles.actionTitle}>
-                    افزودن به شخص موجود
-                  </h3>
-                  <p className={personStyles.actionDescription}>
-                    تصاویر انتخاب‌شده به پرونده یکی از پرسنل فعلی اضافه می‌شود.
-                  </p>
+                  <h3 className={personStyles.actionTitle}>افزودن به شخص موجود</h3>
+                  <p className={personStyles.actionDescription}>تصاویر انتخاب‌شده به پرونده یکی از پرسنل فعلی اضافه می‌شود.</p>
                 </button>
               </div>
             )}
@@ -2407,100 +1938,48 @@ const PersonModal: React.FC<PersonModalProps> = ({
                 {selectedAction === "new" ? (
                   <section className={personStyles.section}>
                     <div className={personStyles.sectionTitleWrap}>
-                      <h3 className={personStyles.sectionTitle}>
-                        اطلاعات شخص جدید
-                      </h3>
-                      <p className={personStyles.sectionDescription}>
-                        اطلاعات پایه را وارد کنید؛ تصاویر انتخاب‌شده به‌صورت
-                        خودکار پیوست می‌شوند.
-                      </p>
+                      <h3 className={personStyles.sectionTitle}>اطلاعات شخص جدید</h3>
+                      <p className={personStyles.sectionDescription}>اطلاعات پایه را وارد کنید؛ تصاویر انتخاب‌شده به‌صورت خودکار پیوست می‌شوند.</p>
                     </div>
                     <div className={personStyles.fieldGrid}>
                       <label className={personStyles.field}>
                         <span className={personStyles.label}>نام</span>
-                        <input
-                          type="text"
-                          value={logModeFname}
-                          onChange={(event) =>
-                            setLogModeFname(event.target.value)
-                          }
-                          className={styles.input}
-                          placeholder="نام"
-                        />
+                        <input type="text" value={logModeFname} onChange={(event) => setLogModeFname(event.target.value)} className={styles.input} placeholder="نام" />
                       </label>
                       <label className={personStyles.field}>
                         <span className={personStyles.label}>نام خانوادگی</span>
-                        <input
-                          type="text"
-                          value={logModeLname}
-                          onChange={(event) =>
-                            setLogModeLname(event.target.value)
-                          }
-                          className={styles.input}
-                          placeholder="نام خانوادگی"
-                        />
+                        <input type="text" value={logModeLname} onChange={(event) => setLogModeLname(event.target.value)} className={styles.input} placeholder="نام خانوادگی" />
                       </label>
                       <label className={personStyles.fullField}>
                         <span className={personStyles.label}>کد ملی</span>
-                        <input
-                          type="text"
-                          inputMode="numeric"
-                          value={logModeNationalCode}
-                          onChange={(event) =>
-                            setLogModeNationalCode(event.target.value)
-                          }
-                          className={styles.input}
-                          placeholder="کد ملی ۱۰ رقمی"
-                          maxLength={10}
-                        />
+                        <input type="text" inputMode="numeric" value={logModeNationalCode} onChange={(event) => setLogModeNationalCode(event.target.value)} className={styles.input} placeholder="کد ملی ۱۰ رقمی" maxLength={10} />
                       </label>
                       <div className={personStyles.fullField}>
                         <span className={personStyles.label}>محل خدمت</span>
                         <ComboBox
                           options={departmentComboOptions}
                           value={logModeDepartmentId ?? 0}
-                          onChange={(value) =>
-                            setLogModeDepartmentId(value === 0 ? null : value)
-                          }
-                          placeholder={
-                            isLoadingDepartments
-                              ? "در حال بارگذاری..."
-                              : "انتخاب بخش"
-                          }
+                          onChange={(value) => setLogModeDepartmentId(value === 0 ? null : value)}
+                          placeholder={isLoadingDepartments ? "در حال بارگذاری..." : "انتخاب بخش"}
                           icon="🏢"
                         />
                       </div>
                       <div className={personStyles.fullField}>
-                        <span className={personStyles.label}>نوع شخص</span>
-                        {renderEmployeeTypePicker(
-                          logModeEmployeeType,
-                          setLogModeEmployeeType,
-                        )}
+                        <span className={personStyles.label}>نوع استخدام</span>
+                        {renderEmployeeTypePicker(logModeEmployeeTypeId, setLogModeEmployeeTypeId)}
                       </div>
                     </div>
                   </section>
                 ) : (
                   <section className={personStyles.section}>
                     <div className={personStyles.sectionTitleWrap}>
-                      <h3 className={personStyles.sectionTitle}>
-                        انتخاب پرسنل موجود
-                      </h3>
-                      <p className={personStyles.sectionDescription}>
-                        شخصی را انتخاب کنید که تصاویر باید به پرونده او افزوده
-                        شود.
-                      </p>
+                      <h3 className={personStyles.sectionTitle}>انتخاب پرسنل موجود</h3>
+                      <p className={personStyles.sectionDescription}>شخصی را انتخاب کنید که تصاویر باید به پرونده او افزوده شود.</p>
                     </div>
                     {isLoadingPersonsWizard ? (
-                      <div className={personStyles.loadingState}>
-                        در حال بارگذاری فهرست پرسنل...
-                      </div>
+                      <div className={personStyles.loadingState}>در حال بارگذاری فهرست پرسنل...</div>
                     ) : (
-                      <ComboBox
-                        options={logModePersons}
-                        value={logModeSelectedPerson ?? -1}
-                        onChange={(value) => setLogModeSelectedPerson(value)}
-                        placeholder="یک نفر را انتخاب کنید"
-                      />
+                      <ComboBox options={logModePersons} value={logModeSelectedPerson ?? -1} onChange={(value) => setLogModeSelectedPerson(value)} placeholder="یک نفر را انتخاب کنید" />
                     )}
                   </section>
                 )}
@@ -2511,39 +1990,22 @@ const PersonModal: React.FC<PersonModalProps> = ({
 
           <footer className={personStyles.footer}>
             <div className={personStyles.footerSecondary}>
-              <button
-                type="button"
-                onClick={onClose}
-                className={styles.secondaryButton}
-              >
+              <button type="button" onClick={onClose} className={styles.secondaryButton}>
                 انصراف
               </button>
               {currentStep !== "select-images" && (
-                <button
-                  type="button"
-                  onClick={handlePreviousStep}
-                  className={styles.secondaryButton}
-                >
+                <button type="button" onClick={handlePreviousStep} className={styles.secondaryButton}>
                   مرحله قبل
                 </button>
               )}
             </div>
             <div className={personStyles.footerPrimary}>
               {currentStep !== "person-form" ? (
-                <button
-                  type="button"
-                  onClick={handleNextStep}
-                  className={styles.primaryButton}
-                >
+                <button type="button" onClick={handleNextStep} className={styles.primaryButton}>
                   مرحله بعد
                 </button>
               ) : (
-                <button
-                  type="button"
-                  onClick={handleWizardSubmit}
-                  className={styles.primaryButton}
-                  disabled={isSubmitting}
-                >
+                <button type="button" onClick={handleWizardSubmit} className={styles.primaryButton} disabled={isSubmitting}>
                   {isSubmitting ? "در حال ثبت..." : "ثبت نهایی"}
                 </button>
               )}
@@ -2556,25 +2018,11 @@ const PersonModal: React.FC<PersonModalProps> = ({
 
   return (
     <div className={styles.overlay} onClick={onClose}>
-      <section
-        className={cx(
-          "app-modal-card",
-          styles.modalCard,
-          personStyles.modalShell,
-        )}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="person-create-title"
-        onClick={(event) => event.stopPropagation()}
-      >
+      <section className={cx("app-modal-card", styles.modalCard, personStyles.modalShell)} role="dialog" aria-modal="true" aria-labelledby="person-create-title" onClick={(event) => event.stopPropagation()}>
         {renderHeader(
           "مدیریت پرسنل",
-          activeTab === "existing"
-            ? "افزودن تصویر به پرسنل موجود"
-            : "ایجاد شخص جدید",
-          activeTab === "existing"
-            ? "پرسنل را انتخاب کنید و تصاویر جدید را به پرونده او اضافه کنید."
-            : "اطلاعات فردی، سازمانی و تصاویر چهره را در یک فرم ثبت کنید.",
+          activeTab === "existing" ? "افزودن تصویر به پرسنل موجود" : "ایجاد شخص جدید",
+          activeTab === "existing" ? "پرسنل را انتخاب کنید و تصاویر جدید را به پرونده او اضافه کنید." : "اطلاعات فردی، سازمانی و تصاویر چهره را در یک فرم ثبت کنید.",
           "person-create-title",
         )}
 
@@ -2587,10 +2035,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
               setActiveTab("new");
               resetNormalForm();
             }}
-            className={cx(
-              personStyles.tabButton,
-              activeTab === "new" && personStyles.tabButtonActive,
-            )}
+            className={cx(personStyles.tabButton, activeTab === "new" && personStyles.tabButtonActive)}
           >
             <span className={personStyles.tabIcon} aria-hidden="true">
               ＋
@@ -2608,10 +2053,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
               setActiveTab("existing");
               fetchPersons();
             }}
-            className={cx(
-              personStyles.tabButton,
-              activeTab === "existing" && personStyles.tabButtonActive,
-            )}
+            className={cx(personStyles.tabButton, activeTab === "existing" && personStyles.tabButtonActive)}
           >
             <span className={personStyles.tabIcon} aria-hidden="true">
               🗂️
@@ -2624,17 +2066,10 @@ const PersonModal: React.FC<PersonModalProps> = ({
         </div>
 
         <form className={personStyles.formRoot} onSubmit={handleNormalSubmit}>
-          <div
-            className={cx(personStyles.formContent, personStyles.createContent)}
-          >
+          <div className={cx(personStyles.formContent, personStyles.createContent)}>
             {error && <div className={personStyles.errorBanner}>{error}</div>}
 
-            <div
-              className={cx(
-                personStyles.createWorkspace,
-                activeTab === "existing" && personStyles.existingWorkspace,
-              )}
-            >
+            <div className={cx(personStyles.createWorkspace, activeTab === "existing" && personStyles.existingWorkspace)}>
               <div className={personStyles.detailsColumn}>
                 {activeTab === "new" ? (
                   renderIdentityFields(
@@ -2643,7 +2078,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
                       lastName: lname,
                       nationalCodeValue: nationalCode,
                       degreeValue: degree,
-                      typeValue: employeeType,
+                      typeValue: employeeTypeId,
                       departmentValue: departmentId,
                       shiftValue: shiftId,
                       shiftStartDateValue: shiftStartDate,
@@ -2654,7 +2089,7 @@ const PersonModal: React.FC<PersonModalProps> = ({
                       setLastName: setLname,
                       setNationalCodeValue: setNationalCode,
                       setDegreeValue: setDegree,
-                      setTypeValue: setEmployeeType,
+                      setTypeValue: setEmployeeTypeId,
                       setDepartmentValue: setDepartmentId,
                       setShiftValue: setShiftId,
                       setShiftStartDateValue: setShiftStartDate,
@@ -2663,44 +2098,23 @@ const PersonModal: React.FC<PersonModalProps> = ({
                     { showShift: true },
                   )
                 ) : (
-                  <section
-                    className={cx(
-                      personStyles.section,
-                      personStyles.personSelectorSection,
-                    )}
-                  >
+                  <section className={cx(personStyles.section, personStyles.personSelectorSection)}>
                     <div className={personStyles.selectorIntro}>
-                      <span
-                        className={personStyles.selectorIcon}
-                        aria-hidden="true"
-                      >
+                      <span className={personStyles.selectorIcon} aria-hidden="true">
                         🗂️
                       </span>
                       <div className={personStyles.sectionTitleWrap}>
-                        <h3 className={personStyles.sectionTitle}>
-                          افزودن به شخص موجود
-                        </h3>
-                        <p className={personStyles.sectionDescription}>
-                          تصاویر انتخاب‌شده به پرونده یکی از پرسنل فعلی اضافه
-                          می‌شود.
-                        </p>
+                        <h3 className={personStyles.sectionTitle}>افزودن به شخص موجود</h3>
+                        <p className={personStyles.sectionDescription}>تصاویر انتخاب‌شده به پرونده یکی از پرسنل فعلی اضافه می‌شود.</p>
                       </div>
                     </div>
 
                     <div className={personStyles.field}>
                       <span className={personStyles.label}>پرسنل مقصد</span>
                       {isLoadingPersons ? (
-                        <div className={personStyles.loadingState}>
-                          در حال بارگذاری فهرست پرسنل...
-                        </div>
+                        <div className={personStyles.loadingState}>در حال بارگذاری فهرست پرسنل...</div>
                       ) : (
-                        <ComboBox
-                          options={persons}
-                          value={selectedPerson ?? -1}
-                          onChange={(value) => setSelectedPerson(value)}
-                          placeholder="نام یا کد ملی را جستجو کنید"
-                          icon="👤"
-                        />
+                        <ComboBox options={persons} value={selectedPerson ?? -1} onChange={(value) => setSelectedPerson(value)} placeholder="نام یا کد ملی را جستجو کنید" icon="👤" />
                       )}
                     </div>
 
@@ -2712,38 +2126,20 @@ const PersonModal: React.FC<PersonModalProps> = ({
                 )}
               </div>
 
-              <div className={personStyles.mediaColumn}>
-                {renderImageCaptureSection()}
-              </div>
+              <div className={personStyles.mediaColumn}>{renderImageCaptureSection()}</div>
             </div>
           </div>
 
           <footer className={personStyles.footer}>
             <div className={personStyles.footerSecondary}>
-              <button
-                type="button"
-                onClick={onClose}
-                className={styles.secondaryButton}
-              >
+              <button type="button" onClick={onClose} className={styles.secondaryButton}>
                 انصراف
               </button>
-              <span className={personStyles.footerSummary}>
-                {selectedImages.length > 0
-                  ? `${selectedImages.length} تصویر آماده ثبت`
-                  : "هنوز تصویری انتخاب نشده است"}
-              </span>
+              <span className={personStyles.footerSummary}>{selectedImages.length > 0 ? `${selectedImages.length} تصویر آماده ثبت` : "هنوز تصویری انتخاب نشده است"}</span>
             </div>
             <div className={personStyles.footerPrimary}>
-              <button
-                type="submit"
-                className={styles.primaryButton}
-                disabled={isSubmitting}
-              >
-                {isSubmitting
-                  ? "در حال ثبت..."
-                  : activeTab === "existing"
-                    ? "افزودن تصاویر"
-                    : "ثبت شخص"}
+              <button type="submit" className={styles.primaryButton} disabled={isSubmitting}>
+                {isSubmitting ? "در حال ثبت..." : activeTab === "existing" ? "افزودن تصاویر" : "ثبت شخص"}
               </button>
             </div>
           </footer>

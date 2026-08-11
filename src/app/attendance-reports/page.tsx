@@ -45,6 +45,10 @@ const TAB_COMPONENTS: Record<TabKey, PreloadableTab> = {
     ssr: false,
     loading: TabLoading,
   }),
+  employeeTypes: dynamic(() => import("./components/EmployeeTypesTab"), {
+    ssr: false,
+    loading: TabLoading,
+  }),
   leave: dynamic(() => import("./components/LeaveTab"), {
     ssr: false,
     loading: TabLoading,

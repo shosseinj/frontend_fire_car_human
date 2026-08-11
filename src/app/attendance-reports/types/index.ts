@@ -1,4 +1,4 @@
-export type TabKey = "checkin" | "shift" | "cafeteria" | "payroll" | "analytics" | "employees" | "leave" | "monthly" | "timesheet";
+export type TabKey = "checkin" | "shift" | "cafeteria" | "payroll" | "analytics" | "employees" | "employeeTypes" | "leave" | "monthly" | "timesheet";
 
 export interface TabItem {
   key: TabKey;
@@ -9,6 +9,7 @@ export interface TabItem {
 
 export const TABS: TabItem[] = [
   { key: "employees", label: "کارکنان", icon: "👥", color: "#ec4899" },
+  { key: "employeeTypes", label: "انواع افراد", icon: "🪪", color: "#8b5cf6" },
   { key: "shift", label: "مدیریت شیفت", icon: "🕒", color: "var(--accent)" },
   { key: "checkin", label: "ثبت تردد", icon: "🚪", color: "#22c55e" },
   { key: "cafeteria", label: "ثبت درخواست کارکنان", icon: "📨", color: "#f59e0b" },

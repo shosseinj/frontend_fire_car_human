@@ -33,6 +33,8 @@ export const URLs = {
     logById: (logId: string | number) => `${BASE_URLS.FASTAPI}/api/v1/logs/${encodeURIComponent(String(logId))}`,
     extractFrames: (logId: string | number) => `${BASE_URLS.FASTAPI}/api/v1/extract-frames/${encodeURIComponent(String(logId))}/`,
     personnel: `${BASE_URLS.FASTAPI}/api/v1/personnel`,
+    employeeTypes: `${BASE_URLS.FASTAPI}/api/v1/employee-types`,
+    employeeTypeById: (employeeTypeId: string | number) => `${BASE_URLS.FASTAPI}/api/v1/employee-types/${encodeURIComponent(String(employeeTypeId))}`,
     personnelShiftAssignments: (personnelId: string | number) => `${BASE_URLS.FASTAPI}/api/v1/personnel/${encodeURIComponent(String(personnelId))}/shifts`,
     assignPersonnelShift: (shiftId: string | number, personnelId: string | number) => `${BASE_URLS.FASTAPI}/api/v1/shifts/${encodeURIComponent(String(shiftId))}/assign/${encodeURIComponent(String(personnelId))}`,
     deletePersonnelShiftAssignment: (shiftId: string | number, assignmentId: string | number) => `${BASE_URLS.FASTAPI}/api/v1/shifts/${encodeURIComponent(String(shiftId))}/assignments/${encodeURIComponent(String(assignmentId))}`,

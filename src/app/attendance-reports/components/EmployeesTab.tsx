@@ -47,6 +47,7 @@ type Personnel = {
   lname: string;
   national_code: string;
   employee_type: string;
+  employee_type_id: number;
   department_id: number | null;
   department_name?: string | null;
   department: Department | null;
@@ -72,7 +73,7 @@ type PersonnelUpdatePayload = {
   fname: string;
   lname: string;
   national_code: string;
-  employee_type: string;
+  employee_type_id: number;
   department_id: number | null;
   degree: string;
 };
@@ -168,7 +169,11 @@ const getEmployeeTypeStyle = (type: string): { icon: string; color: string; bgCo
       bgColor: "rgba(107, 114, 128, 0.15)",
     },
   };
-  return styles[type] || styles.unknown;
+  return styles[type] || {
+    icon: "🪪",
+    color: "var(--accent)",
+    bgColor: "rgba(var(--accent-rgb), 0.12)",
+  };
 };
 
 type EmployeesTabProps = {
@@ -317,19 +322,22 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
       const fname = formData.get("fname") as string;
       const lname = formData.get("lname") as string;
       const national_code = formData.get("national_code") as string;
-      const employee_type = formData.get("employee_type") as string;
+      const employeeTypeId = parseNullableId(formData.get("employee_type_id"));
       const degree = String(formData.get("degree") ?? "").trim();
       const departmentId = parseNullableId(formData.get("department_id"));
 
       if (!fname || !lname || !national_code) {
         throw new Error("فیلدهای نام، نام خانوادگی و کد ملی الزامی هستند");
       }
+      if (employeeTypeId === null) {
+        throw new Error("انتخاب نوع استخدام الزامی است");
+      }
 
       const payload: PersonnelUpdatePayload = {
         fname,
         lname,
         national_code,
-        employee_type: employee_type || "employee",
+        employee_type_id: employeeTypeId,
         department_id: departmentId,
         degree,
       };
@@ -908,6 +916,7 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
                 lname: editingPerson.lname,
                 national_code: editingPerson.national_code,
                 employee_type: editingPerson.employee_type,
+                employee_type_id: editingPerson.employee_type_id,
                 department_id: editingPerson.department_id,
                 department_name: editingPerson.department_name || null,
                 created_at: editingPerson.created_at,

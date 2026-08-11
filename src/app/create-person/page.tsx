@@ -45,6 +45,7 @@ type Personnel = {
   lname: string;
   national_code: string;
   employee_type: string;
+  employee_type_id: number;
   department_id?: number | null;
   department_name?: string | null;
   department: Department | null;
@@ -70,6 +71,7 @@ type PersonnelWithImages = {
   lname: string;
   national_code: string;
   employee_type: string;
+  employee_type_id: number;
   department: Department | null;
   department_name?: string | null;
   created_at: string;
@@ -156,7 +158,11 @@ const getEmployeeTypeStyle = (
       bgColor: "rgba(107, 114, 128, 0.15)",
     },
   };
-  return styles[type] || styles.unknown;
+  return styles[type] || {
+    icon: "🪪",
+    color: "var(--accent)",
+    bgColor: "rgba(var(--accent-rgb), 0.12)",
+  };
 };
 
 export default function CreatePersonPage() {
@@ -299,12 +305,15 @@ export default function CreatePersonPage() {
       const fname = String(formData.get("fname") ?? "").trim();
       const lname = String(formData.get("lname") ?? "").trim();
       const nationalCode = String(formData.get("national_code") ?? "").trim();
-      const employeeType = String(formData.get("employee_type") ?? "employee").trim();
+      const employeeTypeId = parseNullableId(formData.get("employee_type_id"));
       const degree = String(formData.get("degree") ?? "").trim();
       const departmentId = parseNullableId(formData.get("department_id"));
 
       if (!fname || !lname || !nationalCode) {
         throw new Error("فیلدهای نام، نام خانوادگی و کد ملی الزامی هستند");
+      }
+      if (employeeTypeId === null) {
+        throw new Error("انتخاب نوع استخدام الزامی است");
       }
 
       const response = await authFetch(
@@ -316,7 +325,7 @@ export default function CreatePersonPage() {
             fname,
             lname,
             national_code: nationalCode,
-            employee_type: employeeType || "employee",
+            employee_type_id: employeeTypeId,
             department_id: departmentId,
             degree,
           }),
@@ -675,7 +684,8 @@ export default function CreatePersonPage() {
             fname: personName.split(" ")[0] || "",
             lname: personName.split(" ").slice(1).join(" ") || "",
             national_code: "",
-            employee_type: "unknown",
+            employee_type: "نامشخص",
+            employee_type_id: 0,
             department_id: null,
             department: null,
             created_at: "",
@@ -959,6 +969,7 @@ export default function CreatePersonPage() {
                 lname: editingPerson.lname,
                 national_code: editingPerson.national_code,
                 employee_type: editingPerson.employee_type,
+                employee_type_id: editingPerson.employee_type_id,
                 department_id: editingPerson.department_id || null,
                 department_name: editingPerson.department_name || null,
                 created_at: editingPerson.created_at,

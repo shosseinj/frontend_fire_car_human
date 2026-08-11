@@ -104,7 +104,7 @@ const formatEmployeeType = (
     unknown: "ناشناس",
   };
 
-  return labels[normalized] ?? "نامشخص";
+  return labels[normalized] ?? (value?.trim() || "—");
 };
 
 const formatFailureReason = (reason: string): string => {
