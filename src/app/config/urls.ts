@@ -109,10 +109,9 @@ export const URLs = {
       changePassword: `${BASE_URLS.FASTAPI}/api/v1/auth/me/password`,
       logout: `${BASE_URLS.FASTAPI}/api/v1/auth/logout`,
       users: `${BASE_URLS.FASTAPI}/api/v1/auth/users`,
-      createUser: `${BASE_URLS.FASTAPI}/api/v1/auth/create-user`,
-      createAdmin: `${BASE_URLS.FASTAPI}/api/v1/auth/create-admin`,
-      updateUserRole: (userId: number, role: string) => `${BASE_URLS.FASTAPI}/api/v1/auth/users/${userId}/role?role=${role}`,
-      deleteUser: (userId: number) => `${BASE_URLS.FASTAPI}/api/v1/auth/users/${userId}`,
+      accessDefinitions: `${BASE_URLS.FASTAPI}/api/v1/auth/access/definitions`,
+      userAccess: (userId: number) => `${BASE_URLS.FASTAPI}/api/v1/auth/users/${encodeURIComponent(String(userId))}/access`,
+      deleteUser: (userId: number) => `${BASE_URLS.FASTAPI}/api/v1/auth/users/${encodeURIComponent(String(userId))}`,
     },
   },
 
