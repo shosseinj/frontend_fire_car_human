@@ -343,13 +343,28 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
 
       const response = await authFetch(`${BASE_URL}/personnel/${editingPerson.id}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify(payload),
       });
       if (!response.ok) {
         throw new Error(await readResponseError(response, `HTTP error! status: ${response.status}`));
       }
 
+      // Use the PUT response immediately instead of waiting only for the
+      // server-side AG Grid cache to invalidate. This prevents the old row from
+      // staying visible after a successful edit.
+      const updatedResponse = (await response.json()) as PersonnelApiResponse;
+      const departmentChanged = departmentId !== editingPerson.department_id;
+      const updatedPerson = normalizePersonnel({
+        ...updatedResponse,
+        department_id: departmentId,
+        department: departmentChanged ? null : editingPerson.department,
+        shift_id: editingPerson.shift_id,
+      });
+
+      setPersonnel((current) =>
+        current.map((person) => (person.id === updatedPerson.id ? updatedPerson : person)),
+      );
       showSuccess("شخص با موفقیت به‌روزرسانی شد!");
       setIsPersonModalOpen(false);
       setEditingPerson(null);

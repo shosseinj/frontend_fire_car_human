@@ -547,7 +547,7 @@ export default function PlateLogsPage() {
         cellRenderer: ({ data }) =>
           data ? (
             <TableActionGroup>
-              <TableActionButton action="edit" label="ویرایش و تأیید" onClick={() => openEdit(data)} disabled={!canManage} title={canManage ? "ویرایش و تأیید" : superuserOnlyMessage} />
+              <TableActionButton action="edit" label="ویرایش" onClick={() => openEdit(data)} disabled={!canManage} title={canManage ? "ویرایش" : superuserOnlyMessage} />
               <TableActionButton action="delete" onClick={() => void handleDelete(data)} disabled={!canManage} title={canManage ? "حذف" : superuserOnlyMessage} />
             </TableActionGroup>
           ) : null,
@@ -584,13 +584,9 @@ export default function PlateLogsPage() {
       toastError("زمان تشخیص الزامی است.", "اطلاعات ناقص");
       return;
     }
-    if (!selectedCameraId) {
+    const selectedCamera = selectedCameraId ? (cameras.find((camera) => camera.id === selectedCameraId) ?? null) : null;
+    if (!editing && !selectedCamera) {
       toastError("انتخاب دوربین الزامی است.", "اطلاعات ناقص");
-      return;
-    }
-    const selectedCamera = cameras.find((camera) => camera.id === selectedCameraId) ?? null;
-    if (!selectedCamera) {
-      toastError("دوربین انتخاب‌شده در فهرست منابع فعال پیدا نشد.", "اطلاعات نامعتبر");
       return;
     }
     const confidence = confidenceRaw ? Number(confidenceRaw) : null;
@@ -604,7 +600,7 @@ export default function PlateLogsPage() {
       plate_full_number: plateNumber.trim(),
       raw_plate_text: read("raw_plate_text") || null,
       detection_time: fromTehranDateTimeLocal(detectionLocal),
-      camera_id: cameraLogSourceKey(selectedCamera),
+      camera_id: selectedCamera ? cameraLogSourceKey(selectedCamera) : (editing?.camera_id ?? ""),
       confidence,
       direction: read("direction") as PlateLogDirection,
       source_type: (editing?.source_type ?? read("source_type")) as PlateLogSourceType,
@@ -617,20 +613,17 @@ export default function PlateLogsPage() {
     setSubmitting(true);
     try {
       if (editing) {
-        await plateLogsApi.update(editing.id, {
-          plate_id: payload.plate_id,
-          plate_full_number: payload.plate_full_number,
-          raw_plate_text: payload.raw_plate_text,
-          detection_time: payload.detection_time,
-          camera_id: payload.camera_id,
-          confidence: payload.confidence,
-          direction: payload.direction,
-          snapshot_path: payload.snapshot_path,
-          video_url: payload.video_url,
-          plate_crop_path: payload.plate_crop_path,
-          notes: payload.notes,
-          is_verified: data.get("is_verified") === "on",
-        });
+        await plateLogsApi.update(
+          editing.id,
+          {
+            plate_id: payload.plate_id,
+            plate_number: payload.plate_full_number,
+            raw_plate_text: payload.raw_plate_text,
+            detection_time: payload.detection_time,
+            confidence: payload.confidence,
+            notes: payload.notes,
+          } as unknown as Partial<PlateLogPayload>,
+        );
         await refreshRows();
         toastSuccess("لاگ تشخیص پلاک با موفقیت ویرایش شد.", "ویرایش موفق");
       } else {
@@ -728,7 +721,7 @@ export default function PlateLogsPage() {
           key={editing?.id ?? "create"}
           open
           title={editing ? buildEditModalTitle("لاگ تشخیص پلاک", [getPlateNumber(editing), editing.plate_id ? plateById.get(editing.plate_id)?.formatted_plate : null], editing.id) : "ثبت دستی لاگ پلاک"}
-          description={editing ? "اطلاعات رویداد و وضعیت تأیید را اصلاح کنید." : "این فرم یک رویداد دستی را با زمان محلی تهران ثبت می‌کند."}
+          description={editing ? "فقط فیلدهایی که API فعلی امکان ویرایش آن‌ها را دارد نمایش داده می‌شوند." : "این فرم یک رویداد دستی را با زمان محلی تهران ثبت می‌کند."}
           submitLabel={editing ? "ذخیره تغییرات" : "ثبت لاگ"}
           submitting={submitting}
           onClose={() => {
@@ -762,33 +755,37 @@ export default function PlateLogsPage() {
               <label className={styles.required}>زمان تشخیص</label>
               <DateTime24Input name="detection_time" defaultValue={toDateTimeLocal(editing?.detection_time)} required dateAriaLabel="تاریخ تشخیص" timeAriaLabel="ساعت تشخیص به فرمت ۲۴ ساعته" />
             </div>
-            <div className={styles.field}>
-              <label className={styles.required}>دوربین</label>
-              <ComboBox<number>
-                options={cameras.map((camera) => ({ value: camera.id, label: getCameraLabel(camera) }))}
-                value={selectedCameraId}
-                onChange={setSelectedCameraId}
-                placeholder="انتخاب دوربین"
-                required
-                ariaLabel="دوربین"
-              />
-            </div>
+            {!editing && (
+              <div className={styles.field}>
+                <label className={styles.required}>دوربین</label>
+                <ComboBox<number>
+                  options={cameras.map((camera) => ({ value: camera.id, label: getCameraLabel(camera) }))}
+                  value={selectedCameraId}
+                  onChange={setSelectedCameraId}
+                  placeholder="انتخاب دوربین"
+                  required
+                  ariaLabel="دوربین"
+                />
+              </div>
+            )}
             <div className={styles.field}>
               <label>میزان اطمینان</label>
               <input name="confidence" type="number" min={0} max={1} step="0.01" defaultValue={editing?.confidence ?? ""} placeholder="0.95" />
               <small>مقدار بین صفر و یک؛ مثال: 0.95</small>
             </div>
-            <div className={styles.field}>
-              <label>جهت تردد</label>
-              <ComboBox<PlateLogDirection>
-                name="direction"
-                options={Object.entries(directionLabels).map(([value, label]) => ({ value: value as PlateLogDirection, label }))}
-                value={direction}
-                onChange={setDirection}
-                searchable={false}
-                ariaLabel="جهت تردد"
-              />
-            </div>
+            {!editing && (
+              <div className={styles.field}>
+                <label>جهت تردد</label>
+                <ComboBox<PlateLogDirection>
+                  name="direction"
+                  options={Object.entries(directionLabels).map(([value, label]) => ({ value: value as PlateLogDirection, label }))}
+                  value={direction}
+                  onChange={setDirection}
+                  searchable={false}
+                  ariaLabel="جهت تردد"
+                />
+              </div>
+            )}
             {!editing && (
               <div className={styles.field}>
                 <label>نوع منبع</label>
@@ -802,27 +799,26 @@ export default function PlateLogsPage() {
                 />
               </div>
             )}
-            <div className={styles.field}>
-              <label>مسیر تصویر لحظه‌ای</label>
-              <input name="snapshot_path" maxLength={512} defaultValue={editing?.snapshot_path ?? ""} dir="ltr" />
-            </div>
-            <div className={styles.field}>
-              <label>مسیر تصویر برش پلاک</label>
-              <input name="plate_crop_path" maxLength={512} defaultValue={editing?.plate_crop_path ?? ""} dir="ltr" />
-            </div>
-            <div className={styles.field}>
-              <label>مسیر ویدیو</label>
-              <input name="video_url" maxLength={512} defaultValue={editing?.video_url ?? ""} dir="ltr" />
-            </div>
+            {!editing && (
+              <>
+                <div className={styles.field}>
+                  <label>مسیر تصویر لحظه‌ای</label>
+                  <input name="snapshot_path" maxLength={512} dir="ltr" />
+                </div>
+                <div className={styles.field}>
+                  <label>مسیر تصویر برش پلاک</label>
+                  <input name="plate_crop_path" maxLength={512} dir="ltr" />
+                </div>
+                <div className={styles.field}>
+                  <label>مسیر ویدیو</label>
+                  <input name="video_url" maxLength={512} dir="ltr" />
+                </div>
+              </>
+            )}
             <div className={`${styles.field} ${styles.fieldFull}`}>
               <label>یادداشت</label>
               <textarea name="notes" defaultValue={editing?.notes ?? ""} />
             </div>
-            {editing && (
-              <label className={styles.checkboxCard}>
-                <input name="is_verified" type="checkbox" defaultChecked={editing.is_verified} /> لاگ تأیید شده است
-              </label>
-            )}
           </div>
         </ManagementModal>
       )}

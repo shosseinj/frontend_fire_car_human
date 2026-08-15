@@ -54,6 +54,12 @@ export interface AGGridServerSideResponse<T = unknown> {
   rows: T[];
   /** Total row count after filters. Use undefined while unknown. */
   totalRows?: number;
+  /**
+   * Pivot result fields returned for AG Grid SSRM pivot mode. When supplied,
+   * AG Grid generates the secondary pivot result columns from these field
+   * names and reads the matching properties from every returned row.
+   */
+  pivotResultFields?: string[];
   /** Optional metadata returned by backend for telemetry/debugging. */
   meta?: Record<string, unknown>;
 }
@@ -291,11 +297,14 @@ export function createAGGridServerSideDatasource<T = unknown>(
         if (controller.signal.aborted) return;
         options.onResponse?.(request, response);
         const rowCount = resolveAGGridServerSideRowCount(request, response);
-        params.success(
-          rowCount === undefined
-            ? { rowData: response.rows }
-            : { rowData: response.rows, rowCount },
-        );
+        const successResult = {
+          rowData: response.rows,
+          ...(rowCount === undefined ? {} : { rowCount }),
+          ...(Array.isArray(response.pivotResultFields)
+            ? { pivotResultFields: response.pivotResultFields }
+            : {}),
+        };
+        params.success(successResult);
       } catch (error) {
         if (controller.signal.aborted) return;
         const normalizedError =
