@@ -7,7 +7,7 @@ import { useAuth } from "../../providers/AuthProvider";
 import { useTheme } from "../../providers/ThemeProvider";
 import { useRouter } from "next/navigation";
 import { safeProfileImageUrl } from "../../utils/safeMediaUrl";
-import { roleLabel } from "../../utils/permissions";
+import { accessLevelLabel } from "../../utils/permissions";
 
 type UserMenuProps = {
   onLogout: () => void;
@@ -215,7 +215,7 @@ const UserMenu: React.FC<UserMenuProps> = ({ onLogout }) => {
                   color: theme === "dark" ? "#94a3b8" : "#64748b",
                 }}
               >
-                @{user?.username} · {roleLabel(user?.role)}
+                @{user?.username} · {accessLevelLabel(user)}
               </div>
             </div>
           </div>

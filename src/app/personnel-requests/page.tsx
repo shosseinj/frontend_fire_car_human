@@ -9,10 +9,11 @@ import { AGGridColumn } from "../components/ui/ag-grid-table/types";
 import type { AGGridServerSideFetch } from "../components/ui/ag-grid-table/serverSideData";
 import { buildUrl, URLs } from "../config/urls";
 import { useTheme } from "../providers/ThemeProvider";
-import { authFetch } from "../providers/AuthProvider";
+import { authFetch, useAuth } from "../providers/AuthProvider";
 import { alertSuccess, confirmApp, toastError } from "../utils/alerts";
 import { formatBrowserLocalDateTime } from "../utils/dateUtils";
 import { normalizeApiPage } from "../utils/apiResponse";
+import { canManageApplication, canReadApplication, permissionDeniedMessage } from "../utils/permissions";
 
 const RequestModal = dynamic(() => import("../components/modals/RequestModal"), { ssr: false });
 
@@ -124,6 +125,9 @@ const formatDurationNumber = (value: unknown): string => {
 
 export default function PersonnelRequestsPage() {
   const { theme } = useTheme();
+  const { user } = useAuth();
+  const canCreate = canReadApplication(user);
+  const canManage = canManageApplication(user);
   const isDark = theme === "dark";
 
   const [requests, setRequests] = useState<PersonnelRequest[]>([]);
@@ -176,6 +180,7 @@ export default function PersonnelRequestsPage() {
   }, []);
 
   const handleCreateRequest = async (formData: any) => {
+    if (!canCreate) throw new Error(permissionDeniedMessage);
     try {
       const response = await authFetch(`${BASE_URL}/personnel-requests/`, {
         method: "POST",
@@ -201,6 +206,7 @@ export default function PersonnelRequestsPage() {
   };
 
   const handleUpdateRequest = async (formData: any) => {
+    if (!canManage) throw new Error(permissionDeniedMessage);
     if (!editingRequest) return;
     try {
       const response = await authFetch(
@@ -231,6 +237,7 @@ export default function PersonnelRequestsPage() {
   };
 
   const handleDeleteRequest = async (req: PersonnelRequest) => {
+    if (!canManage) { toastError(permissionDeniedMessage, "دسترسی محدود"); return; }
     const confirmed = await confirmApp("آیا از حذف درخواست اطمینان دارید؟");
     if (!confirmed) return;
     try {
@@ -257,12 +264,14 @@ export default function PersonnelRequestsPage() {
   };
 
   const openCreateModal = () => {
+    if (!canCreate) return;
     setModalMode("create");
     setEditingRequest(null);
     setIsModalOpen(true);
   };
 
   const openEditModal = (req: PersonnelRequest) => {
+    if (!canManage) return;
     setModalMode("edit");
     setEditingRequest(req);
     setIsModalOpen(true);
@@ -486,17 +495,22 @@ export default function PersonnelRequestsPage() {
           if (!req) return null;
           return (
             <TableActionGroup>
-              <TableActionButton
-                action="edit"
-                label="ویرایش"
-                title="ویرایش درخواست"
-                aria-label="ویرایش درخواست"
-                onClick={() => openEditModal(req)}
-              />
-              <TableActionButton
-                action="delete"
-                onClick={() => void handleDeleteRequest(req)}
-              />
+              {canManage && (
+                <TableActionButton
+                  action="edit"
+                  label="ویرایش"
+                  title="ویرایش درخواست"
+                  aria-label="ویرایش درخواست"
+                  onClick={() => openEditModal(req)}
+                />
+              )}
+              {canManage && (
+                <TableActionButton
+                  action="delete"
+                  onClick={() => void handleDeleteRequest(req)}
+                />
+              )}
+              {!canManage && <span style={{ color: "var(--text-muted)", fontSize: "var(--app-font-size-sm)" }}>فقط مشاهده</span>}
             </TableActionGroup>
           );
         },
@@ -637,14 +651,14 @@ export default function PersonnelRequestsPage() {
                 مجموعاً {requests.length} درخواست در سیستم ثبت شده است
               </p>
             </div>
-            <button
+            {canCreate && <button
               onClick={openCreateModal}
               style={styles.createButton}
               className="hover-effect"
             >
               <span>➕</span>
               <span>ثبت درخواست جدید</span>
-            </button>
+            </button>}
           </div>
 
           {/* Info box */}

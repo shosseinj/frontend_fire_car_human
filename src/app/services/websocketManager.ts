@@ -1,5 +1,57 @@
 // src/app/services/websocketManager.ts
 import { URLs } from "../config/urls";
+import { authFetch } from "../providers/AuthProvider";
+
+
+export type WebSocketApplication = "broadcast" | "video_wall" | "results";
+
+type WebSocketTicketResponse = {
+  ticket: string;
+  expires_in: number;
+};
+
+class WebSocketTicketError extends Error {
+  constructor(message: string, readonly retryable: boolean) {
+    super(message);
+    this.name = "WebSocketTicketError";
+  }
+}
+
+const requestWebSocketTicket = async (application: WebSocketApplication): Promise<string> => {
+  const response = await authFetch(URLs.fastapi.auth.websocketTicket, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      application,
+      scope_type: "global",
+      scope_id: 0,
+    }),
+  });
+
+  if (!response.ok) {
+    let message = "دریافت مجوز اتصال زنده انجام نشد";
+    try {
+      const payload = await response.json() as { detail?: unknown };
+      if (typeof payload.detail === "string" && payload.detail.trim()) {
+        message = payload.detail;
+      }
+    } catch {
+      // Keep the stable fallback for non-JSON gateway/network responses.
+    }
+    throw new WebSocketTicketError(message, response.status !== 400 && response.status !== 403);
+  }
+
+  const payload = await response.json() as Partial<WebSocketTicketResponse>;
+  if (typeof payload.ticket !== "string" || !payload.ticket.trim()) {
+    throw new WebSocketTicketError("پاسخ مجوز اتصال زنده معتبر نیست", false);
+  }
+  return payload.ticket;
+};
+
+const appendWebSocketTicket = (url: string, ticket: string): string => {
+  const separator = url.includes("?") ? "&" : "?";
+  return `${url}${separator}ticket=${encodeURIComponent(ticket)}`;
+};
 
 export interface BroadcastFrameHeader {
   source_id: string;
@@ -373,6 +425,7 @@ export class WebSocketManager {
   private reconnectAttempt = 0;
   private connectionConsumers = 0;
   private automaticReconnectBlocked = false;
+  private openingSocket = false;
   private snapshot: BroadcastConnectionSnapshot = {
     state: "idle",
     error: null,
@@ -383,6 +436,7 @@ export class WebSocketManager {
   constructor(
     private readonly url: string,
     private readonly connectionLabel = "پخش زنده دوربین و لاگ‌ها",
+    private readonly application?: WebSocketApplication,
   ) {}
 
   subscribe(sourceId: string, listener: FrameListener): () => void {
@@ -502,6 +556,7 @@ export class WebSocketManager {
     if (this.connectionConsumers === 0) return;
     if (!force && this.automaticReconnectBlocked) return;
     if (typeof WebSocket === "undefined") return;
+    if (this.openingSocket) return;
     if (
       this.socket?.readyState === WebSocket.OPEN ||
       this.socket?.readyState === WebSocket.CONNECTING
@@ -518,16 +573,36 @@ export class WebSocketManager {
 
     // A new socket session must never replay payloads from the previous one.
     this.latestRecentDetectionsEvent = null;
+    this.openingSocket = true;
+    void this.createSocket();
+  }
 
-    let socket: WebSocket;
+  private async createSocket(): Promise<void> {
+    let socketUrl = this.url;
     try {
-      socket = new WebSocket(this.url);
+      if (this.application) {
+        const ticket = await requestWebSocketTicket(this.application);
+        if (this.connectionConsumers === 0) {
+          this.openingSocket = false;
+          return;
+        }
+        socketUrl = appendWebSocketTicket(this.url, ticket);
+      }
+
+      const socket = new WebSocket(socketUrl);
+      this.openingSocket = false;
+      this.attachSocket(socket);
     } catch (error) {
+      this.openingSocket = false;
+      const retryable = !(error instanceof WebSocketTicketError) || error.retryable;
       this.handleConnectionFailure(
         error instanceof Error ? error.message : "Unable to create WebSocket",
+        retryable,
       );
-      return;
     }
+  }
+
+  private attachSocket(socket: WebSocket): void {
 
     socket.binaryType = "arraybuffer";
     this.socket = socket;
@@ -655,15 +730,16 @@ export class WebSocketManager {
     }
   }
 
-  private handleConnectionFailure(message: string): void {
+  private handleConnectionFailure(message: string, retryable = true): void {
     this.socket = null;
+    this.automaticReconnectBlocked = !retryable;
     this.updateSnapshot({
       state: "disconnected",
       error: message,
       closeCode: null,
       closeReason: null,
     });
-    this.scheduleReconnect();
+    if (retryable) this.scheduleReconnect();
   }
 
   private scheduleReconnect(): void {
@@ -736,14 +812,17 @@ export class WebSocketManager {
 export const websocketManager = new WebSocketManager(
   URLs.websocket.broadcast,
   "پخش زنده دوربین و لاگ‌ها",
+  "broadcast",
 );
 
 export const dashboardDetectionsManager = new WebSocketManager(
   URLs.websocket.recentDetections,
   "لاگ‌های زنده داشبورد",
+  "broadcast",
 );
 
 export const simpleVideoWallManager = new WebSocketManager(
   URLs.websocket.videoWall,
   "دیوار ویدیویی ساده",
+  "video_wall",
 );

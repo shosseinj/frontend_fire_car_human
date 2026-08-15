@@ -1,10 +1,10 @@
 import HelpCenterClient from "./HelpCenterClient";
-import { getCurrentHelpRole } from "./data/access.server";
+import { getCurrentHelpPermissions } from "./data/access.server";
 import { buildProjectHelp } from "./data/projectGuide.server";
 
 export default async function HelpPage() {
-  const role = await getCurrentHelpRole();
-  const { categories, quickLinks, syncMeta } = buildProjectHelp(role);
+  const permissions = await getCurrentHelpPermissions();
+  const { categories, quickLinks, syncMeta } = buildProjectHelp(permissions);
 
   return (
     <HelpCenterClient

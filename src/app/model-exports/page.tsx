@@ -13,7 +13,7 @@ import { modelExportsApi } from "../services/vehicleManagementApi";
 import type { ModelExportJob } from "../types/vehicleManagement";
 import { useAuth } from "../providers/AuthProvider";
 import { useTheme } from "../providers/ThemeProvider";
-import { isSuperuserRole } from "../utils/permissions";
+import { canAccessModelExports } from "../utils/permissions";
 import { toastApiError, toastError, toastSuccess } from "../utils/alerts";
 
 const ManagementModal = dynamic(() => import("../components/management/ManagementModal"), { ssr: false });
@@ -57,7 +57,7 @@ export default function ModelExportsPage() {
   const { user, isLoading: authLoading } = useAuth();
   const { theme } = useTheme();
   const isDark = theme === "dark";
-  const canAccess = isSuperuserRole(user?.role);
+  const canAccess = canAccessModelExports(user);
 
   const [rows, setRows] = useState<ModelExportJob[]>([]);
   const [loading, setLoading] = useState(true);
@@ -216,7 +216,7 @@ export default function ModelExportsPage() {
   if (!canAccess) {
     return (
       <Layout title="خروجی مدل‌ها" subtitle="مدیریت تبدیل و خروجی مدل‌های هوش مصنوعی">
-        <AccessDenied message="این صفحه فقط برای ابرمدیر سامانه قابل مشاهده و استفاده است." />
+        <AccessDenied message="برای مشاهده و استفاده از این صفحه مجوز application.system لازم است." />
       </Layout>
     );
   }

@@ -16,7 +16,7 @@ import { cameraOptionsApi, carPlatesApi, plateLogsApi } from "../services/vehicl
 import type { CameraOption, CarPlate, PlateLog, PlateLogDirection, PlateLogPayload, PlateLogSourceType } from "../types/vehicleManagement";
 import { useAuth } from "../providers/AuthProvider";
 import { useTheme } from "../providers/ThemeProvider";
-import { adminOnlyMessage, canCreatePlateLogs, canManagePlateLogs, superuserOnlyMessage } from "../utils/permissions";
+import { adminOnlyMessage, canCreatePlateLogs, canDeletePlateLogs, canEditPlateLogs, superuserOnlyMessage } from "../utils/permissions";
 import { alertSuccess, showAppAlert, toastApiError, toastError, toastSuccess } from "../utils/alerts";
 import { buildEditModalTitle } from "../utils/editModalTitle";
 import { resolveMediaPath } from "../utils/logMedia";
@@ -273,7 +273,8 @@ export default function PlateLogsPage() {
   const { theme } = useTheme();
   const isDark = theme === "dark";
   const canCreate = canCreatePlateLogs(user);
-  const canManage = canManagePlateLogs(user);
+  const canEdit = canEditPlateLogs(user);
+  const canDelete = canDeletePlateLogs(user);
 
   const [rows, setRows] = useState<PlateLog[]>([]);
   const [totalRows, setTotalRows] = useState(0);
@@ -368,8 +369,8 @@ export default function PlateLogsPage() {
 
   const openEdit = useCallback(
     (row: PlateLog) => {
-      if (!canManage) {
-        toastError(superuserOnlyMessage, "دسترسی محدود");
+      if (!canEdit) {
+        toastError(adminOnlyMessage, "دسترسی محدود");
         return;
       }
       setEditing(row);
@@ -380,12 +381,12 @@ export default function PlateLogsPage() {
       setSourceType(row.source_type);
       setModalOpen(true);
     },
-    [cameras, canManage],
+    [cameras, canEdit],
   );
 
   const handleDelete = useCallback(
     async (row: PlateLog) => {
-      if (!canManage) {
+      if (!canDelete) {
         toastError(superuserOnlyMessage, "دسترسی محدود");
         return;
       }
@@ -407,7 +408,7 @@ export default function PlateLogsPage() {
         toastApiError(error, "خطا در حذف لاگ پلاک");
       }
     },
-    [canManage, refreshRows],
+    [canDelete, refreshRows],
   );
 
   const mediaRenderer = useCallback((value?: string | null, title = "مشاهده رسانه") => {
@@ -547,13 +548,14 @@ export default function PlateLogsPage() {
         cellRenderer: ({ data }) =>
           data ? (
             <TableActionGroup>
-              <TableActionButton action="edit" label="ویرایش و تأیید" onClick={() => openEdit(data)} disabled={!canManage} title={canManage ? "ویرایش و تأیید" : superuserOnlyMessage} />
-              <TableActionButton action="delete" onClick={() => void handleDelete(data)} disabled={!canManage} title={canManage ? "حذف" : superuserOnlyMessage} />
+              {canEdit && <TableActionButton action="edit" label="ویرایش و تأیید" onClick={() => openEdit(data)} title="ویرایش و تأیید" />}
+              {canDelete && <TableActionButton action="delete" onClick={() => void handleDelete(data)} title="حذف" />}
+              {!canEdit && !canDelete && <span style={{ color: "var(--text-muted)", fontSize: "var(--app-font-size-sm)" }}>فقط مشاهده</span>}
             </TableActionGroup>
           ) : null,
       },
     ],
-    [cameraById, canManage, handleDelete, mediaRenderer, openEdit, plateById],
+    [cameraById, canDelete, canEdit, handleDelete, mediaRenderer, openEdit, plateById],
   );
 
   const handlePlateSelection = (value: string) => {
@@ -566,8 +568,8 @@ export default function PlateLogsPage() {
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (editing ? !canManage : !canCreate) {
-      toastError(editing ? superuserOnlyMessage : adminOnlyMessage, "دسترسی محدود");
+    if (editing ? !canEdit : !canCreate) {
+      toastError(adminOnlyMessage, "دسترسی محدود");
       return;
     }
     const data = new FormData(event.currentTarget);
@@ -664,9 +666,9 @@ export default function PlateLogsPage() {
             <button type="button" className={styles.secondaryButton} onClick={() => void refreshRows()} disabled={loading}>
               <RefreshCw size={16} /> بروزرسانی
             </button>
-            <button type="button" className={styles.primaryButton} onClick={openCreate} disabled={!canCreate} title={canCreate ? "ثبت لاگ دستی" : adminOnlyMessage}>
+            {canCreate && <button type="button" className={styles.primaryButton} onClick={openCreate} title="ثبت لاگ دستی">
               <Plus size={17} /> ثبت لاگ دستی
-            </button>
+            </button>}
           </div>
         </section>
 

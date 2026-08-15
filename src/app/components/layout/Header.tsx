@@ -8,7 +8,7 @@ import { useRouter } from "next/navigation";
 
 import ThemeToggle from "../ui/ThemeToggle";
 import { useAuth } from "../../providers/AuthProvider";
-import { hasRoleAtLeast, roleLabel } from "../../utils/permissions";
+import { accessLevelLabel, hasAllPermissions, hasAnyPermission, hasPermission, type PermissionKey } from "../../utils/permissions";
 import { safeProfileImageUrl } from "../../utils/safeMediaUrl";
 
 type HeaderProps = {
@@ -31,6 +31,7 @@ type HeaderMenuItem =
       icon: HeaderIconName;
       action: () => void;
       danger?: boolean;
+      visible?: boolean;
     }
   | {
       type: "divider";
@@ -42,41 +43,40 @@ type HeaderIconProps = {
   className?: string;
 };
 
-type SearchRequiredRole = "admin" | "superadmin";
-
 type SiteSearchItem = {
   path: string;
   label: string;
   category: string;
   keywords: string[];
-  requiredRole?: SearchRequiredRole;
+  requiredAny?: PermissionKey[];
+  requiredAll?: PermissionKey[];
 };
 
 const SITE_SEARCH_ITEMS: SiteSearchItem[] = [
-  { path: "/", label: "کنترل تردد", category: "نمای کلی", keywords: ["داشبورد", "خانه", "صفحه اصلی", "تردد"] },
-  { path: "/cameras", label: "مدیریت دوربین‌ها", category: "نظارت تصویری", keywords: ["دوربین", "camera", "ویدیو", "منبع تصویری"] },
-  { path: "/visual-map", label: "محل قرارگیری دوربین‌ها", category: "نظارت تصویری", keywords: ["نقشه", "موقعیت", "دوربین", "visual map"] },
-  { path: "/task-management", label: "مدیریت منابع تصویری", category: "نظارت تصویری", keywords: ["وظایف", "تسک", "source", "منابع"] },
-  { path: "/logs-table", label: "تردد انسان", category: "رویدادها و تشخیص", keywords: ["تشخیص چهره", "افراد", "لاگ", "رویداد"] },
-  { path: "/plate-logs", label: "تردد خودرو", category: "رویدادها و تشخیص", keywords: ["پلاک", "خودرو", "ماشین", "لاگ پلاک"] },
-  { path: "/fire-logs", label: "تشخیص آتش و دود", category: "رویدادها و تشخیص", keywords: ["حریق", "آتش", "دود", "fire"] },
-  { path: "/attendance-reports", label: "حضور و غیاب", category: "مدیریت حضور و غیاب", keywords: ["شیفت", "تایم شیت", "گزارش حضور", "کارکرد"] },
-  { path: "/holidays", label: "تقویم کاری", category: "مدیریت حضور و غیاب", keywords: ["تعطیلات", "تعطیلی", "تقویم", "روز کاری"] },
-  { path: "/report-center", label: "گزارش‌گیری حضور و غیاب", category: "مدیریت حضور و غیاب", keywords: ["گزارش", "نمودار", "حضور", "کارکرد"] },
-  { path: "/buildings", label: "ساختمان‌ها", category: "اطلاعات پایه", keywords: ["ساختمان", "building", "مکان"] },
-  { path: "/section", label: "بخش‌ها", category: "اطلاعات پایه", keywords: ["بخش", "واحد", "section"] },
-  { path: "/rooms", label: "مدیریت نواحی", category: "اطلاعات پایه", keywords: ["ناحیه", "اتاق", "room", "area"] },
-  { path: "/car-plates", label: "خودروهای مجاز", category: "اطلاعات پایه", keywords: ["پلاک مجاز", "خودرو", "ماشین"] },
-  { path: "/users", label: "مدیریت کاربران", category: "مدیریت سامانه", keywords: ["کاربر", "users", "نقش", "دسترسی"], requiredRole: "admin" },
-  { path: "/model-exports", label: "خروجی مدل‌ها", category: "مدیریت سامانه", keywords: ["مدل", "خروجی", "export"], requiredRole: "superadmin" },
-  { path: "/developer", label: "مرکز توسعه‌دهندگان", category: "مدیریت سامانه", keywords: ["developer", "api", "توسعه", "درخواست"], requiredRole: "admin" },
+  { path: "/", label: "کنترل تردد", category: "نمای کلی", keywords: ["داشبورد", "خانه", "صفحه اصلی", "تردد"], requiredAny: ["broadcast.read", "video_wall.read"] },
+  { path: "/cameras", label: "مدیریت دوربین‌ها", category: "نظارت تصویری", keywords: ["دوربین", "camera", "ویدیو", "منبع تصویری"], requiredAny: ["cameras.read", "cameras.create", "cameras.edit", "cameras.delete"] },
+  { path: "/visual-map", label: "محل قرارگیری دوربین‌ها", category: "نظارت تصویری", keywords: ["نقشه", "موقعیت", "دوربین", "visual map"], requiredAll: ["buildings.read", "sections.read", "cameras.read"] },
+  { path: "/task-management", label: "مدیریت منابع تصویری", category: "نظارت تصویری", keywords: ["وظایف", "تسک", "source", "منابع"], requiredAny: ["cameras.read"] },
+  { path: "/logs-table", label: "تردد انسان", category: "رویدادها و تشخیص", keywords: ["تشخیص چهره", "افراد", "لاگ", "رویداد"], requiredAny: ["application.read"] },
+  { path: "/plate-logs", label: "تردد خودرو", category: "رویدادها و تشخیص", keywords: ["پلاک", "خودرو", "ماشین", "لاگ پلاک"], requiredAny: ["application.read"] },
+  { path: "/fire-logs", label: "تشخیص آتش و دود", category: "رویدادها و تشخیص", keywords: ["حریق", "آتش", "دود", "fire"], requiredAny: ["application.read"] },
+  { path: "/attendance-reports", label: "حضور و غیاب", category: "مدیریت حضور و غیاب", keywords: ["شیفت", "تایم شیت", "گزارش حضور", "کارکرد"], requiredAny: ["application.read"] },
+  { path: "/holidays", label: "تقویم کاری", category: "مدیریت حضور و غیاب", keywords: ["تعطیلات", "تعطیلی", "تقویم", "روز کاری"], requiredAny: ["application.read"] },
+  { path: "/report-center", label: "گزارش‌گیری حضور و غیاب", category: "مدیریت حضور و غیاب", keywords: ["گزارش", "نمودار", "حضور", "کارکرد"], requiredAny: ["application.read"] },
+  { path: "/buildings", label: "ساختمان‌ها", category: "اطلاعات پایه", keywords: ["ساختمان", "building", "مکان"], requiredAny: ["buildings.read", "buildings.create", "buildings.edit", "buildings.delete"] },
+  { path: "/section", label: "بخش‌ها", category: "اطلاعات پایه", keywords: ["بخش", "واحد", "section"], requiredAny: ["sections.read", "sections.create", "sections.edit", "sections.delete"] },
+  { path: "/rooms", label: "مدیریت نواحی", category: "اطلاعات پایه", keywords: ["ناحیه", "اتاق", "room", "area"], requiredAny: ["application.read"] },
+  { path: "/car-plates", label: "خودروهای مجاز", category: "اطلاعات پایه", keywords: ["پلاک مجاز", "خودرو", "ماشین"], requiredAny: ["application.read"] },
+  { path: "/users", label: "مدیریت کاربران", category: "مدیریت سامانه", keywords: ["کاربر", "users", "مجوز", "دسترسی"], requiredAny: ["auth.manage"] },
+  { path: "/model-exports", label: "خروجی مدل‌ها", category: "مدیریت سامانه", keywords: ["مدل", "خروجی", "export"], requiredAny: ["application.system"] },
+  { path: "/developer", label: "مرکز توسعه‌دهندگان", category: "مدیریت سامانه", keywords: ["developer", "api", "توسعه", "درخواست"], requiredAny: ["application.manage"] },
   { path: "/profile", label: "پروفایل", category: "حساب کاربری", keywords: ["حساب", "کاربری", "رمز", "تصویر پروفایل"] },
-  { path: "/general-settings", label: "تنظیمات عمومی", category: "حساب کاربری", keywords: ["تنظیمات", "عمومی", "settings", "ظاهر"] },
+  { path: "/general-settings", label: "تنظیمات عمومی", category: "حساب کاربری", keywords: ["تنظیمات", "عمومی", "settings", "ظاهر"], requiredAny: ["application.read", "application.manage"] },
   { path: "/help", label: "راهنما", category: "راهنما", keywords: ["کمک", "آموزش", "help", "راهنما"] },
-  { path: "/create-person", label: "مدیریت اشخاص", category: "اشخاص و تشخیص چهره", keywords: ["شخص", "افراد", "چهره", "person", "ثبت شخص"] },
-  { path: "/personnel-requests", label: "درخواست‌های پرسنلی", category: "مدیریت حضور و غیاب", keywords: ["مرخصی", "ماموریت", "مأموریت", "اضافه کاری", "درخواست"] },
-  { path: "/?tab=video-wall&mode=normal", label: "دیوار ویدیویی عادی", category: "نظارت تصویری", keywords: ["ویدیو", "دوربین ساده", "بدون هوش مصنوعی", "video wall"] },
-  { path: "/?tab=video-wall&mode=ai", label: "دیوار ویدیویی هوشمند", category: "نظارت تصویری", keywords: ["ویدیو", "هوش مصنوعی", "ai", "video wall"] },
+  { path: "/create-person", label: "مدیریت اشخاص", category: "اشخاص و تشخیص چهره", keywords: ["شخص", "افراد", "چهره", "person", "ثبت شخص"], requiredAny: ["personnel.read", "personnel.create", "personnel.edit", "personnel.delete"] },
+  { path: "/personnel-requests", label: "درخواست‌های پرسنلی", category: "مدیریت حضور و غیاب", keywords: ["مرخصی", "ماموریت", "مأموریت", "اضافه کاری", "درخواست"], requiredAny: ["application.read"] },
+  { path: "/?tab=video-wall&mode=normal", label: "دیوار ویدیویی عادی", category: "نظارت تصویری", keywords: ["ویدیو", "دوربین ساده", "بدون هوش مصنوعی", "video wall"], requiredAny: ["video_wall.read"] },
+  { path: "/?tab=video-wall&mode=ai", label: "دیوار ویدیویی هوشمند", category: "نظارت تصویری", keywords: ["ویدیو", "هوش مصنوعی", "ai", "video wall"], requiredAny: ["broadcast.read"] },
 ];
 
 const normalizeSiteSearch = (value: string) =>
@@ -268,9 +268,10 @@ const Header: React.FC<HeaderProps> = ({ title, className = "", showThemeToggle 
   const availableSearchItems = useMemo(
     () =>
       SITE_SEARCH_ITEMS.filter(
-        (item) => !item.requiredRole || hasRoleAtLeast(user?.role, item.requiredRole),
+        (item) => (!item.requiredAny || hasAnyPermission(user, item.requiredAny))
+          && (!item.requiredAll || hasAllPermissions(user, item.requiredAll)),
       ),
-    [user?.role],
+    [user],
   );
 
   const siteSearchResults = useMemo(() => {
@@ -341,12 +342,14 @@ const Header: React.FC<HeaderProps> = ({ title, className = "", showThemeToggle 
       label: "تنظیمات عمومی",
       icon: "sliders",
       action: () => navigateTo("/general-settings"),
+      visible: hasAnyPermission(user, ["application.read", "application.manage"]),
     },
     {
       type: "item",
       label: "تقویم کاری",
       icon: "calendar",
       action: () => navigateTo("/holidays"),
+      visible: hasPermission(user, "application.read"),
     },
     {
       type: "item",
@@ -437,7 +440,7 @@ const Header: React.FC<HeaderProps> = ({ title, className = "", showThemeToggle 
                 <span className="site-header__profile-content">
                   <strong>{displayName}</strong>
 
-                  <small>{roleLabel(user.role)}</small>
+                  <small>{accessLevelLabel(user)}</small>
                 </span>
 
                 <span className={`site-header__profile-chevron ${showUserMenu ? "site-header__profile-chevron--open" : ""}`}>
@@ -468,7 +471,7 @@ const Header: React.FC<HeaderProps> = ({ title, className = "", showThemeToggle 
 
                     <span>سطح دسترسی</span>
 
-                    <strong>{roleLabel(user.role)}</strong>
+                    <strong>{accessLevelLabel(user)}</strong>
                   </div>
 
                   <div className="site-user-dropdown__menu">
@@ -476,6 +479,8 @@ const Header: React.FC<HeaderProps> = ({ title, className = "", showThemeToggle 
                       if (item.type === "divider") {
                         return <div key={`divider-${index}`} className="site-user-dropdown__divider" role="separator" />;
                       }
+
+                      if (item.visible === false) return null;
 
                       return (
                         <button key={item.label} type="button" onClick={item.action} className={`site-user-dropdown__item ${item.danger ? "site-user-dropdown__item--danger" : ""}`} role="menuitem">

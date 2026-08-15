@@ -33,7 +33,7 @@ import {
   useTheme,
 } from "../providers/ThemeProvider";
 import { useAuth } from "../providers/AuthProvider";
-import { canManageSystemSettings, roleLabel } from "../utils/permissions";
+import { accessLevelLabel, canManageSystemSettings, hasAnyPermission } from "../utils/permissions";
 import { alertSuccess, showAppAlert, toastError } from "../utils/alerts";
 import styles from "./SettingsPage.module.css";
 
@@ -222,7 +222,8 @@ export default function SettingsPage() {
   const [isCleaningLegacy, setIsCleaningLegacy] = useState(false);
   const saveTimerRef = useRef<number | null>(null);
 
-  const canOpenSystemSettings = canManageSystemSettings(user);
+  const canOpenSystemSettings = hasAnyPermission(user, ["application.read", "application.manage"]);
+  const canManageGlobalSettings = canManageSystemSettings(user);
   const activePalette = palettes.find((item) => item.value === palette) ?? palettes[0];
   const activeFont = fontFamilyOptions.find((item) => item.value === fontFamily) ?? fontFamilyOptions[0];
   const activeSectionInfo = navigationItems.find((item) => item.id === activeSection) ?? navigationItems[0];
@@ -428,7 +429,7 @@ export default function SettingsPage() {
               </span>
               <span>
                 <strong>{user?.full_name || user?.username || "کاربر سامانه"}</strong>
-                <small>{roleLabel(user?.role)} · تنظیم شخصی</small>
+                <small>{accessLevelLabel(user)} · تنظیم شخصی</small>
               </span>
             </div>
 
@@ -838,28 +839,30 @@ export default function SettingsPage() {
                   </div>
                 </article>
 
-                <article className={styles.managementCard}>
-                  <div className={styles.managementIcon}>
-                    <Settings2 size={22} aria-hidden="true" />
-                  </div>
-                  <div className={styles.managementCopy}>
-                    <div className={styles.managementTitleRow}>
-                      <h3>تنظیمات سراسری و پردازش واقعی</h3>
-                      <span className={styles.scopeBadge}>{canOpenSystemSettings ? "دسترسی مدیر" : "فقط مدیر"}</span>
+                {canOpenSystemSettings && (
+                  <article className={styles.managementCard}>
+                    <div className={styles.managementIcon}>
+                      <Settings2 size={22} aria-hidden="true" />
                     </div>
-                    <p>
-                      نام سامانه، رفتار فرانت، اتصال بک‌اند و آستانه‌های واقعی پردازش در صفحه «تنظیمات عمومی» مدیریت می‌شوند و از این ترجیحات شخصی جدا هستند.
-                    </p>
-                    <button
-                      type="button"
-                      className={styles.primaryButton}
-                      onClick={() => router.push("/general-settings")}
-                    >
-                      <ExternalLink size={17} aria-hidden="true" />
-                      {canOpenSystemSettings ? "باز کردن تنظیمات عمومی" : "مشاهده تنظیمات عمومی"}
-                    </button>
-                  </div>
-                </article>
+                    <div className={styles.managementCopy}>
+                      <div className={styles.managementTitleRow}>
+                        <h3>تنظیمات سراسری و پردازش واقعی</h3>
+                        <span className={styles.scopeBadge}>{canManageGlobalSettings ? "مجوز مدیریت" : "فقط مشاهده"}</span>
+                      </div>
+                      <p>
+                        نام سامانه، رفتار فرانت، اتصال بک‌اند و آستانه‌های واقعی پردازش در صفحه «تنظیمات عمومی» مدیریت می‌شوند و از این ترجیحات شخصی جدا هستند.
+                      </p>
+                      <button
+                        type="button"
+                        className={styles.primaryButton}
+                        onClick={() => router.push("/general-settings")}
+                      >
+                        <ExternalLink size={17} aria-hidden="true" />
+                        {canManageGlobalSettings ? "باز کردن تنظیمات عمومی" : "مشاهده تنظیمات عمومی"}
+                      </button>
+                    </div>
+                  </article>
+                )}
 
                 <article className={styles.resetPanel}>
                   <div>

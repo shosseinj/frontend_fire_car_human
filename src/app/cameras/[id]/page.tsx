@@ -5,10 +5,11 @@ import { useParams, useRouter } from "next/navigation";
 import Layout from "../../components/layout/Layout";
 import VideoPlayer from "../../components/video/VideoPlayer";
 import { URLs, buildUrl } from "../../config/urls";
-import { authFetch } from "../../providers/AuthProvider";
+import { authFetch, useAuth } from "../../providers/AuthProvider";
 import { useTheme } from "../../providers/ThemeProvider";
 import { readApiResponseError } from "../../utils/apiError";
 import { toastError } from "../../utils/alerts";
+import { canReadSections } from "../../utils/permissions";
 import {
   formatLocalDateTime,
   formatNullableText,
@@ -115,6 +116,8 @@ export default function CameraDetailsPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const { theme } = useTheme();
+  const { user } = useAuth();
+  const canLoadSections = canReadSections(user);
   const activeTheme = theme === "dark" ? "dark" : "light";
   const cameraId = Number(decodeURIComponent(params.id));
 
@@ -129,21 +132,7 @@ export default function CameraDetailsPage() {
         throw new Error("شناسه دوربین معتبر نیست");
       }
 
-      const [cameraRows, sectionResponse] = await Promise.all([
-        fetchCameraRecords({ cache: "no-store" }),
-        authFetch(
-          buildUrl(`${URLs.fastapi.sections}/`, {
-            skip: 0,
-            limit: 1000,
-          }),
-        ),
-      ]);
-
-      if (!sectionResponse.ok) {
-        throw await readApiResponseError(sectionResponse, "خطا در دریافت بخش‌ها");
-      }
-
-      const sectionPayload: unknown = await sectionResponse.json();
+      const cameraRows = await fetchCameraRecords({ cache: "no-store" });
       const parsedCamera = cameraRows.find((item) => item.id === cameraId) ?? null;
 
       if (!parsedCamera) {
@@ -151,14 +140,29 @@ export default function CameraDetailsPage() {
       }
 
       setCamera(parsedCamera);
-      setSections(parsePaginatedResponse(sectionPayload, parseSectionResponse).items);
+
+      if (canLoadSections) {
+        const sectionResponse = await authFetch(
+          buildUrl(`${URLs.fastapi.sections}/`, {
+            skip: 0,
+            limit: 1000,
+          }),
+        );
+        if (!sectionResponse.ok) {
+          throw await readApiResponseError(sectionResponse, "خطا در دریافت بخش‌ها");
+        }
+        const sectionPayload: unknown = await sectionResponse.json();
+        setSections(parsePaginatedResponse(sectionPayload, parseSectionResponse).items);
+      } else {
+        setSections([]);
+      }
     } catch (error) {
       setCamera(null);
       toastError(error instanceof Error ? error.message : "خطا در دریافت دوربین", "خطا");
     } finally {
       setLoading(false);
     }
-  }, [cameraId]);
+  }, [cameraId, canLoadSections]);
 
   useEffect(() => {
     void fetchCamera();

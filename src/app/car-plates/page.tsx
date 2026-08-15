@@ -361,8 +361,9 @@ export default function CarPlatesPage() {
       enableRowGroup: false,
       cellRenderer: ({ data }) => data ? (
         <TableActionGroup>
-          <TableActionButton action="edit" onClick={() => openEdit(data)} disabled={!canWrite} title={canWrite ? "ویرایش" : adminOnlyMessage} />
-          <TableActionButton action="delete" onClick={() => void handleDelete(data)} disabled={!canDelete} title={canDelete ? "حذف" : superuserOnlyMessage} />
+          {canWrite && <TableActionButton action="edit" onClick={() => openEdit(data)} title="ویرایش" />}
+          {canDelete && <TableActionButton action="delete" onClick={() => void handleDelete(data)} title="حذف" />}
+          {!canWrite && !canDelete && <span style={{ color: "var(--text-muted)", fontSize: "var(--app-font-size-sm)" }}>فقط مشاهده</span>}
         </TableActionGroup>
       ) : null,
     },
@@ -472,9 +473,9 @@ export default function CarPlatesPage() {
             <button type="button" className={styles.secondaryButton} onClick={() => void refreshRows()} disabled={loading}>
               <RefreshCw size={16} /> بروزرسانی
             </button>
-            <button type="button" className={styles.primaryButton} onClick={openCreate} disabled={!canWrite} title={canWrite ? "ثبت پلاک جدید" : adminOnlyMessage}>
+            {canWrite && <button type="button" className={styles.primaryButton} onClick={openCreate} title="ثبت پلاک جدید">
               <Plus size={17} /> ثبت پلاک جدید
-            </button>
+            </button>}
           </div>
         </section>
 

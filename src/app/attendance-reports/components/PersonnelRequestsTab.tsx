@@ -7,7 +7,8 @@ import AGGridTable from "../../components/ui/ag-grid-table";
 import { TableActionButton } from "../../components/ui/TableActionButton";
 import type { AGGridColumn } from "../../components/ui/ag-grid-table/types";
 import { URLs, buildUrl } from "../../config/urls";
-import { authFetch } from "../../providers/AuthProvider";
+import { authFetch, useAuth } from "../../providers/AuthProvider";
+import { canManageApplication, permissionDeniedMessage } from "../../utils/permissions";
 import { toastError } from "../../utils/alerts";
 import { normalizeApiList } from "../../utils/apiResponse";
 import { Card, ActionBtn, DeleteModal } from "./UI";
@@ -296,6 +297,8 @@ export default function PersonnelRequestsTab({
   embedded = true,
 }: PersonnelRequestsTabProps) {
   const { isDark } = useContext(ThemeCtx);
+  const { user } = useAuth();
+  const canManage = canManageApplication(user);
   const { showSuccess, showError, AlertsUI } = useAlerts();
 
   const [requests, setRequests] = useState<PersonnelRequestRow[]>([]);
@@ -510,6 +513,10 @@ export default function PersonnelRequestsTab({
   );
 
   const handleDeleteRequest = useCallback(async () => {
+    if (!canManage) {
+      showError(permissionDeniedMessage);
+      return;
+    }
     if (deleteConfirm.id === null) return;
 
     try {
@@ -536,7 +543,7 @@ export default function PersonnelRequestsTab({
       showError(message);
       setDeleteConfirm({ show: false, id: null, name: "" });
     }
-  }, [BASE_URL, deleteConfirm, refreshRequests, showError, showSuccess]);
+  }, [BASE_URL, canManage, deleteConfirm, refreshRequests, showError, showSuccess]);
 
   const loadPersonnelImages = useCallback(
     async (personnelId: number): Promise<PersonnelImagePreview[]> => {
@@ -878,12 +885,12 @@ export default function PersonnelRequestsTab({
                 مشاهده
               </button>
 
-              <TableActionButton
+              {canManage && <TableActionButton
                 action="delete"
                 className="delete-btn"
                 data-id={request.id}
                 data-name={`${request.request_type_display} - ${request.personnel_name_display}`}
-              />
+              />}
             </div>
           );
         },
@@ -895,7 +902,7 @@ export default function PersonnelRequestsTab({
       ...(durationFilter === "daily" ? dailyColumns : hourlyColumns),
       ...trailingColumns,
     ];
-  }, [durationFilter]);
+  }, [canManage, durationFilter]);
 
   useEffect(() => {
     const handleGridClick = (event: MouseEvent) => {
@@ -909,7 +916,7 @@ export default function PersonnelRequestsTab({
       const request = requestsById.get(requestId);
       if (!request) return;
 
-      if (button.classList.contains("delete-btn")) {
+      if (canManage && button.classList.contains("delete-btn")) {
         openDeleteConfirm(request);
       } else if (button.classList.contains("review-btn")) {
         openReviewModal(request);
@@ -938,6 +945,7 @@ export default function PersonnelRequestsTab({
       document.removeEventListener("pointerover", handleGridPointerOver);
     };
   }, [
+    canManage,
     loadPersonnelImages,
     openDeleteConfirm,
     openReviewModal,
@@ -1607,7 +1615,7 @@ export default function PersonnelRequestsTab({
       )}
 
       <DeleteModal
-        show={deleteConfirm.show}
+        show={canManage && deleteConfirm.show}
         name={deleteConfirm.name}
         entity="درخواست"
         onConfirm={handleDeleteRequest}

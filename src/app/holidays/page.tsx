@@ -831,7 +831,9 @@ export default function HolidaysPage() {
 
               <footer className={`${modalStyles.footer} ${styles.holidayModalFooter}`}>
                 <button type="button" className="app-secondary-action" onClick={() => setModalOpen(false)}>انصراف</button>
-                <button type="button" className="app-primary-action" onClick={saveHoliday} disabled={saving || !canWrite}>{saving ? "در حال ذخیره..." : "ذخیره"}</button>
+                {canWrite && (
+                  <button type="button" className="app-primary-action" onClick={saveHoliday} disabled={saving}>{saving ? "در حال ذخیره..." : "ذخیره"}</button>
+                )}
               </footer>
             </div>
           </div>

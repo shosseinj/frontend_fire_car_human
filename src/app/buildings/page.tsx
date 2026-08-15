@@ -17,9 +17,12 @@ import { formatLocalDateTime, formatNullableText } from "../utils/locationGrid";
 import { nullableTrimmed, parsePaginatedHttpResponse, parsePaginatedResponse } from "../utils/locationApi";
 import {
   adminOnlyMessage,
+  canCreateBuildings,
+  canCreateSections,
   canDeleteBuildings,
-  canManageBuildings,
-  canManageSections,
+  canEditBuildings,
+  canReadBuildings,
+  canReadSections,
   readOnlyRoleMessage,
 } from "../utils/permissions";
 
@@ -42,9 +45,12 @@ export default function BuildingsPage() {
   const { theme } = useTheme();
   const { user } = useAuth();
   const isDark = theme === "dark";
-  const canWrite = canManageBuildings(user);
+  const canCreate = canCreateBuildings(user);
+  const canRead = canReadBuildings(user);
+  const canEdit = canEditBuildings(user);
   const canDelete = canDeleteBuildings(user);
-  const canCreateSection = canManageSections(user);
+  const canCreateSection = canCreateSections(user);
+  const canReadSectionDetails = canReadSections(user);
 
   const [buildings, setBuildings] = useState<BuildingRow[]>([]);
   const [totalBuildings, setTotalBuildings] = useState(0);
@@ -58,6 +64,14 @@ export default function BuildingsPage() {
 
   const fetchBuildings = useCallback<AGGridServerSideFetch<BuildingRow>>(async (request) => {
     const isDerivedRequest = request.purpose === "derived-cache";
+    if (!canRead) {
+      if (!isDerivedRequest) {
+        setBuildings([]);
+        setTotalBuildings(0);
+        setLoading(false);
+      }
+      return { rows: [], totalRows: 0, meta: { totalRowsExact: true } };
+    }
     if (!isDerivedRequest) setLoading(true);
     try {
       const response = await authFetch(
@@ -87,22 +101,23 @@ export default function BuildingsPage() {
     } finally {
       if (!isDerivedRequest && !request.signal?.aborted) setLoading(false);
     }
-  }, []);
+  }, [canRead]);
 
   const refreshBuildings = useCallback(async () => {
     setServerSideRefreshKey((current) => current + 1);
   }, []);
 
   const fetchBuildingSections = useCallback(async (building: BuildingRow) => {
+    if (!canReadSectionDetails) return [];
     const response = await authFetch(
       buildUrl(`${URLs.fastapi.sections}/`, { building_id: building.id, skip: 0, limit: 1000 }),
     );
     if (!response.ok) throw await readApiResponseError(response, "خطا در دریافت بخش‌های ساختمان");
     return parsePaginatedResponse(await response.json(), parseSectionResponse).items;
-  }, []);
+  }, [canReadSectionDetails]);
 
   const createBuilding = async (formData: FormData) => {
-    if (!canWrite) throw new Error(adminOnlyMessage);
+    if (!canCreate) throw new Error(adminOnlyMessage);
     const payload: BuildingCreateRequest = {
       name: String(formData.get("name") ?? "").trim(),
       address: nullableTrimmed(formData.get("address")),
@@ -120,7 +135,7 @@ export default function BuildingsPage() {
   };
 
   const updateBuilding = async (formData: FormData) => {
-    if (!canWrite) throw new Error(adminOnlyMessage);
+    if (!canEdit) throw new Error(adminOnlyMessage);
     if (!editingBuilding) return;
     const payload: BuildingUpdateRequest = {
       name: String(formData.get("name") ?? "").trim(),
@@ -228,7 +243,7 @@ export default function BuildingsPage() {
         cellRenderer: (params: ICellRendererParams<BuildingRow>) => {
           const building = params.data;
           if (!building) return null;
-          if (!canWrite && !canDelete && !canCreateSection) {
+          if (!canEdit && !canDelete && !canCreateSection) {
             return <span style={{ color: "var(--text-muted)", fontSize: "var(--app-font-size-sm)" }}>فقط مشاهده</span>;
           }
           return (
@@ -266,7 +281,7 @@ export default function BuildingsPage() {
                   ➕ افزودن بخش
                 </button>
               )}
-              {canWrite && (
+              {canEdit && (
                 <TableActionButton
                   action="edit"
                   onClick={() => {
@@ -284,7 +299,7 @@ export default function BuildingsPage() {
         },
       },
     ],
-    [canCreateSection, canDelete, canWrite],
+    [canCreateSection, canDelete, canEdit],
   );
 
   const sectionColumns = useMemo<AGGridColumn<SectionResponse>[]>(
@@ -411,16 +426,15 @@ export default function BuildingsPage() {
               </div>
 
               <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
-                {!canWrite && (
+                {!canCreate && !canEdit && !canDelete && !canCreateSection && (
                   <span style={{ color: "var(--text-muted)", fontSize: "0.8rem" }}>
                     {readOnlyRoleMessage}
                   </span>
                 )}
-                <button
+                {canCreate && <button
                   type="button"
                   className="hover-effect"
-                  disabled={!canWrite}
-                  title={canWrite ? "افزودن ساختمان جدید" : adminOnlyMessage}
+                  title="افزودن ساختمان جدید"
                   onClick={() => {
                     setEditingBuilding(null);
                     setModalMode("create");
@@ -432,20 +446,20 @@ export default function BuildingsPage() {
                     color: "white",
                     border: "none",
                     borderRadius: "8px",
-                    cursor: canWrite ? "pointer" : "not-allowed",
+                    cursor: "pointer",
                     fontWeight: 600,
                     fontSize: "0.85rem",
                     display: "flex",
                     alignItems: "center",
                     gap: "6px",
                     transition: "all 0.3s ease",
-                    opacity: canWrite ? 1 : 0.55,
+                    opacity: 1,
                     fontFamily: "var(--app-font-family)",
                   }}
                 >
                   <span>➕</span>
                   <span>افزودن ساختمان جدید</span>
-                </button>
+                </button>}
               </div>
             </div>
 
@@ -493,10 +507,10 @@ export default function BuildingsPage() {
                 designVariant="minimal"
                 getRowId={(row) => row.id}
                 masterDetail={{
-                  enabled: true,
+                  enabled: canReadSectionDetails,
                   detailColumns: sectionColumns,
                   getDetailRows: fetchBuildingSections,
-                  isRowMaster: () => true,
+                  isRowMaster: () => canReadSectionDetails,
                   getDetailRowId: (section) => section.id,
                   emptyMessage: "برای این ساختمان بخشی ثبت نشده است",
                   detailTitle: (building) => `بخش‌های ساختمان «${building.name}»`,

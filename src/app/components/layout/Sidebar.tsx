@@ -5,7 +5,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "../../providers/ThemeProvider";
 import { clearAuthStorage, useAuth } from "../../providers/AuthProvider";
-import { hasRoleAtLeast } from "../../utils/permissions";
+import { hasAllPermissions, hasAnyPermission, hasPermission, type PermissionKey } from "../../utils/permissions";
 import { warmupAGGridTable } from "../ui/ag-grid-table/warmup";
 
 type SidebarProps = {
@@ -17,17 +17,18 @@ type SubMenuItem = {
   path: string;
   label: string;
   icon: string;
-  requiredRole?: RequiredRole;
+  requiredAny?: PermissionKey[];
+  requiredAll?: PermissionKey[];
 };
 
-type RequiredRole = "user" | "admin" | "superadmin";
 
 type NavGroup = {
   label: string;
   icon: string;
   path?: string;
   badge?: string;
-  requiredRole?: RequiredRole;
+  requiredAny?: PermissionKey[];
+  requiredAll?: PermissionKey[];
   subItems?: SubMenuItem[];
 };
 
@@ -86,16 +87,16 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
   const navGroups: NavGroup[] = useMemo(
     () => [
       // سطح اصلی: نمای کلی سامانه
-      { path: "/", label: "کنترل تردد", icon: "⌘" },
+      { path: "/", label: "کنترل تردد", icon: "⌘", requiredAny: ["broadcast.read", "video_wall.read"] },
 
       // عملیات اصلی نظارت تصویری
       {
         label: "مدیریت منابع و دوربین‌ها",
         icon: "▦",
         subItems: [
-          { path: "/cameras", label: "مدیریت دوربین‌ها", icon: "▰" },
-          { path: "/visual-map", label: "محل قرارگیری دوربین ها", icon: "◎" },
-          { path: "/task-management", label: "مدیریت منابع تصویری", icon: "☷" },
+          { path: "/cameras", label: "مدیریت دوربین‌ها", icon: "▰", requiredAny: ["cameras.read", "cameras.create", "cameras.edit", "cameras.delete"] },
+          { path: "/visual-map", label: "محل قرارگیری دوربین ها", icon: "◎", requiredAll: ["buildings.read", "sections.read", "cameras.read"] },
+          { path: "/task-management", label: "مدیریت منابع تصویری", icon: "☷", requiredAny: ["cameras.read"] },
         ],
       },
 
@@ -104,9 +105,9 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
         label: "رویدادها و تشخیص",
         icon: "▤",
         subItems: [
-          { path: "/logs-table", label: "تردد انسان", icon: "▥" },
-          { path: "/plate-logs", label: "تردد خودرو", icon: "≣" },
-          { path: "/fire-logs", label: "تشخیص آتش و دود", icon: "♨" },
+          { path: "/logs-table", label: "تردد انسان", icon: "▥", requiredAny: ["application.read"] },
+          { path: "/plate-logs", label: "تردد خودرو", icon: "≣", requiredAny: ["application.read"] },
+          { path: "/fire-logs", label: "تشخیص آتش و دود", icon: "♨", requiredAny: ["application.read"] },
         ],
       },
 
@@ -115,9 +116,9 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
         label: "مدیریت حضور و غیاب",
         icon: "◷",
         subItems: [
-          { path: "/attendance-reports", label: "حضور و غیاب", icon: "◷" },
-          { path: "/holidays", label: "تقویم کاری", icon: "☼" },
-          { path: "/report-center", label: "گزارش‌گیری حضور و غیاب", icon: "▤" },
+          { path: "/attendance-reports", label: "حضور و غیاب", icon: "◷", requiredAny: ["application.read"] },
+          { path: "/holidays", label: "تقویم کاری", icon: "☼", requiredAny: ["application.read"] },
+          { path: "/report-center", label: "گزارش‌گیری حضور و غیاب", icon: "▤", requiredAny: ["application.read"] },
         ],
       },
 
@@ -126,10 +127,10 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
         label: "اطلاعات پایه",
         icon: "⌖",
         subItems: [
-          { path: "/buildings", label: "ساختمان‌ها", icon: "▥" },
-          { path: "/section", label: "بخش‌ها", icon: "▱" },
-          { path: "/rooms", label: "مدیریت نواحی", icon: "◇" },
-          { path: "/car-plates", label: "خودروهای مجاز", icon: "▭" },
+          { path: "/buildings", label: "ساختمان‌ها", icon: "▥", requiredAny: ["buildings.read", "buildings.create", "buildings.edit", "buildings.delete"] },
+          { path: "/section", label: "بخش‌ها", icon: "▱", requiredAny: ["sections.read", "sections.create", "sections.edit", "sections.delete"] },
+          { path: "/rooms", label: "مدیریت نواحی", icon: "◇", requiredAny: ["application.read"] },
+          { path: "/car-plates", label: "خودروهای مجاز", icon: "▭", requiredAny: ["application.read"] },
         ],
       },
 
@@ -138,9 +139,9 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
         label: "مدیریت سامانه",
         icon: "◫",
         subItems: [
-          { path: "/users", label: "مدیریت کاربران", icon: "♙", requiredRole: "admin" },
-          { path: "/model-exports", label: "خروجی مدل‌ها", icon: "⇩", requiredRole: "superadmin" },
-          { path: "/developer", label: "مرکز توسعه‌دهندگان", icon: "⌘", requiredRole: "admin" },
+          { path: "/users", label: "مدیریت کاربران", icon: "♙", requiredAny: ["auth.manage"] },
+          { path: "/model-exports", label: "خروجی مدل‌ها", icon: "⇩", requiredAny: ["application.system"] },
+          { path: "/developer", label: "مرکز توسعه‌دهندگان", icon: "⌘", requiredAny: ["application.manage"] },
         ],
       },
     ],
@@ -150,18 +151,20 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
   const visibleNavGroups = useMemo(
     () =>
       navGroups.flatMap((group) => {
-        if (group.requiredRole && !hasRoleAtLeast(user?.role, group.requiredRole)) {
-          return [];
-        }
+        if (group.requiredAny && !hasAnyPermission(user, group.requiredAny)) return [];
+        if (group.requiredAll && !hasAllPermissions(user, group.requiredAll)) return [];
 
         if (!group.subItems) {
           return [group];
         }
 
-        const subItems = group.subItems.filter((item) => !item.requiredRole || hasRoleAtLeast(user?.role, item.requiredRole));
+        const subItems = group.subItems.filter((item) =>
+          (!item.requiredAny || hasAnyPermission(user, item.requiredAny))
+          && (!item.requiredAll || hasAllPermissions(user, item.requiredAll)),
+        );
         return subItems.length ? [{ ...group, subItems }] : [];
       }),
-    [navGroups, user?.role],
+    [navGroups, user],
   );
 
   const filteredNavGroups = useMemo(() => {
@@ -234,7 +237,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
   );
 
   useEffect(() => {
-    if (attendanceWarmupStarted || pathname === "/attendance-reports" || !user) {
+    if (attendanceWarmupStarted || pathname === "/attendance-reports" || !user || !hasPermission(user, "application.read")) {
       return;
     }
 

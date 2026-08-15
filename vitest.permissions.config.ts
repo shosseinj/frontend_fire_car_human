@@ -6,6 +6,7 @@ export default defineConfig({
     include: [
       "src/app/utils/permissionGrants.test.ts",
       "src/app/services/userCreationWorkflow.test.ts",
+      "src/app/utils/permissions.phase2.test.ts",
     ],
   },
 });

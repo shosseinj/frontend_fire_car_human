@@ -1,15 +1,16 @@
 import fs from "node:fs";
 import path from "node:path";
 import { helpCategories as curatedCategories, helpQuickLinks as curatedQuickLinks } from "./helpContent";
-import type { HelpArticle, HelpCategory, HelpQuickLink, HelpRequiredRole, HelpSyncMeta } from "../types";
-
-type RequiredRole = HelpRequiredRole;
+import type { HelpArticle, HelpCategory, HelpQuickLink, HelpSyncMeta } from "../types";
+import { hasAnyPermission } from "../../utils/permissions";
+import { canAccessRoute } from "../../utils/routePermissions";
 
 type NavigationItem = {
   path: string;
   label: string;
   group: string;
-  requiredRole?: RequiredRole;
+  requiredAny?: string[];
+  requiredAll?: string[];
 };
 
 type RouteInfo = {
@@ -32,29 +33,20 @@ type BuildProjectHelpResult = {
 const APP_DIR = path.join(process.cwd(), "src", "app");
 const SIDEBAR_FILE = path.join(APP_DIR, "components", "layout", "Sidebar.tsx");
 
-const ROLE_LABELS: Record<RequiredRole, string> = {
-  user: "کاربر واردشده",
-  admin: "مدیر و ابرمدیر",
-  superadmin: "فقط ابرمدیر",
+const canViewRequirements = (
+  permissions: readonly string[],
+  requiredAny?: readonly string[],
+  requiredAll?: readonly string[],
+) =>
+  (!requiredAny?.length || hasAnyPermission({ permissions }, requiredAny))
+  && (!requiredAll?.length || requiredAll.every((permission) => hasAnyPermission({ permissions }, [permission])));
+
+const parsePermissionArray = (source: string, key: "requiredAny" | "requiredAll"): string[] | undefined => {
+  const match = source.match(new RegExp(`${key}:\\s*\\[([^\\]]*)\\]`));
+  if (!match) return undefined;
+  const values = Array.from(match[1].matchAll(/["']([^"']+)["']/g), (item) => item[1]);
+  return values.length ? values : undefined;
 };
-
-const ROLE_RANK: Record<RequiredRole, number> = {
-  user: 1,
-  admin: 2,
-  superadmin: 3,
-};
-
-const canViewRole = (role: RequiredRole, requiredRole?: RequiredRole) =>
-  !requiredRole || ROLE_RANK[role] >= ROLE_RANK[requiredRole];
-
-const isRouteRestrictedForRole = (
-  routePattern: string,
-  navigation: NavigationItem[],
-  role: RequiredRole,
-) => navigation.some((item) =>
-  !canViewRole(role, item.requiredRole)
-  && (routePattern === item.path || routePattern.startsWith(`${item.path}/`)),
-);
 
 
 const FALLBACK_ROUTE_LABELS: Record<string, string> = {
@@ -229,8 +221,9 @@ const parseNavigation = (): NavigationItem[] => {
     const body = groupMatch[2];
     for (const itemMatch of body.matchAll(itemPattern)) {
       const itemSource = itemMatch[0];
-      const requiredRole = itemSource.match(/requiredRole:\s*["'](user|admin|superadmin)["']/)?.[1] as RequiredRole | undefined;
-      const navItem = { path: itemMatch[1], label: itemMatch[2], group, requiredRole };
+      const requiredAny = parsePermissionArray(itemSource, "requiredAny");
+      const requiredAll = parsePermissionArray(itemSource, "requiredAll");
+      const navItem = { path: itemMatch[1], label: itemMatch[2], group, requiredAny, requiredAll };
       items.push(navItem);
       seen.add(navItem.path);
     }
@@ -240,8 +233,9 @@ const parseNavigation = (): NavigationItem[] => {
   for (const itemMatch of navSource.matchAll(fallbackItemPattern)) {
     if (seen.has(itemMatch[1])) continue;
     const itemSource = itemMatch[0];
-    const requiredRole = itemSource.match(/requiredRole:\s*["'](user|admin|superadmin)["']/)?.[1] as RequiredRole | undefined;
-    items.push({ path: itemMatch[1], label: itemMatch[2], group: "منوی اصلی", requiredRole });
+    const requiredAny = parsePermissionArray(itemSource, "requiredAny");
+    const requiredAll = parsePermissionArray(itemSource, "requiredAll");
+    items.push({ path: itemMatch[1], label: itemMatch[2], group: "منوی اصلی", requiredAny, requiredAll });
     seen.add(itemMatch[1]);
   }
 
@@ -258,7 +252,12 @@ const routeId = (routePattern: string) => {
     .replace(/^-|-$/g, "") || "route";
 };
 
-const routeAccess = (item?: NavigationItem) => ROLE_LABELS[item?.requiredRole ?? "user"];
+const routeAccess = (item?: NavigationItem) =>
+  item?.requiredAll?.length
+    ? `نیازمند همه مجوزهای: ${item.requiredAll.join("، ")}`
+    : item?.requiredAny?.length
+      ? `نیازمند یکی از مجوزهای: ${item.requiredAny.join("، ")}`
+      : "کاربر احراز هویت‌شده";
 
 const createRouteArticle = (route: RouteInfo, navItem?: NavigationItem): HelpArticle => {
   const displayTitle = navItem?.label || route.title;
@@ -347,7 +346,7 @@ const createOverviewArticle = (routes: RouteInfo[], navigation: NavigationItem[]
         type: "callout",
         tone: "info",
         title: "بدون تغییر در بک‌اند",
-        text: "ساختار راهنما از routeهای Next.js در src/app و عنوان/گروه/سطح دسترسی از Sidebar.tsx خوانده می‌شود. نقش کاربر فقط با نشست احراز هویت موجود بررسی می‌شود؛ بنابراین API یا تغییر جدیدی در بک‌اند لازم نیست.",
+        text: "ساختار راهنما از routeهای Next.js در src/app و عنوان/گروه/سطح دسترسی از Sidebar.tsx خوانده می‌شود. مجوزهای مؤثر کاربر از نشست احراز هویت موجود بررسی می‌شوند؛ بنابراین API یا تغییر جدیدی در بک‌اند لازم نیست.",
       },
     ],
   };
@@ -356,23 +355,23 @@ const createOverviewArticle = (routes: RouteInfo[], navigation: NavigationItem[]
 const syncCuratedCategories = (
   routes: RouteInfo[],
   navigation: NavigationItem[],
-  role: RequiredRole,
+  permissions: readonly string[],
 ): HelpCategory[] => {
   const existingRoutes = new Set(routes.filter((route) => !route.dynamic).map((route) => route.route));
   const routeInfoByPath = new Map(routes.filter((route) => !route.dynamic).map((route) => [route.route, route]));
   const navByPath = new Map(navigation.map((item) => [item.path, item]));
 
   return curatedCategories
-    .filter((category) => canViewRole(role, category.requiredRole))
+    .filter((category) => canViewRequirements(permissions, category.requiredAnyPermissions))
     .map((category) => ({
       ...category,
       articles: category.articles
-        .filter((article) => canViewRole(role, article.requiredRole))
+        .filter((article) => canViewRequirements(permissions, article.requiredAnyPermissions))
         .filter((article) => !article.route || !article.route.startsWith("/") || existingRoutes.has(article.route))
         .filter((article) => {
           if (!article.route) return true;
           const navItem = navByPath.get(article.route);
-          return !navItem || canViewRole(role, navItem.requiredRole);
+          return !navItem || canViewRequirements(permissions, navItem.requiredAny, navItem.requiredAll);
         })
         .map((article) => {
           if (!article.route) return article;
@@ -395,11 +394,11 @@ const syncCuratedCategories = (
     .filter((category) => category.articles.length > 0);
 };
 
-export const buildProjectHelp = (role: RequiredRole = "user"): BuildProjectHelpResult => {
+export const buildProjectHelp = (permissions: readonly string[] = []): BuildProjectHelpResult => {
   const routes = discoverRoutes();
   const navigation = parseNavigation();
-  const visibleNavigation = navigation.filter((item) => canViewRole(role, item.requiredRole));
-  const visibleRoutes = routes.filter((route) => !isRouteRestrictedForRole(route.routePattern, navigation, role));
+  const visibleNavigation = navigation.filter((item) => canViewRequirements(permissions, item.requiredAny, item.requiredAll));
+  const visibleRoutes = routes.filter((route) => canAccessRoute({ permissions }, route.routePattern));
   const routeByPath = new Map(routes.map((route) => [route.routePattern, route]));
   const navigationPaths = new Set(navigation.map((item) => item.path));
 
@@ -416,7 +415,7 @@ export const buildProjectHelp = (role: RequiredRole = "user"): BuildProjectHelpR
   const liveCategory: HelpCategory = {
     id: "live-project-guide",
     title: "راهنمای زنده سامانه",
-    description: "مستندات خودکار بر اساس routeها، سایدبار، دسترسی نقش فعلی و قابلیت‌های واقعی فرانت‌اند",
+    description: "مستندات خودکار بر اساس routeها، سایدبار، مجوزهای کاربر فعلی و قابلیت‌های واقعی فرانت‌اند",
     icon: "dashboard",
     articles: [createOverviewArticle(visibleRoutes, visibleNavigation), ...navigationArticles],
   };
@@ -426,13 +425,13 @@ export const buildProjectHelp = (role: RequiredRole = "user"): BuildProjectHelpR
     generatedCategories.push({
       id: "live-direct-routes",
       title: "صفحات مستقیم و وابسته",
-      description: "صفحه‌های مجاز برای نقش فعلی که route واقعی دارند اما مستقیماً در سایدبار اصلی نمایش داده نمی‌شوند",
+      description: "صفحه‌های مجاز برای کاربر فعلی که route واقعی دارند اما مستقیماً در سایدبار اصلی نمایش داده نمی‌شوند",
       icon: "developer",
       articles: directRouteArticles,
     });
   }
 
-  const syncedCurated = syncCuratedCategories(routes, navigation, role);
+  const syncedCurated = syncCuratedCategories(routes, navigation, permissions);
   const categories = [...generatedCategories, ...syncedCurated];
   const availableArticles = new Set(
     categories.flatMap((category) => category.articles.map((article) => `${category.id}:${article.id}`)),

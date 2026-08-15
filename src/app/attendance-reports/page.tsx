@@ -2,12 +2,14 @@
 
 "use client";
 
-import { useState, useCallback, useEffect, memo, startTransition } from "react";
+import { useState, useCallback, useEffect, useMemo, memo, startTransition } from "react";
 import type { ComponentType } from "react";
 import dynamic from "next/dynamic";
 import CheckInTab from "./components/CheckInTab";
 import Layout from "../components/layout/Layout";
 import { useTheme } from "../providers/ThemeProvider";
+import { useAuth } from "../providers/AuthProvider";
+import { canManageApplication, canReadPersonnel } from "../utils/permissions";
 import { TABS, TabKey } from "./types";
 import { ThemeCtx } from "./utils/shared";
 
@@ -65,10 +67,12 @@ const TAB_COMPONENTS: Record<TabKey, PreloadableTab> = {
 
 const TabBar = memo(
   ({
+    tabs,
     activeTab,
     onTabChange,
     onTabIntent,
   }: {
+    tabs: typeof TABS;
     activeTab: TabKey;
     onTabChange: (tab: TabKey) => void;
     onTabIntent: (tab: TabKey) => void;
@@ -80,7 +84,7 @@ const TabBar = memo(
           aria-label="تب‌های گزارش حضور و غیاب"
           className="attendance-pro-tabs__list"
         >
-          {TABS.map((tab) => {
+          {tabs.map((tab) => {
             const isActive = activeTab === tab.key;
 
             return (
@@ -113,12 +117,20 @@ TabBar.displayName = "TabBar";
 
 const DEFAULT_TAB: TabKey = "checkin";
 
-const isValidTab = (value: string | null): value is TabKey =>
-  Boolean(value && TABS.some((tab) => tab.key === value));
-
 export default function AttendanceReportsPage() {
   const { theme } = useTheme();
+  const { user } = useAuth();
   const isDark = theme === "dark";
+  const canManage = canManageApplication(user);
+  const canViewPersonnel = canReadPersonnel(user);
+  const visibleTabs = useMemo(
+    () => TABS.filter((tab) => {
+      if (tab.key === "employeeTypes") return canManage;
+      if (tab.key === "employees") return canViewPersonnel;
+      return true;
+    }),
+    [canManage, canViewPersonnel],
+  );
   const [activeTab, setActiveTab] = useState<TabKey>(DEFAULT_TAB);
 
   const preloadTab = useCallback((tab: TabKey) => {
@@ -129,16 +141,19 @@ export default function AttendanceReportsPage() {
     const restoreTabFromUrl = () => {
       const url = new URL(window.location.href);
       const nextTab = url.searchParams.get("tab");
-      const resolvedTab = isValidTab(nextTab) ? nextTab : DEFAULT_TAB;
+      const resolvedTab = nextTab && visibleTabs.some((tab) => tab.key === nextTab)
+        ? nextTab as TabKey
+        : DEFAULT_TAB;
       preloadTab(resolvedTab);
       startTransition(() => setActiveTab(resolvedTab));
     };
     restoreTabFromUrl();
     window.addEventListener("popstate", restoreTabFromUrl);
     return () => window.removeEventListener("popstate", restoreTabFromUrl);
-  }, [preloadTab]);
+  }, [preloadTab, visibleTabs]);
 
   const handleTabChange = useCallback((tab: TabKey) => {
+    if (!visibleTabs.some((item) => item.key === tab)) return;
     preloadTab(tab);
     startTransition(() => setActiveTab(tab));
 
@@ -151,7 +166,7 @@ export default function AttendanceReportsPage() {
         `${url.pathname}${url.search}${url.hash}`,
       );
     }
-  }, [preloadTab]);
+  }, [preloadTab, visibleTabs]);
 
   const ActiveTabComponent = TAB_COMPONENTS[activeTab];
 
@@ -295,6 +310,7 @@ export default function AttendanceReportsPage() {
 
         <div className="attendance-page-shell">
           <TabBar
+            tabs={visibleTabs}
             activeTab={activeTab}
             onTabChange={handleTabChange}
             onTabIntent={preloadTab}

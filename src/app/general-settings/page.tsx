@@ -574,7 +574,7 @@ export default function GeneralSettingsPage() {
 
   const saveProcessingSettings = async () => {
     if (!canEditProcessingSettings) {
-      toastError("برای تغییر تنظیمات پردازش، نقش مدیر یا ابرمدیر لازم است.", "دسترسی محدود");
+      toastError("برای تغییر تنظیمات پردازش، مجوز application.manage لازم است.", "دسترسی محدود");
       return;
     }
     if (!validateProcessingSettings() || processingSaving) return;
@@ -611,7 +611,7 @@ export default function GeneralSettingsPage() {
 
   const resetProcessingSettings = async () => {
     if (!canEditProcessingSettings) {
-      toastError("برای بازنشانی تنظیمات پردازش، نقش مدیر یا ابرمدیر لازم است.", "دسترسی محدود");
+      toastError("برای بازنشانی تنظیمات پردازش، مجوز application.manage لازم است.", "دسترسی محدود");
       return;
     }
     setProcessingSaving(true);
@@ -654,7 +654,7 @@ export default function GeneralSettingsPage() {
 
   const savePlateSettings = async () => {
     if (!canEditProcessingSettings) {
-      toastError("برای تغییر تنظیمات تشخیص پلاک، نقش مدیر یا ابرمدیر لازم است.", "دسترسی محدود");
+      toastError("برای تغییر تنظیمات تشخیص پلاک، مجوز application.manage لازم است.", "دسترسی محدود");
       return;
     }
     if (!validatePlateSettings() || plateSettingsSaving) return;
@@ -706,7 +706,7 @@ export default function GeneralSettingsPage() {
 
   const saveFireSmokeSettings = async () => {
     if (!canEditProcessingSettings) {
-      toastError("برای تغییر تنظیمات تشخیص حریق و دود، نقش مدیر یا ابرمدیر لازم است.", "دسترسی محدود");
+      toastError("برای تغییر تنظیمات تشخیص حریق و دود، مجوز application.manage لازم است.", "دسترسی محدود");
       return;
     }
     if (!validateFireSmokeSettings() || fireSmokeSettingsSaving) return;
@@ -775,14 +775,18 @@ export default function GeneralSettingsPage() {
               <RefreshCcw size={17} />
               {processingLoading ? "در حال دریافت..." : "دریافت از بک‌اند"}
             </button>
-            <button type="button" className={styles.secondaryButton} onClick={resetProcessingSettings} disabled={processingSaving || !canEditProcessingSettings}>
-              <RefreshCcw size={17} />
-              بازنشانی پیش‌فرض
-            </button>
-            <button type="button" className={styles.primaryButton} onClick={saveProcessingSettings} disabled={processingSaving || processingLoading || !canEditProcessingSettings}>
-              <Save size={18} />
-              {processingSaving ? "در حال ذخیره..." : "ذخیره پردازش"}
-            </button>
+            {canEditProcessingSettings && (
+              <>
+                <button type="button" className={styles.secondaryButton} onClick={resetProcessingSettings} disabled={processingSaving}>
+                  <RefreshCcw size={17} />
+                  بازنشانی پیش‌فرض
+                </button>
+                <button type="button" className={styles.primaryButton} onClick={saveProcessingSettings} disabled={processingSaving || processingLoading}>
+                  <Save size={18} />
+                  {processingSaving ? "در حال ذخیره..." : "ذخیره پردازش"}
+                </button>
+              </>
+            )}
           </>
         );
       case "plate":
@@ -792,10 +796,12 @@ export default function GeneralSettingsPage() {
               <RefreshCcw size={17} />
               {plateSettingsLoading ? "در حال دریافت..." : "دریافت تنظیمات"}
             </button>
-            <button type="button" className={styles.primaryButton} onClick={savePlateSettings} disabled={plateSettingsSaving || plateSettingsLoading || !canEditProcessingSettings}>
-              <Save size={18} />
-              {plateSettingsSaving ? "در حال ذخیره..." : "ذخیره تنظیمات پلاک"}
-            </button>
+            {canEditProcessingSettings && (
+              <button type="button" className={styles.primaryButton} onClick={savePlateSettings} disabled={plateSettingsSaving || plateSettingsLoading}>
+                <Save size={18} />
+                {plateSettingsSaving ? "در حال ذخیره..." : "ذخیره تنظیمات پلاک"}
+              </button>
+            )}
           </>
         );
       case "fire":
@@ -805,10 +811,12 @@ export default function GeneralSettingsPage() {
               <RefreshCcw size={17} />
               {fireSmokeSettingsLoading ? "در حال دریافت..." : "دریافت تنظیمات"}
             </button>
-            <button type="button" className={styles.primaryButton} onClick={saveFireSmokeSettings} disabled={fireSmokeSettingsSaving || fireSmokeSettingsLoading || !canEditProcessingSettings}>
-              <Save size={18} />
-              {fireSmokeSettingsSaving ? "در حال ذخیره..." : "ذخیره تنظیمات حریق"}
-            </button>
+            {canEditProcessingSettings && (
+              <button type="button" className={styles.primaryButton} onClick={saveFireSmokeSettings} disabled={fireSmokeSettingsSaving || fireSmokeSettingsLoading}>
+                <Save size={18} />
+                {fireSmokeSettingsSaving ? "در حال ذخیره..." : "ذخیره تنظیمات حریق"}
+              </button>
+            )}
           </>
         );
       case "connections":
@@ -1039,7 +1047,7 @@ export default function GeneralSettingsPage() {
 
               {!canEditProcessingSettings && (
                 <div className={styles.permissionNote} role="note">
-                  این بخش برای شما فقط خواندنی است. ذخیره و بازنشانی تنظیمات پردازش به نقش مدیر یا ابرمدیر نیاز دارد.
+                  این بخش برای شما فقط خواندنی است. ذخیره و بازنشانی تنظیمات پردازش به مجوز application.manage نیاز دارد.
                 </div>
               )}
 
@@ -1107,7 +1115,7 @@ export default function GeneralSettingsPage() {
 
               {!canEditProcessingSettings && (
                 <div className={styles.permissionNote} role="note">
-                  این بخش برای شما فقط خواندنی است. ذخیره تنظیمات تشخیص پلاک به نقش مدیر یا ابرمدیر نیاز دارد.
+                  این بخش برای شما فقط خواندنی است. ذخیره تنظیمات تشخیص پلاک به مجوز application.manage نیاز دارد.
                 </div>
               )}
 
@@ -1200,7 +1208,7 @@ export default function GeneralSettingsPage() {
 
               {!canEditProcessingSettings && (
                 <div className={styles.permissionNote} role="note">
-                  این بخش برای شما فقط خواندنی است. ذخیره تنظیمات تشخیص حریق و دود به نقش مدیر یا ابرمدیر نیاز دارد.
+                  این بخش برای شما فقط خواندنی است. ذخیره تنظیمات تشخیص حریق و دود به مجوز application.manage نیاز دارد.
                 </div>
               )}
 
