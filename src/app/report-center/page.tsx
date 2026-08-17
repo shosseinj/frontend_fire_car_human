@@ -14,17 +14,9 @@ import {
   SearchCheck,
   TimerReset,
   Users,
-  X,
-  CalendarCheck2,
-  CalendarClock,
-  FileSpreadsheet,
-  Printer,
-  UserX,
 } from "lucide-react";
 import Layout from "../components/layout/Layout";
 import PersianDatePicker from "../components/ui/PersianDatePicker";
-import AGGridTable from "../components/ui/ag-grid-table";
-import type { AGGridColumn } from "../components/ui/ag-grid-table/types";
 import { toastError } from "../utils/alerts";
 import { useCurrentJalali } from "../attendance-reports/hooks";
 import TimesheetReportModal, { type TimesheetReportInitialConfig } from "../attendance-reports/components/TimesheetReportModal";
@@ -52,41 +44,19 @@ import {
 import { MetricBars } from "./ReportCenterCharts";
 import styles from "./ReportCenter.module.css";
 
-type QuickReportPreset =
-  | "this_month"
-  | "this_week_performance"
-  | "previous_week_performance"
-  | "today_attendance"
-  | "absence"
-  | "overtime"
-  | "summary"
-  | "attendance";
+type QuickReportPreset = "this_month" | "monthly_performance" | "absence" | "attendance";
 type DistributionLimit = 5 | 10 | "all";
-
-type EmployeeSummaryGridRow = {
-  gridRowId: string;
-  fullName: string;
-  section: string;
-  shift: string;
-  workedMinutes: number;
-  overtimeMinutes: number;
-  delayMinutes: number;
-  absenceMinutes: number;
-};
+type EmployeeSortMode = "worked" | "overtime" | "name";
+type EmployeeLimit = 10 | 25 | "all";
 
 type QuickReport = {
   id: QuickReportPreset;
   title: string;
   description: string;
-  meta: string;
   icon: typeof CalendarDays;
   sections: TimesheetReportSection[];
   useCurrentDashboardRange: boolean;
   useCurrentOrganizationScope: boolean;
-  datePreset?: Exclude<ReportDatePreset, "custom">;
-  kind?: TimesheetReportConfig["kind"];
-  includeNonWorkdays?: boolean;
-  includeAbsent?: boolean;
 };
 
 const DATE_PRESETS: readonly { id: Exclude<ReportDatePreset, "custom">; label: string }[] = [
@@ -102,95 +72,39 @@ const ALL_REPORT_SECTIONS: TimesheetReportSection[] = ["attendance", "work", "ab
 const QUICK_REPORTS: readonly QuickReport[] = [
   {
     id: "this_month",
-    title: "گزارش کامل ماه جاری",
-    description: "تمام بخش‌های گزارش برای همه کارکنان در ماه جاری.",
-    meta: "ماه جاری • کامل • Excel",
+    title: "گزارش ماه جاری",
+    description: "ماه جاری، همه کارکنان و تمام بخش‌های گزارش.",
     icon: CalendarDays,
     sections: ALL_REPORT_SECTIONS,
     useCurrentDashboardRange: false,
     useCurrentOrganizationScope: false,
-    datePreset: "this_month",
-    kind: "excel",
   },
   {
-    id: "today_attendance",
-    title: "تردد امروز",
-    description: "ورود، خروج و اطلاعات حضور امروز با محدوده سازمانی فعلی.",
-    meta: "امروز • حضور و تردد • Excel",
-    icon: CalendarCheck2,
-    sections: ["attendance"],
-    useCurrentDashboardRange: false,
-    useCurrentOrganizationScope: true,
-    datePreset: "today",
-    kind: "excel",
-  },
-  {
-    id: "this_week_performance",
-    title: "عملکرد هفته جاری",
-    description: "کارکرد و جمع‌بندی هفته جاری برای واحد و شیفت‌های انتخاب‌شده.",
-    meta: "این هفته • کارکرد + جمع‌بندی • PDF",
+    id: "monthly_performance",
+    title: "خلاصه عملکرد",
+    description: "کارکرد و جمع‌بندی برای محدوده فعلی Dashboard.",
     icon: BarChart3,
     sections: ["work", "summary"],
-    useCurrentDashboardRange: false,
+    useCurrentDashboardRange: true,
     useCurrentOrganizationScope: true,
-    datePreset: "this_week",
-    kind: "pdf",
-  },
-  {
-    id: "previous_week_performance",
-    title: "عملکرد هفته قبل",
-    description: "کارکرد و جمع‌بندی هفته قبل برای مقایسه سریع با وضعیت جاری.",
-    meta: "هفته قبل • کارکرد + جمع‌بندی • Excel",
-    icon: CalendarClock,
-    sections: ["work", "summary"],
-    useCurrentDashboardRange: false,
-    useCurrentOrganizationScope: true,
-    datePreset: "previous_week",
-    kind: "excel",
   },
   {
     id: "absence",
     title: "غیبت و مرخصی",
-    description: "غیبت، مرخصی، مأموریت و جمع‌بندی در محدوده فعلی Dashboard.",
-    meta: "محدوده فعلی • غیبت + جمع‌بندی • PDF",
-    icon: UserX,
+    description: "غیبت، مرخصی، مأموریت و جمع‌بندی در محدوده فعلی.",
+    icon: Users,
     sections: ["absence", "summary"],
     useCurrentDashboardRange: true,
     useCurrentOrganizationScope: true,
-    kind: "pdf",
-  },
-  {
-    id: "overtime",
-    title: "کارکرد و اضافه‌کاری",
-    description: "تمرکز روی ساعات کارکرد و اطلاعات مرتبط با اضافه‌کاری در محدوده فعلی.",
-    meta: "محدوده فعلی • کارکرد • Excel",
-    icon: Gauge,
-    sections: ["work"],
-    useCurrentDashboardRange: true,
-    useCurrentOrganizationScope: true,
-    kind: "excel",
   },
   {
     id: "attendance",
-    title: "حضور و تردد محدوده فعلی",
-    description: "فقط جزئیات حضور و تردد برای بازه، واحد و شیفت‌های انتخاب‌شده.",
-    meta: "محدوده فعلی • حضور و تردد • چاپ",
-    icon: Printer,
+    title: "حضور و تردد",
+    description: "فقط اطلاعات حضور و تردد برای محدوده فعلی.",
+    icon: CheckCircle2,
     sections: ["attendance"],
     useCurrentDashboardRange: true,
     useCurrentOrganizationScope: true,
-    kind: "print",
-  },
-  {
-    id: "summary",
-    title: "خلاصه مدیریتی",
-    description: "فقط بخش جمع‌بندی برای مرور سریع وضعیت محدوده انتخاب‌شده.",
-    meta: "محدوده فعلی • جمع‌بندی • PDF",
-    icon: FileSpreadsheet,
-    sections: ["summary"],
-    useCurrentDashboardRange: true,
-    useCurrentOrganizationScope: true,
-    kind: "pdf",
   },
 ];
 
@@ -225,6 +139,9 @@ export default function ReportCenterPage() {
   const [selectedSections, setSelectedSections] = useState<string[]>([]);
   const [selectedShifts, setSelectedShifts] = useState<string[]>([]);
   const [distributionLimit, setDistributionLimit] = useState<DistributionLimit>(5);
+  const [employeeSearch, setEmployeeSearch] = useState("");
+  const [employeeSortMode, setEmployeeSortMode] = useState<EmployeeSortMode>("worked");
+  const [employeeLimit, setEmployeeLimit] = useState<EmployeeLimit>(10);
   const [reportModalOpen, setReportModalOpen] = useState(false);
   const [reportInitialConfig, setReportInitialConfig] = useState<TimesheetReportInitialConfig | null>(null);
   const [reportExporting, setReportExporting] = useState(false);
@@ -366,66 +283,18 @@ export default function ReportCenterPage() {
   const visibleSectionEmployees = useMemo(() => applyDistributionLimit(analytics.sectionEmployeeDistribution), [analytics.sectionEmployeeDistribution, applyDistributionLimit]);
   const visibleShifts = useMemo(() => applyDistributionLimit(analytics.shiftDistribution), [analytics.shiftDistribution, applyDistributionLimit]);
 
-  const employeeGridRows = useMemo<EmployeeSummaryGridRow[]>(
-    () =>
-      analytics.employeeSummary.map((employee, index) => ({
-        gridRowId: `${String(employee.id ?? "employee")}-${index}`,
-        fullName: employee.fullName || "—",
-        section: employee.section || "—",
-        shift: employee.shift || "—",
-        workedMinutes: Number(employee.workedMinutes ?? 0),
-        overtimeMinutes: Number(employee.overtimeMinutes ?? 0),
-        delayMinutes: Number(employee.delayMinutes ?? 0),
-        absenceMinutes: Number(employee.absenceMinutes ?? 0),
-      })),
-    [analytics.employeeSummary],
-  );
-
-  const employeeColumns = useMemo<AGGridColumn<EmployeeSummaryGridRow>[]>(
-    () => [
-      { field: "fullName", headerName: "کارمند", minWidth: 190, flex: 1.25, filter: true, sortable: true },
-      { field: "section", headerName: "واحد", minWidth: 145, flex: 1, filter: true, sortable: true },
-      { field: "shift", headerName: "شیفت", minWidth: 135, flex: 0.9, filter: true, sortable: true },
-      {
-        field: "workedMinutes",
-        headerName: "کارکرد",
-        minWidth: 125,
-        fieldType: "number",
-        filter: "agNumberColumnFilter",
-        sortable: true,
-        sort: "desc",
-        valueFormatter: ({ value }) => formatAnalyticsDuration(Number(value ?? 0)),
-      },
-      {
-        field: "overtimeMinutes",
-        headerName: "اضافه‌کاری",
-        minWidth: 125,
-        fieldType: "number",
-        filter: "agNumberColumnFilter",
-        sortable: true,
-        valueFormatter: ({ value }) => formatAnalyticsDuration(Number(value ?? 0)),
-      },
-      {
-        field: "delayMinutes",
-        headerName: "تأخیر",
-        minWidth: 115,
-        fieldType: "number",
-        filter: "agNumberColumnFilter",
-        sortable: true,
-        valueFormatter: ({ value }) => formatAnalyticsDuration(Number(value ?? 0)),
-      },
-      {
-        field: "absenceMinutes",
-        headerName: "غیبت",
-        minWidth: 115,
-        fieldType: "number",
-        filter: "agNumberColumnFilter",
-        sortable: true,
-        valueFormatter: ({ value }) => formatAnalyticsDuration(Number(value ?? 0)),
-      },
-    ],
-    [],
-  );
+  const visibleEmployees = useMemo(() => {
+    const query = employeeSearch.trim().toLocaleLowerCase("fa");
+    const filtered = query
+      ? analytics.employeeSummary.filter((employee) => [employee.fullName, employee.section, employee.shift].some((value) => value.toLocaleLowerCase("fa").includes(query)))
+      : [...analytics.employeeSummary];
+    const sorted = [...filtered].sort((first, second) => {
+      if (employeeSortMode === "name") return first.fullName.localeCompare(second.fullName, "fa");
+      if (employeeSortMode === "overtime") return second.overtimeMinutes - first.overtimeMinutes || second.workedMinutes - first.workedMinutes;
+      return second.workedMinutes - first.workedMinutes || second.overtimeMinutes - first.overtimeMinutes;
+    });
+    return employeeLimit === "all" ? sorted : sorted.slice(0, employeeLimit);
+  }, [analytics.employeeSummary, employeeLimit, employeeSearch, employeeSortMode]);
 
   const setPreset = (preset: Exclude<ReportDatePreset, "custom">) => {
     setDateRange((current) => resolveTimesheetReportDatePreset(preset, currentDate, current));
@@ -473,14 +342,12 @@ export default function ReportCenterPage() {
   const openQuickReport = useCallback(
     (quick: QuickReport) => {
       setReportInitialConfig({
-        kind: quick.kind ?? "excel",
-        ...(quick.useCurrentDashboardRange
-          ? { dateRange: { ...dateRange } }
-          : { datePreset: quick.datePreset ?? ("this_month" as const) }),
+        kind: "excel",
+        ...(quick.useCurrentDashboardRange ? { dateRange: { ...dateRange } } : { datePreset: "this_month" as const }),
         ...buildOrganizationPreset(quick.useCurrentOrganizationScope),
         sections: [...quick.sections],
-        includeNonWorkdays: quick.includeNonWorkdays ?? includeNonWorkdays,
-        includeAbsent: quick.includeAbsent ?? true,
+        includeNonWorkdays,
+        includeAbsent: true,
         initialStep: "review",
       });
       setReportModalOpen(true);
@@ -706,74 +573,57 @@ export default function ReportCenterPage() {
               </article>
             </section>
 
-            <section
-              aria-label="جدول خلاصه کارکنان"
-              style={{
-                width: "100%",
-                minWidth: 0,
-                height: "clamp(600px, 72vh, 780px)",
-                minHeight: 600,
-                position: "relative",
-                display: "flex",
-                flexDirection: "column",
-                overflow: "hidden",
-                marginTop: 24,
-              }}
-            >
-              <AGGridTable<EmployeeSummaryGridRow>
-                key={`report-center-employee-grid-${normalizeJalaliDate(dateRange.from)}-${normalizeJalaliDate(dateRange.to)}-${selectedSections.join("|")}-${selectedShifts.join("|")}-${employeeGridRows.length}`}
-                data={employeeGridRows}
-                dataVersion={`${normalizeJalaliDate(dateRange.from)}|${normalizeJalaliDate(dateRange.to)}|${selectedSections.join("|")}|${selectedShifts.join("|")}|${employeeGridRows.length}`}
-                columns={employeeColumns}
-                getRowId={(row) => row.gridRowId}
-                title=""
-                lang="fa"
-                loading={false}
-                rowModelType="clientSide"
-                withSearch={true}
-                withPagination={true}
-                pageSize={25}
-                pageSizeOptions={[10, 25, 50, 100, 250]}
-                withStats={false}
-                withSelection={false}
-                withPivot={false}
-                withExcelExport={false}
-                withCsvExport={false}
-                withRefresh={false}
-                withColumnFit={false}
-                withSidebar={false}
-                withGrouping={false}
-                withSavedViews={false}
-                showLayoutControls={false}
-                showFontControls={false}
-                autoPersistColumnState={false}
-                autoRestoreColumnState={false}
-                persistQuickFilter={false}
-                minGridHeight={520}
-                rowHeight={50}
-                headerHeight={38}
-                className="h-full min-h-0 w-full"
-                onGridReady={(event) => {
-                  event.api.setFilterModel?.(null);
-                  event.api.setGridOption?.("quickFilterText", "");
-                  event.api.setGridOption?.("rowData", employeeGridRows);
-                  event.api.refreshClientSideRowModel?.("everything");
-                  event.api.refreshCells?.({ force: true });
-                  event.api.resetRowHeights?.();
-                  window.requestAnimationFrame(() => {
-                    (event.api as unknown as { doLayout?: () => void }).doLayout?.();
-                    event.api.redrawRows?.();
-                  });
-                }}
-                visualDensity="compact"
-                designVariant="minimal"
-                showGridWhenEmpty
-              />
+            <section className={styles.analysisGrid}>
+              <article className={styles.insightCard}>
+                <div className={styles.cardHeading}><div><SearchCheck size={19} aria-hidden /><span><strong>خلاصه وضعیت</strong><small>نتیجه‌گیری قطعی از داده‌های همین بازه</small></span></div></div>
+                <ul>{analytics.insights.length ? analytics.insights.map((insight) => <li key={insight}>{insight}</li>) : <li>برای این محدوده نکته برجسته‌ای از قواعد تعریف‌شده استخراج نشد.</li>}</ul>
+              </article>
+
+              <article className={styles.employeeCard}>
+                <div className={styles.cardHeading}><div><Users size={19} aria-hidden /><span><strong>خلاصه کارکنان</strong><small>جست‌وجو و مرتب‌سازی روی داده واقعی همین محدوده</small></span></div><em>{analytics.employeeSummary.length.toLocaleString("fa-IR")} نفر</em></div>
+                <div className={styles.employeeTools}>
+                  <label className={styles.employeeSearch}>
+                    <SearchCheck size={16} aria-hidden />
+                    <input value={employeeSearch} onChange={(event) => setEmployeeSearch(event.target.value)} placeholder="جست‌وجوی نام، واحد یا شیفت" />
+                  </label>
+                  <label className={styles.compactSelect}>
+                    <span>مرتب‌سازی</span>
+                    <select value={employeeSortMode} onChange={(event) => setEmployeeSortMode(event.target.value as EmployeeSortMode)}>
+                      <option value="worked">بیشترین کارکرد</option>
+                      <option value="overtime">بیشترین اضافه‌کاری</option>
+                      <option value="name">نام کارمند</option>
+                    </select>
+                  </label>
+                  <label className={styles.compactSelect}>
+                    <span>نمایش</span>
+                    <select value={String(employeeLimit)} onChange={(event) => setEmployeeLimit(event.target.value === "all" ? "all" : Number(event.target.value) as 10 | 25)}>
+                      <option value="10">۱۰ نفر</option>
+                      <option value="25">۲۵ نفر</option>
+                      <option value="all">همه</option>
+                    </select>
+                  </label>
+                </div>
+                <div className={styles.employeeTableMeta}>
+                  <span>{visibleEmployees.length.toLocaleString("fa-IR")} ردیف نمایش داده می‌شود</span>
+                  {employeeSearch.trim() && <button type="button" onClick={() => setEmployeeSearch("")}>پاک کردن جست‌وجو</button>}
+                </div>
+                <div className={styles.employeeTableWrap}>
+                  <table className={styles.employeeTable}>
+                    <thead><tr><th>کارمند</th><th>واحد</th><th>شیفت</th><th>کارکرد</th><th>اضافه‌کاری</th><th>تأخیر</th><th>غیبت</th></tr></thead>
+                    <tbody>
+                      {visibleEmployees.map((employee) => (
+                        <tr key={employee.id}><td>{employee.fullName}</td><td>{employee.section}</td><td>{employee.shift}</td><td><bdi dir="ltr">{formatAnalyticsDuration(employee.workedMinutes)}</bdi></td><td><bdi dir="ltr">{formatAnalyticsDuration(employee.overtimeMinutes)}</bdi></td><td><bdi dir="ltr">{formatAnalyticsDuration(employee.delayMinutes)}</bdi></td><td><bdi dir="ltr">{formatAnalyticsDuration(employee.absenceMinutes)}</bdi></td></tr>
+                      ))}
+                      {!visibleEmployees.length && <tr><td colSpan={7} className={styles.emptyTableCell}>کارمندی مطابق جست‌وجوی فعلی پیدا نشد.</td></tr>}
+                    </tbody>
+                  </table>
+                </div>
+              </article>
             </section>
           </>
         )}
 
-        <section className={styles.section} style={{ position: "relative", zIndex: 0, marginTop: 24, clear: "both" }}>
+        <section className={styles.section}>
           <div className={styles.sectionHeader}>
             <div><span className={styles.sectionKicker}>Presetهای واقعی</span><h2>گزارش‌های سریع</h2></div>
             <span className={styles.sectionNote}>هر میانبر Config مشخصی را اعمال می‌کند و مستقیماً مرحله «بررسی و ساخت» را باز می‌کند؛ با «مرحله قبل» می‌توانید هر گزینه را تغییر دهید.</span>
@@ -784,47 +634,12 @@ export default function ReportCenterPage() {
               return (
                 <button key={report.id} type="button" className={styles.quickCard} onClick={() => openQuickReport(report)}>
                   <span className={styles.quickIcon}><Icon size={21} aria-hidden /></span>
-                  <span className={styles.quickCopy}>
-                    <strong>{report.title}</strong>
-                    <small>{report.description}</small>
-                    <span style={{ marginTop: 6, fontSize: "var(--app-font-size-2xs)", opacity: 0.72, fontWeight: 700 }}>{report.meta}</span>
-                  </span>
+                  <span className={styles.quickCopy}><strong>{report.title}</strong><small>{report.description}</small></span>
                 </button>
               );
             })}
           </div>
         </section>
-
-        {reportModalOpen && !reportExporting && (
-          <button
-            type="button"
-            onClick={() => {
-              setReportModalOpen(false);
-              setReportInitialConfig(null);
-            }}
-            aria-label="بستن پنجره ساخت گزارش"
-            title="خروج از ساخت گزارش"
-            style={{
-              position: "fixed",
-              top: 18,
-              left: 18,
-              zIndex: 2147483647,
-              width: 44,
-              height: 44,
-              display: "inline-flex",
-              alignItems: "center",
-              justifyContent: "center",
-              borderRadius: 12,
-              border: "1px solid rgba(15,23,42,.18)",
-              background: "#ffffff",
-              color: "#0f172a",
-              boxShadow: "0 10px 30px rgba(15,23,42,.22)",
-              cursor: "pointer",
-            }}
-          >
-            <X size={24} strokeWidth={2.4} aria-hidden />
-          </button>
-        )}
 
         <TimesheetReportModal
           open={reportModalOpen}

@@ -14,6 +14,8 @@ import {
   X,
 } from "lucide-react";
 import Layout from "../components/layout/Layout";
+import { useAuth } from "../providers/AuthProvider";
+import { canManageApplication } from "../utils/permissions";
 import { confirmApp, toastApiError, toastSuccess, toastWarning } from "../utils/alerts";
 import TaskCard from "./components/TaskCard";
 import {
@@ -70,6 +72,8 @@ const replaceSource = (
 };
 
 export default function TaskManagementPage() {
+  const { user } = useAuth();
+  const canManage = canManageApplication(user);
   const [sources, setSources] = useState<ProcessingSource[]>([]);
   const [candidates, setCandidates] = useState<TaskSourceCandidate[]>([]);
   const [isLoadingSources, setIsLoadingSources] = useState(true);
@@ -156,10 +160,12 @@ export default function TaskManagementPage() {
   const allTasksSelected = tasks.length > 0 && selectedTaskIds.size === tasks.length;
 
   const addTask = () => {
+    if (!canManage) return;
     setEditingTask(createBlankTask());
   };
 
   const removeTask = async (task: TaskItem) => {
+    if (!canManage) return;
     if (!task.sourceId) {
       setEditingTask(null);
       return;
@@ -209,6 +215,7 @@ export default function TaskManagementPage() {
   };
 
   const toggleSourceEnabled = async (source: ProcessingSource) => {
+    if (!canManage) return;
     const nextEnabled = !source.enabled;
     if (!nextEnabled) {
       const confirmed = await confirmApp(
@@ -246,7 +253,7 @@ export default function TaskManagementPage() {
   };
 
   const removeSelectedTasks = async () => {
-    if (selectedTasks.length === 0) return;
+    if (!canManage || selectedTasks.length === 0) return;
     const confirmed = await confirmApp(
       `${selectedTasks.length.toLocaleString("fa-IR")} رکورد source به‌طور کامل حذف شود؟ دوربین‌ها و ویدئوهای اصلی باقی می‌مانند.`,
       "حذف گروهی منابع",
@@ -290,6 +297,7 @@ export default function TaskManagementPage() {
   };
 
   const saveTask = async (task: TaskItem, draft: TaskDraft) => {
+    if (!canManage) return;
     if (!draft.sourceId || !draft.sourceType) return;
     setIsSaving(true);
     try {
@@ -377,7 +385,7 @@ export default function TaskManagementPage() {
               <p>کارت‌های موجود مستقیماً از جدول source می‌آیند. برای اتصال یک دوربین یا ویدئوی آزاد، «افزودن منبع» را بزنید.</p>
             </div>
             <div className={styles.workspaceHeaderActions}>
-              {tasks.length > 0 && (
+              {canManage && tasks.length > 0 && (
                 <button type="button" className={styles.selectAllButton} onClick={toggleSelectAll}>
                   <CheckSquare size={17} />
                   {allTasksSelected ? "لغو انتخاب همه" : "انتخاب همه"}
@@ -387,7 +395,7 @@ export default function TaskManagementPage() {
             </div>
           </section>
 
-          {selectedTaskIds.size > 0 && (
+          {canManage && selectedTaskIds.size > 0 && (
             <section className={styles.bulkActionBar} aria-label="عملیات گروهی منابع">
               <div>
                 <CheckSquare size={19} />
@@ -415,25 +423,27 @@ export default function TaskManagementPage() {
                   task={task}
                   taskNumber={index + 1}
                   source={source}
-                  onOpen={() => setEditingTask(task)}
-                  onDelete={() => void removeTask(task)}
-                  onToggleEnabled={source ? () => void toggleSourceEnabled(source) : undefined}
+                  onOpen={canManage ? () => setEditingTask(task) : undefined}
+                  onDelete={canManage ? () => void removeTask(task) : undefined}
+                  onToggleEnabled={canManage && source ? () => void toggleSourceEnabled(source) : undefined}
                   statusChanging={Boolean(source && changingSourceIds.has(source.id))}
-                  selected={selectedTaskIds.has(task.id)}
-                  onSelect={(selected) => toggleTaskSelection(task.id, selected)}
+                  selected={canManage && selectedTaskIds.has(task.id)}
+                  onSelect={canManage ? (selected) => toggleTaskSelection(task.id, selected) : undefined}
                 />
               );
             })}
 
-            <button type="button" className={styles.addCard} onClick={addTask} aria-label="افزودن منبع پردازشی جدید">
-              <span className={styles.addIcon}><Plus size={38} /></span>
-              <strong>افزودن منبع</strong>
-              <small>{assignableCount > 0 ? `${assignableCount.toLocaleString("fa-IR")} دوربین یا ویدئو قابل تخصیص است` : "منبع آزاد جدیدی وجود ندارد"}</small>
-            </button>
+            {canManage && (
+              <button type="button" className={styles.addCard} onClick={addTask} aria-label="افزودن منبع پردازشی جدید">
+                <span className={styles.addIcon}><Plus size={38} /></span>
+                <strong>افزودن منبع</strong>
+                <small>{assignableCount > 0 ? `${assignableCount.toLocaleString("fa-IR")} دوربین یا ویدئو قابل تخصیص است` : "منبع آزاد جدیدی وجود ندارد"}</small>
+              </button>
+            )}
           </section>
         </div>
 
-        {editingTask && (
+        {canManage && editingTask && (
           <TaskConfigModal
             task={editingTask}
             sources={sources}

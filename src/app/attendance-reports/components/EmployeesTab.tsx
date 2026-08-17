@@ -12,7 +12,8 @@ import type { AGGridServerSideFetch } from "../../components/ui/ag-grid-table/se
 import type { PersonnelImage, PersonnelWithImages } from "../../components/modals/ImageModal";
 import Layout from "../../components/layout/Layout";
 import { buildUrl, URLs } from "../../config/urls";
-import { authFetch } from "../../providers/AuthProvider";
+import { authFetch, useAuth } from "../../providers/AuthProvider";
+import { canCreatePersonnel, canDeletePersonnel, canEditPersonnel, canManageApplication, canReadApplication, permissionDeniedMessage } from "../../utils/permissions";
 import { Card, ActionBtn, DeleteModal } from "./UI";
 import { token, topBarStyle } from "../utils/shared";
 import { toastError } from "../../utils/alerts";
@@ -178,6 +179,12 @@ type EmployeesTabProps = {
 
 const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
   const { isDark } = useContext(ThemeCtx);
+  const { user } = useAuth();
+  const canCreate = canCreatePersonnel(user);
+  const canEdit = canEditPersonnel(user);
+  const canDelete = canDeletePersonnel(user);
+  const canManageApp = canManageApplication(user);
+  const canViewImages = canReadApplication(user);
   const { showSuccess, showError, AlertsUI } = useAlerts();
 
   const [personnel, setPersonnel] = useState<Personnel[]>([]);
@@ -261,7 +268,7 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
           throw new Error("Personnel record was not found in the current list");
         }
 
-        const response = await authFetch(`${BASE_URL}/personnel/${id}/images`, {
+        const response = await authFetch(URLs.fastapi.personnelImagesReadOnly(id), {
           method: "GET",
           headers: { Accept: "application/json" },
         });
@@ -284,6 +291,7 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
   };
 
   const handleCreatePersonnel = async (formData: FormData) => {
+    if (!canCreate) throw new Error(permissionDeniedMessage);
     try {
       const shiftId = parseNullableId(formData.get("shift_id"));
       const shiftStartDate = String(formData.get("shift_start_date") ?? "").trim();
@@ -316,6 +324,7 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
   };
 
   const handleUpdatePersonnel = async (formData: FormData) => {
+    if (!canEdit) throw new Error(permissionDeniedMessage);
     if (!editingPerson) return;
     try {
       const fname = formData.get("fname") as string;
@@ -343,28 +352,13 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
 
       const response = await authFetch(`${BASE_URL}/personnel/${editingPerson.id}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
       if (!response.ok) {
         throw new Error(await readResponseError(response, `HTTP error! status: ${response.status}`));
       }
 
-      // Use the PUT response immediately instead of waiting only for the
-      // server-side AG Grid cache to invalidate. This prevents the old row from
-      // staying visible after a successful edit.
-      const updatedResponse = (await response.json()) as PersonnelApiResponse;
-      const departmentChanged = departmentId !== editingPerson.department_id;
-      const updatedPerson = normalizePersonnel({
-        ...updatedResponse,
-        department_id: departmentId,
-        department: departmentChanged ? null : editingPerson.department,
-        shift_id: editingPerson.shift_id,
-      });
-
-      setPersonnel((current) =>
-        current.map((person) => (person.id === updatedPerson.id ? updatedPerson : person)),
-      );
       showSuccess("شخص با موفقیت به‌روزرسانی شد!");
       setIsPersonModalOpen(false);
       setEditingPerson(null);
@@ -377,6 +371,7 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
   };
 
   const handleAddImages = async (formData: FormData) => {
+    if (!canManageApp) throw new Error(permissionDeniedMessage);
     if (!selectedPersonnel) return;
     try {
       const uploadData = new FormData();
@@ -399,6 +394,10 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
   };
 
   const handleDeletePersonnel = useCallback(async () => {
+    if (!canDelete) {
+      showError(permissionDeniedMessage);
+      return;
+    }
     if (!deleteConfirm.personnelId) return;
     try {
       const response = await authFetch(`${BASE_URL}/personnel/${deleteConfirm.personnelId}`, {
@@ -425,9 +424,10 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
         type: "person",
       });
     }
-  }, [deleteConfirm, BASE_URL, showSuccess, showError, fetchPersonnel]);
+  }, [canDelete, deleteConfirm, BASE_URL, showSuccess, showError, fetchPersonnel]);
 
   const handleDeleteImage = useCallback(async (imageId: number) => {
+    if (!canManageApp) throw new Error(permissionDeniedMessage);
     const response = await authFetch(URLs.fastapi.personnelImage(imageId), { method: "DELETE" });
 
     if (!response.ok) {
@@ -445,15 +445,17 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
           }
         : current,
     );
-  }, []);
+  }, [canManageApp]);
 
   const openCreateModal = () => {
+    if (!canCreate) return;
     setModalMode("create");
     setEditingPerson(null);
     setIsPersonModalOpen(true);
   };
 
   const openEditModal = (person: Personnel) => {
+    if (!canEdit) return;
     setModalMode("edit");
     setEditingPerson(person);
     setIsPersonModalOpen(true);
@@ -461,16 +463,19 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
 
   const openImagesModal = useCallback(
     (person: Personnel) => {
+      if (!canViewImages) return;
       void fetchPersonnelWithImages(person.id);
     },
-    [fetchPersonnelWithImages],
+    [canViewImages, fetchPersonnelWithImages],
   );
 
   const openShiftDetailsModal = useCallback((person: Personnel) => {
+    if (!canManageApp) return;
     setShiftDetailsPerson(person);
-  }, []);
+  }, [canManageApp]);
 
   const openDeletePersonnelConfirm = (person: Personnel) => {
+    if (!canDelete) return;
     setDeleteConfirm({
       show: true,
       personnelId: person.id,
@@ -573,6 +578,7 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
         cellRenderer: (params: ICellRendererParams<Personnel>) => {
           const person = params.data;
           if (!person) return null;
+          if (!canViewImages) return <span style={{ color: "var(--text-muted)" }}>—</span>;
           return (
             <div
               style={{
@@ -631,15 +637,16 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
                 height: "100%",
               }}
             >
-              <TableActionButton action="edit" icon={<History size={16} aria-hidden="true" />} label="تاریخچه شیفت ها" title="تاریخچه شیفت ها" className="personnel-shifts-btn" data-person-id={person.id} />
-              <TableActionButton action="edit" className="edit-btn" data-person-id={person.id} />
-              <TableActionButton action="delete" className="delete-btn" data-person-id={person.id} data-person-name={`${person.fname || ""} ${person.lname || ""}`.trim()} />
+              {canManageApp && <TableActionButton action="edit" icon={<History size={16} aria-hidden="true" />} label="تاریخچه شیفت ها" title="تاریخچه شیفت ها" className="personnel-shifts-btn" data-person-id={person.id} />}
+              {canEdit && <TableActionButton action="edit" className="edit-btn" data-person-id={person.id} />}
+              {canDelete && <TableActionButton action="delete" className="delete-btn" data-person-id={person.id} data-person-name={`${person.fname || ""} ${person.lname || ""}`.trim()} />}
+              {!canManageApp && !canEdit && !canDelete && <span style={{ color: "var(--text-muted)" }}>—</span>}
             </div>
           );
         },
       },
     ],
-    [isDark],
+    [canDelete, canEdit, canManageApp, canViewImages, isDark],
   );
 
   // Event delegation
@@ -647,7 +654,7 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
     const handleGridClick = (e: MouseEvent) => {
       const target = e.target as HTMLElement;
 
-      if (target.classList.contains("edit-btn")) {
+      if (canEdit && target.classList.contains("edit-btn")) {
         const personId = target.getAttribute("data-person-id");
         if (personId) {
           const person = personnelById.get(Number(personId));
@@ -655,7 +662,7 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
         }
       }
 
-      if (target.classList.contains("delete-btn")) {
+      if (canDelete && target.classList.contains("delete-btn")) {
         const personId = target.getAttribute("data-person-id");
         const personName = target.getAttribute("data-person-name");
         if (personId && personName) {
@@ -665,7 +672,7 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
       }
 
       const shiftDetailsButton = target.closest<HTMLButtonElement>(".personnel-shifts-btn");
-      if (shiftDetailsButton) {
+      if (canManageApp && shiftDetailsButton) {
         const personId = shiftDetailsButton.getAttribute("data-person-id");
         if (personId) {
           const person = personnelById.get(Number(personId));
@@ -673,7 +680,7 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
         }
       }
 
-      if (target.classList.contains("images-btn")) {
+      if (canViewImages && target.classList.contains("images-btn")) {
         const personId = target.getAttribute("data-person-id");
         if (personId) {
           const person = personnelById.get(Number(personId));
@@ -684,7 +691,7 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
 
     document.addEventListener("click", handleGridClick);
     return () => document.removeEventListener("click", handleGridClick);
-  }, [personnelById, openImagesModal, openShiftDetailsModal]);
+  }, [canDelete, canEdit, canManageApp, canViewImages, personnelById, openImagesModal, openShiftDetailsModal]);
 
   // ─── Content (بدون Layout) ──────────────────────────────────────
   const content = (
@@ -834,12 +841,12 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
         <div className="employees-topbar" style={topBarStyle(isDark)}>
           <div className="employees-topbar__content">
             <div className="employees-topbar__actions">
-              <ActionBtn gradient="linear-gradient(135deg, #8b5cf6, #6d28d9)" shadow="rgba(139, 92, 246, 0.30)" onClick={() => setIsImportModalOpen(true)}>
+              {canManageApp && <ActionBtn gradient="linear-gradient(135deg, #8b5cf6, #6d28d9)" shadow="rgba(139, 92, 246, 0.30)" onClick={() => setIsImportModalOpen(true)}>
                 📊 وارد کردن گروهی
-              </ActionBtn>
-              <ActionBtn gradient="linear-gradient(135deg, #10b981, #059669)" shadow="rgba(16, 185, 129, 0.30)" onClick={openCreateModal}>
+              </ActionBtn>}
+              {canCreate && <ActionBtn gradient="linear-gradient(135deg, #10b981, #059669)" shadow="rgba(16, 185, 129, 0.30)" onClick={openCreateModal}>
                 ➕ افزودن شخص جدید
-              </ActionBtn>
+              </ActionBtn>}
             </div>
           </div>
         </div>
@@ -886,7 +893,7 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
       </Card>
 
       {/* Modals */}
-      {isPersonModalOpen && (
+      {isPersonModalOpen && ((modalMode === "create" && canCreate) || (modalMode === "edit" && canEdit)) && (
         <PersonModal
           isOpen
           onClose={() => {
@@ -926,7 +933,7 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
         />
       )}
 
-      {shiftDetailsPerson && (
+      {canManageApp && shiftDetailsPerson && (
         <PersonnelShiftAssignmentsModal
           isOpen
           personnel={{
@@ -939,7 +946,7 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
         />
       )}
 
-      {selectedPersonnel && (
+      {canViewImages && selectedPersonnel && (
         <ImageModal
           isOpen={isImageModalOpen}
           onClose={() => {
@@ -949,6 +956,8 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
           personnel={selectedPersonnel}
           onAddImages={handleAddImages}
           onDeleteImage={handleDeleteImage}
+          canAddImages={canManageApp}
+          canDeleteImages={canManageApp}
           baseUrl={BASE_URL}
           onImageAdded={() => {
             if (selectedPersonnel) {
@@ -958,9 +967,9 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
         />
       )}
 
-      {isImportModalOpen && <ImportModal isOpen onClose={() => setIsImportModalOpen(false)} onImportSuccess={handleImportSuccess} baseUrl={BASE_URL} updateExisting={false} skipInvalidRows />}
+      {canManageApp && isImportModalOpen && <ImportModal isOpen onClose={() => setIsImportModalOpen(false)} onImportSuccess={handleImportSuccess} baseUrl={BASE_URL} updateExisting={false} skipInvalidRows />}
 
-      {deleteConfirm.show && deleteConfirm.type === "person" && (
+      {canDelete && deleteConfirm.show && deleteConfirm.type === "person" && (
         <DeleteModal
           show={deleteConfirm.show}
           name={deleteConfirm.personnelName}

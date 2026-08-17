@@ -8,7 +8,8 @@ import { TableActionButton } from "../../components/ui/TableActionButton";
 import { AGGridColumn } from "../../components/ui/ag-grid-table/types";
 import { URLs } from "../../config/urls";
 import { useTheme } from "../../providers/ThemeProvider";
-import { authFetch } from "../../providers/AuthProvider";
+import { authFetch, useAuth } from "../../providers/AuthProvider";
+import { canManageApplication, permissionDeniedMessage } from "../../utils/permissions";
 import { alertSuccess, confirmApp, toastError } from "../../utils/alerts";
 import { token, topBarStyle } from "../utils/shared";
 
@@ -56,7 +57,9 @@ const DAY_LABELS: Record<string, string> = {
 
 export default function ShiftTab() {
   const { theme } = useTheme();
+  const { user } = useAuth();
   const isDark = theme === "dark";
+  const canManage = canManageApplication(user);
 
   const [shifts, setShifts] = useState<Shift[]>([]);
   const shiftsById = useMemo(() => new Map(shifts.map((shift: Shift) => [shift.id, shift] as const)), [shifts]);
@@ -96,6 +99,7 @@ export default function ShiftTab() {
   }, [fetchShifts]);
 
   const handleCreateShift = async (formData: any) => {
+    if (!canManage) throw new Error(permissionDeniedMessage);
     try {
       const response = await authFetch(`${BASE_URL}/shifts/`, {
         method: "POST",
@@ -121,6 +125,7 @@ export default function ShiftTab() {
   };
 
   const handleUpdateShift = async (formData: any) => {
+    if (!canManage) throw new Error(permissionDeniedMessage);
     if (!editingShift) return;
     try {
       const response = await authFetch(
@@ -151,6 +156,10 @@ export default function ShiftTab() {
   };
 
   const handleDeleteShift = async (shift: Shift) => {
+    if (!canManage) {
+      toastError(permissionDeniedMessage, "دسترسی محدود");
+      return;
+    }
     const confirmed = await confirmApp(
       `آیا از حذف شیفت "${shift.shift_name}" اطمینان دارید؟`,
     );
@@ -179,18 +188,21 @@ export default function ShiftTab() {
   };
 
   const openCreateModal = () => {
+    if (!canManage) return;
     setModalMode("create");
     setEditingShift(null);
     setIsModalOpen(true);
   };
 
   const openEditModal = (shift: Shift) => {
+    if (!canManage) return;
     setModalMode("edit");
     setEditingShift(shift);
     setIsModalOpen(true);
   };
 
   const openPersonnelModal = (shift: Shift) => {
+    if (!canManage) return;
     setSelectedShiftForPersonnel({ id: shift.id, name: shift.shift_name });
     setIsPersonnelModalOpen(true);
   };
@@ -588,7 +600,7 @@ export default function ShiftTab() {
                 height: "100%",
               }}
             >
-              <button
+              {canManage && <button
                 className="personnel-btn"
                 data-id={shift.id}
                 data-name={shift.shift_name}
@@ -616,15 +628,16 @@ export default function ShiftTab() {
                 }}
               >
                 👥 پرسنل
-              </button>
-              <TableActionButton action="edit" className="edit-btn" data-id={shift.id} />
-              <TableActionButton action="delete" className="delete-btn" data-id={shift.id} data-name={shift.shift_name} />
+              </button>}
+              {canManage && <TableActionButton action="edit" className="edit-btn" data-id={shift.id} />}
+              {canManage && <TableActionButton action="delete" className="delete-btn" data-id={shift.id} data-name={shift.shift_name} />}
+              {!canManage && <span style={{ color: "var(--text-muted)" }}>—</span>}
             </div>
           );
         },
       },
     ],
-    [isDark],
+    [canManage, isDark],
   );
 
   // ============================================================
@@ -632,6 +645,7 @@ export default function ShiftTab() {
   // ============================================================
   useEffect(() => {
     const handleGridClick = (e: MouseEvent) => {
+      if (!canManage) return;
       const target = e.target as HTMLElement;
 
       if (target.classList.contains("edit-btn")) {
@@ -662,7 +676,7 @@ export default function ShiftTab() {
 
     document.addEventListener("click", handleGridClick);
     return () => document.removeEventListener("click", handleGridClick);
-  }, [shiftsById]);
+  }, [canManage, shiftsById]);
 
   // ============================================================
   // Render
@@ -709,7 +723,7 @@ export default function ShiftTab() {
               flexWrap: "wrap",
             }}
           >
-            <button
+            {canManage && <button
               type="button"
               onClick={() => setIsBulkAssignmentModalOpen(true)}
               style={{
@@ -728,8 +742,8 @@ export default function ShiftTab() {
               }}
             >
               👥 تخصیص گروهی شیفت
-            </button>
-            <button
+            </button>}
+            {canManage && <button
               type="button"
               onClick={openCreateModal}
               style={{
@@ -748,7 +762,7 @@ export default function ShiftTab() {
               }}
             >
               ➕ افزودن شیفت جدید
-            </button>
+            </button>}
           </div>
         </div>
       </div>
@@ -789,7 +803,7 @@ export default function ShiftTab() {
       </div>
 
       {/* Shift Modal */}
-      {isModalOpen && (
+      {canManage && isModalOpen && (
         <ShiftModal
           isOpen
           onClose={() => {
@@ -805,7 +819,7 @@ export default function ShiftTab() {
       )}
 
       {/* Bulk Shift Assignment Modal */}
-      {isBulkAssignmentModalOpen && (
+      {canManage && isBulkAssignmentModalOpen && (
         <BulkShiftAssignmentModal
           isOpen
           onClose={() => setIsBulkAssignmentModalOpen(false)}
@@ -814,7 +828,7 @@ export default function ShiftTab() {
       )}
 
       {/* Shift Personnel Modal */}
-      {selectedShiftForPersonnel && (
+      {canManage && selectedShiftForPersonnel && (
         <ShiftPersonnelModal
           isOpen={isPersonnelModalOpen}
           onClose={() => {

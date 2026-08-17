@@ -8,6 +8,9 @@ import Header from "./Header";
 import Footer from "./Footer";
 import Sidebar from "./Sidebar";
 import { URLs } from "../../config/urls";
+import { useAuth } from "../../providers/AuthProvider";
+import { canAccessRoute } from "../../utils/routePermissions";
+import PermissionDenied from "../auth/PermissionDenied";
 
 type LayoutProps = {
   children: ReactNode;
@@ -32,6 +35,8 @@ const Layout: React.FC<LayoutProps> = ({
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [companyName, setCompanyName] = useState<string>("");
   const pathname = usePathname();
+  const { user, isLoading: authLoading } = useAuth();
+  const routeAllowed = authLoading || !user ? true : canAccessRoute(user, pathname);
 
   useEffect(() => {
     const loadCompanyName = () => {
@@ -75,7 +80,7 @@ const Layout: React.FC<LayoutProps> = ({
         />
       )}
 
-      <main className="app-main">{children}</main>
+      <main className="app-main">{authLoading ? null : routeAllowed ? children : <PermissionDenied />}</main>
 
       {showFooter && <Footer fastApiUrl={fastApiUrl} wsUrl={wsUrl} totalPersons={0} />}
 

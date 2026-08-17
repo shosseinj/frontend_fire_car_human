@@ -15,11 +15,12 @@ import AGGridTable from "../../components/ui/ag-grid-table";
 import type { AGGridColumn } from "../../components/ui/ag-grid-table/types";
 import type { AGGridServerSideFetch } from "../../components/ui/ag-grid-table/serverSideData";
 import { URLs, buildUrl } from "../../config/urls";
-import { authFetch } from "@/app/providers/AuthProvider";
+import { authFetch, useAuth } from "@/app/providers/AuthProvider";
 import { useTheme } from "../../providers/ThemeProvider";
 import { alertSuccess, toastError, toastInfo } from "../../utils/alerts";
 import { formatBrowserLocalDateTime } from "../../utils/dateUtils";
 import { logFaceUrl } from "../../utils/logMedia";
+import { canCreatePersonnel, canManageApplication, canReadApplication } from "../../utils/permissions";
 import pageStyles from "./PersonDetailsPage.module.css";
 
 const PersonModal = dynamic(() => import("../../components/modals/PersonModal"), {
@@ -197,6 +198,10 @@ export default function PersonDetailsPage() {
 
 function PersonDetailsContent() {
   const { theme } = useTheme();
+  const { user } = useAuth();
+  const canReadLogs = canReadApplication(user);
+  const canCreateFromLog = canCreatePersonnel(user) && canReadLogs;
+  const canManageImages = canManageApplication(user);
   const params = useParams();
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -343,7 +348,7 @@ function PersonDetailsContent() {
       let resolvedPersonnelId = personnelIdFromQuery;
 
       // Compatibility fallback for old links that only contain logId.
-      if (!resolvedPersonnelId && selectedLogId) {
+      if (!resolvedPersonnelId && selectedLogId && canReadLogs) {
         const logResponse = await authFetch(
           `${URLs.fastapi.logs}/${selectedLogId}`,
           { cache: "no-store" },
@@ -389,6 +394,15 @@ function PersonDetailsContent() {
           setPersonnelInfo(personnel);
           setNewName(personnel.fullname);
         }
+      }
+
+      if (!canReadLogs) {
+        setResolvedPersonnelId(resolvedPersonnelId);
+        setTotalLogs(0);
+        setLogs([]);
+        setBestLogId(null);
+        setStats({ total: 0, averageConfidence: 0, firstDetection: "", lastDetection: "" });
+        return;
       }
 
       // The current backend exposes /logs/filter but no /logs/filter-stats.
@@ -488,6 +502,7 @@ function PersonDetailsContent() {
   }, [personIdentifier, personnelIdFromQuery]);
 
   const handleCreatePersonFromLog = async (formData: FormData) => {
+    if (!canCreateFromLog) throw new Error("مجوز لازم برای ثبت شخص از روی لاگ را ندارید.");
     try {
       const completedResult = formData.get("result");
 
@@ -514,6 +529,7 @@ function PersonDetailsContent() {
   };
 
   const handleAddImagesToExistingPerson = async (formData: FormData) => {
+    if (!canManageImages) throw new Error("مجوز لازم برای مدیریت تصاویر پرسنل را ندارید.");
     try {
       const resultStr = formData.get("result");
       const result = resultStr ? JSON.parse(resultStr.toString()) : undefined;
@@ -534,6 +550,10 @@ function PersonDetailsContent() {
   const getBestLogId = (): number | null => bestLogId;
 
   const handleSavePerson = async () => {
+    if (!canCreateFromLog) {
+      toastError("مجوز لازم برای ثبت شخص از روی لاگ را ندارید.", "دسترسی محدود");
+      return;
+    }
     if (!newName.trim()) {
       toastError("لطفاً نام جدید را وارد کنید", "خطای اعتبارسنجی");
       setSaveError("لطفاً نام جدید را وارد کنید");
@@ -597,7 +617,7 @@ function PersonDetailsContent() {
 
   const fetchPersonLogRows = useCallback<AGGridServerSideFetch<DetectionLog>>(
     async (request) => {
-      if (!resolvedPersonnelId) return { rows: [], totalRows: 0, meta: { totalRowsExact: true } };
+      if (!resolvedPersonnelId || !canReadLogs) return { rows: [], totalRows: 0, meta: { totalRowsExact: true } };
 
       const isDerivedRequest = request.purpose === "derived-cache";
       if (!isDerivedRequest) setIsGridLoading(true);
@@ -645,7 +665,7 @@ function PersonDetailsContent() {
         if (!isDerivedRequest && !request.signal?.aborted) setIsGridLoading(false);
       }
     },
-    [resolvedPersonnelId],
+    [canReadLogs, resolvedPersonnelId],
   );
 
   const formatConfidence = (confidence: number) => {
@@ -948,7 +968,7 @@ function PersonDetailsContent() {
                 تازه‌سازی
               </button>
 
-              {selectedLogId !== null && isUnknownPerson && (
+              {canCreateFromLog && selectedLogId !== null && isUnknownPerson && (
                 <button
                   type="button"
                   className={pageStyles.primaryButton}
@@ -959,7 +979,7 @@ function PersonDetailsContent() {
                 </button>
               )}
 
-              {!isUnknownPerson && personnelInfo?.id && (
+              {canManageImages && !isUnknownPerson && personnelInfo?.id && (
                 <button
                   type="button"
                   className={pageStyles.primaryButton}

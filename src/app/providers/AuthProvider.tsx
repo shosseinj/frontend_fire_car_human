@@ -16,8 +16,9 @@ export type User = {
   username: string;
   email?: string | null;
   full_name?: string | null;
-  role: string;
+  role?: string;
   is_active: boolean;
+  permissions: string[];
   profilePicture?: string;
 };
 
@@ -209,8 +210,11 @@ const normalizeUser = (value: Record<string, unknown>): User => ({
   username: String(value.username ?? ""),
   email: typeof value.email === "string" ? value.email : null,
   full_name: typeof value.full_name === "string" ? value.full_name : null,
-  role: String(value.role ?? ""),
+  role: typeof value.role === "string" ? value.role : undefined,
   is_active: Boolean(value.is_active),
+  permissions: Array.isArray(value.permissions)
+    ? value.permissions.filter((permission): permission is string => typeof permission === "string")
+    : [],
   profilePicture: typeof value.profile_picture === "string"
     ? value.profile_picture
     : "",

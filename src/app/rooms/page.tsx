@@ -26,6 +26,8 @@ import {
   canDeleteRooms,
   canManageRoomAccess,
   canManageRooms,
+  canReadCameras,
+  canReadSections,
   readOnlyRoleMessage,
 } from "../utils/permissions";
 import {
@@ -48,6 +50,9 @@ export default function RoomsPage() {
   const canWrite = canManageRooms(user);
   const canDelete = canDeleteRooms(user);
   const canAccess = canManageRoomAccess(user);
+  const canLoadSections = canReadSections(user);
+  const canLoadCameras = canReadCameras(user);
+  const canOpenAreaEditor = canWrite && canLoadCameras;
 
   const [rooms, setRooms] = useState<RoomRow[]>([]);
   const [totalRooms, setTotalRooms] = useState(0);
@@ -67,17 +72,19 @@ export default function RoomsPage() {
   const loadOptions = useCallback(async (signal?: AbortSignal) => {
     try {
       const [sectionResponse, cameraRows] = await Promise.all([
-        authFetch(buildUrl(`${URLs.fastapi.sections}/`, { skip: 0, limit: 1000 }), { signal }),
-        fetchCameraRecords({ signal }).catch(() => [] as CameraResponse[]),
+        canLoadSections
+          ? authFetch(buildUrl(`${URLs.fastapi.sections}/`, { skip: 0, limit: 1000 }), { signal })
+          : Promise.resolve<Response | null>(null),
+        canLoadCameras ? fetchCameraRecords({ signal }).catch(() => [] as CameraResponse[]) : Promise.resolve([] as CameraResponse[]),
       ]);
-      if (!sectionResponse.ok) throw await readApiResponseError(sectionResponse, "خطا در دریافت بخش‌ها");
-      setSections(parsePaginatedResponse(await sectionResponse.json(), parseSectionResponse).items);
+      if (sectionResponse && !sectionResponse.ok) throw await readApiResponseError(sectionResponse, "خطا در دریافت بخش‌ها");
+      setSections(sectionResponse ? parsePaginatedResponse(await sectionResponse.json(), parseSectionResponse).items : []);
       setCameras(cameraRows);
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") return;
       toastError(error instanceof Error ? error.message : "خطا در دریافت اطلاعات کمکی اماکن", "خطا");
     }
-  }, []);
+  }, [canLoadCameras, canLoadSections]);
 
   const fetchData = useCallback<AGGridServerSideFetch<RoomRow>>(async (request) => {
     const isDerivedRequest = request.purpose === "derived-cache";
@@ -295,20 +302,18 @@ export default function RoomsPage() {
               >
                 ◇
               </button>
-              <TableActionButton
+              {canWrite && <TableActionButton
                 action="edit"
-                disabled={!canWrite}
                 onClick={() => {
                   setEditingRoom(room);
                   setModalMode("edit");
                   setModalOpen(true);
                 }}
-              />
-              <TableActionButton
+              />}
+              {canDelete && <TableActionButton
                 action="delete"
-                disabled={!canDelete}
                 onClick={() => void deleteRoom(room)}
-              />
+              />}
             </TableActionGroup>
           );
         },
@@ -391,101 +396,86 @@ export default function RoomsPage() {
               </span>
             )}
 
-            <button
+            {canOpenAreaEditor && <button
               type="button"
               className="rooms-page-hover"
               onClick={() => {
-                if (!canWrite) {
-                  toastError(adminOnlyMessage, "دسترسی محدود");
-                  return;
-                }
                 router.push("/areas");
               }}
-              disabled={!canWrite}
-              title={canWrite ? "تعریف ناحیه جدید" : adminOnlyMessage}
+              title="تعریف ناحیه جدید"
               style={{
                 padding: "10px 20px",
                 background: "var(--accent-gradient)",
                 color: "white",
                 border: "none",
                 borderRadius: "8px",
-                cursor: canWrite ? "pointer" : "not-allowed",
+                cursor: "pointer",
                 fontWeight: 600,
                 fontSize: "0.9rem",
                 display: "flex",
                 alignItems: "center",
                 gap: "6px",
                 transition: "all 0.3s ease",
-                opacity: canWrite ? 1 : 0.55,
+                opacity: 1,
                 fontFamily: "var(--app-font-family)",
               }}
             >
               🗺️ تعریف ناحیه جدید
-            </button>
+            </button>}
 
-            <button
+            {canAccess && <button
               type="button"
               className="rooms-page-hover"
               onClick={() => {
-                if (!canAccess) {
-                  toastError(adminOnlyMessage, "دسترسی محدود");
-                  return;
-                }
                 setGrantModalOpen(true);
               }}
-              disabled={!canAccess}
-              title={canAccess ? "مدیریت دسترسی کارکنان" : adminOnlyMessage}
+              title="مدیریت دسترسی کارکنان"
               style={{
                 padding: "10px 20px",
                 background: "linear-gradient(135deg, #22c55e, #16a34a)",
                 color: "white",
                 border: "none",
                 borderRadius: "8px",
-                cursor: canAccess ? "pointer" : "not-allowed",
+                cursor: "pointer",
                 fontWeight: 600,
                 fontSize: "0.9rem",
                 display: "flex",
                 alignItems: "center",
                 gap: "6px",
                 transition: "all 0.3s ease",
-                opacity: canAccess ? 1 : 0.55,
+                opacity: 1,
                 fontFamily: "var(--app-font-family)",
               }}
             >
               🎯 مدیریت دسترسی کارکنان
-            </button>
+            </button>}
 
-            <button
+            {canAccess && <button
               type="button"
               className="rooms-page-hover"
               onClick={() => {
-                if (!canAccess) {
-                  toastError(adminOnlyMessage, "دسترسی محدود");
-                  return;
-                }
                 setRoomAccessModalOpen(true);
               }}
-              disabled={!canAccess}
-              title={canAccess ? "مدیریت دسترسی اماکن" : adminOnlyMessage}
+              title="مدیریت دسترسی اماکن"
               style={{
                 padding: "10px 20px",
                 background: "var(--accent-gradient)",
                 color: "white",
                 border: "none",
                 borderRadius: "8px",
-                cursor: canAccess ? "pointer" : "not-allowed",
+                cursor: "pointer",
                 fontWeight: 600,
                 fontSize: "0.9rem",
                 display: "flex",
                 alignItems: "center",
                 gap: "6px",
                 transition: "all 0.3s ease",
-                opacity: canAccess ? 1 : 0.55,
+                opacity: 1,
                 fontFamily: "var(--app-font-family)",
               }}
             >
               🏢 مدیریت دسترسی اماکن
-            </button>
+            </button>}
           </div>
         </div>
 

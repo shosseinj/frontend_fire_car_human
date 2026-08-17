@@ -12,7 +12,8 @@ import { AGGridColumn } from "../components/ui/ag-grid-table/types";
 import type { AGGridServerSideFetch } from "../components/ui/ag-grid-table/serverSideData";
 import { buildUrl, URLs } from "../config/urls";
 import { useTheme } from "../providers/ThemeProvider";
-import { authFetch } from "../providers/AuthProvider";
+import { authFetch, useAuth } from "../providers/AuthProvider";
+import { canCreatePersonnel, canDeletePersonnel, canEditPersonnel, canManageApplication, canReadApplication, canReadPersonnel } from "../utils/permissions";
 import { alertSuccess, confirmApp, toastError, toastSuccess } from "../utils/alerts";
 import { formatBrowserLocalDateTime } from "../utils/dateUtils";
 import { normalizeApiPage } from "../utils/apiResponse";
@@ -157,6 +158,14 @@ const getEmployeeTypeStyle = (type: string): { icon: string; color: string; bgCo
 export default function CreatePersonPage() {
   const router = useRouter();
   const { theme } = useTheme();
+  const { user } = useAuth();
+  const canCreate = canCreatePersonnel(user);
+  const canRead = canReadPersonnel(user);
+  const canEdit = canEditPersonnel(user);
+  const canDelete = canDeletePersonnel(user);
+  const canManageImages = canManageApplication(user);
+  const canViewImages = canReadApplication(user);
+  const canImport = canManageApplication(user);
 
   // State for personnel data
   const [personnel, setPersonnel] = useState<Personnel[]>([]);
@@ -177,6 +186,14 @@ export default function CreatePersonPage() {
   // Server-paginated personnel list
   const fetchPersonnel = useCallback<AGGridServerSideFetch<Personnel>>(async (request) => {
     const isDerivedRequest = request.purpose === "derived-cache";
+    if (!canRead) {
+      if (!isDerivedRequest) {
+        setPersonnel([]);
+        setTotalPersonnel(0);
+        setLoading(false);
+      }
+      return { rows: [], totalRows: 0, meta: { totalRowsExact: true } };
+    }
     try {
       if (!isDerivedRequest) setLoading(true);
       const response = await authFetch(
@@ -208,7 +225,7 @@ export default function CreatePersonPage() {
     } finally {
       if (!isDerivedRequest && !request.signal?.aborted) setLoading(false);
     }
-  }, []);
+  }, [canRead]);
 
   const refreshPersonnel = useCallback(async () => {
     setServerSideRefreshKey((current) => current + 1);
@@ -217,7 +234,7 @@ export default function CreatePersonPage() {
   // Fetch single personnel with images
   const fetchPersonnelWithImages = async (id: number) => {
     try {
-      const [personResponse, imagesResponse] = await Promise.all([authFetch(`${URLs.fastapi.personnel}/${id}`, { method: "GET" }), authFetch(`${URLs.fastapi.personnel}/${id}/images`, { method: "GET" })]);
+      const [personResponse, imagesResponse] = await Promise.all([authFetch(`${URLs.fastapi.personnel}/${id}`, { method: "GET" }), authFetch(URLs.fastapi.personnelImagesReadOnly(id), { method: "GET" })]);
 
       if (!personResponse.ok) {
         throw new Error(`HTTP error! status: ${personResponse.status}`);
@@ -242,6 +259,7 @@ export default function CreatePersonPage() {
 
   // Handle create personnel
   const handleCreatePersonnel = async (formData: FormData) => {
+    if (!canCreate) throw new Error("شما مجوز ایجاد پرسنل را ندارید.");
     try {
       const shiftId = parseNullableId(formData.get("shift_id"));
       const shiftStartDate = String(formData.get("shift_start_date") ?? "").trim();
@@ -277,6 +295,7 @@ export default function CreatePersonPage() {
 
   // Handle update personnel
   const handleUpdatePersonnel = async (formData: FormData) => {
+    if (!canEdit) throw new Error("شما مجوز ویرایش پرسنل را ندارید.");
     if (!editingPerson) return;
     try {
       const fname = String(formData.get("fname") ?? "").trim();
@@ -323,6 +342,7 @@ export default function CreatePersonPage() {
 
   // Handle delete personnel
   const handleDeletePersonnel = async (personId: number, personnelName: string) => {
+    if (!canDelete) return;
     const confirmed = await confirmApp(`آیا از حذف شخص "${personnelName}" اطمینان دارید؟`, "تأیید حذف شخص");
     if (!confirmed) return;
 
@@ -346,6 +366,7 @@ export default function CreatePersonPage() {
 
   // Handle delete image
   const handleDeleteImage = async (imageId: number) => {
+    if (!canManageImages) return;
     const confirmed = await confirmApp("آیا از حذف این تصویر اطمینان دارید؟", "تأیید حذف تصویر");
     if (!confirmed) return;
 
@@ -525,6 +546,7 @@ export default function CreatePersonPage() {
       cellRenderer: (params: any) => {
         const person = params.data as Personnel;
         if (!person) return null;
+        if (!canViewImages) return <span style={{ color: "var(--text-muted)", fontSize: "var(--app-font-size-sm)" }}>—</span>;
         return (
           <div
             style={{
@@ -583,8 +605,9 @@ export default function CreatePersonPage() {
               height: "100%",
             }}
           >
-            <TableActionButton action="edit" className="edit-btn" data-person-id={person.id} />
-            <TableActionButton action="delete" className="delete-btn" data-person-id={person.id} data-person-name={`${person.fname || ""} ${person.lname || ""}`.trim()} />
+            {canEdit && <TableActionButton action="edit" className="edit-btn" data-person-id={person.id} />}
+            {canDelete && <TableActionButton action="delete" className="delete-btn" data-person-id={person.id} data-person-name={`${person.fname || ""} ${person.lname || ""}`.trim()} />}
+            {!canEdit && !canDelete && <span style={{ color: "var(--text-muted)", fontSize: "var(--app-font-size-sm)" }}>فقط مشاهده</span>}
           </div>
         );
       },
@@ -596,7 +619,7 @@ export default function CreatePersonPage() {
     const handleGridClick = (e: MouseEvent) => {
       const target = e.target as HTMLElement;
 
-      if (target.classList.contains("edit-btn")) {
+      if (canEdit && target.classList.contains("edit-btn")) {
         const personId = target.getAttribute("data-person-id");
         if (personId) {
           const person = personnelById.get(Number(personId));
@@ -606,7 +629,7 @@ export default function CreatePersonPage() {
         }
       }
 
-      if (target.classList.contains("delete-btn")) {
+      if (canDelete && target.classList.contains("delete-btn")) {
         const personId = target.getAttribute("data-person-id");
         const personName = target.getAttribute("data-person-name");
         if (personId && personName) {
@@ -624,7 +647,7 @@ export default function CreatePersonPage() {
         }
       }
 
-      if (target.classList.contains("images-btn")) {
+      if (canViewImages && target.classList.contains("images-btn")) {
         const personId = target.getAttribute("data-person-id");
         if (personId) {
           const person = personnelById.get(Number(personId));
@@ -637,7 +660,7 @@ export default function CreatePersonPage() {
 
     document.addEventListener("click", handleGridClick);
     return () => document.removeEventListener("click", handleGridClick);
-  }, [personnelById]);
+  }, [canDelete, canEdit, canViewImages, personnelById]);
 
   const isDark = theme === "dark";
 
@@ -735,7 +758,7 @@ export default function CreatePersonPage() {
               </div>
 
               <div style={{ display: "flex", gap: "12px", flexWrap: "wrap" }}>
-                <button
+                {canImport && <button
                   onClick={() => setIsImportModalOpen(true)}
                   className="hover-effect"
                   style={{
@@ -755,9 +778,9 @@ export default function CreatePersonPage() {
                 >
                   <span>📊</span>
                   <span>وارد کردن از اکسل</span>
-                </button>
+                </button>}
 
-                <button
+                {canCreate && <button
                   onClick={openCreateModal}
                   className="hover-effect"
                   style={{
@@ -777,7 +800,7 @@ export default function CreatePersonPage() {
                 >
                   <span>➕</span>
                   <span>افزودن شخص جدید</span>
-                </button>
+                </button>}
               </div>
             </div>
 
@@ -908,6 +931,8 @@ export default function CreatePersonPage() {
           personnel={selectedPersonnel}
           onAddImages={handleAddImages}
           onDeleteImage={openDeleteImageConfirm}
+          canAddImages={canManageImages}
+          canDeleteImages={canManageImages}
           baseUrl={BASE_URL}
           onImageAdded={() => {
             // Refresh the personnel data to show new images
@@ -918,7 +943,7 @@ export default function CreatePersonPage() {
         />
       )}
 
-      {isImportModalOpen && <ImportModal isOpen onClose={() => setIsImportModalOpen(false)} onImportSuccess={handleImportSuccess} baseUrl={BASE_URL} updateExisting={false} skipInvalidRows={true} />}
+      {isImportModalOpen && canImport && <ImportModal isOpen onClose={() => setIsImportModalOpen(false)} onImportSuccess={handleImportSuccess} baseUrl={BASE_URL} updateExisting={false} skipInvalidRows={true} />}
     </Layout>
   );
 }

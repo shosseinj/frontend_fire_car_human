@@ -1,18 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { canCreateFireLogs, canManageFireLogs } from "../utils/permissions";
 
-const user = (role: string) => ({ role }) as never;
+const user = (...permissions: string[]) => ({ permissions });
 
 describe("fire log permissions", () => {
-  it("allows admins and superusers to create", () => {
-    expect(canCreateFireLogs(user("user"))).toBe(false);
-    expect(canCreateFireLogs(user("admin"))).toBe(true);
-    expect(canCreateFireLogs(user("superuser"))).toBe(true);
+  it("requires application.manage to create", () => {
+    expect(canCreateFireLogs(user("application.read"))).toBe(false);
+    expect(canCreateFireLogs(user("application.manage"))).toBe(true);
+    expect(canCreateFireLogs(user("*"))).toBe(true);
   });
 
-  it("allows only superusers to update and delete", () => {
-    expect(canManageFireLogs(user("user"))).toBe(false);
-    expect(canManageFireLogs(user("admin"))).toBe(false);
-    expect(canManageFireLogs(user("superuser"))).toBe(true);
+  it("requires application.system to update and delete", () => {
+    expect(canManageFireLogs(user("application.manage"))).toBe(false);
+    expect(canManageFireLogs(user("application.system"))).toBe(true);
+    expect(canManageFireLogs(user("*"))).toBe(true);
   });
 });

@@ -42,7 +42,7 @@ import type { AGGridColumn } from "../components/ui/ag-grid-table/types";
 import { URLs } from "../config/urls";
 import { authFetch, useAuth } from "../providers/AuthProvider";
 import { useTheme } from "../providers/ThemeProvider";
-import { hasRoleAtLeast } from "../utils/permissions";
+import { canManageApplication } from "../utils/permissions";
 import { toastError, toastInfo, toastSuccess } from "../utils/alerts";
 import { formatBrowserLocalDateTime } from "../utils/dateUtils";
 import EndpointDetails from "./components/EndpointDetails";
@@ -379,7 +379,7 @@ export default function DeveloperPage() {
   const { theme } = useTheme();
   const { user, isLoading: authLoading } = useAuth();
   const isDark = theme === "dark";
-  const canAccess = hasRoleAtLeast(user?.role, "admin");
+  const canAccess = canManageApplication(user);
 
   const [apps, setApps] = useState<DeveloperApp[]>([]);
   const [endpoints, setEndpoints] = useState<DeveloperEndpoint[]>([]);
@@ -1136,7 +1136,7 @@ export default function DeveloperPage() {
         <div className={styles.statePage}>
           <ShieldX size={48} />
           <h1>دسترسی مجاز نیست</h1>
-          <p>این بخش فقط برای مدیران و ابرمدیران سامانه در دسترس است.</p>
+          <p>برای دسترسی به این بخش مجوز application.manage لازم است.</p>
         </div>
       </Layout>
     );

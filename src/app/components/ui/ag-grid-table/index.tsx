@@ -57,11 +57,7 @@ import {
   toPersianDigits,
   getPersianLocaleText,
   avgRoundedAggFunc,
-  formatRawNumericGroupKey,
-  isIdentifierColumn,
-  compareIdentifierValues,
   isNationalCodeColumn,
-  isRawNumericGroupColumnDef,
   createJalaliDateFilter,
   computeSelectionMetrics,
   computeFormulaOnRange,
@@ -72,7 +68,6 @@ import { getBrowserStorage, useDebouncedValue } from "./hooks";
 import {
   applyAGGridFilterModel,
   applyAGGridServerSideRequestLocally,
-  AG_GRID_SERVER_SIDE_PIVOT_FIELD_SEPARATOR,
   fetchAllServerSideRows,
   getUniqueColumnFilterValues,
   normalizePersianFilterText,
@@ -541,9 +536,6 @@ function getSampleValue<T>(rows: T[], column: AGGridColumn<T>): unknown {
 }
 
 function getColumnFieldType<T>(column: AGGridColumn<T>, rows: T[]) {
-  // Strong identifier semantics override numeric-looking samples (and even a
-  // stale explicit numeric type) so meaningful leading zeroes are never lost.
-  if (isIdentifierColumn(column)) return "identifier";
   if (column.fieldType) return column.fieldType;
   if (column.isDateField || column.filter === "jalaliDate") return "jalaliDate";
 
@@ -605,24 +597,8 @@ function RowGroupCellRenderer<T extends Record<string, unknown>>({
   if (!node.group) return null;
 
   const level = Math.max(0, node.level ?? 0);
-  const groupColumnDef = (
-    node.rowGroupColumn?.getColDef?.() ?? {}
-  ) as Record<string, unknown>;
-  const isNationalCodeGroup =
-    groupColumnDef.__agGridNationalCode === true ||
-    isNationalCodeColumn(groupColumnDef);
-  const useRawNumericGroupKey = isRawNumericGroupColumnDef(groupColumnDef);
-  const rawLabel = useRawNumericGroupKey
-    ? formatRawNumericGroupKey(node.key ?? value, {
-        nationalCode: isNationalCodeGroup,
-      })
-    : valueFormatted ?? value ?? node.key ?? "";
-  const label =
-    rawLabel === null || rawLabel === undefined || rawLabel === ""
-      ? isFa
-        ? "بدون عنوان"
-        : "Untitled"
-      : String(rawLabel);
+  const rawLabel = valueFormatted ?? value ?? node.key ?? "";
+  const label = String(rawLabel || (isFa ? "بدون عنوان" : "Untitled"));
   const childCount =
     typeof node.allChildrenCount === "number"
       ? node.allChildrenCount
@@ -792,21 +768,15 @@ function createDetailColumnDefs<TDetail extends Record<string, any>>(
       column.fieldType === "date" ||
       column.fieldType === "jalaliDate" ||
       column.isDateField;
-    const isIdentifier = isIdentifierColumn(column);
-    const isNumber = column.fieldType === "number" && !isIdentifier;
-    const rawExplicitFilterType =
+    const isNumber = column.fieldType === "number";
+    const explicitFilterType =
       typeof column.filter === "string" && column.filter !== "jalaliDate"
         ? column.filter
         : undefined;
-    const explicitFilterType =
-      isIdentifier && rawExplicitFilterType === "agNumberColumnFilter"
-        ? "agTextColumnFilter"
-        : rawExplicitFilterType;
     const useSetFilter =
       column.filter !== false &&
       !isDate &&
       !isNumber &&
-      !isIdentifier &&
       (!explicitFilterType || explicitFilterType === "agSetColumnFilter");
 
     const valueFormatter = column.cellRenderer
@@ -848,24 +818,18 @@ function createDetailColumnDefs<TDetail extends Record<string, any>>(
       maxWidth: column.maxWidth,
       flex: column.flex ?? (column.width ? undefined : 1),
       sortable: column.sortable !== false,
-      comparator: isDate
-        ? compareDateTimeValues
-        : isIdentifier
-          ? compareIdentifierValues
-          : undefined,
+      comparator: isDate ? compareDateTimeValues : undefined,
       resizable: column.resizable !== false,
       filter:
         column.filter === false
           ? false
           : explicitFilterType
             ? explicitFilterType
-            : isIdentifier
-              ? "agTextColumnFilter"
-              : isNumber
-                ? "agNumberColumnFilter"
-                : useSetFilter
-                  ? "agSetColumnFilter"
-                  : true,
+            : isNumber
+              ? "agNumberColumnFilter"
+              : useSetFilter
+                ? "agSetColumnFilter"
+                : true,
       editable: column.editable ?? false,
       pinned: column.pinned,
       hide: column.hide,
@@ -875,11 +839,6 @@ function createDetailColumnDefs<TDetail extends Record<string, any>>(
       cellClass: column.cellClass,
       valueFormatter,
       valueGetter: safeValueGetter,
-      getQuickFilterText: isIdentifier
-        ? (params: any) => String(params.value ?? "")
-        : undefined,
-      cellDataType: isIdentifier ? "text" : undefined,
-      useValueFormatterForExport: !isIdentifier,
       tooltipField: (column.tooltipField
         ? String(column.tooltipField)
         : field) as ColDef<TDetail>["tooltipField"],
@@ -890,7 +849,6 @@ function createDetailColumnDefs<TDetail extends Record<string, any>>(
         buttons: ["clear", "reset", "apply"],
         closeOnApply: true,
         debounceMs: 300,
-        ...(isIdentifier ? { textFormatter: normalizePersianFilterText } : {}),
         ...(useSetFilter
           ? {
               values: (params: any) => {
@@ -1126,7 +1084,6 @@ export default function AGGridTable<
   const initialColumnSignatureRef = useRef("");
   const manuallyResizedColumnIdsRef = useRef<Set<string>>(new Set());
   const savedLayoutAppliedRef = useRef(false);
-  const isRestoringGridStateRef = useRef(false);
   const [localDensity, setLocalDensity] =
     useState<AGGridTableVisualDensity | null>(null);
   const [localFontFamily, setLocalFontFamily] = useState<
@@ -2174,9 +2131,7 @@ export default function AGGridTable<
         Object.keys(request.filterModel ?? {}).length === 0 &&
         (request.sortModel?.length ?? 0) === 0 &&
         (request.rowGroupCols?.length ?? 0) === 0 &&
-        (request.groupKeys?.length ?? 0) === 0 &&
-        !request.pivotMode &&
-        (request.pivotCols?.length ?? 0) === 0;
+        (request.groupKeys?.length ?? 0) === 0;
       if (!isPlainRootRequest) return;
 
       const cache = serverSideLoadedRowsRef.current;
@@ -2323,13 +2278,7 @@ export default function AGGridTable<
       const hasGrouping =
         (request.rowGroupCols?.length ?? 0) > 0 ||
         (request.groupKeys?.length ?? 0) > 0;
-      const hasPivot = Boolean(
-        request.pivotMode &&
-          (request.pivotCols?.length ?? 0) > 0 &&
-          (request.valueCols?.length ?? 0) > 0,
-      );
-      const requiresGridOperations =
-        hasQuickFilter || hasFilter || hasSort || hasGrouping || hasPivot;
+      const requiresGridOperations = hasQuickFilter || hasFilter || hasSort || hasGrouping;
 
       if (!requiresGridOperations) {
         return serverSideFetch(request);
@@ -2374,7 +2323,6 @@ export default function AGGridTable<
       return {
         rows: result.rows as T[],
         totalRows: result.totalRows,
-        pivotResultFields: result.pivotResultFields,
         meta: {
           totalRowsExact: true,
           gridOperationsAppliedLocally: true,
@@ -2382,7 +2330,6 @@ export default function AGGridTable<
           quickFilterAppliedLocally: hasQuickFilter,
           filterAppliedLocally: hasFilter,
           groupingAppliedLocally: hasGrouping,
-          pivotAppliedLocally: hasPivot,
           sortingAppliedLocally: hasSort,
         },
       };
@@ -2832,35 +2779,13 @@ export default function AGGridTable<
   useEffect(() => {
     if (gridApi) {
       gridApi.setGridOption("quickFilterText", isServerSideMode ? "" : debouncedQuickFilter);
-      if (
-        autoPersistColumnState &&
-        persistQuickFilter &&
-        !isRestoringGridStateRef.current
-      ) {
-        try {
-          saveGridState(
-            gridApi,
-            getBrowserStorage(),
-            columnStateStorageKey,
-            debouncedQuickFilter || undefined,
-          );
-        } catch {}
-      }
     }
     if (debouncedQuickFilter) {
       emitTelemetry("grid.quick_filter.changed" as any, {
         length: debouncedQuickFilter.length,
       });
     }
-  }, [
-    autoPersistColumnState,
-    columnStateStorageKey,
-    debouncedQuickFilter,
-    emitTelemetry,
-    gridApi,
-    isServerSideMode,
-    persistQuickFilter,
-  ]);
+  }, [debouncedQuickFilter, emitTelemetry, gridApi, isServerSideMode]);
 
   useEffect(() => {
     // Automatic column visibility restore is intentionally disabled.
@@ -3025,26 +2950,20 @@ export default function AGGridTable<
       const fieldType =
         inferredColumnFieldTypesRef.current[columnIndex] ??
         getColumnFieldType(col, []);
-      const isIdentifier = !isActionColumn && fieldType === "identifier";
       const isDate = fieldType === "date" || fieldType === "jalaliDate";
-      const isString = fieldType === "text" || fieldType === "enum" || isIdentifier;
+      const isString = fieldType === "text" || fieldType === "enum";
       const isBoolean = fieldType === "boolean";
-      const rawExplicitFilterType =
+      const explicitFilterType =
         typeof col.filter === "string" && col.filter !== "jalaliDate"
           ? col.filter
           : undefined;
-      const explicitFilterType =
-        isIdentifier && rawExplicitFilterType === "agNumberColumnFilter"
-          ? "agTextColumnFilter"
-          : rawExplicitFilterType;
       const useSetFilter =
         !isActionColumn &&
         (explicitFilterType === "agSetColumnFilter" ||
-          (!isIdentifier &&
-            !explicitFilterType &&
+          (!explicitFilterType &&
             (isString || isBoolean) &&
             col.filter !== false));
-      const isNumeric = fieldType === "number" && !isIdentifier;
+      const isNumeric = fieldType === "number";
       const standardAggFuncs = [
         "sum",
         "avg",
@@ -3057,15 +2976,12 @@ export default function AGGridTable<
       const textAggFuncs = ["count", "first", "last"];
       const dateAggFuncs = ["count", "first", "last", "min", "max"];
       const nonNumericAggFuncs = isDate ? dateAggFuncs : textAggFuncs;
-      const identifierAggFuncs = isNationalCode
-        ? standardAggFuncs
-        : ["count", "first", "last", "min", "max"];
       const resolvedAllowedAggFuncs = isActionColumn
         ? []
-        : Array.isArray(col.allowedAggFuncs)
-          ? col.allowedAggFuncs
-          : isIdentifier
-            ? identifierAggFuncs
+        : isNationalCode
+          ? standardAggFuncs
+          : Array.isArray(col.allowedAggFuncs)
+            ? col.allowedAggFuncs
             : isNumeric
               ? standardAggFuncs
               : nonNumericAggFuncs;
@@ -3140,27 +3056,6 @@ export default function AGGridTable<
             const activeAggFunc = String(
               (params as any).column?.getAggFunc?.() ?? "",
             );
-            const rowGroupColumnDef = (
-              (params as any).node?.rowGroupColumn?.getColDef?.() ?? {}
-            ) as Record<string, unknown>;
-            const rowGroupColumnId = String(
-              (params as any).node?.rowGroupColumn?.getColId?.() ??
-                rowGroupColumnDef.colId ??
-                rowGroupColumnDef.field ??
-                "",
-            );
-            const isThisGroupKey =
-              isGroupRow &&
-              (rowGroupColumnId === stableColId ||
-                rowGroupColumnId === field ||
-                String(rowGroupColumnDef.field ?? "") === field);
-
-            if (isThisGroupKey && (isNumeric || isIdentifier)) {
-              return formatRawNumericGroupKey(
-                (params as any).node?.key ?? value,
-                { nationalCode: isNationalCode },
-              );
-            }
 
             // A count aggregate is a new numeric value, not the original cell
             // value. Page-specific formatters (date/percent/text substring, ...)
@@ -3236,11 +3131,7 @@ export default function AGGridTable<
         maxWidth: responsiveMaxWidth,
         flex: col.flex ?? (responsiveWidth ? undefined : 1),
         sortable: col.sortable !== false,
-        comparator: isDate
-          ? compareDateTimeValues
-          : isIdentifier
-            ? compareIdentifierValues
-            : undefined,
+        comparator: isDate ? compareDateTimeValues : undefined,
         resizable: col.resizable !== false,
         suppressSizeToFit: Boolean(
           isActionColumn || (col as any).suppressSizeToFit,
@@ -3252,17 +3143,15 @@ export default function AGGridTable<
               ? JalaliFilter
               : explicitFilterType
                 ? explicitFilterType
-                : isIdentifier
-                  ? "agTextColumnFilter"
-                  : useSetFilter
-                    ? "agSetColumnFilter"
-                    : isNumeric
-                      ? "agNumberColumnFilter"
-                      : true,
+                : useSetFilter
+                  ? "agSetColumnFilter"
+                  : isNumeric
+                    ? "agNumberColumnFilter"
+                    : true,
         floatingFilter: false,
         enableRowGroup:
           !isActionColumn && col.enableRowGroup !== false && withGrouping,
-        enablePivot: withPivot && !isActionColumn && col.enablePivot !== false,
+        enablePivot: !isActionColumn && col.enablePivot !== false,
         enableValue: !isActionColumn && col.enableValue !== false,
         editable: col.editable || false,
         pinned: col.pinned,
@@ -3276,11 +3165,6 @@ export default function AGGridTable<
         autoHeight: col.autoHeight,
         valueFormatter,
         valueGetter: safeValueGetter,
-        getQuickFilterText: isIdentifier
-          ? (params: any) => String(params.value ?? "")
-          : undefined,
-        cellDataType: isIdentifier ? "text" : undefined,
-        useValueFormatterForExport: !isIdentifier,
         aggFunc: isActionColumn
           ? undefined
           : isNationalCode
@@ -3288,7 +3172,7 @@ export default function AGGridTable<
             : col.aggFunc || (isNumeric ? "sum" : undefined),
         defaultAggFunc: isActionColumn
           ? undefined
-          : isIdentifier
+          : isNationalCode
             ? "count"
             : col.defaultAggFunc ?? (isNumeric ? "sum" : "count"),
         allowedAggFuncs: resolvedAllowedAggFuncs,
@@ -3316,7 +3200,6 @@ export default function AGGridTable<
           buttons: ["clear", "reset", "apply"],
           closeOnApply: true,
           debounceMs: 300,
-          ...(isIdentifier ? { textFormatter: normalizePersianFilterText } : {}),
           ...(useSetFilter
             ? {
                 ...(isServerSideMode
@@ -3349,7 +3232,6 @@ export default function AGGridTable<
                         ? "Yes"
                         : "No";
                   }
-                  if (isIdentifier) return String(params.value);
                   if (valueFormatter) {
                     try {
                       return valueFormatter(params as ValueFormatterParams);
@@ -3364,12 +3246,6 @@ export default function AGGridTable<
           ...col.filterParams,
         },
       };
-
-      // Runtime-only metadata used by the auto group renderer. This does not
-      // change filtering, sorting, aggregation or leaf-cell formatting.
-      (def as any).__agGridRawNumericGroup = isNumeric || isIdentifier;
-      (def as any).__agGridNationalCode = isNationalCode;
-      (def as any).__agGridIdentifier = isIdentifier;
 
       const isLegacyMasterDetailRenderer =
         masterDetailEnabled && col.cellRenderer === "agGroupCellRenderer";
@@ -3429,7 +3305,6 @@ export default function AGGridTable<
     resolvedRowSelectionMode,
     selectionEnabled,
     withGrouping,
-    withPivot,
     JalaliFilter,
     inferredColumnFieldTypeSignature,
     isFa,
@@ -3540,7 +3415,7 @@ export default function AGGridTable<
       suppressHeaderFilterButton: false,
       enableRowGroup: true,
       enableValue: true,
-      enablePivot: withPivot,
+      enablePivot: true,
       minWidth: 96,
       flex: 1,
       wrapHeaderText: false,
@@ -3560,7 +3435,7 @@ export default function AGGridTable<
         debounceMs: 300,
       },
     }),
-    [withGrouping, withPivot],
+    [withGrouping],
   );
 
   const autoGroupColumnDef = useMemo<any>(
@@ -3584,11 +3459,14 @@ export default function AGGridTable<
   );
 
   // ============================================================
-  // Side bar: AG Grid-native Columns panel owns Row Labels / Values / Column Labels.
+  // Side bar: AG Grid-native attached tabs for Columns / Filters / Pivot
   // ============================================================
   const sideBar = useMemo<SideBarDef | undefined>(() => {
     if (!withSidebar) return undefined;
 
+    // Keep this block intentionally close to the stable hr_react built-in Pivot wiring.
+    // The Pivot tab uses AG Grid's own tool panel so drag/drop/release is fully managed
+    // by the Enterprise grid, not by our custom toolbar or CSS.
     return {
       toolPanels: [
         {
@@ -3600,8 +3478,8 @@ export default function AGGridTable<
           toolPanelParams: {
             suppressRowGroups: false,
             suppressValues: false,
-            suppressPivots: !withPivot,
-            suppressPivotMode: !withPivot,
+            suppressPivots: false,
+            suppressPivotMode: false,
             suppressColumnFilter: false,
             suppressColumnSelectAll: false,
             suppressColumnExpandAll: false,
@@ -3614,6 +3492,26 @@ export default function AGGridTable<
           iconKey: "filter",
           toolPanel: "agFiltersToolPanel",
         },
+        ...(withPivot
+          ? [
+              {
+                id: "pivots",
+                labelDefault: isFa ? "برچسب‌های ستون" : "Column Labels",
+                labelKey: "pivots",
+                iconKey: "menu",
+                toolPanel: "agPivotToolPanel",
+                toolPanelParams: {
+                  suppressRowGroups: false,
+                  suppressValues: false,
+                  suppressPivots: false,
+                  suppressPivotMode: false,
+                  suppressColumnFilter: false,
+                  suppressColumnSelectAll: false,
+                  suppressColumnExpandAll: false,
+                },
+              },
+            ]
+          : []),
       ],
       position: isFa ? "left" : "right",
     };
@@ -3762,6 +3660,9 @@ export default function AGGridTable<
       if (!api) return;
       const agApi = api as any;
 
+      try {
+        clearGridState(getBrowserStorage(), columnStateStorageKey);
+      } catch {}
       resetGridRuntimeState(agApi);
       manuallyResizedColumnIdsRef.current.clear();
       savedLayoutAppliedRef.current = false;
@@ -3777,7 +3678,7 @@ export default function AGGridTable<
         setIsPivotMode((prev) => (prev === false ? prev : false));
       }
     },
-    [],
+    [columnStateStorageKey],
   );
 
   const autoSizeInitialColumnsOnce = useCallback(
@@ -3856,13 +3757,6 @@ export default function AGGridTable<
     gridApi,
     initialColumnSignature,
   ]);
-
-  useEffect(() => {
-    if (!gridApi || withPivot) return;
-    try { gridApi.setPivotColumns([]); } catch {}
-    try { gridApi.setGridOption("pivotMode", false); } catch {}
-    setIsPivotMode(false);
-  }, [gridApi, withPivot]);
 
   useEffect(() => {
     if (!gridApi || !withPivot || typeof document === "undefined") return;
@@ -4003,34 +3897,7 @@ export default function AGGridTable<
   const onGridReady = useCallback(
     (params: GridReadyEvent) => {
       setGridApi(params.api);
-
-      // Grid reset emits column/filter events. Guard the whole initialization
-      // sequence so those transient default events can never overwrite a saved
-      // layout before Auto Restore has a chance to apply it.
-      isRestoringGridStateRef.current = true;
       resetTransientGridStateForFreshMount(params.api);
-
-      let restoredPivotMode: boolean | null = null;
-      if (autoRestoreColumnState) {
-        const restoreResult = restoreGridState(
-          params.api,
-          getBrowserStorage(),
-          columnStateStorageKey,
-          {
-            restoreQuickFilter: persistQuickFilter ? setQuickFilter : undefined,
-            restorePivotMode: (value) => {
-              restoredPivotMode = value;
-              setIsPivotMode(value);
-            },
-            allowPivotMode: withPivot,
-          },
-        );
-        if (restoreResult.restored) {
-          savedLayoutAppliedRef.current = true;
-          hasAutoSizedInitialColumnsRef.current = true;
-        }
-      }
-      isRestoringGridStateRef.current = false;
       const readyAt = getRuntimeNow();
       const initialRenderMs = Math.max(0, readyAt - mountedAtRef.current);
 
@@ -4070,23 +3937,19 @@ export default function AGGridTable<
         }
       }
 
-      // ===== Set pivot mode based on restored state (when available) =====
-      const effectivePivotMode = withPivot && (restoredPivotMode ?? isPivotMode);
-      if (!withPivot) {
-        try { params.api.setPivotColumns([]); } catch {}
-      }
-      params.api.setGridOption("pivotMode", effectivePivotMode);
+      // ===== Set pivot mode based on state =====
+      params.api.setGridOption("pivotMode", isPivotMode);
 
-      // Pivot controls live inside AG Grid's standard Columns Tool Panel.
-      if (effectivePivotMode && withSidebar) {
-        params.api.openToolPanel("columns");
+      // ===== Open/close pivot panel based on mode =====
+      if (isPivotMode) {
+        params.api.openToolPanel("pivot");
       } else {
         params.api.closeToolPanel();
       }
 
       // ===== Only close sidebar if pivot is NOT active =====
       // This prevents the sidebar from being closed when pivot is enabled
-      if (!effectivePivotMode) {
+      if (!isPivotMode) {
         params.api.closeToolPanel();
       }
 
@@ -4102,12 +3965,7 @@ export default function AGGridTable<
       performanceBudget,
       resetTransientGridStateForFreshMount,
       resolvedServerSideDatasource,
-      autoRestoreColumnState,
-      columnStateStorageKey,
-      persistQuickFilter,
       isPivotMode,
-      withSidebar,
-      withPivot,
     ],
   );
 
@@ -4425,18 +4283,14 @@ export default function AGGridTable<
   );
 
   const restoreColumnState = useCallback(() => {
-    isRestoringGridStateRef.current = true;
     const result = restoreGridState(
       gridApi,
       getBrowserStorage(),
       columnStateStorageKey,
       {
         restoreQuickFilter: persistQuickFilter ? setQuickFilter : undefined,
-        restorePivotMode: setIsPivotMode,
-        allowPivotMode: withPivot,
       },
     );
-    isRestoringGridStateRef.current = false;
     emitTelemetry(
       "grid.layout.restored" as any,
       result as unknown as Record<string, unknown>,
@@ -4460,7 +4314,6 @@ export default function AGGridTable<
     gridApi,
     columnStateStorageKey,
     persistQuickFilter,
-    withPivot,
     showStatus,
     isFa,
   ]);
@@ -4482,6 +4335,63 @@ export default function AGGridTable<
     showStatus,
     isFa,
   ]);
+
+  const removeDecimalsFromDisplayedNumbers = useCallback(() => {
+    const api = gridRef.current?.api;
+    if (!api) return;
+
+    const updates: T[] = [];
+    const displayedColumns = api.getAllDisplayedColumns?.() ?? [];
+    const numericFields = new Set<string>();
+
+    displayedColumns.forEach((column: any) => {
+      const colDef = column.getColDef?.() ?? {};
+      const field = colDef.field;
+      if (!field) return;
+      const sourceColumn = columns.find(
+        (item) => String(item.field) === String(field),
+      );
+      const sourceType = sourceColumn
+        ? getColumnFieldType(sourceColumn, data)
+        : undefined;
+      if (sourceType === "number" || colDef.aggFunc || colDef.type === "number")
+        numericFields.add(String(field));
+    });
+
+    api.forEachNodeAfterFilterAndSort((node: any) => {
+      if (!node?.data || node.group) return;
+      let changed = false;
+      const nextRow = { ...node.data };
+      numericFields.forEach((field) => {
+        const raw = nextRow[field];
+        const numeric =
+          typeof raw === "number"
+            ? raw
+            : typeof raw === "string" && raw.trim() !== ""
+              ? Number(raw.replace(/,/g, ""))
+              : NaN;
+        if (Number.isFinite(numeric) && !Number.isInteger(numeric)) {
+          nextRow[field] = Math.trunc(numeric);
+          changed = true;
+        }
+      });
+      if (changed) updates.push(nextRow);
+    });
+
+    if (updates.length === 0) {
+      showStatus(
+        isFa ? "عدد اعشاری برای اصلاح پیدا نشد" : "No decimal numbers found",
+      );
+      return;
+    }
+
+    api.applyTransaction({ update: updates });
+    showStatus(
+      isFa
+        ? `اعشار از ${toPersianDigits(updates.length)} ردیف حذف شد`
+        : `Decimals removed from ${updates.length} rows`,
+    );
+  }, [columns, data, isFa, showStatus]);
 
   const getMainMenuItems = useCallback(
     (params: any): any[] => {
@@ -4704,44 +4614,20 @@ export default function AGGridTable<
                 );
                 rows.push(headers);
                 api.forEachNodeAfterFilterAndSort((node: any) => {
-                  if (!node) return;
-                  const row = cols.map((column: any) => {
-                    const colDef = column.getColDef?.() ?? {};
-                    const isIdentifier = Boolean(
-                      (colDef as any).__agGridIdentifier,
-                    );
-                    let value: unknown;
-
-                    try {
-                      const getCellValue = (api as any).getCellValue;
-                      if (typeof getCellValue === "function") {
-                        value = getCellValue.call(api, {
-                          rowNode: node,
-                          colKey: column,
-                          useFormatter: !isIdentifier,
-                        });
-                      }
-                    } catch {}
-
-                    if (value === undefined) {
-                      try {
-                        const colId = column.getColId?.();
-                        if (colId && typeof node.getDataValue === "function") {
-                          value = node.getDataValue(colId);
-                        }
-                      } catch {}
-                    }
-
-                    if (value === undefined && node.data && colDef.field) {
-                      value = node.data[colDef.field];
-                    }
-                    return value == null ? "" : String(value);
-                  });
-
-                  if (node.group && row.every((value: string) => value === "")) {
-                    row[0] = String(node.key ?? "");
+                  if (node.group) {
+                    const label = node.key ?? "";
+                    rows.push([
+                      label,
+                      ...Array(Math.max(0, cols.length - 1)).fill(""),
+                    ]);
+                  } else if (node.data) {
+                    const row = cols.map((c: any) => {
+                      const field = c.getColDef().field;
+                      const val = field ? node.data[field] : "";
+                      return val != null ? String(val) : "";
+                    });
+                    rows.push(row);
                   }
-                  rows.push(row);
                 });
                 const tsv = rows.map((r: string[]) => r.join("\t")).join("\n");
                 navigator.clipboard.writeText(tsv).catch(() => {});
@@ -4750,27 +4636,6 @@ export default function AGGridTable<
           },
         ],
       });
-
-      // Preserve native AG Grid actions that are not replaced by our custom
-      // Copy / Export / Chart entries. This keeps features such as Paste and
-      // future native menu items available without creating duplicates.
-      const customHandledDefaultItems = new Set([
-        "copy",
-        "copyWithHeaders",
-        "export",
-        "csvExport",
-        "excelExport",
-        "chartRange",
-        "pivotChart",
-        "separator",
-      ]);
-      const preservedNativeItems = (params.defaultItems ?? []).filter(
-        (item: any) =>
-          typeof item !== "string" || !customHandledDefaultItems.has(item),
-      );
-      if (preservedNativeItems.length > 0) {
-        items.push(...preservedNativeItems);
-      }
       items.push("separator");
 
       // Export submenu
@@ -4858,6 +4723,17 @@ export default function AGGridTable<
           } catch {}
         },
       });
+      items.push({
+        name: isFa
+          ? "➗ حذف اعشار از اعداد نمایشی"
+          : "➗ Remove displayed decimals",
+        action: () => {
+          try {
+            removeDecimalsFromDisplayedNumbers();
+          } catch {}
+        },
+      });
+
       if (withGrouping && params.column) {
         items.push("separator");
         items.push({
@@ -4871,14 +4747,6 @@ export default function AGGridTable<
           },
         });
       }
-      const nativePivotChartItem = (params.defaultItems ?? []).find(
-        (item: any) => item === "pivotChart",
-      );
-      if (nativePivotChartItem) {
-        items.push("separator");
-        items.push(nativePivotChartItem as any);
-      }
-
       if (hasRange()) {
         items.push("separator");
         items.push({
@@ -5004,6 +4872,7 @@ export default function AGGridTable<
       exportToCsv,
       resetColumnState,
       openFormulaModal,
+      removeDecimalsFromDisplayedNumbers,
     ],
   );
 
@@ -5115,29 +4984,12 @@ export default function AGGridTable<
         return false;
       }
 
-      isRestoringGridStateRef.current = true;
       const result = applyGridStateSnapshot(gridApi, view.state, {
         restoreQuickFilter: setQuickFilter,
-        restorePivotMode: setIsPivotMode,
-        allowPivotMode: withPivot,
       });
-      isRestoringGridStateRef.current = false;
       if (result.restored) {
         savedLayoutAppliedRef.current = true;
         hasAutoSizedInitialColumnsRef.current = true;
-        // A named view is an explicit user choice. When Auto Persist is enabled,
-        // make that view the new current layout so a refresh cannot resurrect an
-        // older auto-saved state over the report the user just selected.
-        if (autoPersistColumnState) {
-          try {
-            saveGridState(
-              gridApi,
-              getBrowserStorage(),
-              columnStateStorageKey,
-              persistQuickFilter ? view.state.quickFilter : undefined,
-            );
-          } catch {}
-        }
         setSelectedSavedViewId(view.id);
         emitTelemetry("grid.saved_view.applied" as any, {
           id: view.id,
@@ -5156,17 +5008,13 @@ export default function AGGridTable<
       return false;
     },
     [
-      autoPersistColumnState,
-      columnStateStorageKey,
       emitTelemetry,
       gridApi,
       isFa,
       onSavedViewApplied,
-      persistQuickFilter,
       savedViews,
       selectedSavedViewId,
       showStatus,
-      withPivot,
     ],
   );
 
@@ -5350,28 +5198,12 @@ export default function AGGridTable<
 
   const persistColumnStateIfNeeded = useCallback(
     (event?: any) => {
-      if (!autoPersistColumnState || isRestoringGridStateRef.current) return;
-      if (event && typeof event.finished === "boolean" && !event.finished) return;
-      const api = event?.api ?? gridRef.current?.api ?? gridApi;
-      if (!api) return;
-      try {
-        saveGridState(
-          api,
-          getBrowserStorage(),
-          columnStateStorageKey,
-          persistQuickFilter ? quickFilter : undefined,
-        );
-      } catch {
-        // Persistence is a convenience feature and must never break grid interaction.
-      }
+      if (event && typeof event.finished === "boolean" && !event.finished)
+        return;
+      // Runtime column state is intentionally session-only. Explicit save/view
+      // actions still work, but normal grid interaction is never auto-persisted.
     },
-    [
-      autoPersistColumnState,
-      columnStateStorageKey,
-      gridApi,
-      persistQuickFilter,
-      quickFilter,
-    ],
+    [],
   );
 
   const updateDensity = useCallback(
@@ -5504,22 +5336,17 @@ export default function AGGridTable<
     (event?: any) => {
       const api = event?.api ?? gridRef.current?.api;
       if (!api) return;
-      let nextPivotMode =
+      const nextPivotMode =
         typeof api.isPivotMode === "function"
           ? Boolean(api.isPivotMode())
           : Boolean(api.getGridOption?.("pivotMode"));
-      if (!withPivot && nextPivotMode) {
-        try { api.setPivotColumns?.([]); } catch {}
-        try { api.setGridOption?.("pivotMode", false); } catch {}
-        nextPivotMode = false;
-      }
       setIsPivotMode(nextPivotMode);
       persistColumnStateIfNeeded(event);
       emitTelemetry("grid.pivot.mode_changed" as any, {
         enabled: nextPivotMode,
       });
     },
-    [emitTelemetry, persistColumnStateIfNeeded, withPivot],
+    [emitTelemetry, persistColumnStateIfNeeded],
   );
 
   const dispatchTableAction = useCallback(
@@ -5619,13 +5446,9 @@ export default function AGGridTable<
             await syncSavedViewsFromRemote(true);
             break;
           case "applySnapshot":
-            isRestoringGridStateRef.current = true;
             ok = applyGridStateSnapshot(gridApi, action.state, {
               restoreQuickFilter: setQuickFilter,
-              restorePivotMode: setIsPivotMode,
-              allowPivotMode: withPivot,
             }).restored;
-            isRestoringGridStateRef.current = false;
             break;
           default:
             ok = false;
@@ -5681,7 +5504,6 @@ export default function AGGridTable<
       saveColumnState,
       saveNamedView,
       syncSavedViewsFromRemote,
-      withPivot,
     ],
   );
 
@@ -5693,16 +5515,10 @@ export default function AGGridTable<
       getSelectedRows: () =>
         gridRef.current?.api.getSelectedRows() ?? selectedRows,
       getSnapshot: () => createGridStateSnapshot(gridApi, quickFilter),
-      applySnapshot: (state) => {
-        isRestoringGridStateRef.current = true;
-        const result = applyGridStateSnapshot(gridApi, state, {
+      applySnapshot: (state) =>
+        applyGridStateSnapshot(gridApi, state, {
           restoreQuickFilter: setQuickFilter,
-          restorePivotMode: setIsPivotMode,
-          allowPivotMode: withPivot,
-        });
-        isRestoringGridStateRef.current = false;
-        return result.restored;
-      },
+        }).restored,
       setQuickFilter,
       clearQuickFilter: () => setQuickFilter(""),
       setFilterModel: (model) => gridApi?.setFilterModel(model ?? {}),
@@ -5741,7 +5557,6 @@ export default function AGGridTable<
       saveNamedView,
       selectedRows,
       syncSavedViewsFromRemote,
-      withPivot,
     ],
   );
 
@@ -7073,9 +6888,6 @@ export default function AGGridTable<
                 isServerSideMode ? blockLoadDebounceMs : undefined
               }
               serverSideInitialRowCount={undefined}
-              serverSidePivotResultFieldSeparator={
-                AG_GRID_SERVER_SIDE_PIVOT_FIELD_SEPARATOR
-              }
               columnDefs={columnDefs}
               defaultColDef={defaultColDef}
               autoGroupColumnDef={autoGroupColumnDef}
@@ -7096,9 +6908,8 @@ export default function AGGridTable<
               multiSortKey="ctrl"
               rowGroupPanelShow={withGrouping ? "always" : "never"}
               // ===== pivot panel is now controlled by isPivotMode =====
-              pivotPanelShow={withPivot && isPivotMode ? "always" : "never"}
-              pivotMode={withPivot && isPivotMode}
-              enableCharts={true}
+              pivotPanelShow={isPivotMode ? "always" : "never"}
+              pivotMode={isPivotMode}
               groupDefaultExpanded={0}
               groupDisplayType="singleColumn"
               paginateChildRows={false}

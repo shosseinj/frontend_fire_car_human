@@ -61,7 +61,7 @@ export const helpCategories: HelpCategory[] = [
             type: "callout",
             tone: "warning",
             title: "دسترسی محدود",
-            text: "نبودن یک دکمه یا آیتم منو معمولاً به سطح دسترسی حساب مربوط است. نقش کاربر بیشتر دسترسی مشاهده دارد و عملیات مدیریتی برای مدیر یا ابرمدیر فعال می‌شود.",
+            text: "نبودن یک دکمه یا آیتم منو معمولاً به مجوزهای مؤثر حساب مربوط است. نمایش و عملیات مدیریتی هر بخش بر اساس کلیدهای read/create/edit/delete/manage/system کنترل می‌شود.",
           },
         ],
       },
@@ -353,7 +353,7 @@ export const helpCategories: HelpCategory[] = [
         keywords: ["ساختمان", "بخش", "طبقه", "فعال", "غیرفعال", "master detail"],
         route: "/buildings",
         routeLabel: "مدیریت مکان‌ها ← ساختمان‌ها",
-        access: "مشاهده برای کاربران؛ ایجاد و ویرایش برای مدیر؛ حذف برای ابرمدیر",
+        access: "بر اساس buildings.read/create/edit/delete",
         blocks: [
           {
             type: "steps",
@@ -381,7 +381,7 @@ export const helpCategories: HelpCategory[] = [
         keywords: ["نواحی", "اماکن", "اتاق", "دسترسی", "چندضلعی", "کارکنان"],
         route: "/rooms",
         routeLabel: "مدیریت نواحی",
-        access: "مشاهده برای کاربران؛ مدیریت و دسترسی برای مدیر؛ حذف برای ابرمدیر",
+        access: "بر اساس sections.read/create/edit/delete و مجوزهای مرتبط",
         blocks: [
           {
             type: "list",
@@ -402,7 +402,7 @@ export const helpCategories: HelpCategory[] = [
         keywords: ["رسم ناحیه", "نقطه", "چندضلعی", "Enter", "Backspace", "دوربین"],
         route: "/areas",
         routeLabel: "تعریف ناحیه جدید",
-        access: "مدیر و ابرمدیر",
+        access: "نیازمند مجوز auth.manage",
         blocks: [
           {
             type: "steps",
@@ -463,7 +463,7 @@ export const helpCategories: HelpCategory[] = [
         keywords: ["دوربین", "RTSP", "ویدیوی ثابت", "static video", "رزولوشن", "بخش", "metadata"],
         route: "/cameras",
         routeLabel: "مدیریت منابع ویدیویی",
-        access: "مشاهده برای کاربران؛ ایجاد و ویرایش دوربین برای مدیر؛ حذف دوربین برای ابرمدیر",
+        access: "بر اساس cameras.read/create/edit/delete",
         blocks: [
           {
             type: "steps",
@@ -650,7 +650,7 @@ export const helpCategories: HelpCategory[] = [
         keywords: ["تعطیلی", "تقویم", "تاریخ شمسی", "رسمی", "سازمانی"],
         route: "/holidays",
         routeLabel: "تقویم کاری",
-        access: "مشاهده برای کاربران؛ مدیریت برای مدیر و ابرمدیر",
+        access: "مشاهده با application.read؛ مدیریت با application.manage",
         blocks: [
           {
             type: "list",
@@ -673,51 +673,50 @@ export const helpCategories: HelpCategory[] = [
   },
   {
     id: "users-permissions",
-    requiredRole: "admin",
+    requiredAnyPermissions: ["auth.manage"],
     title: "کاربران و دسترسی‌ها",
-    description: "حساب‌های سامانه، نقش‌ها و محدودیت عملیات مدیریتی",
+    description: "حساب‌های سامانه و مجوزهای عملیاتی مبتنی بر دسترسی بک‌اند",
     icon: "users",
     articles: [
       {
         id: "manage-users",
         title: "مدیریت کاربران",
-        summary: "ایجاد حساب، تغییر نقش، تغییر رمز و حذف کاربر.",
-        keywords: ["کاربر", "ادمین", "ابرمدیر", "نقش", "تغییر رمز", "حذف کاربر"],
+        summary: "ایجاد حساب، تعیین مجوزهای دسترسی و مدیریت کاربران.",
+        keywords: ["کاربر", "مجوز", "دسترسی", "permission", "مدیریت کاربران"],
         route: "/users",
         routeLabel: "مدیریت کاربران",
-        access: "مدیر و ابرمدیر",
+        access: "نیازمند مجوز application.manage",
         blocks: [
           {
             type: "list",
             items: [
-              "ایجاد کاربر جدید با نام کاربری، نام کامل، ایمیل، رمز و نقش.",
-              "تغییر نقش بین کاربر و مدیر در محدوده مجاز.",
-              "بازکردن پنجره تغییر رمز برای حساب انتخاب‌شده.",
-              "فعال یا غیرفعال‌بودن حساب و تاریخ ایجاد در جدول قابل مشاهده است.",
-              "حذف کاربر پس از تأیید هشدار انجام می‌شود.",
+              "ایجاد کاربر جدید با نام کاربری، نام کامل، ایمیل و رمز انجام می‌شود.",
+              "در تب دسترسی‌ها می‌توان مجوزهای هر بخش و عملیات را با محدوده سراسری یا منبع مشخص تعیین کرد.",
+              "دکمه دسترسی‌ها در جدول کاربران برای مشاهده و جایگزینی مجموعه کامل مجوزهای کاربر استفاده می‌شود.",
+              "مجوزها از تعریف‌های بک‌اند بارگذاری می‌شوند و نقش ثابت کاربر/مدیر مبنای دسترسی نیست.",
             ],
           },
         ],
       },
       {
-        id: "role-matrix",
-        title: "سطوح دسترسی",
-        summary: "تفاوت نقش کاربر، مدیر و ابرمدیر در عملیات اصلی.",
-        keywords: ["سطح دسترسی", "role", "user", "admin", "superuser", "فقط مشاهده"],
+        id: "permission-matrix",
+        title: "مدل مجوزهای دسترسی",
+        summary: "هر قابلیت با کلید application.action و در صورت نیاز با محدوده منبع کنترل می‌شود.",
+        keywords: ["سطح دسترسی", "permission", "application.action", "scope", "مجوز", "فقط مشاهده"],
         blocks: [
           {
             type: "definitions",
             items: [
-              { term: "کاربر", description: "دسترسی مشاهده به بخش‌های عملیاتی؛ عملیات مدیریتی در صفحات مکان، دوربین و تنظیمات محدود است." },
-              { term: "مدیر", description: "امکان ایجاد و ویرایش ساختمان، بخش، ناحیه، دوربین، تعطیلی و تنظیمات سامانه؛ دسترسی به مدیریت کاربران و مرکز توسعه‌دهندگان." },
-              { term: "ابرمدیر", description: "بالاترین سطح دسترسی و امکان حذف ساختمان، بخش، ناحیه و دوربین در کنار امکانات مدیر." },
+              { term: "کلید مجوز", description: "هر عملیات با کلیدی مانند buildings.read، buildings.create، buildings.edit یا buildings.delete کنترل می‌شود." },
+              { term: "محدوده", description: "مجوز می‌تواند سراسری یا محدود به ساختمان، بخش یا دوربین مشخص باشد؛ بک‌اند محدوده واقعی هر درخواست را اعمال می‌کند." },
+              { term: "دسترسی کامل", description: "حساب مدیر اصلی از کلید ویژه * استفاده می‌کند؛ سایر کاربران فقط مجوزهای مؤثر اختصاص‌داده‌شده را دریافت می‌کنند." },
             ],
           },
           {
             type: "callout",
             tone: "info",
-            title: "دکمه‌های غیرفعال",
-            text: "صفحات برای نقش‌های محدود معمولاً به‌صورت فقط‌خواندنی باقی می‌مانند و دکمه عملیاتی با پیام نیاز به نقش مدیر یا ابرمدیر نمایش داده می‌شود.",
+            title: "نمایش کنترل‌های عملیاتی",
+            text: "رابط کاربری دکمه‌های ایجاد، ویرایش و حذف را فقط وقتی کلید مجوز مربوطه وجود داشته باشد نمایش می‌دهد. بررسی امنیتی نهایی همچنان در بک‌اند انجام می‌شود.",
           },
         ],
       },
@@ -736,7 +735,7 @@ export const helpCategories: HelpCategory[] = [
         keywords: ["تم", "پوسته", "روشن", "تاریک", "رنگ", "فونت", "اندازه متن", "کنتراست"],
         route: "/general-settings",
         routeLabel: "تنظیمات عمومی",
-        access: "همه کاربران؛ بخش پردازش برای مدیر و ابرمدیر",
+        access: "مشاهده/مدیریت بر اساس application.read و application.manage",
         blocks: [
           {
             type: "list",
@@ -921,7 +920,7 @@ export const helpCategories: HelpCategory[] = [
   },
   {
     id: "developer",
-    requiredRole: "admin",
+    requiredAnyPermissions: ["application.manage"],
     title: "مرکز توسعه‌دهندگان",
     description: "فهرست endpointها، تست درخواست، قراردادها و گزارش فنی",
     icon: "developer",
@@ -933,7 +932,7 @@ export const helpCategories: HelpCategory[] = [
         keywords: ["Developer", "API", "endpoint", "تست درخواست", "قرارداد", "WebSocket"],
         route: "/developer",
         routeLabel: "مرکز توسعه‌دهندگان",
-        access: "مدیر و ابرمدیر",
+        access: "نیازمند مجوز application.manage",
         blocks: [
           {
             type: "definitions",
@@ -1009,7 +1008,7 @@ export const helpCategories: HelpCategory[] = [
             type: "definitions",
             items: [
               { term: "تصویر یا ویدئو", description: "مسیر رسانه، موجودبودن فایل، دسترسی شبکه و مجوز مرورگر را بررسی کنید." },
-              { term: "دکمه مدیریتی", description: "نقش حساب را کنترل کنید؛ حذف بعضی موجودیت‌ها فقط برای ابرمدیر فعال است." },
+              { term: "دکمه مدیریتی", description: "مجوز عملیات مربوطه را کنترل کنید؛ create/edit/delete/manage/system مستقل از یکدیگر هستند." },
               { term: "پوسته یا فونت", description: "تنظیم را دوباره انتخاب کنید و داده localStorage مرورگر را فقط در صورت ضرورت بررسی کنید." },
               { term: "تغییرات تازه", description: "فیلترها را پاک، داده را refresh و در صفحات بلادرنگ وضعیت WebSocket را کنترل کنید." },
             ],
@@ -1035,7 +1034,7 @@ export const helpCategories: HelpCategory[] = [
             items: [
               { term: "چرا یک تشخیص نامطمئن است؟", description: "مقدار اطمینان بین آستانه پایین و بالا قرار گرفته است. کیفیت تصویر و تصاویر مرجع فرد را بررسی کنید." },
               { term: "چرا نمی‌توانم رکورد را به نامطمئن منتقل کنم؟", description: "نامطمئن فقط طبقه‌بندی خودکار است و مقصد دستی ندارد." },
-              { term: "چرا دکمه حذف دیده نمی‌شود؟", description: "حذف ساختمان، بخش، ناحیه و دوربین برای ابرمدیر در نظر گرفته شده است." },
+              { term: "چرا دکمه حذف دیده نمی‌شود؟", description: "دکمه حذف فقط زمانی نمایش داده می‌شود که حساب کلید delete یا system مرتبط با همان بخش را داشته باشد." },
               { term: "چطور گزارش Excel بگیرم؟", description: "فیلترها را تنظیم و از دکمه Excel در toolbar همان جدول استفاده کنید." },
               { term: "چرا تنظیم اختصاصی دوربین اعمال نمی‌شود؟", description: "گزینه استفاده از تنظیمات سراسری را خاموش و سپس مقادیر اختصاصی را ذخیره کنید." },
               { term: "چرا نقشه بصری در رایانه دیگر نیست؟", description: "طرح نقشه در localStorage همان مرورگر ذخیره می‌شود و سراسری نیست." },

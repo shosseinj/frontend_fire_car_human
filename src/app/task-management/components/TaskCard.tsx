@@ -33,12 +33,12 @@ type TaskCardProps = {
   task: TaskItem;
   taskNumber: number;
   source?: ProcessingSource;
-  onOpen: () => void;
-  onDelete: () => void;
+  onOpen?: () => void;
+  onDelete?: () => void;
   onToggleEnabled?: () => void;
   statusChanging?: boolean;
   selected: boolean;
-  onSelect: (selected: boolean) => void;
+  onSelect?: (selected: boolean) => void;
 };
 
 function TaskCard({
@@ -73,15 +73,17 @@ function TaskCard({
       data-selected={selected ? "true" : "false"}
       data-source-enabled={source ? (source.enabled ? "true" : "false") : undefined}
     >
-      <label className={styles.selectCardControl} title={selected ? "لغو انتخاب" : "انتخاب source"}>
-        <input
-          type="checkbox"
-          checked={selected}
-          onChange={(event) => onSelect(event.target.checked)}
-          aria-label={`انتخاب ${taskNumberLabel}`}
-        />
-        <span aria-hidden="true">{selected && <Check size={17} strokeWidth={3} />}</span>
-      </label>
+      {onSelect && (
+        <label className={styles.selectCardControl} title={selected ? "لغو انتخاب" : "انتخاب source"}>
+          <input
+            type="checkbox"
+            checked={selected}
+            onChange={(event) => onSelect(event.target.checked)}
+            aria-label={`انتخاب ${taskNumberLabel}`}
+          />
+          <span aria-hidden="true">{selected && <Check size={17} strokeWidth={3} />}</span>
+        </label>
+      )}
 
       <div className={styles.taskCardMain}>
         <div className={styles.taskVisual}>
@@ -122,6 +124,7 @@ function TaskCard({
           )}
         </div>
 
+        {onOpen ? (
         <button
           type="button"
           className={styles.taskContent}
@@ -159,8 +162,29 @@ function TaskCard({
             )}
           </div>
         </button>
+        ) : (
+          <div className={styles.taskContent}>
+            <div className={styles.taskTitleRow}>
+              <div>
+                <h2>{isConfigured ? task.title?.trim() || task.sourceName || "منبع پردازشی" : "منبع تنظیم نشده"}</h2>
+                <p>{statusLabel}</p>
+              </div>
+            </div>
+            <div className={styles.processBadges}>
+              {task.enabledProcesses.map((process) => {
+                const meta = processMeta[process];
+                const Icon = meta.icon;
+                return <span key={process} className={styles.processBadge}><Icon size={16} />{meta.label}</span>;
+              })}
+            </div>
+            <div className={styles.taskMeta}>
+              <span>{isConfigured && source?.enabled ? <CircleCheck size={17} /> : <CircleOff size={17} />}{statusLabel}</span>
+            </div>
+          </div>
+        )}
       </div>
 
+      {onDelete && (
       <button
         type="button"
         className={styles.deleteCardButton}
@@ -171,6 +195,7 @@ function TaskCard({
       >
         <Trash2 size={17} />
       </button>
+      )}
 
       {source && onToggleEnabled && (
         <button

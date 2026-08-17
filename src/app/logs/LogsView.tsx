@@ -1,6 +1,7 @@
 "use client";
 
-import dynamic from "next/dynamic";import { useState, useEffect } from "react";
+import dynamic from "next/dynamic";
+import { useState, useEffect } from "react";
 import PersonCard from "../components/panels/PersonCard";
 import { useDetections, type DetectionPerson } from "../components/hooks/useDetections";
 import { useEffectiveConfidenceThresholds } from "../components/hooks/useEffectiveConfidenceThresholds";
@@ -14,7 +15,7 @@ import {
 import { useTheme } from "../providers/ThemeProvider";
 import { useRouter } from "next/navigation";
 import { URLs } from "../config/urls";
-import { authFetch } from "../providers/AuthProvider";
+import { authFetch, useAuth } from "../providers/AuthProvider";
 import ComboBox from "../components/ui/ComboBox";
 import { alertInfo } from "../utils/alerts";
 import {
@@ -25,6 +26,7 @@ import {
 } from "../utils/logReclassification";
 import { formatConfidenceThreshold } from "../utils/logConfidence";
 import { resolvePersonSelection } from "../utils/logPersonSelection";
+import { canManageApplication, canReadPersonnel, permissionDeniedMessage } from "../utils/permissions";
 
 const LogDetailModal = dynamic(() => import("../components/modals/LogDetailModal"), {
   ssr: false,
@@ -76,11 +78,14 @@ export function LogsView() {
   const [personnelList, setPersonnelList] = useState<Personnel[]>([]);
   const [selectedPersonnelId, setSelectedPersonnelId] = useState<number>(0);
   const [userChangedPersonnelSelection, setUserChangedPersonnelSelection] = useState(false);
-  const [isPersonnelLoading, setIsPersonnelLoading] = useState(true);
+  const [isPersonnelLoading, setIsPersonnelLoading] = useState(false);
   const [personnelLoadError, setPersonnelLoadError] = useState<string | null>(null);
   const [isConfirmingDrop, setIsConfirmingDrop] = useState(false);
   const { theme } = useTheme();
   const router = useRouter();
+  const { user } = useAuth();
+  const canReclassifyLogs = canManageApplication(user);
+  const canLoadPersonnel = canReadPersonnel(user);
 
   const {
     leftLogs,
@@ -134,6 +139,10 @@ export function LogsView() {
 
   // Drag handlers
   const handleDragStart = (e: React.DragEvent, person: DetectionLog, category: LogCategory) => {
+    if (!canReclassifyLogs) {
+      e.preventDefault();
+      return;
+    }
     e.dataTransfer.effectAllowed = "move";
     e.dataTransfer.setData("text/plain", JSON.stringify({ person, category }));
     setDraggedItem(person);
@@ -158,6 +167,7 @@ export function LogsView() {
   };
 
   const handleDragOver = (e: React.DragEvent) => {
+    if (!canReclassifyLogs) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = "move";
   };
@@ -167,6 +177,10 @@ export function LogsView() {
     targetCategory: ManualTarget,
   ) => {
     e.preventDefault();
+    if (!canReclassifyLogs) {
+      setDragError(permissionDeniedMessage);
+      return;
+    }
     setIsDragging(false);
 
     let mutationToken: DetectionMutationToken | null = null;
@@ -181,6 +195,11 @@ export function LogsView() {
       }
 
       if (targetCategory === "left") {
+        if (!canLoadPersonnel) {
+          setDragError("برای انتساب لاگ به فرد، مجوز مشاهده پرسنل لازم است.");
+          setDraggedItem(null);
+          return;
+        }
         setPendingDrop({ person, targetCategory });
         setSelectedPersonnelId(0);
         setUserChangedPersonnelSelection(false);
@@ -259,6 +278,13 @@ export function LogsView() {
     boxShadow: theme === "dark" ? "0 20px 40px rgba(0,0,0,0.3)" : "0 20px 40px rgba(0,0,0,0.05)",
   };
   useEffect(() => {
+    if (!canReclassifyLogs || !canLoadPersonnel) {
+      setPersonnelList([]);
+      setPersonnelLoadError(null);
+      setIsPersonnelLoading(false);
+      return;
+    }
+
     const fetchPersonnel = async () => {
       setIsPersonnelLoading(true);
       setPersonnelLoadError(null);
@@ -287,7 +313,7 @@ export function LogsView() {
       }
     };
     void fetchPersonnel();
-  }, []);
+  }, [canLoadPersonnel, canReclassifyLogs]);
 
   // Map personnel to ComboBox options
   const personnelOptions = personnelList.map((p) => ({
@@ -439,14 +465,14 @@ export function LogsView() {
                 }),
               }}
               onDragOver={(e) => {
-                if (isManualTarget(col.key)) handleDragOver(e);
+                if (canReclassifyLogs && isManualTarget(col.key)) handleDragOver(e);
               }}
               onDrop={(e) => {
-                if (isManualTarget(col.key)) void handleDrop(e, col.key);
+                if (canReclassifyLogs && isManualTarget(col.key)) void handleDrop(e, col.key);
               }}
             >
               {/* Drop zone indicator when dragging */}
-              {isDragging && (
+              {canReclassifyLogs && isDragging && (
                 <div
                   style={{
                     position: "absolute",
@@ -533,25 +559,25 @@ export function LogsView() {
                   col.data.map((person) => (
                     <div
                       key={person.id}
-                      draggable
+                      draggable={canReclassifyLogs}
                       onDragStart={(e) => handleDragStart(e, person, col.key)}
                       onDragEnd={handleDragEnd}
                       style={{
-                        cursor: "grab",
+                        cursor: canReclassifyLogs ? "grab" : "default",
                         flexShrink: 0,
                         transition: "all 0.3s ease",
                         opacity: draggedItem?.id === person.id ? 0.5 : 1,
                         transform: draggedItem?.id === person.id ? "scale(0.95)" : "scale(1)",
                       }}
                     >
-                      <PersonCard person={person} onClick={handlePersonClick} onShowDetails={handleShowDetails} scale={0.9} imageWidth={160} />
+                      <PersonCard person={person} onClick={canLoadPersonnel ? handlePersonClick : undefined} onShowDetails={handleShowDetails} scale={0.9} imageWidth={160} />
                     </div>
                   ))
                 )}
               </div>
 
               {/* Drag hint */}
-              {!isDragging && col.data.length > 0 && (
+              {canReclassifyLogs && !isDragging && col.data.length > 0 && (
                 <div
                   style={{
                     padding: "8px",
@@ -580,7 +606,7 @@ export function LogsView() {
       )}
 
       {/* National Code Modal */}
-      {showNationalCodeModal && pendingDrop && (
+      {canReclassifyLogs && canLoadPersonnel && showNationalCodeModal && pendingDrop && (
         <div
           style={{
             position: "fixed",
@@ -649,6 +675,10 @@ export function LogsView() {
               </button>
               <button
                 onClick={async () => {
+                  if (!canReclassifyLogs || !canLoadPersonnel) {
+                    setDragError(permissionDeniedMessage);
+                    return;
+                  }
                   if (!effectiveSelectedPersonnelId) {
                     void alertInfo("لطفاً یک فرد را از لیست انتخاب کنید.");
                     return;

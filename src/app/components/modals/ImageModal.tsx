@@ -46,6 +46,8 @@ type ImageModalProps = {
   personnel: PersonnelWithImages;
   onAddImages?: (formData: FormData) => Promise<unknown>;
   onDeleteImage: (imageId: number) => void | Promise<void>;
+  canAddImages?: boolean;
+  canDeleteImages?: boolean;
   baseUrl: string;
   onImageAdded?: () => void | Promise<void>;
 };
@@ -57,7 +59,7 @@ const revokeBlobUrl = (value?: string | null) => {
   if (value?.startsWith("blob:")) URL.revokeObjectURL(value);
 };
 
-export default function ImageModal({ isOpen, onClose, personnel, onDeleteImage, onImageAdded }: ImageModalProps) {
+export default function ImageModal({ isOpen, onClose, personnel, onDeleteImage, onImageAdded, canAddImages = true, canDeleteImages = true }: ImageModalProps) {
   const [mounted, setMounted] = useState(false);
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [previewUrls, setPreviewUrls] = useState<string[]>([]);
@@ -346,9 +348,9 @@ export default function ImageModal({ isOpen, onClose, personnel, onDeleteImage, 
         </header>
 
         <main className={`${styles.body} ${styles.imageManagerBody}`}>
-          <input ref={fileInputRef} type="file" accept="image/*" multiple onChange={handleFileSelect} hidden />
+          {canAddImages && <input ref={fileInputRef} type="file" accept="image/*" multiple onChange={handleFileSelect} hidden />}
 
-          <section className={`${styles.sectionCard} ${styles.imageUploadSection}`}>
+          {canAddImages && <section className={`${styles.sectionCard} ${styles.imageUploadSection}`}>
             <div className={styles.imageUploadToolbar}>
               <div className={styles.imageUploadHeading}>
                 <h3 className={styles.sectionTitle}>افزودن تصویر جدید</h3>
@@ -394,17 +396,17 @@ export default function ImageModal({ isOpen, onClose, personnel, onDeleteImage, 
                 </div>
               </>
             )}
-          </section>
+          </section>}
 
           <section className={styles.sectionCard}>
             <div className={styles.sectionHeader}>
               <div>
                 <h3 className={styles.sectionTitle}>📸 تصاویر موجود</h3>
-                <p className={styles.sectionHint}>برای حذف گروهی، تصاویر مورد نظر را انتخاب کنید.</p>
+                <p className={styles.sectionHint}>{canDeleteImages ? "برای حذف گروهی، تصاویر مورد نظر را انتخاب کنید." : "تصاویر ثبت‌شده برای این پرسنل"}</p>
               </div>
               <div className={styles.existingImageActions}>
                 <span className={styles.counterBadge}>{personnelImages.length} تصویر</span>
-                {selectedImageIds.size > 0 && (
+                {canDeleteImages && selectedImageIds.size > 0 && (
                   <>
                     <button
                       type="button"
@@ -448,7 +450,7 @@ export default function ImageModal({ isOpen, onClose, personnel, onDeleteImage, 
                       data-selected={isSelected ? "true" : "false"}
                     >
                       <img src={imageUrls.get(image.id) || FALLBACK_IMAGE} alt={`تصویر ${fullName}`} loading="lazy" decoding="async" className={styles.imagePreview} />
-                      <label className={styles.imageSelectionControl} title={isSelected ? "لغو انتخاب تصویر" : "انتخاب تصویر"}>
+                      {canDeleteImages && <label className={styles.imageSelectionControl} title={isSelected ? "لغو انتخاب تصویر" : "انتخاب تصویر"}>
                         <input
                           type="checkbox"
                           checked={isSelected}
@@ -457,8 +459,8 @@ export default function ImageModal({ isOpen, onClose, personnel, onDeleteImage, 
                           aria-label={`انتخاب تصویر ${fullName}`}
                         />
                         <span aria-hidden="true">{isSelected ? "✓" : ""}</span>
-                      </label>
-                      <button
+                      </label>}
+                      {canDeleteImages && <button
                         type="button"
                         onClick={() => void handleDeleteImage(image.id)}
                         className={`${styles.iconAction} ${styles.imageCornerAction} ${styles.imageDeleteAction}`}
@@ -467,7 +469,7 @@ export default function ImageModal({ isOpen, onClose, personnel, onDeleteImage, 
                         disabled={isDeletingThis}
                       >
                         {isDeletingThis ? "⏳" : "🗑️"}
-                      </button>
+                      </button>}
                       {(isLoading || isDeletingThis) && (
                         <div className={styles.loadingOverlay}>
                           <div className={styles.spinner} aria-label="در حال بارگذاری" />

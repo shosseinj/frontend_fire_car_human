@@ -1,5 +1,3 @@
-export type HelpRequiredRole = "user" | "admin" | "superadmin";
-
 export type HelpIconName =
   | "rocket"
   | "login"
@@ -46,7 +44,7 @@ export type HelpBlock =
 
 export type HelpArticle = {
   id: string;
-  requiredRole?: HelpRequiredRole;
+  requiredAnyPermissions?: string[];
   title: string;
   summary: string;
   keywords: string[];
@@ -58,7 +56,7 @@ export type HelpArticle = {
 
 export type HelpCategory = {
   id: string;
-  requiredRole?: HelpRequiredRole;
+  requiredAnyPermissions?: string[];
   title: string;
   description: string;
   icon: HelpIconName;

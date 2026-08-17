@@ -18,7 +18,8 @@ import type { AGGridServerSideFetch } from "../../components/ui/ag-grid-table/se
 import { type AGGridTableController } from "../../components/ui/ag-grid-table/gridActions";
 import { formatBrowserLocalDateTime } from "../../utils/dateUtils";
 import { URLs, buildUrl } from "../../config/urls";
-import { authFetch } from "../../providers/AuthProvider";
+import { authFetch, useAuth } from "../../providers/AuthProvider";
+import { canManageApplication, canSystemApplication, permissionDeniedMessage } from "../../utils/permissions";
 import { alertSuccess, confirmApp, toastError } from "../../utils/alerts";
 import { ThemeCtx } from "../utils/shared";
 import { Card } from "./UI";
@@ -49,6 +50,9 @@ type ReportsTabProps = {
 
 const ReportsTab = memo(({ embedded = true }: ReportsTabProps) => {
   const { isDark } = useContext(ThemeCtx);
+  const { user } = useAuth();
+  const canEditLogs = canManageApplication(user);
+  const canDeleteLogs = canSystemApplication(user);
 
   const [reportsData, setReportsData] = useState<ReportData[]>([]);
   const [totalReports, setTotalReports] = useState(0);
@@ -128,6 +132,10 @@ const ReportsTab = memo(({ embedded = true }: ReportsTabProps) => {
   }, []);
 
   const handleDeleteLog = useCallback(async (logId: number) => {
+    if (!canDeleteLogs) {
+      toastError(permissionDeniedMessage, "دسترسی محدود");
+      return;
+    }
     const confirmed = await confirmApp(
       "آیا از حذف این لاگ اطمینان دارید؟ این عملیات غیرقابل بازگشت است.",
     );
@@ -168,7 +176,7 @@ const ReportsTab = memo(({ embedded = true }: ReportsTabProps) => {
     } finally {
       setIsDeleting(false);
     }
-  }, [fetchData]);
+  }, [canDeleteLogs, fetchData]);
 
   // ============================================================
   // Handle Create Log
@@ -201,6 +209,7 @@ const ReportsTab = memo(({ embedded = true }: ReportsTabProps) => {
   // Handle Edit Log
   // ============================================================
   const handleEditLog = (log: ReportData) => {
+    if (!canEditLogs) return;
     setSelectedLogForEdit(log);
     setIsEditModalOpen(true);
   };
@@ -554,17 +563,15 @@ const ReportsTab = memo(({ embedded = true }: ReportsTabProps) => {
                 gap: "6px",
               }}
             >
-              {/* Edit Button */}
-              <TableActionButton action="edit" className="edit-log-btn" data-log-id={log.id} />
-
-              {/* Delete Button */}
-              <TableActionButton action="delete" className="delete-log-btn" data-log-id={log.id} />
+              {canEditLogs && <TableActionButton action="edit" className="edit-log-btn" data-log-id={log.id} />}
+              {canDeleteLogs && <TableActionButton action="delete" className="delete-log-btn" data-log-id={log.id} />}
+              {!canEditLogs && !canDeleteLogs && <span style={{ color: "var(--text-muted)" }}>—</span>}
             </div>
           );
         },
       },
     ],
-    [],
+    [canDeleteLogs, canEditLogs],
   );
 
   // ============================================================
@@ -589,7 +596,7 @@ const ReportsTab = memo(({ embedded = true }: ReportsTabProps) => {
       }
 
       const editBtn = target.closest(".edit-log-btn");
-      if (editBtn) {
+      if (canEditLogs && editBtn) {
         const id = editBtn.getAttribute("data-log-id");
         if (id) {
           e.preventDefault();
@@ -603,7 +610,7 @@ const ReportsTab = memo(({ embedded = true }: ReportsTabProps) => {
       }
 
       const deleteBtn = target.closest(".delete-log-btn");
-      if (deleteBtn) {
+      if (canDeleteLogs && deleteBtn) {
         const id = deleteBtn.getAttribute("data-log-id");
         if (id) {
           e.preventDefault();
@@ -616,7 +623,7 @@ const ReportsTab = memo(({ embedded = true }: ReportsTabProps) => {
 
     document.addEventListener("click", handleIconClick);
     return () => document.removeEventListener("click", handleIconClick);
-  }, [handleDeleteLog, reportsById]);
+  }, [canDeleteLogs, canEditLogs, handleDeleteLog, reportsById]);
 
   // ============================================================
   // Render content (without outer Layout)
@@ -773,7 +780,7 @@ const ReportsTab = memo(({ embedded = true }: ReportsTabProps) => {
         baseUrl={URLs.fastapi.api}
       />}
 
-      {selectedLogForEdit && isEditModalOpen && (
+      {canEditLogs && selectedLogForEdit && isEditModalOpen && (
         <LogModal
           isOpen={isEditModalOpen}
           onClose={() => {

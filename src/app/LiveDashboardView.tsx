@@ -10,11 +10,12 @@ import { beginDetectionStoreMutation, completeDetectionStoreMutation, rollbackDe
 import CameraSelector from "./components/ui/CameraSelector";
 import ComboBox from "./components/ui/ComboBox";
 import { URLs } from "./config/urls";
-import { authFetch } from "./providers/AuthProvider";
+import { authFetch, useAuth } from "./providers/AuthProvider";
 import { confirmApp, toastError, toastInfo, toastSuccess } from "./utils/alerts";
 import type { LogCategory } from "./utils/logConfidence";
 import { buildDetectionPatchFromLogResponse, buildLogCategoryUpdatePayload, buildOptimisticDetectionPatch, updateLogPerson } from "./utils/logReclassification";
 import { matchLogPersonToPersonnel } from "./utils/logPersonSelection";
+import { canManageApplication, canReadPersonnel, canSystemApplication, permissionDeniedMessage } from "./utils/permissions";
 import { fetchBroadcastGpuSources } from "./services/liveBranchApi";
 import { fetchSourceVideoRecords } from "./services/sourceVideoApi";
 import styles from "./Dashboard.module.css";
@@ -46,6 +47,10 @@ const COLLAPSED_WIDTH = "46px";
 
 export function LiveDashboardView() {
   const router = useRouter();
+  const { user } = useAuth();
+  const canReclassifyLogs = canManageApplication(user);
+  const canDeleteLogs = canSystemApplication(user);
+  const canLoadPersonnel = canReadPersonnel(user);
   const [spotlightCameraId, setSpotlightCameraId] = useState<string | null>(null);
   const [isKnownPanelVisible, setIsKnownPanelVisible] = useState(true);
   const [isUnknownPanelVisible, setIsUnknownPanelVisible] = useState(true);
@@ -178,6 +183,9 @@ export function LiveDashboardView() {
   }, [fetchCameras]);
 
   const loadPersonnelList = useCallback(async (): Promise<PersonnelOptionSource[]> => {
+    if (!canLoadPersonnel) {
+      throw new Error("برای انتساب لاگ به فرد، مجوز مشاهده پرسنل لازم است.");
+    }
     if (personnelList.length > 0) return personnelList;
     if (personnelRequestRef.current) return personnelRequestRef.current;
 
@@ -202,7 +210,7 @@ export function LiveDashboardView() {
 
     personnelRequestRef.current = request;
     return request;
-  }, [personnelList]);
+  }, [canLoadPersonnel, personnelList]);
 
   useEffect(() => {
     if (!isLoadingStorage && selectedCameraIds.length > 0 && cameras.length > 0) {
@@ -246,6 +254,10 @@ export function LiveDashboardView() {
   };
 
   const handleDeleteUnknownLog = useCallback(async (person: DetectionPerson) => {
+    if (!canDeleteLogs) {
+      toastError(permissionDeniedMessage, "عدم دسترسی");
+      return;
+    }
     if (deletingLogId !== null) return;
     const confirmed = await confirmApp(
       `لاگ ناشناس با شناسه ${person.id.toLocaleString("fa-IR")} حذف شود؟ این عملیات غیرقابل بازگشت است.`,
@@ -276,7 +288,7 @@ export function LiveDashboardView() {
     } finally {
       setDeletingLogId(null);
     }
-  }, [deletingLogId, refreshPersons]);
+  }, [canDeleteLogs, deletingLogId, refreshPersons]);
 
   const handleCameraSelectionChange = (selectedIds: string[]) => {
     setSelectedCameraIds(selectedIds);
@@ -286,6 +298,14 @@ export function LiveDashboardView() {
   };
 
   const openKnownLogModal = async (person: DetectionPerson) => {
+    if (!canReclassifyLogs) {
+      toastError(permissionDeniedMessage, "عدم دسترسی");
+      return;
+    }
+    if (!canLoadPersonnel) {
+      toastError("برای انتساب لاگ به فرد، مجوز مشاهده پرسنل لازم است.", "عدم دسترسی");
+      return;
+    }
     setPendingKnownLog(person);
     setSelectedPersonnelId(0);
     try {
@@ -296,12 +316,18 @@ export function LiveDashboardView() {
       }
       setSelectedPersonnelId(matchLogPersonToPersonnel(person, availablePersonnel));
     } catch (error) {
+      setPendingKnownLog(null);
+      setSelectedPersonnelId(0);
       console.error("Failed to load personnel for dashboard move:", error);
       toastError(error instanceof Error ? error.message : "فهرست پرسنل دریافت نشد.", "خطا در دریافت پرسنل");
     }
   };
 
   const applyMove = async (person: DetectionPerson, target: ManualTarget, selectedPerson?: PersonnelOptionSource) => {
+    if (!canReclassifyLogs) {
+      toastError(permissionDeniedMessage, "عدم دسترسی");
+      return;
+    }
     if (target === "left" && !selectedPerson) {
       void openKnownLogModal(person);
       return;
@@ -370,6 +396,10 @@ export function LiveDashboardView() {
   };
 
   const requestMove = (person: DetectionPerson, target: ManualTarget) => {
+    if (!canReclassifyLogs) {
+      setDragState(null);
+      return;
+    }
     setDragState(null);
     if (target === "left") {
       void openKnownLogModal(person);
@@ -379,6 +409,10 @@ export function LiveDashboardView() {
   };
 
   const handleCardDragStart = (event: React.DragEvent<HTMLDivElement>, person: DetectionPerson, category: LogCategory) => {
+    if (!canReclassifyLogs) {
+      event.preventDefault();
+      return;
+    }
     event.dataTransfer.effectAllowed = "move";
     event.dataTransfer.setData("text/plain", String(person.id));
     setDragState({ person, category });
@@ -388,6 +422,10 @@ export function LiveDashboardView() {
 
   const handleDrop = (event: React.DragEvent<HTMLElement>, target: ManualTarget) => {
     event.preventDefault();
+    if (!canReclassifyLogs) {
+      setDragState(null);
+      return;
+    }
     if (!dragState || dragState.category === target || moveBusyId !== null) {
       setDragState(null);
       return;
@@ -403,7 +441,7 @@ export function LiveDashboardView() {
   return (
     <>
       <div className={styles.dashboard} style={dashboardVariables}>
-        <aside className={`${styles.sideRail} ${styles.knownRail}`} onDragOver={(event) => dragState && event.preventDefault()} onDrop={(event) => handleDrop(event, "left")}>
+        <aside className={`${styles.sideRail} ${styles.knownRail}`} onDragOver={(event) => canReclassifyLogs && dragState && event.preventDefault()} onDrop={(event) => canReclassifyLogs && handleDrop(event, "left")}>
           {isKnownPanelVisible ? (
             <div className={`${styles.panelFrame} ${dragState && dragState.category !== "left" ? styles.dropReady : ""}`} data-drop-label="رها کنید تا به شناخته‌شده منتقل شود">
               <PersonPanel
@@ -413,14 +451,14 @@ export function LiveDashboardView() {
                 isLoading={personsLoading && visibleLeftLogs.length === 0}
                 error={personsError}
                 onRefresh={refreshPersons}
-                onPersonClick={handlePersonClick}
+                onPersonClick={canLoadPersonnel ? handlePersonClick : undefined}
                 emptyMessage="تشخیص قطعی جدیدی ثبت نشده است"
                 maxVisibleCards={100}
                 height="100%"
                 scale={0.9}
                 imageWidth={210}
                 category="left"
-                draggableCards
+                draggableCards={canReclassifyLogs}
                 draggedPersonId={dragState?.person.id}
                 onCardDragStart={handleCardDragStart}
                 onCardDragEnd={handleCardDragEnd}
@@ -558,7 +596,7 @@ export function LiveDashboardView() {
               isLoading={personsLoading && visibleMiddleLogs.length === 0}
               error={personsError}
               onRefresh={refreshPersons}
-              onPersonClick={handlePersonClick}
+              onPersonClick={canLoadPersonnel ? handlePersonClick : undefined}
               emptyMessage="تشخیص نامطمئنی در این بازه وجود ندارد"
               maxVisibleCards={100}
               height="100%"
@@ -571,7 +609,7 @@ export function LiveDashboardView() {
               compactEmptyState
               showFooter={false}
               category="middle"
-              draggableCards
+              draggableCards={canReclassifyLogs}
               draggedPersonId={dragState?.person.id}
               onCardDragStart={handleCardDragStart}
               onCardDragEnd={handleCardDragEnd}
@@ -579,7 +617,7 @@ export function LiveDashboardView() {
           </div>
         </section>
 
-        <aside className={`${styles.sideRail} ${styles.unknownRail}`} onDragOver={(event) => dragState && event.preventDefault()} onDrop={(event) => handleDrop(event, "right")}>
+        <aside className={`${styles.sideRail} ${styles.unknownRail}`} onDragOver={(event) => canReclassifyLogs && dragState && event.preventDefault()} onDrop={(event) => canReclassifyLogs && handleDrop(event, "right")}>
           {isUnknownPanelVisible ? (
             <div className={`${styles.panelFrame} ${dragState && dragState.category !== "right" ? styles.dropReady : ""}`} data-drop-label="رها کنید تا به ناشناس منتقل شود">
               <PersonPanel
@@ -589,8 +627,8 @@ export function LiveDashboardView() {
                 isLoading={personsLoading && visibleRightLogs.length === 0}
                 error={personsError}
                 onRefresh={refreshPersons}
-                onPersonClick={handlePersonClick}
-                onDeleteLog={handleDeleteUnknownLog}
+                onPersonClick={canLoadPersonnel ? handlePersonClick : undefined}
+                onDeleteLog={canDeleteLogs ? handleDeleteUnknownLog : undefined}
                 deletingLogId={deletingLogId}
                 emptyMessage="تشخیص ناشناس جدیدی ثبت نشده است"
                 maxVisibleCards={100}
@@ -598,7 +636,7 @@ export function LiveDashboardView() {
                 scale={0.82}
                 imageWidth={160}
                 category="right"
-                draggableCards
+                draggableCards={canReclassifyLogs}
                 draggedPersonId={dragState?.person.id}
                 onCardDragStart={handleCardDragStart}
                 onCardDragEnd={handleCardDragEnd}
@@ -619,7 +657,7 @@ export function LiveDashboardView() {
         </aside>
       </div>
 
-      {pendingKnownLog && (
+      {canReclassifyLogs && canLoadPersonnel && pendingKnownLog && (
         <div
           className={modalStyles.overlay}
           role="dialog"

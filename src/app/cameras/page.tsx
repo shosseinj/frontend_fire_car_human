@@ -16,7 +16,7 @@ import { readApiResponseError } from "../utils/apiError";
 import { alertSuccess, confirmApp, toastError, toastWarning } from "../utils/alerts";
 import { formatLocalDateTime, formatNullableText, maskCameraUrl } from "../utils/locationGrid";
 import { parsePaginatedResponse } from "../utils/locationApi";
-import { adminOnlyMessage, canDeleteCameras, canManageCameras, readOnlyRoleMessage } from "../utils/permissions";
+import { adminOnlyMessage, canCreateCameras, canDeleteCameras, canEditCameras, canReadCameras, canReadSections, readOnlyRoleMessage } from "../utils/permissions";
 import { parseSectionResponse, type SectionResponse } from "../types/location";
 import { getCameraSectionId, parseCameraHealthCheckResponse, parseCameraResponse, type CameraCreateRequest, type CameraHealthCheckResponse, type CameraResponse, type CameraUpdateRequest } from "../types/camera";
 import { fetchCameraPage } from "../services/cameraApi";
@@ -103,8 +103,11 @@ export default function CamerasPage() {
   const { user } = useAuth();
   const { theme } = useTheme();
   const isDark = theme === "dark";
-  const canWrite = canManageCameras(user);
+  const canCreate = canCreateCameras(user);
+  const canRead = canReadCameras(user);
+  const canEdit = canEditCameras(user);
   const canDelete = canDeleteCameras(user);
+  const canLoadSections = canReadSections(user);
 
   const [activeTable, setActiveTable] = useState<TableTab>("cameras");
   const [cameras, setCameras] = useState<CameraResponse[]>([]);
@@ -126,23 +129,29 @@ export default function CamerasPage() {
     const errors: string[] = [];
     try {
       const [sourceResult, staticVideoResponse, sectionResponse] = await Promise.all([
-        fetchProcessingSources()
-          .then((items) => ({ ok: true as const, items }))
-          .catch((error: unknown) => ({ ok: false as const, error })),
-        authFetch(URLs.fastapi.staticVideos, { signal }),
-        authFetch(buildUrl(`${URLs.fastapi.sections}/`, { skip: 0, limit: 1000 }), { signal }),
+        canRead
+          ? fetchProcessingSources()
+              .then((items) => ({ ok: true as const, items }))
+              .catch((error: unknown) => ({ ok: false as const, error }))
+          : Promise.resolve({ ok: true as const, items: [] as ProcessingSource[] }),
+        canRead ? authFetch(URLs.fastapi.staticVideos, { signal }) : Promise.resolve<Response | null>(null),
+        canLoadSections
+          ? authFetch(buildUrl(`${URLs.fastapi.sections}/`, { skip: 0, limit: 1000 }), { signal })
+          : Promise.resolve<Response | null>(null),
       ]);
       if (sourceResult.ok) setProcessingSources(sourceResult.items);
       else {
         setProcessingSources([]);
         errors.push(sourceResult.error instanceof Error ? sourceResult.error.message : "خطا در دریافت تنظیمات منابع پردازشی");
       }
-      if (staticVideoResponse.ok) setStaticVideos(parseStaticVideoResponseList(await staticVideoResponse.json()));
+      if (!staticVideoResponse) setStaticVideos([]);
+      else if (staticVideoResponse.ok) setStaticVideos(parseStaticVideoResponseList(await staticVideoResponse.json()));
       else {
         setStaticVideos([]);
         errors.push((await readApiResponseError(staticVideoResponse, "خطا در دریافت ویدیوهای ثابت")).message);
       }
-      if (sectionResponse.ok) setSections(parsePaginatedResponse(await sectionResponse.json(), parseSectionResponse).items);
+      if (!sectionResponse) setSections([]);
+      else if (sectionResponse.ok) setSections(parsePaginatedResponse(await sectionResponse.json(), parseSectionResponse).items);
       else {
         setSections([]);
         errors.push((await readApiResponseError(sectionResponse, "خطا در دریافت بخش‌ها")).message);
@@ -154,10 +163,17 @@ export default function CamerasPage() {
     } finally {
       if (!signal?.aborted) setLoading(false);
     }
-  }, []);
+  }, [canLoadSections, canRead]);
 
   const fetchCameras = useCallback<AGGridServerSideFetch<CameraResponse>>(async (request) => {
     const isDerivedRequest = request.purpose === "derived-cache";
+    if (!canRead) {
+      if (!isDerivedRequest) {
+        setCameras([]);
+        setTotalCameras(0);
+      }
+      return { rows: [], totalRows: 0, meta: { totalRowsExact: true } };
+    }
     const page = await fetchCameraPage({
       skip: request.skip,
       limit: request.limit,
@@ -169,7 +185,7 @@ export default function CamerasPage() {
       setTotalCameras(page.total);
     }
     return { rows: page.items, totalRows: page.total, meta: { totalRowsExact: page.totalKnown } };
-  }, []);
+  }, [canRead]);
 
   const refreshData = useCallback(async () => {
     setServerSideRefreshKey((current) => current + 1);
@@ -326,7 +342,7 @@ export default function CamerasPage() {
   };
 
   const createCamera = async (formData: FormData) => {
-    if (!canWrite) throw new Error(adminOnlyMessage);
+    if (!canCreate) throw new Error(adminOnlyMessage);
 
     const url = String(formData.get("url") ?? "").trim();
     const sectionId = Number(formData.get("section_id") ?? 0);
@@ -381,7 +397,7 @@ export default function CamerasPage() {
   };
 
   const createStaticVideo = async (formData: FormData) => {
-    if (!canWrite) throw new Error(adminOnlyMessage);
+    if (!canCreate) throw new Error(adminOnlyMessage);
     const file = formData.get("file");
     if (!(file instanceof File)) throw new Error("فایل ویدیوی ثابت انتخاب نشده است");
     const name = String(formData.get("name") ?? "").trim();
@@ -427,7 +443,7 @@ export default function CamerasPage() {
   };
 
   const updateCamera = async (formData: FormData) => {
-    if (!canWrite) throw new Error(adminOnlyMessage);
+    if (!canEdit) throw new Error(adminOnlyMessage);
     if (!editingCamera) return;
 
     const sectionId = Number(formData.get("section_id") ?? 0);
@@ -483,7 +499,7 @@ export default function CamerasPage() {
   };
 
   const updateStaticVideo = async (formData: FormData) => {
-    if (!canWrite) throw new Error(adminOnlyMessage);
+    if (!canEdit) throw new Error(adminOnlyMessage);
     if (!editingStaticVideo) return;
 
     const name = String(formData.get("name") ?? "").trim();
@@ -643,7 +659,7 @@ export default function CamerasPage() {
               >
                 👁️
               </button>
-              {canWrite && (
+              {canEdit && (
                 <TableActionButton
                   action="edit"
                   onClick={() => {
@@ -660,7 +676,7 @@ export default function CamerasPage() {
         },
       },
     ],
-    [canDelete, canWrite, router, sectionNameById],
+    [canDelete, canEdit, router, sectionNameById],
   );
 
   const staticVideoColumns = useMemo<AGGridColumn<StaticVideoResponse>[]>(
@@ -764,7 +780,7 @@ export default function CamerasPage() {
               >
                 ▶ نمایش
               </button>
-              {canWrite && (
+              {canEdit && (
                 <TableActionButton
                   action="edit"
                   onClick={() => {
@@ -781,7 +797,7 @@ export default function CamerasPage() {
         },
       },
     ],
-    [canDelete, canWrite, previewStaticVideo?.source_uri],
+    [canDelete, canEdit, previewStaticVideo?.source_uri],
   );
 
   const editingCameraSource = useMemo(() => (editingCamera ? (processingSources.find((source) => sourceMatchesCamera(source, editingCamera)) ?? null) : null), [editingCamera, processingSources]);
@@ -874,12 +890,11 @@ export default function CamerasPage() {
               </div>
 
               <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-                {!canWrite && <span style={{ color: "var(--text-muted)", fontSize: "0.8rem" }}>{readOnlyRoleMessage}</span>}
-                <button
+                {!canCreate && !canEdit && !canDelete && <span style={{ color: "var(--text-muted)", fontSize: "0.8rem" }}>{readOnlyRoleMessage}</span>}
+                {canCreate && <button
                   type="button"
                   className="camera-page-add"
-                  disabled={!canWrite}
-                  title={canWrite ? (isCameraTable ? "افزودن دوربین" : "افزودن ویدیوی ثابت") : adminOnlyMessage}
+                  title={isCameraTable ? "افزودن دوربین" : "افزودن ویدیوی ثابت"}
                   onClick={() => {
                     setEditingCamera(null);
                     setEditingStaticVideo(null);
@@ -896,20 +911,20 @@ export default function CamerasPage() {
                     color: "white",
                     border: "none",
                     borderRadius: 12,
-                    cursor: canWrite ? "pointer" : "not-allowed",
+                    cursor: "pointer",
                     fontWeight: 600,
                     fontSize: "0.95rem",
                     display: "flex",
                     alignItems: "center",
                     gap: 8,
                     transition: "all 0.3s ease",
-                    opacity: canWrite ? 1 : 0.55,
+                    opacity: 1,
                     fontFamily: "var(--app-font-family)",
                   }}
                 >
                   <span>➕</span>
                   <span>{isCameraTable ? "افزودن دوربین" : "افزودن ویدیوی ثابت"}</span>
-                </button>
+                </button>}
               </div>
             </div>
 

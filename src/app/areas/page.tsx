@@ -16,7 +16,7 @@ import { useTheme } from "../providers/ThemeProvider";
 import { readApiResponseError } from "../utils/apiError";
 import { alertSuccess, confirmApp, toastError } from "../utils/alerts";
 import { parsePaginatedResponse, parsePolygonJson, parsePolygonPoints, serializePolygon } from "../utils/locationApi";
-import { canDeleteRooms, canManageRooms } from "../utils/permissions";
+import { canDeleteRooms, canManageRooms, canReadSections } from "../utils/permissions";
 import {
   type Point,
   type RoomCreateRequest,
@@ -137,6 +137,7 @@ export default function AreaManagementPage() {
   const isDark = theme === "dark";
   const canWrite = canManageRooms(user);
   const canDelete = canDeleteRooms(user);
+  const canLoadSections = canReadSections(user);
 
   const [sources, setSources] = useState<AreaSourceRecord[]>([]);
   const [cameras, setCameras] = useState<CameraResponse[]>([]);
@@ -173,7 +174,9 @@ export default function AreaManagementPage() {
       const [sourceResult, cameraResult, sectionResult, roomResult] = await Promise.allSettled([
         fetchSourceVideoRecords({ cache: "no-store" }),
         fetchCameraRecords({ cache: "no-store" }),
-        authFetch(buildUrl(`${URLs.fastapi.sections}/`, { skip: 0, limit: 1000 })),
+        canLoadSections
+          ? authFetch(buildUrl(`${URLs.fastapi.sections}/`, { skip: 0, limit: 1000 }))
+          : Promise.resolve<Response | null>(null),
         authFetch(buildUrl(`${URLs.fastapi.rooms}/`, { skip: 0, limit: 1000 })),
       ]);
       if (sourceResult.status === "rejected") throw sourceResult.reason;
@@ -186,14 +189,14 @@ export default function AreaManagementPage() {
       }
       const sectionResponse = sectionResult.value;
       const roomResponse = roomResult.value;
-      if (!sectionResponse.ok) throw await readApiResponseError(sectionResponse, "خطا در دریافت بخش‌ها");
+      if (sectionResponse && !sectionResponse.ok) throw await readApiResponseError(sectionResponse, "خطا در دریافت بخش‌ها");
       if (!roomResponse.ok) throw await readApiResponseError(roomResponse, "خطا در دریافت اماکن");
 
       const [sectionPayload, roomPayload] = await Promise.all([
-        sectionResponse.json(),
+        sectionResponse ? sectionResponse.json() : Promise.resolve(null),
         roomResponse.json(),
       ]);
-      const sectionRows = parsePaginatedResponse(sectionPayload, parseSectionResponse).items;
+      const sectionRows = sectionPayload ? parsePaginatedResponse(sectionPayload, parseSectionResponse).items : [];
       const roomRows = parsePaginatedResponse(roomPayload, parseRoomResponse).items;
       setSources(sourceRows);
       setCameras(cameraRows);
@@ -218,7 +221,7 @@ export default function AreaManagementPage() {
     } finally {
       setDataLoading(false);
     }
-  }, []);
+  }, [canLoadSections]);
 
   const fetchRooms = useCallback(async () => {
     const response = await authFetch(
@@ -495,7 +498,7 @@ export default function AreaManagementPage() {
   }, [currentPoints, selectedCameraId, selectedSourceId, showMessage]);
 
   const submitRoom = async (formData: RoomFormData) => {
-    if (!canWrite) throw new Error("برای ثبت یا ویرایش اماکن به نقش مدیر نیاز دارید.");
+    if (!canWrite) throw new Error("شما مجوز مدیریت اماکن را ندارید.");
     if (modalMode === "create" && !formData.camera_id) {
       throw new Error("دوربین اماکن مشخص نیست.");
     }
@@ -576,7 +579,7 @@ export default function AreaManagementPage() {
 
   const deleteRoom = async (room: RoomResponse) => {
     if (!canDelete) {
-      toastError("برای حذف اماکن به نقش مدیر نیاز دارید.", "دسترسی محدود");
+      toastError("شما مجوز حذف اماکن را ندارید.", "دسترسی محدود");
       return;
     }
     const confirmed = await confirmApp(`آیا از حذف اماکن «${room.name}» اطمینان دارید؟`, "تأیید حذف");
@@ -596,7 +599,7 @@ export default function AreaManagementPage() {
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Enter" && !modalOpen) {
+      if (event.key === "Enter" && !modalOpen && canWrite) {
         event.preventDefault();
         saveRedesign();
       } else if ((event.key === "d" || event.key === "D") && !modalOpen) {
@@ -607,7 +610,7 @@ export default function AreaManagementPage() {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [modalOpen, saveRedesign]);
+  }, [canWrite, modalOpen, saveRedesign]);
 
   const buildSourceOption = useCallback(
     (source: AreaSourceRecord) => {
@@ -1025,23 +1028,25 @@ export default function AreaManagementPage() {
             )}
 
             <div style={{ display: "flex", gap: "10px", marginBottom: "20px" }}>
-              <button
-                type="button"
-                onClick={saveRedesign}
-                disabled={Boolean(saveBlockReason)}
-                style={{
-                  flex: 1,
-                  padding: "10px",
-                  background: saveBlockReason ? "#64748b" : "#10b981",
-                  border: "none",
-                  borderRadius: "8px",
-                  color: "white",
-                  cursor: saveBlockReason ? "not-allowed" : "pointer",
-                  fontFamily: "var(--app-font-family)",
-                }}
-              >
-                💾 {editingRoom ? "ذخیره بازطراحی" : "ذخیره و ایجاد اماکن"} (Enter)
-              </button>
+              {canWrite && (
+                <button
+                  type="button"
+                  onClick={saveRedesign}
+                  disabled={Boolean(saveBlockReason)}
+                  style={{
+                    flex: 1,
+                    padding: "10px",
+                    background: saveBlockReason ? "#64748b" : "#10b981",
+                    border: "none",
+                    borderRadius: "8px",
+                    color: "white",
+                    cursor: saveBlockReason ? "not-allowed" : "pointer",
+                    fontFamily: "var(--app-font-family)",
+                  }}
+                >
+                  💾 {editingRoom ? "ذخیره بازطراحی" : "ذخیره و ایجاد اماکن"} (Enter)
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -1061,7 +1066,7 @@ export default function AreaManagementPage() {
                 🗑️ پاک کردن
               </button>
             </div>
-            {saveBlockReason && (
+            {canWrite && saveBlockReason && (
               <div style={{ color: "#fbbf24", margin: "-10px 0 14px", fontSize: "var(--app-font-size-xs)", lineHeight: 1.8 }}>
                 {saveBlockReason}
               </div>

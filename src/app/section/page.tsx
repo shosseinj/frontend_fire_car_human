@@ -16,7 +16,7 @@ import { readApiResponseError } from "../utils/apiError";
 import { alertSuccess, confirmApp, toastError } from "../utils/alerts";
 import { formatLocalDateTime, formatNullableText, maskCameraUrl } from "../utils/locationGrid";
 import { nullableTrimmed, parsePaginatedHttpResponse, parsePaginatedResponse } from "../utils/locationApi";
-import { adminOnlyMessage, canDeleteSections, canManageSections, readOnlyRoleMessage } from "../utils/permissions";
+import { adminOnlyMessage, canCreateSections, canDeleteSections, canEditSections, canReadBuildings, canReadCameras, canReadSections, readOnlyRoleMessage } from "../utils/permissions";
 import { type BuildingResponse, type SectionCreateRequest, type SectionResponse, type SectionUpdateRequest, parseBuildingResponse, parseSectionResponse } from "../types/location";
 import { parseCameraResponseList, type CameraResponse } from "../types/camera";
 
@@ -31,8 +31,12 @@ function SectionsPageContent() {
   const { user } = useAuth();
   const { theme } = useTheme();
   const isDark = theme === "dark";
-  const canWrite = canManageSections(user);
+  const canCreate = canCreateSections(user);
+  const canRead = canReadSections(user);
+  const canEdit = canEditSections(user);
   const canDelete = canDeleteSections(user);
+  const canLoadBuildings = canReadBuildings(user);
+  const canReadCameraDetails = canReadCameras(user);
 
   const initialBuildingId = Number(searchParams.get("building_id"));
   const [sections, setSections] = useState<SectionRow[]>([]);
@@ -47,6 +51,11 @@ function SectionsPageContent() {
   const [editingSection, setEditingSection] = useState<SectionResponse | null>(null);
 
   const fetchBuildings = useCallback(async (): Promise<BuildingResponse[]> => {
+    if (!canLoadBuildings) {
+      buildingsRef.current = [];
+      setBuildings([]);
+      return [];
+    }
     const response = await authFetch(buildUrl(`${URLs.fastapi.buildings}/`, { skip: 0, limit: 1000 }));
     if (!response.ok) throw await readApiResponseError(response, "خطا در دریافت ساختمان‌ها");
     const payload: unknown = await response.json();
@@ -54,10 +63,18 @@ function SectionsPageContent() {
     buildingsRef.current = items;
     setBuildings(items);
     return items;
-  }, []);
+  }, [canLoadBuildings]);
 
   const fetchSections = useCallback<AGGridServerSideFetch<SectionRow>>(async (request) => {
     const isDerivedRequest = request.purpose === "derived-cache";
+    if (!canRead) {
+      if (!isDerivedRequest) {
+        setSections([]);
+        setTotalSections(0);
+        setLoading(false);
+      }
+      return { rows: [], totalRows: 0, meta: { totalRowsExact: true } };
+    }
     if (!isDerivedRequest) setLoading(true);
     try {
       const response = await authFetch(
@@ -92,30 +109,31 @@ function SectionsPageContent() {
     } finally {
       if (!isDerivedRequest && !request.signal?.aborted) setLoading(false);
     }
-  }, [buildingFilter]);
+  }, [buildingFilter, canRead]);
 
   const refreshSections = useCallback(async () => {
     setServerSideRefreshKey((current) => current + 1);
   }, []);
 
   const fetchSectionCameras = useCallback(async (section: SectionRow) => {
+    if (!canReadCameraDetails) return [];
     const response = await authFetch(URLs.fastapi.sectionCameras(section.id));
     if (!response.ok) throw await readApiResponseError(response, "خطا در دریافت دوربین‌های بخش");
     return parseCameraResponseList(await response.json());
-  }, []);
+  }, [canReadCameraDetails]);
 
   useEffect(() => {
     void fetchBuildings()
-      .then(() => setServerSideRefreshKey((current) => current + 1))
       .catch((error: unknown) => {
         buildingsRef.current = [];
         toastError(error instanceof Error ? error.message : "خطا در دریافت ساختمان‌ها", "خطا");
         setBuildings([]);
-      });
+      })
+      .finally(() => setServerSideRefreshKey((current) => current + 1));
   }, [fetchBuildings]);
 
   const createSection = async (formData: FormData) => {
-    if (!canWrite) throw new Error(adminOnlyMessage);
+    if (!canCreate) throw new Error(adminOnlyMessage);
     const buildingId = String(formData.get("building_id") ?? "").trim();
     const parsedBuildingId = Number(buildingId);
     if (!Number.isInteger(parsedBuildingId) || parsedBuildingId <= 0) {
@@ -139,7 +157,7 @@ function SectionsPageContent() {
   };
 
   const updateSection = async (formData: FormData) => {
-    if (!canWrite) throw new Error(adminOnlyMessage);
+    if (!canEdit) throw new Error(adminOnlyMessage);
     if (!editingSection) return;
     const buildingId = String(formData.get("building_id") ?? "").trim();
     const payload: SectionUpdateRequest = {
@@ -225,12 +243,12 @@ function SectionsPageContent() {
         cellRenderer: (params: ICellRendererParams<SectionRow>) => {
           const section = params.data;
           if (!section) return null;
-          if (!canWrite && !canDelete) {
+          if (!canEdit && !canDelete) {
             return <span style={{ color: "var(--text-muted)", fontSize: "var(--app-font-size-sm)" }}>فقط مشاهده</span>;
           }
           return (
             <div style={{ display: "flex", gap: "8px", alignItems: "center", justifyContent: "center", height: "100%" }}>
-              {canWrite && (
+              {canEdit && (
                 <TableActionButton
                   action="edit"
                   onClick={() => {
@@ -246,7 +264,7 @@ function SectionsPageContent() {
         },
       },
     ],
-    [canDelete, canWrite],
+    [canDelete, canEdit],
   );
 
   const cameraColumns = useMemo<AGGridColumn<CameraResponse>[]>(
@@ -343,12 +361,11 @@ function SectionsPageContent() {
               </div>
 
               <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
-                {!canWrite && <span style={{ color: "var(--text-muted)", fontSize: "0.8rem" }}>{readOnlyRoleMessage}</span>}
-                <button
+                {!canCreate && !canEdit && !canDelete && <span style={{ color: "var(--text-muted)", fontSize: "0.8rem" }}>{readOnlyRoleMessage}</span>}
+                {canCreate && <button
                   type="button"
                   className="hover-effect"
-                  disabled={!canWrite}
-                  title={canWrite ? "افزودن بخش جدید" : adminOnlyMessage}
+                  title="افزودن بخش جدید"
                   onClick={() => {
                     setEditingSection(null);
                     setModalMode("create");
@@ -360,20 +377,20 @@ function SectionsPageContent() {
                     color: "white",
                     border: "none",
                     borderRadius: "10px",
-                    cursor: canWrite ? "pointer" : "not-allowed",
+                    cursor: "pointer",
                     fontWeight: 600,
                     fontSize: "0.95rem",
                     display: "flex",
                     alignItems: "center",
                     gap: "8px",
                     transition: "all 0.3s ease",
-                    opacity: canWrite ? 1 : 0.55,
+                    opacity: 1,
                     fontFamily: "var(--app-font-family)",
                   }}
                 >
                   <span>➕</span>
                   <span>افزودن بخش جدید</span>
-                </button>
+                </button>}
               </div>
             </div>
 
@@ -384,10 +401,10 @@ function SectionsPageContent() {
                 title=""
                 getRowId={(row) => row.id}
                 masterDetail={{
-                  enabled: true,
+                  enabled: canReadCameraDetails,
                   detailColumns: cameraColumns,
                   getDetailRows: fetchSectionCameras,
-                  isRowMaster: () => true,
+                  isRowMaster: () => canReadCameraDetails,
                   getDetailRowId: (camera) => String(camera.id),
                   emptyMessage: "دوربینی به این بخش اختصاص داده نشده است",
                   detailTitle: (section) => `دوربین‌های بخش «${section.name}»`,
