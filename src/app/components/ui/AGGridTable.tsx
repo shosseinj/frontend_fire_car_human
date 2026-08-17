@@ -7,12 +7,7 @@ import { registerAGGridTableModules } from "./ag-grid-table/agGridRuntime";
 import { configureAGGridEnterpriseLicense } from "./ag-grid-table/agGridLicense";
 import { useTheme } from "../../providers/ThemeProvider";
 import TableSearch from "./TableSearch";
-import {
-  formatRawNumericGroupKey,
-  getPersianLocaleText,
-  isNationalCodeColumn,
-  isRawNumericGroupColumnDef,
-} from "./ag-grid-table/utils";
+import { getPersianLocaleText, isNationalCodeColumn } from "./ag-grid-table/utils";
 import {
   getUniqueColumnFilterValues,
   normalizePersianFilterText,
@@ -67,22 +62,6 @@ function isActionLikeColumn(column: any): boolean {
   );
 }
 
-function isSameGroupColumn(groupColumnDef: any, column: any): boolean {
-  const groupKeys = [groupColumnDef?.colId, groupColumnDef?.field]
-    .filter(
-      (value) =>
-        value !== null && value !== undefined && String(value) !== "",
-    )
-    .map(String);
-  const columnKeys = [column?.colId, column?.field]
-    .filter(
-      (value) =>
-        value !== null && value !== undefined && String(value) !== "",
-    )
-    .map(String);
-  return groupKeys.some((key) => columnKeys.includes(key));
-}
-
 function getGroupAggregateValue(params: any, column: any): { found: boolean; value?: unknown } {
   if (!params?.node?.group) return { found: false };
   const keys = [column?.colId, column?.field].filter(Boolean).map(String);
@@ -128,10 +107,6 @@ function prepareAggregationColumn(column: any, rows: any[]): any {
       ? "count"
       : column?.defaultAggFunc ?? (isNumeric ? "sum" : "count"),
     allowedAggFuncs,
-    // Runtime-only metadata used to render numeric row-group keys without
-    // leaf-cell formatting. It does not alter the stored value.
-    __agGridRawNumericGroup: isNumeric || isNationalCode,
-    __agGridNationalCode: isNationalCode,
     ...(originalValueGetter
       ? {
           valueGetter: (params: any) => {
@@ -144,26 +119,8 @@ function prepareAggregationColumn(column: any, rows: any[]): any {
     ...(originalValueFormatter
       ? {
           valueFormatter: (params: any) => {
-            const isGroupRow = Boolean(params?.node?.group);
-            const groupColumnDef =
-              params?.node?.rowGroupColumn?.getColDef?.() ?? {};
-            if (
-              isGroupRow &&
-              isSameGroupColumn(groupColumnDef, column) &&
-              isRawNumericGroupColumnDef(groupColumnDef)
-            ) {
-              const groupIsNationalCode =
-                groupColumnDef?.__agGridNationalCode === true ||
-                isNationalCodeColumn(groupColumnDef) ||
-                isNationalCode;
-              return formatRawNumericGroupKey(
-                params?.node?.key ?? params.value,
-                { nationalCode: groupIsNationalCode },
-              );
-            }
-
             const aggFunc = String(params?.column?.getAggFunc?.() ?? "");
-            if (isGroupRow && aggFunc === "count") {
+            if (params?.node?.group && aggFunc === "count") {
               return String(params.value ?? 0);
             }
             try {
