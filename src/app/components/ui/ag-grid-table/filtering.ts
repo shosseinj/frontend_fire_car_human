@@ -3,7 +3,7 @@ import type {
   AGGridServerSideFetch,
   AGGridServerSideRequest,
 } from './serverSideData';
-import { formatJalali, parseJalaliAwareDateValue } from './utils';
+import { compareIdentifierValues, formatJalali, isIdentifierColumn, parseJalaliAwareDateValue } from './utils';
 import { parseDateTimeValue } from '../../../utils/dateUtils';
 
 export interface AGGridFilterColumnDescriptor<T = unknown> {
@@ -11,6 +11,11 @@ export interface AGGridFilterColumnDescriptor<T = unknown> {
   colId: string;
   column: AGGridColumn<T>;
 }
+
+// Use a control-character separator so normal user-facing values such as
+// "full_time" or Persian labels containing punctuation are not accidentally
+// split into extra AG Grid pivot column groups.
+export const AG_GRID_SERVER_SIDE_PIVOT_FIELD_SEPARATOR = '\u001f';
 
 export interface FetchAllServerSideRowsOptions {
   pageSize: number;
@@ -108,9 +113,11 @@ export function getUniqueColumnFilterValues<T>(
     sensitivity: 'base',
   });
 
+  const identifierColumn = isIdentifierColumn(column);
   return Array.from(unique.values()).sort((left, right) => {
     if (left === null) return 1;
     if (right === null) return -1;
+    if (identifierColumn) return compareIdentifierValues(left, right);
     if (typeof left === 'number' && typeof right === 'number') return left - right;
     if (left instanceof Date && right instanceof Date) return left.getTime() - right.getTime();
     return collator.compare(String(left), String(right));
@@ -266,9 +273,19 @@ function matchesSetFilter(value: unknown, model: Record<string, unknown>): boole
   });
 }
 
-function matchesSingleFilter(value: unknown, model: Record<string, unknown>): boolean {
+function matchesSingleFilter(
+  value: unknown,
+  model: Record<string, unknown>,
+  column?: AGGridColumn<unknown>,
+): boolean {
   const filterType = String(model.filterType ?? '');
   if (filterType === 'set' || Array.isArray(model.values)) return matchesSetFilter(value, model);
+
+  // Identifiers are strings even when they contain digits only. Treating a
+  // national code/card/personnel number as a numeric filter destroys leading
+  // zeroes and makes startsWith/contains semantics impossible.
+  if (column && isIdentifierColumn(column)) return matchesTextFilter(value, model);
+
   if (filterType === 'number') return matchesNumberFilter(value, model);
   if (filterType === 'date' || 'dateFrom' in model || 'dateTo' in model) {
     return matchesDateFilter(value, model);
@@ -280,6 +297,7 @@ function matchesFilter(
   value: unknown,
   rawModel: unknown,
   inheritedFilterType?: string,
+  column?: AGGridColumn<unknown>,
 ): boolean {
   if (!rawModel || typeof rawModel !== 'object' || Array.isArray(rawModel)) return true;
   const model = rawModel as Record<string, unknown>;
@@ -288,7 +306,7 @@ function matchesFilter(
   if (Array.isArray(model.filterModels)) {
     return model.filterModels
       .filter(Boolean)
-      .every((nestedModel) => matchesFilter(value, nestedModel, filterType));
+      .every((nestedModel) => matchesFilter(value, nestedModel, filterType, column));
   }
 
   const conditions = Array.isArray(model.conditions)
@@ -297,7 +315,7 @@ function matchesFilter(
 
   if (conditions.length > 0) {
     const results = conditions.map((condition) =>
-      matchesFilter(value, condition, filterType),
+      matchesFilter(value, condition, filterType, column),
     );
     return String(model.operator ?? 'AND').toUpperCase() === 'OR'
       ? results.some(Boolean)
@@ -307,6 +325,7 @@ function matchesFilter(
   return matchesSingleFilter(
     value,
     filterType && !model.filterType ? { ...model, filterType } : model,
+    column,
   );
 }
 
@@ -421,7 +440,7 @@ export function applyAGGridFilterModel<T>(
       const value = column
         ? getColumnFilterValue(row, column)
         : getPathValue(row, columnId);
-      return matchesFilter(value, model);
+      return matchesFilter(value, model, undefined, column as AGGridColumn<unknown> | undefined);
     }),
   );
 }
@@ -497,6 +516,7 @@ export async function fetchAllServerSideRows<T>(
 export interface AGGridLocalServerSideResult<T> {
   rows: Array<T | Record<string, unknown>>;
   totalRows: number;
+  pivotResultFields?: string[];
 }
 
 function resolveDescriptor<T>(
@@ -508,23 +528,44 @@ function resolveDescriptor<T>(
   );
 }
 
-function compareLocalValues(left: unknown, right: unknown): number {
+function compareLocalValues(
+  left: unknown,
+  right: unknown,
+  column?: AGGridColumn<unknown>,
+): number {
   if (left === right) return 0;
   if (isBlankFilterValue(left)) return 1;
   if (isBlankFilterValue(right)) return -1;
 
-  const leftNumber = parseFilterNumber(left);
-  const rightNumber = parseFilterNumber(right);
-  if (leftNumber !== null && rightNumber !== null) return leftNumber - rightNumber;
+  if (column && isIdentifierColumn(column)) {
+    return compareIdentifierValues(left, right);
+  }
 
-  const leftDate = parseDateTimeValue(left);
-  const rightDate = parseDateTimeValue(right);
-  if (leftDate && rightDate) return leftDate.getTime() - rightDate.getTime();
+  const explicitType = column?.fieldType;
+  if (explicitType === 'number') {
+    const leftNumber = parseFilterNumber(left);
+    const rightNumber = parseFilterNumber(right);
+    if (leftNumber !== null && rightNumber !== null) return leftNumber - rightNumber;
+  } else if (explicitType === 'date' || explicitType === 'jalaliDate' || column?.isDateField) {
+    const leftDate = parseDateTimeValue(left);
+    const rightDate = parseDateTimeValue(right);
+    if (leftDate && rightDate) return leftDate.getTime() - rightDate.getTime();
+  } else if (!explicitType) {
+    // Preserve the previous natural-sort fallback only for columns without an
+    // explicit semantic type.
+    const leftNumber = parseFilterNumber(left);
+    const rightNumber = parseFilterNumber(right);
+    if (leftNumber !== null && rightNumber !== null) return leftNumber - rightNumber;
+
+    const leftDate = parseDateTimeValue(left);
+    const rightDate = parseDateTimeValue(right);
+    if (leftDate && rightDate) return leftDate.getTime() - rightDate.getTime();
+  }
 
   return normalizePersianFilterText(left).localeCompare(
     normalizePersianFilterText(right),
     'fa-IR',
-    { numeric: true, sensitivity: 'base' },
+    { numeric: explicitType !== 'identifier', sensitivity: 'base' },
   );
 }
 
@@ -546,7 +587,73 @@ export function applyAGGridSortModel<T>(
         const rightValue = descriptor
           ? getColumnFilterValue(right.row, descriptor.column)
           : getPathValue(right.row, sort.colId);
-        const comparison = compareLocalValues(leftValue, rightValue);
+        const comparison = compareLocalValues(leftValue, rightValue, descriptor?.column as AGGridColumn<unknown> | undefined);
+        if (comparison !== 0) return sort.sort === 'desc' ? -comparison : comparison;
+      }
+      return left.index - right.index;
+    })
+    .map(({ row }) => row);
+}
+
+function applyAGGridDerivedSortModel(
+  rows: readonly Record<string, unknown>[],
+  sortModel: readonly { colId: string; sort: 'asc' | 'desc' }[] | null | undefined,
+  columns: readonly AGGridFilterColumnDescriptor<unknown>[],
+  valueColumns: readonly AGGridLocalValueColumn[] = [],
+): Array<Record<string, unknown>> {
+  if (!sortModel || sortModel.length === 0) return Array.from(rows);
+
+  return rows
+    .map((row, index) => ({ row, index }))
+    .sort((left, right) => {
+      for (const sort of sortModel) {
+        const directLeft = Object.prototype.hasOwnProperty.call(left.row, sort.colId)
+          ? left.row[sort.colId]
+          : undefined;
+        const directRight = Object.prototype.hasOwnProperty.call(right.row, sort.colId)
+          ? right.row[sort.colId]
+          : undefined;
+
+        let valueColumn = valueColumns.find(
+          (candidate) => candidate.resultId === sort.colId || candidate.resultKeys.includes(sort.colId),
+        );
+        let descriptor = valueColumn
+          ? resolveDescriptor(valueColumn.sourceId, columns)
+          : resolveDescriptor(sort.colId, columns);
+        if (!valueColumn && sort.colId.includes(AG_GRID_SERVER_SIDE_PIVOT_FIELD_SEPARATOR)) {
+          const valueResultId = sort.colId.split(AG_GRID_SERVER_SIDE_PIVOT_FIELD_SEPARATOR).at(-1) ?? '';
+          valueColumn = valueColumns.find((candidate) => candidate.resultId === valueResultId);
+          if (valueColumn) descriptor = resolveDescriptor(valueColumn.sourceId, columns);
+        }
+
+        const leftValue = directLeft !== undefined
+          ? directLeft
+          : descriptor
+            ? getPathValue(left.row, descriptor.field)
+            : getPathValue(left.row, sort.colId);
+        const rightValue = directRight !== undefined
+          ? directRight
+          : descriptor
+            ? getPathValue(right.row, descriptor.field)
+            : getPathValue(right.row, sort.colId);
+        const numericAggregate = Boolean(
+          valueColumn && ['count', 'sum', 'avg', 'avgRounded'].includes(valueColumn.aggFunc),
+        );
+        let comparison: number;
+        if (numericAggregate) {
+          const leftNumber = parseFilterNumber(leftValue);
+          const rightNumber = parseFilterNumber(rightValue);
+          comparison =
+            leftNumber !== null && rightNumber !== null
+              ? leftNumber - rightNumber
+              : compareLocalValues(leftValue, rightValue);
+        } else {
+          comparison = compareLocalValues(
+            leftValue,
+            rightValue,
+            descriptor?.column as AGGridColumn<unknown> | undefined,
+          );
+        }
         if (comparison !== 0) return sort.sort === 'desc' ? -comparison : comparison;
       }
       return left.index - right.index;
@@ -577,6 +684,7 @@ function readGroupingValue<T>(
 
 interface AGGridLocalValueColumn {
   sourceId: string;
+  resultId: string;
   resultKeys: string[];
   aggFunc: string;
 }
@@ -587,17 +695,115 @@ function resolveLocalValueColumn(rawColumn: unknown): AGGridLocalValueColumn | n
   const field = String(column.field ?? '').trim();
   const colId = String(column.id ?? column.colId ?? '').trim();
   const sourceId = field || colId;
+  const resultId = colId || field;
   const aggFunc = String(column.aggFunc ?? '').trim();
   if (!sourceId || !aggFunc) return null;
 
   return {
     sourceId,
+    resultId,
     resultKeys: Array.from(new Set([field, colId].filter(Boolean))),
     aggFunc,
   };
 }
 
-function aggregateLocalValues(values: readonly unknown[], aggFunc: string): unknown {
+interface AGGridLocalPivotColumn {
+  sourceId: string;
+}
+
+function resolveLocalPivotColumn(rawColumn: unknown): AGGridLocalPivotColumn | null {
+  if (!rawColumn || typeof rawColumn !== 'object') return null;
+  const column = rawColumn as Record<string, unknown>;
+  const field = String(column.field ?? '').trim();
+  const colId = String(column.id ?? column.colId ?? '').trim();
+  const sourceId = field || colId;
+  return sourceId ? { sourceId } : null;
+}
+
+function pivotFieldSegment(value: unknown): string {
+  if (isBlankFilterValue(value)) return '';
+  return String(value).replaceAll(AG_GRID_SERVER_SIDE_PIVOT_FIELD_SEPARATOR, ' ');
+}
+
+function comparePivotSegments(left: readonly string[], right: readonly string[]): number {
+  const length = Math.max(left.length, right.length);
+  for (let index = 0; index < length; index += 1) {
+    const comparison = compareLocalValues(left[index] ?? '', right[index] ?? '');
+    if (comparison !== 0) return comparison;
+  }
+  return 0;
+}
+
+function collectLocalPivotCombinations<T>(
+  rows: readonly T[],
+  pivotColumns: readonly AGGridLocalPivotColumn[],
+  columns: readonly AGGridFilterColumnDescriptor<T>[],
+): string[][] {
+  const combinations = new Map<string, string[]>();
+
+  rows.forEach((row) => {
+    const segments = pivotColumns.map((pivotColumn) =>
+      pivotFieldSegment(readGroupingValue(row, pivotColumn.sourceId, columns)),
+    );
+    const combinationKey = segments.join(AG_GRID_SERVER_SIDE_PIVOT_FIELD_SEPARATOR);
+    if (!combinations.has(combinationKey)) combinations.set(combinationKey, segments);
+  });
+
+  return Array.from(combinations.values()).sort(comparePivotSegments);
+}
+
+function createLocalPivotResultFields(
+  combinations: readonly string[][],
+  valueColumns: readonly AGGridLocalValueColumn[],
+): string[] {
+  return combinations.flatMap((segments) =>
+    valueColumns.map((valueColumn) =>
+      [...segments, valueColumn.resultId].join(AG_GRID_SERVER_SIDE_PIVOT_FIELD_SEPARATOR),
+    ),
+  );
+}
+
+function applyLocalPivotAggregations<T>(
+  target: Record<string, unknown>,
+  rows: readonly T[],
+  pivotColumns: readonly AGGridLocalPivotColumn[],
+  valueColumns: readonly AGGridLocalValueColumn[],
+  columns: readonly AGGridFilterColumnDescriptor<T>[],
+): void {
+  const buckets = new Map<string, T[]>();
+
+  rows.forEach((row) => {
+    const pivotKey = pivotColumns
+      .map((pivotColumn) =>
+        pivotFieldSegment(readGroupingValue(row, pivotColumn.sourceId, columns)),
+      )
+      .join(AG_GRID_SERVER_SIDE_PIVOT_FIELD_SEPARATOR);
+    const bucket = buckets.get(pivotKey);
+    if (bucket) bucket.push(row);
+    else buckets.set(pivotKey, [row]);
+  });
+
+  buckets.forEach((bucketRows, pivotKey) => {
+    valueColumns.forEach((valueColumn) => {
+      const values = bucketRows.map((row) =>
+        readGroupingValue(row, valueColumn.sourceId, columns),
+      );
+      const resultField = `${pivotKey}${AG_GRID_SERVER_SIDE_PIVOT_FIELD_SEPARATOR}${valueColumn.resultId}`;
+      const descriptor = resolveDescriptor(valueColumn.sourceId, columns);
+      target[resultField] = aggregateLocalValues(
+        values,
+        valueColumn.aggFunc,
+        descriptor?.column as AGGridColumn<unknown> | undefined,
+      );
+    });
+  });
+}
+
+function aggregateLocalValues(
+  values: readonly unknown[],
+  aggFunc: string,
+  column?: AGGridColumn<unknown>,
+): unknown {
   const normalizedAggFunc = aggFunc.trim();
   const presentValues = values.filter((value) => !isBlankFilterValue(value));
 
@@ -618,17 +824,21 @@ function aggregateLocalValues(values: readonly unknown[], aggFunc: string): unkn
     return normalizedAggFunc === 'avgRounded' ? Math.round(average) : average;
   }
   if (normalizedAggFunc === 'min') {
-    if (numericValues.length > 0) return Math.min(...numericValues);
+    if (!column || !isIdentifierColumn(column)) {
+      if (numericValues.length > 0) return Math.min(...numericValues);
+    }
     if (presentValues.length === 0) return null;
     return presentValues.reduce((minimum, value) =>
-      compareLocalValues(value, minimum) < 0 ? value : minimum,
+      compareLocalValues(value, minimum, column) < 0 ? value : minimum,
     );
   }
   if (normalizedAggFunc === 'max') {
-    if (numericValues.length > 0) return Math.max(...numericValues);
+    if (!column || !isIdentifierColumn(column)) {
+      if (numericValues.length > 0) return Math.max(...numericValues);
+    }
     if (presentValues.length === 0) return null;
     return presentValues.reduce((maximum, value) =>
-      compareLocalValues(value, maximum) > 0 ? value : maximum,
+      compareLocalValues(value, maximum, column) > 0 ? value : maximum,
     );
   }
 
@@ -649,7 +859,12 @@ function applyLocalGroupAggregations<T>(
       const values = rows.map((row) =>
         readGroupingValue(row, valueColumn.sourceId, columns),
       );
-      const aggregatedValue = aggregateLocalValues(values, valueColumn.aggFunc);
+      const descriptor = resolveDescriptor(valueColumn.sourceId, columns);
+      const aggregatedValue = aggregateLocalValues(
+        values,
+        valueColumn.aggFunc,
+        descriptor?.column as AGGridColumn<unknown> | undefined,
+      );
       valueColumn.resultKeys.forEach((key) => {
         if (!protectedKeys.has(key)) target[key] = aggregatedValue;
       });
@@ -673,14 +888,45 @@ export function applyAGGridServerSideRequestLocally<T>(
     rowGroupCols?: readonly unknown[];
     groupKeys?: readonly string[];
     valueCols?: readonly unknown[];
+    pivotCols?: readonly unknown[];
+    pivotMode?: boolean;
   },
   columns: readonly AGGridFilterColumnDescriptor<T>[],
 ): AGGridLocalServerSideResult<T> {
   const quickFilteredRows = applyAGGridQuickFilter(rows, request.quickFilter, columns);
-  const filteredRows = applyAGGridFilterModel(quickFilteredRows, request.filterModel, columns);
+  const hasPivotRequest = Boolean(
+    request.pivotMode &&
+      (request.pivotCols?.length ?? 0) > 0 &&
+      (request.valueCols?.length ?? 0) > 0,
+  );
+  const rawFilterModel: Record<string, unknown> = {};
+  const derivedFilterModel: Record<string, unknown> = {};
+  Object.entries(request.filterModel ?? {}).forEach(([columnId, model]) => {
+    if (!hasPivotRequest || resolveDescriptor(columnId, columns)) rawFilterModel[columnId] = model;
+    else derivedFilterModel[columnId] = model;
+  });
+  const filteredRows = applyAGGridFilterModel(quickFilteredRows, rawFilterModel, columns);
   const rowGroupCols = Array.isArray(request.rowGroupCols) ? request.rowGroupCols : [];
   const valueCols = Array.isArray(request.valueCols) ? request.valueCols : [];
+  const pivotCols = Array.isArray(request.pivotCols) ? request.pivotCols : [];
   const route = Array.isArray(request.groupKeys) ? request.groupKeys : [];
+  const resolvedValueCols = valueCols
+    .map(resolveLocalValueColumn)
+    .filter((column): column is AGGridLocalValueColumn => Boolean(column));
+  const resolvedPivotCols = pivotCols
+    .map(resolveLocalPivotColumn)
+    .filter((column): column is AGGridLocalPivotColumn => Boolean(column));
+  const pivotActive = Boolean(
+    request.pivotMode &&
+      resolvedPivotCols.length > 0 &&
+      resolvedValueCols.length > 0,
+  );
+  const pivotCombinations = pivotActive
+    ? collectLocalPivotCombinations(filteredRows, resolvedPivotCols, columns)
+    : [];
+  const pivotResultFields = pivotActive
+    ? createLocalPivotResultFields(pivotCombinations, resolvedValueCols)
+    : undefined;
 
   let scopedRows = filteredRows;
   for (let level = 0; level < route.length && level < rowGroupCols.length; level += 1) {
@@ -719,27 +965,94 @@ export function applyAGGridServerSideRequestLocally<T>(
         __agGridGroupId: `group:${[...route, key].map(encodeURIComponent).join('/')}`,
         __agGridChildCount: group.childCount,
       };
-      applyLocalGroupAggregations(
-        groupRow,
-        group.rows,
-        valueCols,
-        columns,
-        new Set([columnId]),
-      );
+      if (pivotActive) {
+        applyLocalPivotAggregations(
+          groupRow,
+          group.rows,
+          resolvedPivotCols,
+          resolvedValueCols,
+          columns,
+        );
+      } else {
+        applyLocalGroupAggregations(
+          groupRow,
+          group.rows,
+          valueCols,
+          columns,
+          new Set([columnId]),
+        );
+      }
       return groupRow;
     });
 
-    const groupSort = request.sortModel?.find(
-      (sort) => sort.colId === columnId || resolveDescriptor(sort.colId, columns)?.field === columnId,
-    );
-    groupRows = groupRows.sort((left, right) => {
-      const comparison = compareLocalValues(left[columnId], right[columnId]);
-      return groupSort?.sort === 'desc' ? -comparison : comparison;
-    });
+    // Pivot-result filters target synthetic fields that do not exist on raw rows,
+    // so they must run after the aggregate/pivot row has been built.
+    if (pivotActive && Object.keys(derivedFilterModel).length > 0) {
+      groupRows = applyAGGridFilterModel(groupRows, derivedFilterModel, []);
+    }
+
+    // Sort the final group rows, not just the group key. This makes sorting by
+    // count/sum/avg/min/max/first/last (and pivot-result columns) work in local
+    // SSRM while preserving multi-sort order.
+    if ((request.sortModel?.length ?? 0) > 0) {
+      groupRows = applyAGGridDerivedSortModel(
+        groupRows,
+        request.sortModel,
+        columns as readonly AGGridFilterColumnDescriptor<unknown>[],
+        resolvedValueCols,
+      );
+    } else {
+      const groupDescriptor = resolveDescriptor(columnId, columns);
+      groupRows = groupRows.sort((left, right) =>
+        compareLocalValues(
+          left[columnId],
+          right[columnId],
+          groupDescriptor?.column as AGGridColumn<unknown> | undefined,
+        ),
+      );
+    }
 
     const start = Math.max(0, request.skip);
     const end = start + Math.max(1, request.limit);
-    return { rows: groupRows.slice(start, end), totalRows: groupRows.length };
+    return {
+      rows: groupRows.slice(start, end),
+      totalRows: groupRows.length,
+      ...(pivotResultFields ? { pivotResultFields } : {}),
+    };
+  }
+
+  // In pivot mode AG Grid does not drill through to ordinary leaf rows. When
+  // no Row Label is configured (or a complete route is explicitly requested),
+  // return one aggregate row containing the pivot result fields instead of the
+  // original unpivoted dataset.
+  if (pivotActive) {
+    const pivotRow: Record<string, unknown> = {
+      __agGridGroupId: `pivot:${route.map(encodeURIComponent).join('/') || 'root'}`,
+    };
+    applyLocalPivotAggregations(
+      pivotRow,
+      scopedRows,
+      resolvedPivotCols,
+      resolvedValueCols,
+      columns,
+    );
+    let pivotRows: Array<Record<string, unknown>> = scopedRows.length > 0 ? [pivotRow] : [];
+    if (Object.keys(derivedFilterModel).length > 0) {
+      pivotRows = applyAGGridFilterModel(pivotRows, derivedFilterModel, []);
+    }
+    if ((request.sortModel?.length ?? 0) > 0) {
+      pivotRows = applyAGGridDerivedSortModel(
+        pivotRows,
+        request.sortModel,
+        columns as readonly AGGridFilterColumnDescriptor<unknown>[],
+        resolvedValueCols,
+      );
+    }
+    return {
+      rows: pivotRows,
+      totalRows: pivotRows.length,
+      pivotResultFields,
+    };
   }
 
   const sortedRows = applyAGGridSortModel(scopedRows, request.sortModel, columns);

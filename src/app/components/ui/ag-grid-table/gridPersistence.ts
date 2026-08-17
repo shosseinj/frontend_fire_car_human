@@ -5,6 +5,8 @@ export interface StoredGridState {
   savedAt: string;
   columnState: unknown[];
   filterModel: Record<string, unknown>;
+  /** Pivot mode is separate from Column State and must be restored explicitly. */
+  pivotMode?: boolean;
   quickFilter?: string;
 }
 
@@ -34,8 +36,20 @@ export function createGridStateSnapshot(
     savedAt: new Date().toISOString(),
     columnState: api.getColumnState(),
     filterModel: api.getFilterModel?.() ?? {},
+    pivotMode:
+      typeof (api as any).isPivotMode === 'function'
+        ? Boolean((api as any).isPivotMode())
+        : Boolean((api as any).getGridOption?.('pivotMode')),
     quickFilter: quickFilter || undefined,
   };
+}
+
+function inferPivotModeFromColumnState(columnState: unknown[]): boolean {
+  return columnState.some((entry) => {
+    if (!entry || typeof entry !== 'object') return false;
+    const state = entry as Record<string, unknown>;
+    return state.pivot === true || (typeof state.pivotIndex === 'number' && state.pivotIndex >= 0);
+  });
 }
 
 export function normalizeStoredGridState(value: unknown): StoredGridState {
@@ -46,6 +60,7 @@ export function normalizeStoredGridState(value: unknown): StoredGridState {
       savedAt: new Date().toISOString(),
       columnState: value,
       filterModel: {},
+      pivotMode: inferPivotModeFromColumnState(value),
     };
   }
 
@@ -59,6 +74,10 @@ export function normalizeStoredGridState(value: unknown): StoredGridState {
     savedAt: typeof parsed.savedAt === 'string' ? parsed.savedAt : new Date().toISOString(),
     columnState: parsed.columnState ?? [],
     filterModel: parsed.filterModel && typeof parsed.filterModel === 'object' ? parsed.filterModel : {},
+    pivotMode:
+      typeof parsed.pivotMode === 'boolean'
+        ? parsed.pivotMode
+        : inferPivotModeFromColumnState(parsed.columnState ?? []),
     quickFilter: typeof parsed.quickFilter === 'string' ? parsed.quickFilter : undefined,
   };
 }
@@ -73,13 +92,38 @@ export function readStoredGridState(storage: Storage | null | undefined, key: st
 export function applyGridStateSnapshot(
   api: GridApi | null | undefined,
   state: StoredGridState | unknown,
-  options: { restoreQuickFilter?: (value: string) => void } = {},
+  options: {
+    restoreQuickFilter?: (value: string) => void;
+    restorePivotMode?: (value: boolean) => void;
+    /** Prevent persisted/named-view pivot state from enabling pivot on grids where it is disabled. */
+    allowPivotMode?: boolean;
+  } = {},
 ): GridStateRestoreResult {
   if (!api) return { restored: false, clearedCorruptState: false, message: 'Grid API is unavailable' };
 
   try {
     const normalizedState = normalizeStoredGridState(state);
-    api.applyColumnState({ state: normalizedState.columnState as any, applyOrder: true });
+    const pivotAllowed = options.allowPivotMode !== false;
+    const effectivePivotMode = pivotAllowed && Boolean(normalizedState.pivotMode);
+    (api as any).setGridOption?.('pivotMode', effectivePivotMode);
+    options.restorePivotMode?.(effectivePivotMode);
+
+    const columnState = pivotAllowed
+      ? normalizedState.columnState
+      : normalizedState.columnState.map((entry) => {
+          if (!entry || typeof entry !== 'object') return entry;
+          return {
+            ...(entry as Record<string, unknown>),
+            pivot: false,
+            pivotIndex: null,
+          };
+        });
+
+    api.applyColumnState({ state: columnState as any, applyOrder: true });
+    if (!pivotAllowed) {
+      try { (api as any).setPivotColumns?.([]); } catch {}
+      try { (api as any).setGridOption?.('pivotMode', false); } catch {}
+    }
     api.setFilterModel(normalizedState.filterModel ?? {});
     if (typeof normalizedState.quickFilter === 'string' && options.restoreQuickFilter) {
       options.restoreQuickFilter(normalizedState.quickFilter);
@@ -111,7 +155,11 @@ export function restoreGridState(
   api: GridApi | null | undefined,
   storage: Storage | null | undefined,
   key: string,
-  options: { restoreQuickFilter?: (value: string) => void } = {},
+  options: {
+    restoreQuickFilter?: (value: string) => void;
+    restorePivotMode?: (value: boolean) => void;
+    allowPivotMode?: boolean;
+  } = {},
 ): GridStateRestoreResult {
   if (!api || !storage) return { restored: false, clearedCorruptState: false, message: 'Grid API or storage is unavailable' };
 

@@ -49,7 +49,7 @@ export interface AGGridColumn<T = any> {
    * Optional explicit semantic type. Use this when first rows may contain null values
    * or when server data is loaded asynchronously.
    */
-  fieldType?: 'text' | 'number' | 'boolean' | 'date' | 'jalaliDate' | 'enum';
+  fieldType?: 'text' | 'number' | 'boolean' | 'date' | 'jalaliDate' | 'enum' | 'identifier';
   floatingFilter?: boolean;
   enableRowGroup?: boolean;
   enablePivot?: boolean;

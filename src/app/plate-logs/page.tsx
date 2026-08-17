@@ -89,10 +89,7 @@ const normalizePlateLog = (row: PlateLog): PlateLog => {
   };
 };
 
-const toEnglishDigits = (value: string) =>
-  value
-    .replace(/[۰-۹]/g, (digit) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit)))
-    .replace(/[٠-٩]/g, (digit) => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)));
+const toEnglishDigits = (value: string) => value.replace(/[۰-۹]/g, (digit) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit))).replace(/[٠-٩]/g, (digit) => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)));
 
 const toPersianDigits = (value: string) => value.replace(/\d/g, (digit) => "۰۱۲۳۴۵۶۷۸۹"[Number(digit)]);
 
@@ -109,25 +106,19 @@ const normalizeIranianPlateSearch = (value: unknown) => {
 
   // Support the common region-first form as well:
   // "ایران 67 12 ب 345" => "12ب34567"
-  const regionFirst = normalizedText.match(
-    /ایران[\s\-_/.,،٬]*(\d{2})[\s\-_/.,،٬]+(\d{2})[\s\-_/.,،٬]*([a-zآ-ی]{1,3})[\s\-_/.,،٬]*(\d{3})/i,
-  );
+  const regionFirst = normalizedText.match(/ایران[\s\-_/.,،٬]*(\d{2})[\s\-_/.,،٬]+(\d{2})[\s\-_/.,،٬]*([a-zآ-ی]{1,3})[\s\-_/.,،٬]*(\d{3})/i);
   if (regionFirst) {
     return `${regionFirst[2]}${regionFirst[3]}${regionFirst[4]}${regionFirst[1]}`;
   }
 
   const withoutIran = normalizedText.replace(/ایران/g, " ");
-  const canonical = withoutIran.match(
-    /(?:^|[\s\-_/.,،٬])(\d{2})[\s\-_/.,،٬]*([a-zآ-ی]{1,3})[\s\-_/.,،٬]*(\d{3})[\s\-_/.,،٬]*(\d{2})(?:$|[\s\-_/.,،٬])/i,
-  );
+  const canonical = withoutIran.match(/(?:^|[\s\-_/.,،٬])(\d{2})[\s\-_/.,،٬]*([a-zآ-ی]{1,3})[\s\-_/.,،٬]*(\d{3})[\s\-_/.,،٬]*(\d{2})(?:$|[\s\-_/.,،٬])/i);
   if (canonical) {
     return `${canonical[1]}${canonical[2]}${canonical[3]}${canonical[4]}`;
   }
 
   // Partial mini-filter searches should also ignore separators and "ایران".
-  return withoutIran
-    .replace(/[\s\-_/.,،٬]+/g, "")
-    .replace(/[^0-9a-zآ-ی]/gi, "");
+  return withoutIran.replace(/[\s\-_/.,،٬]+/g, "").replace(/[^0-9a-zآ-ی]/gi, "");
 };
 
 const parseLocalizedPercentFilter = (value: string | null) => {
@@ -186,24 +177,30 @@ const getPlateToneClass = (plate: CarPlate | null | undefined, alphabet: string)
 const IranianPlate = ({ value, registeredPlate }: IranianPlateProps) => {
   const parsed = parseIranianPlate(value);
   const accessibleValue = String(value ?? "").trim();
-  const parts = parsed ?? (registeredPlate ? {
-    left: registeredPlate.left_digits,
-    letter: registeredPlate.plate_alphabet,
-    middle: registeredPlate.right_digits,
-    region: registeredPlate.iran_code,
-  } : null);
+  const parts =
+    parsed ??
+    (registeredPlate
+      ? {
+          left: registeredPlate.left_digits,
+          letter: registeredPlate.plate_alphabet,
+          middle: registeredPlate.right_digits,
+          region: registeredPlate.iran_code,
+        }
+      : null);
 
   if (!parts) {
     return (
-      <span
-        className={`${plateStyles.realPlate} ${plateStyles.tablePlate} ${plateStyles.plateWhite}`}
-        role="img"
-        aria-label={accessibleValue ? `پلاک ایران ${accessibleValue}` : "پلاک نامشخص"}
-        title={accessibleValue || undefined}
-      >
+      <span className={`${plateStyles.realPlate} ${plateStyles.tablePlate} ${plateStyles.plateWhite}`} role="img" aria-label={accessibleValue ? `پلاک ایران ${accessibleValue}` : "پلاک نامشخص"} title={accessibleValue || undefined}>
         <span className={plateStyles.plateBlueStrip} aria-hidden="true">
-          <span className={plateStyles.plateFlag}><span /><span /><span /></span>
-          <span className={plateStyles.plateCountryMark}><span>I.R.</span><span>IRAN</span></span>
+          <span className={plateStyles.plateFlag}>
+            <span />
+            <span />
+            <span />
+          </span>
+          <span className={plateStyles.plateCountryMark}>
+            <span>I.R.</span>
+            <span>IRAN</span>
+          </span>
         </span>
         <span className={plateStyles.plateMainValues} style={{ gridTemplateColumns: "1fr" }}>
           <strong className={plateStyles.plateValue}>{accessibleValue ? toPersianDigits(toEnglishDigits(accessibleValue)) : "—"}</strong>
@@ -220,15 +217,17 @@ const IranianPlate = ({ value, registeredPlate }: IranianPlateProps) => {
   const title = accessibleValue || `${parts.left} ${parts.letter} ${parts.middle} ایران ${parts.region}`;
 
   return (
-    <span
-      className={`${plateStyles.realPlate} ${plateStyles.tablePlate} ${toneClass}`}
-      role="img"
-      aria-label={`پلاک ایران ${title}`}
-      title={title}
-    >
+    <span className={`${plateStyles.realPlate} ${plateStyles.tablePlate} ${toneClass}`} role="img" aria-label={`پلاک ایران ${title}`} title={title}>
       <span className={plateStyles.plateBlueStrip} aria-hidden="true">
-        <span className={plateStyles.plateFlag}><span /><span /><span /></span>
-        <span className={plateStyles.plateCountryMark}><span>I.R.</span><span>IRAN</span></span>
+        <span className={plateStyles.plateFlag}>
+          <span />
+          <span />
+          <span />
+        </span>
+        <span className={plateStyles.plateCountryMark}>
+          <span>I.R.</span>
+          <span>IRAN</span>
+        </span>
       </span>
       <span className={plateStyles.plateMainValues}>
         <strong className={plateStyles.plateValue}>{toPersianDigits(parts.left)}</strong>
@@ -242,7 +241,6 @@ const IranianPlate = ({ value, registeredPlate }: IranianPlateProps) => {
     </span>
   );
 };
-
 
 const IranianPlateFilterOption = ({ value }: { value?: unknown }) => (
   <span
@@ -295,10 +293,7 @@ export default function PlateLogsPage() {
 
   const loadOptions = useCallback(async (signal?: AbortSignal) => {
     try {
-      const [plateRows, cameraRows] = await Promise.all([
-        carPlatesApi.list(signal),
-        cameraOptionsApi.list(signal),
-      ]);
+      const [plateRows, cameraRows] = await Promise.all([carPlatesApi.list(signal), cameraOptionsApi.list(signal)]);
       setPlates(plateRows);
       setCameras(cameraRows);
     } catch (error) {
@@ -430,19 +425,12 @@ export default function PlateLogsPage() {
         minWidth: 282,
         filter: "agSetColumnFilter",
         valueGetter: ({ data }) => getPlateNumber(data),
-        cellRenderer: ({ value, data }) => (
-          <IranianPlate
-            value={String(value ?? "")}
-            registeredPlate={data?.plate_id ? (plateById.get(data.plate_id) ?? null) : null}
-          />
-        ),
+        cellRenderer: ({ value, data }) => <IranianPlate value={String(value ?? "")} registeredPlate={data?.plate_id ? (plateById.get(data.plate_id) ?? null) : null} />,
         filterParams: {
           // The Set Filter keeps the canonical raw plate value for filtering,
           // but renders every option with the exact Iranian plate UI.
           textFormatter: normalizeIranianPlateSearch,
-          cellRenderer: ({ value }: { value?: unknown }) => (
-            <IranianPlateFilterOption value={value} />
-          ),
+          cellRenderer: ({ value }: { value?: unknown }) => <IranianPlateFilterOption value={value} />,
         },
         cellStyle: {
           display: "flex",
@@ -494,14 +482,8 @@ export default function PlateLogsPage() {
         // Backend stores 0..1, while the table displays 0..100%.
         // Returning the displayed percentage here keeps the local number filter
         // aligned with what the user actually sees.
-        valueGetter: ({ data }) =>
-          typeof data?.confidence === "number"
-            ? Math.round(data.confidence * 1000) / 10
-            : null,
-        valueFormatter: ({ value }) =>
-          typeof value === "number"
-            ? `${value.toLocaleString("fa-IR", { maximumFractionDigits: 1 })}٪`
-            : "—",
+        valueGetter: ({ data }) => (typeof data?.confidence === "number" ? Math.round(data.confidence * 1000) / 10 : null),
+        valueFormatter: ({ value }) => (typeof value === "number" ? `${value.toLocaleString("fa-IR", { maximumFractionDigits: 1 })}٪` : "—"),
         filterParams: {
           numberParser: parseLocalizedPercentFilter,
         },
@@ -586,13 +568,9 @@ export default function PlateLogsPage() {
       toastError("زمان تشخیص الزامی است.", "اطلاعات ناقص");
       return;
     }
-    if (!selectedCameraId) {
+    const selectedCamera = selectedCameraId ? (cameras.find((camera) => camera.id === selectedCameraId) ?? null) : null;
+    if (!editing && !selectedCamera) {
       toastError("انتخاب دوربین الزامی است.", "اطلاعات ناقص");
-      return;
-    }
-    const selectedCamera = cameras.find((camera) => camera.id === selectedCameraId) ?? null;
-    if (!selectedCamera) {
-      toastError("دوربین انتخاب‌شده در فهرست منابع فعال پیدا نشد.", "اطلاعات نامعتبر");
       return;
     }
     const confidence = confidenceRaw ? Number(confidenceRaw) : null;
@@ -606,7 +584,7 @@ export default function PlateLogsPage() {
       plate_full_number: plateNumber.trim(),
       raw_plate_text: read("raw_plate_text") || null,
       detection_time: fromTehranDateTimeLocal(detectionLocal),
-      camera_id: cameraLogSourceKey(selectedCamera),
+      camera_id: selectedCamera ? cameraLogSourceKey(selectedCamera) : (editing?.camera_id ?? ""),
       confidence,
       direction: read("direction") as PlateLogDirection,
       source_type: (editing?.source_type ?? read("source_type")) as PlateLogSourceType,
@@ -621,18 +599,12 @@ export default function PlateLogsPage() {
       if (editing) {
         await plateLogsApi.update(editing.id, {
           plate_id: payload.plate_id,
-          plate_full_number: payload.plate_full_number,
+          plate_number: payload.plate_full_number,
           raw_plate_text: payload.raw_plate_text,
           detection_time: payload.detection_time,
-          camera_id: payload.camera_id,
           confidence: payload.confidence,
-          direction: payload.direction,
-          snapshot_path: payload.snapshot_path,
-          video_url: payload.video_url,
-          plate_crop_path: payload.plate_crop_path,
           notes: payload.notes,
-          is_verified: data.get("is_verified") === "on",
-        });
+        } as unknown as Partial<PlateLogPayload>);
         await refreshRows();
         toastSuccess("لاگ تشخیص پلاک با موفقیت ویرایش شد.", "ویرایش موفق");
       } else {
@@ -666,9 +638,11 @@ export default function PlateLogsPage() {
             <button type="button" className={styles.secondaryButton} onClick={() => void refreshRows()} disabled={loading}>
               <RefreshCw size={16} /> بروزرسانی
             </button>
-            {canCreate && <button type="button" className={styles.primaryButton} onClick={openCreate} title="ثبت لاگ دستی">
-              <Plus size={17} /> ثبت لاگ دستی
-            </button>}
+            {canCreate && (
+              <button type="button" className={styles.primaryButton} onClick={openCreate} title="ثبت لاگ دستی">
+                <Plus size={17} /> ثبت لاگ دستی
+              </button>
+            )}
           </div>
         </section>
 
@@ -730,7 +704,7 @@ export default function PlateLogsPage() {
           key={editing?.id ?? "create"}
           open
           title={editing ? buildEditModalTitle("لاگ تشخیص پلاک", [getPlateNumber(editing), editing.plate_id ? plateById.get(editing.plate_id)?.formatted_plate : null], editing.id) : "ثبت دستی لاگ پلاک"}
-          description={editing ? "اطلاعات رویداد و وضعیت تأیید را اصلاح کنید." : "این فرم یک رویداد دستی را با زمان محلی تهران ثبت می‌کند."}
+          description={editing ? "فقط فیلدهایی که API فعلی امکان ویرایش آن‌ها را دارد نمایش داده می‌شوند." : "این فرم یک رویداد دستی را با زمان محلی تهران ثبت می‌کند."}
           submitLabel={editing ? "ذخیره تغییرات" : "ثبت لاگ"}
           submitting={submitting}
           onClose={() => {
@@ -764,33 +738,30 @@ export default function PlateLogsPage() {
               <label className={styles.required}>زمان تشخیص</label>
               <DateTime24Input name="detection_time" defaultValue={toDateTimeLocal(editing?.detection_time)} required dateAriaLabel="تاریخ تشخیص" timeAriaLabel="ساعت تشخیص به فرمت ۲۴ ساعته" />
             </div>
-            <div className={styles.field}>
-              <label className={styles.required}>دوربین</label>
-              <ComboBox<number>
-                options={cameras.map((camera) => ({ value: camera.id, label: getCameraLabel(camera) }))}
-                value={selectedCameraId}
-                onChange={setSelectedCameraId}
-                placeholder="انتخاب دوربین"
-                required
-                ariaLabel="دوربین"
-              />
-            </div>
+            {!editing && (
+              <div className={styles.field}>
+                <label className={styles.required}>دوربین</label>
+                <ComboBox<number> options={cameras.map((camera) => ({ value: camera.id, label: getCameraLabel(camera) }))} value={selectedCameraId} onChange={setSelectedCameraId} placeholder="انتخاب دوربین" required ariaLabel="دوربین" />
+              </div>
+            )}
             <div className={styles.field}>
               <label>میزان اطمینان</label>
               <input name="confidence" type="number" min={0} max={1} step="0.01" defaultValue={editing?.confidence ?? ""} placeholder="0.95" />
               <small>مقدار بین صفر و یک؛ مثال: 0.95</small>
             </div>
-            <div className={styles.field}>
-              <label>جهت تردد</label>
-              <ComboBox<PlateLogDirection>
-                name="direction"
-                options={Object.entries(directionLabels).map(([value, label]) => ({ value: value as PlateLogDirection, label }))}
-                value={direction}
-                onChange={setDirection}
-                searchable={false}
-                ariaLabel="جهت تردد"
-              />
-            </div>
+            {!editing && (
+              <div className={styles.field}>
+                <label>جهت تردد</label>
+                <ComboBox<PlateLogDirection>
+                  name="direction"
+                  options={Object.entries(directionLabels).map(([value, label]) => ({ value: value as PlateLogDirection, label }))}
+                  value={direction}
+                  onChange={setDirection}
+                  searchable={false}
+                  ariaLabel="جهت تردد"
+                />
+              </div>
+            )}
             {!editing && (
               <div className={styles.field}>
                 <label>نوع منبع</label>
@@ -804,27 +775,26 @@ export default function PlateLogsPage() {
                 />
               </div>
             )}
-            <div className={styles.field}>
-              <label>مسیر تصویر لحظه‌ای</label>
-              <input name="snapshot_path" maxLength={512} defaultValue={editing?.snapshot_path ?? ""} dir="ltr" />
-            </div>
-            <div className={styles.field}>
-              <label>مسیر تصویر برش پلاک</label>
-              <input name="plate_crop_path" maxLength={512} defaultValue={editing?.plate_crop_path ?? ""} dir="ltr" />
-            </div>
-            <div className={styles.field}>
-              <label>مسیر ویدیو</label>
-              <input name="video_url" maxLength={512} defaultValue={editing?.video_url ?? ""} dir="ltr" />
-            </div>
+            {!editing && (
+              <>
+                <div className={styles.field}>
+                  <label>مسیر تصویر لحظه‌ای</label>
+                  <input name="snapshot_path" maxLength={512} dir="ltr" />
+                </div>
+                <div className={styles.field}>
+                  <label>مسیر تصویر برش پلاک</label>
+                  <input name="plate_crop_path" maxLength={512} dir="ltr" />
+                </div>
+                <div className={styles.field}>
+                  <label>مسیر ویدیو</label>
+                  <input name="video_url" maxLength={512} dir="ltr" />
+                </div>
+              </>
+            )}
             <div className={`${styles.field} ${styles.fieldFull}`}>
               <label>یادداشت</label>
               <textarea name="notes" defaultValue={editing?.notes ?? ""} />
             </div>
-            {editing && (
-              <label className={styles.checkboxCard}>
-                <input name="is_verified" type="checkbox" defaultChecked={editing.is_verified} /> لاگ تأیید شده است
-              </label>
-            )}
           </div>
         </ManagementModal>
       )}

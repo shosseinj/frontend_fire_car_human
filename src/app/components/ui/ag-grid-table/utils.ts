@@ -175,6 +175,131 @@ export function isNationalCodeColumn(column: {
   return header.includes('کدملی');
 }
 
+/**
+ * Numeric-looking identifiers must stay strings. Converting these values to
+ * Number would permanently remove meaningful leading zeroes (for example a
+ * national code such as 0012345678). Explicit `fieldType: "identifier"`
+ * always wins; the field/header heuristics below intentionally cover only
+ * strong identifier signals and avoid generic database ids.
+ */
+export function isIdentifierColumn(column: {
+  field?: unknown;
+  colId?: unknown;
+  headerName?: unknown;
+  fieldType?: unknown;
+}): boolean {
+  if (column.fieldType === 'identifier') return true;
+  if (isNationalCodeColumn(column)) return true;
+
+  const normalizeLatin = (value: unknown) =>
+    String(value ?? '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '');
+  const normalizeFa = (value: unknown) =>
+    String(value ?? '')
+      .replace(/[ي]/g, 'ی')
+      .replace(/[ك]/g, 'ک')
+      .replace(/[\s_–—:؛،,.(){}-]+/g, '');
+
+  const strongFieldSignals = new Set([
+    'personnelcode',
+    'personnelnumber',
+    'employeecode',
+    'employeenumber',
+    'cardnumber',
+    'cardno',
+    'cardcode',
+    'accesscardnumber',
+    'phonenumber',
+    'phone',
+    'mobile',
+    'mobilenumber',
+    'telephone',
+    'platenumber',
+    'platefullnumber',
+    'rawplatetext',
+    'licenseplate',
+    'organizationcode',
+    'organisationcode',
+  ]);
+  const fieldSignals = [column.field, column.colId].map(normalizeLatin);
+  if (
+    fieldSignals.some(
+      (value) =>
+        strongFieldSignals.has(value) ||
+        value.endsWith('phone') ||
+        value.endsWith('phonenumber') ||
+        value.endsWith('mobile') ||
+        value.endsWith('mobilenumber'),
+    )
+  ) return true;
+
+  const header = normalizeFa(column.headerName);
+  return [
+    'کدپرسنلی',
+    'شمارهپرسنلی',
+    'شمارهکارت',
+    'شمارهتلفن',
+    'شمارهتماس',
+    'تلفنهمراه',
+    'موبایل',
+    'شمارهپلاک',
+    'پلاکخودرو',
+    'کدسازمانی',
+  ].some((signal) => header.includes(signal));
+}
+
+export function compareIdentifierValues(left: unknown, right: unknown): number {
+  const normalizeDigits = (value: unknown) =>
+    String(value ?? '')
+      .replace(/[۰-۹]/g, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
+      .replace(/[٠-٩]/g, (digit) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
+      .trim();
+  return normalizeDigits(left).localeCompare(normalizeDigits(right), 'fa-IR', {
+    numeric: false,
+    sensitivity: 'base',
+  });
+}
+
+/**
+ * Group labels must use the raw grouping key for numeric columns instead of
+ * the leaf-cell formatter (thousands separators, currency/percent formatting,
+ * etc.). National-code grouping is the one intentional normalization: leading
+ * zero digits are removed from the group label only.
+ */
+export function formatRawNumericGroupKey(
+  value: unknown,
+  options?: { nationalCode?: boolean },
+): string {
+  const raw = value === null || value === undefined ? '' : String(value);
+  if (!options?.nationalCode || raw === '') return raw;
+
+  // Preserve the original digit script; only remove leading zero digits.
+  // Keep one zero when the key is composed entirely of zeroes.
+  return raw.replace(/^[0۰٠]+(?=[0-9۰-۹٠-٩])/, '');
+}
+
+export function isRawNumericGroupColumnDef(column: {
+  field?: unknown;
+  colId?: unknown;
+  headerName?: unknown;
+  fieldType?: unknown;
+  filter?: unknown;
+  cellDataType?: unknown;
+  __agGridRawNumericGroup?: unknown;
+  __agGridNationalCode?: unknown;
+} | null | undefined): boolean {
+  if (!column) return false;
+  if (column.__agGridRawNumericGroup === true) return true;
+  if (column.__agGridNationalCode === true) return true;
+  if (isNationalCodeColumn(column)) return true;
+  return (
+    column.fieldType === 'number' ||
+    column.cellDataType === 'number' ||
+    column.filter === 'agNumberColumnFilter'
+  );
+}
+
 // ------------------------------------------------------------
 // Custom avgRounded Aggregation
 // ------------------------------------------------------------
