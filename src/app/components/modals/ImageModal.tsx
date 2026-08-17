@@ -34,7 +34,7 @@ export type PersonnelWithImages = {
   employee_type: string;
   department_id?: number | null;
   department: Department | null;
-  created_at: string;
+  created_at_jalali: string;
   shift_id?: number | null;
   shift_name?: string | null;
   images: PersonnelImage[];

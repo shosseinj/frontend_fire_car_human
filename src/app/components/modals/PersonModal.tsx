@@ -113,7 +113,7 @@ interface PersonModalProps {
     employee_type_id?: number | null;
     department_id?: number | null; // <-- Add this
     department_name?: string | null;
-    created_at: string;
+    created_at_jalali: string;
     shift_id?: number | null;
     shift_name?: string | null;
     shift_start_date?: string | null;

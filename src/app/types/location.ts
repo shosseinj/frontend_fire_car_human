@@ -7,8 +7,7 @@ export interface PaginatedResponse<T> {
 }
 
 /**
- * Frontend-normalized building shape. The current backend returns
- * created_at/updated_at; adapters keep the existing UI field names stable.
+ * Frontend-normalized building shape using the current backend Jalali audit fields.
  */
 export interface BuildingResponse {
   id: number;
@@ -16,8 +15,8 @@ export interface BuildingResponse {
   address: string | null;
   description: string | null;
   is_active: boolean;
-  created_at_utc: string;
-  updated_at_utc: string | null;
+  created_at_jalali: string;
+  updated_at_jalali: string | null;
 }
 
 export interface BuildingCreateRequest {
@@ -42,8 +41,8 @@ export interface SectionResponse {
   floor: string | null;
   description: string | null;
   is_active: boolean;
-  created_at_utc: string;
-  updated_at_utc: string | null;
+  created_at_jalali: string;
+  updated_at_jalali: string | null;
 }
 
 export interface SectionCreateRequest {
@@ -76,8 +75,8 @@ export interface RoomResponse {
   description: string | null;
   polygon_json: string | null;
   is_active: boolean;
-  created_at_utc: string;
-  updated_at_utc: string | null;
+  created_at_jalali: string;
+  updated_at_jalali: string | null;
 }
 
 export interface RoomCreateRequest {
@@ -129,11 +128,7 @@ const booleanOrDefault = (value: unknown, fallback = true): boolean =>
 
 export const parseBuildingResponse = (value: unknown): BuildingResponse | null => {
   if (!isRecord(value) || !Number.isInteger(value.id) || typeof value.name !== "string") return null;
-  const createdAt = typeof value.created_at === "string"
-    ? value.created_at
-    : typeof value.created_at_utc === "string"
-      ? value.created_at_utc
-      : null;
+  const createdAt = typeof value.created_at_jalali === "string" ? value.created_at_jalali : null;
   if (!createdAt) return null;
   return {
     id: value.id as number,
@@ -141,8 +136,8 @@ export const parseBuildingResponse = (value: unknown): BuildingResponse | null =
     address: stringOrNull(value.address),
     description: stringOrNull(value.description),
     is_active: booleanOrDefault(value.is_active),
-    created_at_utc: createdAt,
-    updated_at_utc: stringOrNull(value.updated_at) ?? stringOrNull(value.updated_at_utc),
+    created_at_jalali: createdAt,
+    updated_at_jalali: stringOrNull(value.updated_at_jalali),
   };
 };
 
@@ -153,11 +148,7 @@ export const parseSectionResponse = (value: unknown): SectionResponse | null => 
     : typeof value.name === "string"
       ? value.name
       : null;
-  const createdAt = typeof value.created_at === "string"
-    ? value.created_at
-    : typeof value.created_at_utc === "string"
-      ? value.created_at_utc
-      : null;
+  const createdAt = typeof value.created_at_jalali === "string" ? value.created_at_jalali : null;
   if (!name || !createdAt) return null;
   return {
     id: value.id as number,
@@ -166,8 +157,8 @@ export const parseSectionResponse = (value: unknown): SectionResponse | null => 
     floor: stringOrNull(value.floor),
     description: stringOrNull(value.description),
     is_active: booleanOrDefault(value.is_active),
-    created_at_utc: createdAt,
-    updated_at_utc: stringOrNull(value.updated_at) ?? stringOrNull(value.updated_at_utc),
+    created_at_jalali: createdAt,
+    updated_at_jalali: stringOrNull(value.updated_at_jalali),
   };
 };
 
@@ -178,11 +169,7 @@ export const parseRoomResponse = (value: unknown): RoomResponse | null => {
     : typeof value.name === "string"
       ? value.name
       : null;
-  const createdAt = typeof value.created_at === "string"
-    ? value.created_at
-    : typeof value.created_at_utc === "string"
-      ? value.created_at_utc
-      : null;
+  const createdAt = typeof value.created_at_jalali === "string" ? value.created_at_jalali : null;
   if (!name || !createdAt) return null;
   const polygon = Array.isArray(value.polygon_points)
     ? JSON.stringify(value.polygon_points)
@@ -197,8 +184,8 @@ export const parseRoomResponse = (value: unknown): RoomResponse | null => {
     description: stringOrNull(value.description),
     polygon_json: polygon,
     is_active: booleanOrDefault(value.is_active),
-    created_at_utc: createdAt,
-    updated_at_utc: stringOrNull(value.updated_at) ?? stringOrNull(value.updated_at_utc),
+    created_at_jalali: createdAt,
+    updated_at_jalali: stringOrNull(value.updated_at_jalali),
   };
 };
 

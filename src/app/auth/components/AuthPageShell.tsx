@@ -51,7 +51,8 @@ type AuthPageShellProps = {
   variant: AuthVariant;
   heroBadge: string;
   heroTitle: string;
-  heroDescription: string;
+  heroDescription?: string;
+  heroVisual?: ReactNode;
   features: FeatureItem[];
   children: ReactNode;
 };
@@ -82,6 +83,7 @@ export default function AuthPageShell({
   heroBadge,
   heroTitle,
   heroDescription,
+  heroVisual,
   features,
   children,
 }: AuthPageShellProps) {
@@ -292,7 +294,9 @@ export default function AuthPageShell({
         <aside className={styles.heroPanel}>
           <span className={styles.heroBadge}>{heroBadge}</span>
           <h1 className={styles.heroTitle}>{heroTitle}</h1>
-          <p className={styles.heroDescription}>{heroDescription}</p>
+          {heroVisual ? heroVisual : heroDescription ? (
+            <p className={styles.heroDescription}>{heroDescription}</p>
+          ) : null}
 
           <div className={styles.featureList}>
             <div className={styles.processVisual} data-variant={variant} aria-hidden="true">

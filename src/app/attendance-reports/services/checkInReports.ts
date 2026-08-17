@@ -12,7 +12,6 @@ export type DetectionLog = {
   person: string;
   confidence: number | null;
   detection_time: string;
-  detection_time_persian: string;
   face_image_url: string | null;
   face_image_path?: string | null;
   face_thumbnail?: string | null;
@@ -41,6 +40,7 @@ export type DetectionLog = {
   room_name?: string | null;
   created_at?: string;
   updated_at?: string;
+  media_finalized_at?: string | null;
   created_by_username?: string | null;
   updated_by_username?: string | null;
 };
@@ -76,6 +76,7 @@ export type ReportData = {
   room_name?: string | null;
   created_at?: string;
   updated_at?: string;
+  media_finalized_at?: string | null;
   created_by_username?: string | null;
   updated_by_username?: string | null;
 };
@@ -198,6 +199,7 @@ const convertToReportData = (log: DetectionLog): ReportData => {
     room_name: log.room_name || null,
     created_at: log.created_at,
     updated_at: log.updated_at,
+    media_finalized_at: log.media_finalized_at ?? null,
     created_by_username: log.created_by_username || null,
     updated_by_username: log.updated_by_username || null,
   };

@@ -1,5 +1,5 @@
 import type { FireLogHazardType, FireLogSeverity } from "../types/vehicleManagement";
-import { gregorianToJalali } from "../utils/dateUtils";
+import { formatBrowserLocalDateTime, gregorianToJalali, isJalaliDateTimeValue } from "../utils/dateUtils";
 
 export const FIRE_HAZARD_LABELS: Record<FireLogHazardType, string> = {
   fire: "حریق",
@@ -24,21 +24,16 @@ const tehranPartsFormatter = new Intl.DateTimeFormat("en-CA", {
   minute: "2-digit",
   hourCycle: "h23",
 });
-const fireLogDateFormatter = new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
-  dateStyle: "medium",
-  timeZone: "Asia/Tehran",
-});
-const fireLogTimeFormatter = new Intl.DateTimeFormat("fa-IR", {
-  hour: "2-digit",
-  minute: "2-digit",
-  second: "2-digit",
-  timeZone: "Asia/Tehran",
-});
-const fireLogDateTimeFormatter = new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
-  dateStyle: "medium",
-  timeStyle: "short",
-  timeZone: "Asia/Tehran",
-});
+
+const jalaliDateTimeParts = (value?: string | null) => {
+  if (!value || !isJalaliDateTimeValue(value)) return null;
+  const match = value.trim().match(/^(\d{4})[/-](\d{1,2})[/-](\d{1,2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/);
+  if (!match) return null;
+  return {
+    date: `${match[1]}/${pad(match[2])}/${pad(match[3])}`,
+    time: match[4] === undefined ? "" : `${pad(match[4])}:${match[5]}${match[6] ? `:${match[6]}` : ""}`,
+  };
+};
 
 
 const jalaliToGregorianExact = (jy: number, jm: number, jd: number): [number, number, number] => {
@@ -67,6 +62,8 @@ const getTehranGregorianParts = (value: Date) => {
 };
 
 export const toJalaliDateValue = (value?: string | null) => {
+  const jalali = jalaliDateTimeParts(value);
+  if (jalali) return jalali.date;
   const date = value ? new Date(value) : new Date();
   if (Number.isNaN(date.getTime())) return "";
   const parts = getTehranGregorianParts(date);
@@ -75,6 +72,8 @@ export const toJalaliDateValue = (value?: string | null) => {
 };
 
 export const toTehranTimeValue = (value?: string | null) => {
+  const jalali = jalaliDateTimeParts(value);
+  if (jalali?.time) return jalali.time.slice(0, 5);
   const date = value ? new Date(value) : new Date();
   if (Number.isNaN(date.getTime())) return "";
   const parts = getTehranGregorianParts(date);
@@ -99,25 +98,27 @@ export const jalaliLocalToTimezoneIso = (dateValue: string, timeValue: string) =
 };
 
 export const formatFireLogDate = (value?: string | null) => {
-  if (!value) return "—";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "—";
-  return fireLogDateFormatter.format(date);
+  const jalali = jalaliDateTimeParts(value);
+  if (jalali) return jalali.date;
+  const formatted = formatBrowserLocalDateTime(value, { placeholder: "—" });
+  return formatted === "—" ? formatted : formatted.split(/[ ,،]/)[0] || formatted;
 };
 
 export const formatFireLogTime = (value?: string | null) => {
+  const jalali = jalaliDateTimeParts(value);
+  if (jalali) return jalali.time || "—";
   if (!value) return "—";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "—";
-  return fireLogTimeFormatter.format(date);
+  return new Intl.DateTimeFormat("fa-IR", {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  }).format(date);
 };
 
-export const formatFireLogDateTime = (value?: string | null) => {
-  if (!value) return "—";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "—";
-  return fireLogDateTimeFormatter.format(date);
-};
+export const formatFireLogDateTime = (value?: string | null) =>
+  formatBrowserLocalDateTime(value, { placeholder: "—" });
 
 export const parseFireLogConfidence = (value: string | number | null | undefined): number | null => {
   if (value === null || value === undefined || String(value).trim() === "") return null;

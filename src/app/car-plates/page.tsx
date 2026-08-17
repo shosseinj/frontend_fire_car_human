@@ -24,6 +24,7 @@ import {
 } from "../utils/permissions";
 import { alertSuccess, showAppAlert, toastApiError, toastError, toastSuccess } from "../utils/alerts";
 import { buildEditModalTitle } from "../utils/editModalTitle";
+import { formatBrowserLocalDateTime } from "../utils/dateUtils";
 
 const ManagementModal = dynamic(() => import("../components/management/ManagementModal"), { ssr: false });
 
@@ -129,18 +130,8 @@ const normalizePlateDigits = (value: string) => value
 const formatPlateInputDigits = (value: string, maxLength: number) =>
   toPersianDigits(normalizePlateDigits(value).replace(/\D/g, "").slice(0, maxLength));
 
-const carPlateDateTimeFormatter = new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
-  dateStyle: "medium",
-  timeStyle: "short",
-  timeZone: "Asia/Tehran",
-});
-
-const formatDateTime = (value?: string | null) => {
-  if (!value) return "—";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "—";
-  return carPlateDateTimeFormatter.format(date);
-};
+const formatDateTime = (value?: string | null) =>
+  formatBrowserLocalDateTime(value, { placeholder: "—" });
 
 function PlateRenderer({ plate }: { plate: Pick<CarPlate, "left_digits" | "plate_alphabet" | "right_digits" | "iran_code" | "usage_type"> }) {
   const toneClass = getPlateToneClass(plate.usage_type, plate.plate_alphabet);
@@ -345,7 +336,7 @@ export default function CarPlatesPage() {
       ),
     },
     {
-      field: "created_at",
+      field: "created_at_jalali",
       headerName: "زمان ثبت",
       minWidth: 175,
       fieldType: "jalaliDate",

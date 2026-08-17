@@ -332,14 +332,14 @@ export default function CameraDetailsPage() {
                     <CalendarIcon size={18} />
                     <div>
                       <span>تاریخ ایجاد</span>
-                      <strong>{formatLocalDateTime(camera.created_at_utc)}</strong>
+                      <strong>{formatLocalDateTime(camera.created_at_jalali)}</strong>
                     </div>
                   </div>
                   <div className="history-item">
                     <ClockIcon size={18} />
                     <div>
                       <span>آخرین ویرایش</span>
-                      <strong>{formatLocalDateTime(camera.updated_at_utc)}</strong>
+                      <strong>{formatLocalDateTime(camera.updated_at_jalali)}</strong>
                     </div>
                   </div>
                 </div>

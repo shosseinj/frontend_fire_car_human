@@ -48,8 +48,8 @@ type PersonnelShiftAssignment = {
   end_date: string;
   start_date_gregorian?: string;
   end_date_gregorian?: string;
-  created_at_utc?: string;
-  updated_at_utc?: string;
+  created_at_jalali?: string;
+  updated_at_jalali?: string;
   shift: ShiftInfo | null;
 };
 
@@ -305,7 +305,7 @@ export default function PersonnelShiftAssignmentsModal({ isOpen, onClose, person
         cellStyle: { direction: "ltr", textAlign: "center" },
       },
       {
-        field: "created_at_utc",
+        field: "created_at_jalali",
         headerName: "زمان ثبت",
         width: 165,
         filter: true,

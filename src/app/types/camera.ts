@@ -29,8 +29,8 @@ export interface CameraResponse {
   source_type: CamSourceType;
   section_id: number;
   url: string;
-  created_at_utc: string;
-  updated_at_utc: string;
+  created_at_jalali: string;
+  updated_at_jalali: string | null;
 
   /** Existing frontend aliases normalized from the canonical camera fields. */
   name: string;
@@ -118,8 +118,8 @@ export const parseCameraResponse = (value: unknown): CameraResponse | null => {
     !isCamSourceType(value.source_type) ||
     !Number.isInteger(sectionId) || sectionId <= 0 ||
     !url ||
-    typeof value.created_at_utc !== "string" ||
-    typeof value.updated_at_utc !== "string"
+    typeof value.created_at_jalali !== "string" ||
+    !(value.updated_at_jalali === null || typeof value.updated_at_jalali === "string")
   ) {
     return null;
   }
@@ -133,8 +133,8 @@ export const parseCameraResponse = (value: unknown): CameraResponse | null => {
     source_type: value.source_type,
     section_id: sectionId,
     url,
-    created_at_utc: value.created_at_utc,
-    updated_at_utc: value.updated_at_utc,
+    created_at_jalali: value.created_at_jalali,
+    updated_at_jalali: value.updated_at_jalali,
 
     name: cameraName,
     source_uri: url,

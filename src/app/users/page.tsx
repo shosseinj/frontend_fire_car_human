@@ -126,7 +126,7 @@ export default function UsersPage() {
       cellRenderer: (params: ICellRendererParams<UserRow>) => params.value ? <span style={{ color: "#22c55e" }}>🟢 فعال</span> : <span style={{ color: "#ef4444" }}>🔴 غیرفعال</span>,
     },
     {
-      field: "created_at",
+      field: "created_at_jalali",
       headerName: "تاریخ ایجاد",
       width: 180,
       filter: true,

@@ -68,8 +68,6 @@ type BackendProcessingSettings = {
   face_det_score: number;
   human_det_score: number;
   confirmation_threshold: number;
-  created_at?: string;
-  updated_at?: string;
   created_by?: number | null;
   updated_by?: number | null;
 };
@@ -83,7 +81,7 @@ type BackendPlateSettings = {
   min_vehicle_area_ratio: number;
   vehicle_crop_padding_ratio: number;
   revision?: number;
-  updated_at_utc?: string;
+  updated_at_jalali?: string;
 };
 
 type BackendFireSmokeSettings = {
@@ -92,7 +90,7 @@ type BackendFireSmokeSettings = {
   medium_count: number;
   high_count: number;
   revision?: number;
-  updated_at_utc?: string;
+  updated_at_jalali?: string;
 };
 
 type BackendGeneralSettingsSnapshot = {
@@ -192,7 +190,7 @@ const normalizePlateSettings = (
   min_vehicle_area_ratio: Number(snapshot.min_vehicle_area_ratio ?? current.min_vehicle_area_ratio),
   vehicle_crop_padding_ratio: Number(snapshot.vehicle_crop_padding_ratio ?? current.vehicle_crop_padding_ratio),
   revision: typeof snapshot.revision === "number" ? snapshot.revision : current.revision,
-  updated_at_utc: typeof snapshot.updated_at_utc === "string" ? snapshot.updated_at_utc : current.updated_at_utc,
+  updated_at_jalali: typeof snapshot.updated_at_jalali === "string" ? snapshot.updated_at_jalali : current.updated_at_jalali,
 });
 
 const defaultFireSmokeSettings: BackendFireSmokeSettings = {
@@ -211,7 +209,7 @@ const normalizeFireSmokeSettings = (
   medium_count: Number(snapshot.medium_count ?? current.medium_count),
   high_count: Number(snapshot.high_count ?? current.high_count),
   revision: typeof snapshot.revision === "number" ? snapshot.revision : current.revision,
-  updated_at_utc: typeof snapshot.updated_at_utc === "string" ? snapshot.updated_at_utc : current.updated_at_utc,
+  updated_at_jalali: typeof snapshot.updated_at_jalali === "string" ? snapshot.updated_at_jalali : current.updated_at_jalali,
 });
 
 const normalizeBackendProcessingSettings = (
@@ -470,7 +468,7 @@ export default function GeneralSettingsPage() {
       if (!response.ok) throw await response.json().catch(() => response.statusText);
       const data = (await response.json()) as BackendPlateSettings;
       setPlateSettings((current) => normalizePlateSettings(data, current));
-      setPlateSettingsLastSync(new Date().toISOString());
+      setPlateSettingsLastSync(typeof data.updated_at_jalali === "string" ? data.updated_at_jalali : "");
       setBackendStatus("online");
     } catch (error) {
       setBackendStatus("offline");
@@ -487,7 +485,7 @@ export default function GeneralSettingsPage() {
       if (!response.ok) throw await response.json().catch(() => response.statusText);
       const data = (await response.json()) as BackendFireSmokeSettings;
       setFireSmokeSettings((current) => normalizeFireSmokeSettings(data, current));
-      setFireSmokeSettingsLastSync(new Date().toISOString());
+      setFireSmokeSettingsLastSync(typeof data.updated_at_jalali === "string" ? data.updated_at_jalali : "");
       setBackendStatus("online");
     } catch (error) {
       setBackendStatus("offline");
@@ -677,7 +675,7 @@ export default function GeneralSettingsPage() {
       if (!response.ok) throw await response.json().catch(() => response.statusText);
       const data = (await response.json()) as BackendPlateSettings;
       setPlateSettings((current) => normalizePlateSettings(data, current));
-      setPlateSettingsLastSync(new Date().toISOString());
+      setPlateSettingsLastSync(typeof data.updated_at_jalali === "string" ? data.updated_at_jalali : "");
       setBackendStatus("online");
       void alertSuccess("تنظیمات تشخیص پلاک با موفقیت ذخیره شد.", "ذخیره موفق");
     } catch (error) {
@@ -726,7 +724,7 @@ export default function GeneralSettingsPage() {
       if (!response.ok) throw await response.json().catch(() => response.statusText);
       const data = (await response.json()) as BackendFireSmokeSettings;
       setFireSmokeSettings((current) => normalizeFireSmokeSettings(data, current));
-      setFireSmokeSettingsLastSync(new Date().toISOString());
+      setFireSmokeSettingsLastSync(typeof data.updated_at_jalali === "string" ? data.updated_at_jalali : "");
       setBackendStatus("online");
       void alertSuccess("تنظیمات تشخیص حریق و دود با موفقیت ذخیره شد.", "ذخیره موفق");
     } catch (error) {
@@ -896,7 +894,7 @@ export default function GeneralSettingsPage() {
                 <RefreshCcw size={18} />
               </span>
               <span>
-                <strong>{formatDateTime(processingLastSync || processingSettings.updated_at || lastSavedAt)}</strong>
+                <strong>{formatDateTime(processingLastSync || lastSavedAt)}</strong>
                 <small>آخرین همگام‌سازی ثبت‌شده</small>
               </span>
             </div>
@@ -1187,7 +1185,7 @@ export default function GeneralSettingsPage() {
                     <RangeControl label="نسبت حاشیه برش خودرو" description="vehicle_crop_padding_ratio؛ فضای اضافه اطراف crop" value={plateSettings.vehicle_crop_padding_ratio} min={0} max={0.5} step={0.01} disabled={plateSettingsLoading || !canEditProcessingSettings} onChange={(value) => updatePlateSetting("vehicle_crop_padding_ratio", Math.min(0.5, Math.max(0, value)))} />
                   </div>
 
-                  <p className={styles.fieldHint}>آخرین همگام‌سازی: {formatDateTime(plateSettingsLastSync || plateSettings.updated_at_utc)}</p>
+                  <p className={styles.fieldHint}>آخرین همگام‌سازی: {formatDateTime(plateSettingsLastSync || plateSettings.updated_at_jalali)}</p>
                 </article>
               </div>
             </section>
@@ -1287,7 +1285,7 @@ export default function GeneralSettingsPage() {
                     </label>
                   </div>
 
-                  <p className={styles.fieldHint}>آخرین همگام‌سازی: {formatDateTime(fireSmokeSettingsLastSync || fireSmokeSettings.updated_at_utc)}</p>
+                  <p className={styles.fieldHint}>آخرین همگام‌سازی: {formatDateTime(fireSmokeSettingsLastSync || fireSmokeSettings.updated_at_jalali)}</p>
                 </article>
               </div>
             </section>
@@ -1481,7 +1479,7 @@ export default function GeneralSettingsPage() {
                     </span>
                     <span>
                       <small>آخرین sync پردازش</small>
-                      <strong>{formatDateTime(processingLastSync || processingSettings.updated_at)}</strong>
+                      <strong>{formatDateTime(processingLastSync)}</strong>
                     </span>
                   </article>
                   <article className={styles.summaryCard}>

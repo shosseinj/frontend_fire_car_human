@@ -18,10 +18,8 @@ export type EmployeeType = {
   is_active: boolean;
   include_in_attendance_reports: boolean;
   personnel_count: number;
-  created_at: string;
-  updated_at: string;
-  created_at_jalali?: string;
-  updated_at_jalali?: string | null;
+  created_at_jalali: string;
+  updated_at_jalali: string | null;
 };
 
 type EmployeeTypeForm = {

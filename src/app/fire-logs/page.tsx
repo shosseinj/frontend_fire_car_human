@@ -218,8 +218,6 @@ export default function FireLogsPage() {
         fieldType: "number",
         valueFormatter: ({ value }) => (typeof value === "number" ? `${(value * 100).toLocaleString("fa-IR", { maximumFractionDigits: 1 })}٪` : "—"),
       },
-      { field: "created_at", headerName: "زمان ثبت", minWidth: 175, fieldType: "jalaliDate", valueFormatter: ({ value }) => formatFireLogDateTime(String(value ?? "")) },
-      { field: "updated_at", headerName: "آخرین ویرایش", minWidth: 175, fieldType: "jalaliDate", valueFormatter: ({ value }) => formatFireLogDateTime(String(value ?? "")) },
     ];
     if (canManage) {
       baseColumns.push({

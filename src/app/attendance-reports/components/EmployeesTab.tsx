@@ -46,7 +46,7 @@ type Personnel = {
   department_id: number | null;
   department_name?: string | null;
   department: Department | null;
-  created_at: string;
+  created_at_jalali: string;
   degree?: string | null;
   shift_id: number | null;
   shift_name?: string | null;
@@ -609,7 +609,7 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
         },
       },
       {
-        field: "created_at",
+        field: "created_at_jalali",
         headerName: "تاریخ ایجاد",
         width: 150,
         filter: true,
@@ -925,7 +925,7 @@ const EmployeesTab = memo(({ embedded = true }: EmployeesTabProps) => {
                   employee_type_id: editingPerson.employee_type_id,
                   department_id: editingPerson.department_id,
                   department_name: editingPerson.department_name || null,
-                  created_at: editingPerson.created_at,
+                  created_at_jalali: editingPerson.created_at_jalali,
                   degree: editingPerson.degree || null,
                 }
               : null

@@ -42,7 +42,7 @@ type Personnel = {
   department_id?: number | null;
   department_name?: string | null;
   department: Department | null;
-  created_at: string;
+  created_at_jalali: string;
   degree?: string | null;
   shift_id?: number | null;
   shift_name?: string | null;
@@ -67,7 +67,7 @@ type PersonnelWithImages = {
   employee_type_id: number;
   department: Department | null;
   department_name?: string | null;
-  created_at: string;
+  created_at_jalali: string;
   images: PersonnelImage[];
   degree?: string | null;
   shift_id?: number | null;
@@ -577,7 +577,7 @@ export default function CreatePersonPage() {
       },
     },
     {
-      field: "created_at",
+      field: "created_at_jalali",
       headerName: "تاریخ ایجاد",
       width: 150,
       filter: true,
@@ -642,7 +642,7 @@ export default function CreatePersonPage() {
             employee_type_id: 0,
             department_id: null,
             department: null,
-            created_at: "",
+            created_at_jalali: "",
           });
         }
       }
@@ -912,7 +912,7 @@ export default function CreatePersonPage() {
                   employee_type_id: editingPerson.employee_type_id,
                   department_id: editingPerson.department_id || null,
                   department_name: editingPerson.department_name || null,
-                  created_at: editingPerson.created_at,
+                  created_at_jalali: editingPerson.created_at_jalali,
                   degree: editingPerson.degree || null,
                 }
               : null

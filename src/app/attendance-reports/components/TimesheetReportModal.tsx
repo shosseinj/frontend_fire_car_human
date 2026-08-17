@@ -714,6 +714,72 @@ const TimesheetReportModal = ({
           : `${summarizeLabels(selectedEmployeeSectionLabels)} • ${summarizeLabels(selectedEmployeeShiftLabels)} • ${toPersianDigits(activeSelectedEmployeeIds.length)} نفر`;
 
   return (
+    <>
+
+      <style>{`
+        button[aria-label="بستن پنجره گزارش‌گیری"] {
+          min-width: 118px !important;
+          height: 44px !important;
+          padding: 0 12px !important;
+          display: inline-flex !important;
+          align-items: center !important;
+          justify-content: center !important;
+          gap: 8px !important;
+          border-radius: 10px !important;
+          border: 1px solid rgba(239, 68, 68, 0.45) !important;
+          background: rgba(239, 68, 68, 0.12) !important;
+          color: #dc2626 !important;
+          box-shadow: 0 6px 18px rgba(127, 29, 29, 0.14) !important;
+          cursor: pointer !important;
+          font-family: inherit !important;
+          white-space: nowrap !important;
+          opacity: 1 !important;
+          visibility: visible !important;
+        }
+
+        button[aria-label="بستن پنجره گزارش‌گیری"]::after {
+          content: "خروج";
+          font-size: 13px;
+          font-weight: 800;
+          line-height: 1;
+        }
+
+        button[aria-label="بستن پنجره گزارش‌گیری"]::before {
+          content: "ESC";
+          order: 3;
+          direction: ltr;
+          min-width: 30px;
+          padding: 3px 5px;
+          border-radius: 6px;
+          border: 1px solid currentColor;
+          font-size: 9px;
+          font-weight: 800;
+          line-height: 1;
+          opacity: 0.8;
+        }
+
+        button[aria-label="بستن پنجره گزارش‌گیری"] svg {
+          width: 20px !important;
+          height: 20px !important;
+          flex: 0 0 auto;
+          stroke-width: 2.6;
+        }
+
+        button[aria-label="بستن پنجره گزارش‌گیری"]:hover {
+          background: rgba(239, 68, 68, 0.2) !important;
+          border-color: rgba(220, 38, 38, 0.7) !important;
+        }
+
+        button[aria-label="بستن پنجره گزارش‌گیری"]:focus-visible {
+          outline: 3px solid rgba(239, 68, 68, 0.28) !important;
+          outline-offset: 2px !important;
+        }
+
+        button[aria-label="بستن پنجره گزارش‌گیری"]:disabled {
+          cursor: not-allowed !important;
+          opacity: 0.55 !important;
+        }
+      `}</style>
     <div
       className={styles.overlay}
       role="presentation"
@@ -736,7 +802,14 @@ const TimesheetReportModal = ({
             <h2 id="timesheet-report-modal-title" className={styles.title}>ساخت گزارش سفارشی</h2>
             <p className={styles.description}>محدوده، کارکنان، فرمت و چیدمان گزارش را بدون تغییر دادن فیلترهای صفحه تنظیم کنید.</p>
           </div>
-          <button type="button" className={styles.closeButton} onClick={onClose} disabled={isGenerating} aria-label="بستن پنجره گزارش‌گیری">
+          <button
+            type="button"
+            className={styles.closeButton}
+            onClick={onClose}
+            disabled={isGenerating}
+            aria-label="بستن پنجره گزارش‌گیری"
+            title="خروج از گزارش‌گیری (Esc)"
+          >
             <X size={20} aria-hidden />
           </button>
         </header>
@@ -1111,6 +1184,7 @@ const TimesheetReportModal = ({
         </footer>
       </section>
     </div>
+    </>
   );
 };
 

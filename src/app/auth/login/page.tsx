@@ -16,6 +16,7 @@ import {
   UserRound,
 } from "lucide-react";
 import AuthPageShell from "../components/AuthPageShell";
+import AiClock from "../components/AiClock";
 import styles from "../components/AuthPageShell.module.css";
 import { useAuth } from "../../providers/AuthProvider";
 import { toastError } from "../../utils/alerts";
@@ -106,7 +107,7 @@ export default function LoginPage() {
       variant="login"
       heroBadge="ورود امن سازمانی"
       heroTitle="دسترسی سریع، روشن و قابل اعتماد"
-      heroDescription="درگاه ورود سامانه با تم سراسری، رنگ انتخابی کاربر و استانداردهای رابط سازمانی هماهنگ شده است؛  ."
+      heroVisual={<AiClock />}
       features={[
         {
           title: "نشست امن",

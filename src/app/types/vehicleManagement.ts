@@ -25,8 +25,8 @@ export type ModelExportJob = {
   source_model: string;
   output_directory: string;
   status: ModelExportState;
-  created_at_utc: string;
-  updated_at_utc: string;
+  created_at_jalali: string;
+  updated_at_jalali: string;
   options: ModelExportOptions;
   artifacts: string[];
   artifact_urls: string[];
@@ -58,13 +58,9 @@ export type CarPlatePayload = {
 
 export type CarPlate = CarPlatePayload & {
   id: number;
-  created_at_utc: string | null;
-  updated_at_utc: string | null;
-  deleted_at_utc: string | null;
-  /** UI compatibility aliases normalized by the API service. */
-  created_at: string | null;
-  updated_at: string | null;
-  deleted_at: string | null;
+  created_at_jalali: string;
+  updated_at_jalali: string | null;
+  deleted_at_jalali: string | null;
   created_by: number | null;
   updated_by: number | null;
   formatted_plate: string;
@@ -100,10 +96,11 @@ export type PlateLog = PlateLogPayload & {
   snapshot_image_url?: string | null;
   snapshot_image?: string | null;
   video_path?: string | null;
+  detection_time_local: string;
+  detection_time_jalali: string;
   is_verified: boolean;
   created_by_user_id: number | null;
   verified_by_user_id: number | null;
-  verified_at: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -133,15 +130,12 @@ export type FireLogPayload = {
 export type FireLog = FireLogPayload & {
   id: number;
   camera?: string;
-  time?: string;
   incident_id?: string | null;
   fire_count?: number;
   smoke_count?: number;
   window_seconds?: number;
   details?: Record<string, unknown>;
   confidence?: number | null;
-  created_at: string;
-  updated_at: string;
 };
 
 export type FireLogListFilters = {

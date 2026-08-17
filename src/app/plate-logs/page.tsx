@@ -21,6 +21,7 @@ import { alertSuccess, showAppAlert, toastApiError, toastError, toastSuccess } f
 import { buildEditModalTitle } from "../utils/editModalTitle";
 import { resolveMediaPath } from "../utils/logMedia";
 import { buildCameraLogLookup, cameraLogSourceKey, resolveCameraRecordId } from "../utils/cameraLogSelection";
+import { formatBrowserLocalDateTime } from "../utils/dateUtils";
 
 const LogDetailModal = dynamic(() => import("../components/modals/LogDetailModal"), { ssr: false });
 const ManagementModal = dynamic(() => import("../components/management/ManagementModal"), { ssr: false });
@@ -36,16 +37,8 @@ const sourceLabels: Record<PlateLogSourceType, string> = {
   manual: "ثبت دستی",
 };
 
-const formatDateTime = (value?: string | null) => {
-  if (!value) return "—";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "—";
-  return new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
-    dateStyle: "medium",
-    timeStyle: "medium",
-    timeZone: "Asia/Tehran",
-  }).format(date);
-};
+const formatDateTime = (value?: string | null) =>
+  formatBrowserLocalDateTime(value, { placeholder: "—" });
 
 const toDateTimeLocal = (value?: string | null) => {
   const date = value ? new Date(value) : new Date();
@@ -474,7 +467,7 @@ export default function PlateLogsPage() {
         },
       },
       {
-        field: "detection_time",
+        field: "detection_time_jalali",
         headerName: "زمان تشخیص",
         minWidth: 190,
         fieldType: "jalaliDate",
@@ -762,7 +755,7 @@ export default function PlateLogsPage() {
             </div>
             <div className={styles.field}>
               <label className={styles.required}>زمان تشخیص</label>
-              <DateTime24Input name="detection_time" defaultValue={toDateTimeLocal(editing?.detection_time)} required dateAriaLabel="تاریخ تشخیص" timeAriaLabel="ساعت تشخیص به فرمت ۲۴ ساعته" />
+              <DateTime24Input name="detection_time" defaultValue={toDateTimeLocal(editing?.detection_time_local)} required dateAriaLabel="تاریخ تشخیص" timeAriaLabel="ساعت تشخیص به فرمت ۲۴ ساعته" />
             </div>
             <div className={styles.field}>
               <label className={styles.required}>دوربین</label>

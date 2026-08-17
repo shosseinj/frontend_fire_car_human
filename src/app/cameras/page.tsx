@@ -615,13 +615,13 @@ export default function CamerasPage() {
         valueGetter: (params) => `${params.data?.frame_width ?? "—"} × ${params.data?.frame_height ?? "—"}`,
       },
       {
-        field: "created_at_utc",
+        field: "created_at_jalali",
         headerName: "زمان ایجاد",
         minWidth: 165,
         valueFormatter: (params) => formatLocalDateTime(params.value),
       },
       {
-        field: "updated_at_utc",
+        field: "updated_at_jalali",
         headerName: "آخرین ویرایش",
         minWidth: 165,
         valueFormatter: (params) => formatLocalDateTime(params.value),

@@ -89,7 +89,7 @@ export interface BroadcastCameraSummary {
   tasks: string[];
   frame_width: number;
   frame_height: number;
-  updated_at_utc: string;
+  updated_at_jalali: string | null;
 }
 
 export interface CameraChangedEvent {
@@ -374,7 +374,7 @@ const parseCameraSummary = (value: unknown): BroadcastCameraSummary | null => {
     !isStringArray(value.tasks) ||
     typeof value.frame_width !== "number" ||
     typeof value.frame_height !== "number" ||
-    typeof value.updated_at_utc !== "string"
+    !(value.updated_at_jalali === null || typeof value.updated_at_jalali === "string")
   ) {
     return null;
   }
@@ -386,7 +386,7 @@ const parseCameraSummary = (value: unknown): BroadcastCameraSummary | null => {
     tasks: value.tasks,
     frame_width: value.frame_width,
     frame_height: value.frame_height,
-    updated_at_utc: value.updated_at_utc,
+    updated_at_jalali: value.updated_at_jalali,
   };
 };
 

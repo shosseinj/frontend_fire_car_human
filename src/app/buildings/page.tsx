@@ -220,14 +220,14 @@ export default function BuildingsPage() {
         valueFormatter: (params) => formatNullableText(params.value),
       },
       {
-        field: "created_at_utc",
+        field: "created_at_jalali",
         headerName: "تاریخ ایجاد",
         width: 170,
         fieldType: "date",
         valueFormatter: (params) => formatLocalDateTime(params.value),
       },
       {
-        field: "updated_at_utc",
+        field: "updated_at_jalali",
         headerName: "آخرین بروزرسانی",
         width: 170,
         fieldType: "date",
@@ -316,14 +316,14 @@ export default function BuildingsPage() {
         valueFormatter: (params) => formatNullableText(params.value),
       },
       {
-        field: "created_at_utc",
+        field: "created_at_jalali",
         headerName: "تاریخ ایجاد",
         minWidth: 170,
         fieldType: "date",
         valueFormatter: (params) => formatLocalDateTime(params.value),
       },
       {
-        field: "updated_at_utc",
+        field: "updated_at_jalali",
         headerName: "آخرین بروزرسانی",
         minWidth: 170,
         fieldType: "date",

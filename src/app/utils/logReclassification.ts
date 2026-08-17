@@ -94,11 +94,9 @@ export function buildDetectionPatchFromLogResponse(
   const responseConfidence = nullableNumber(response.confidence);
   const responseFullName = nullableString(response.full_name);
   const responsePersonnelId = nullableNumber(response.personnel_id);
-  const updatedAtUtc = nullableString(response.updated_at_utc);
   const updatedAt = nullableString(response.updated_at);
   const responseRefImageId = response.ref_img_id;
   const mutationVersion =
-    updatedAtUtc ??
     updatedAt ??
     (typeof responseRefImageId === "string" ||
     (typeof responseRefImageId === "number" && Number.isFinite(responseRefImageId))
@@ -132,9 +130,7 @@ export function buildDetectionPatchFromLogResponse(
   if (roomName?.trim()) patch.area = roomName;
   else if (cameraName?.trim()) patch.area = cameraName;
 
-  const detectionTime =
-    nullableString(response.detection_time) ??
-    nullableString(response.detection_time_jalali);
+  const detectionTime = nullableString(response.detection_time);
   if (detectionTime?.trim()) patch.detection_time = detectionTime;
 
   const stringFields: Array<keyof Detection> = [
@@ -155,13 +151,7 @@ export function buildDetectionPatchFromLogResponse(
     "building_name",
     "log_type",
     "created_at",
-    "created_at_utc",
-    "created_at_local",
-    "created_at_jalali",
     "updated_at",
-    "updated_at_utc",
-    "updated_at_local",
-    "updated_at_jalali",
     "media_finalized_at",
   ];
 

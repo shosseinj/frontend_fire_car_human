@@ -14,6 +14,7 @@ import {
   UserRound,
 } from "lucide-react";
 import AuthPageShell from "../components/AuthPageShell";
+import AiClock from "../components/AiClock";
 import styles from "../components/AuthPageShell.module.css";
 import { alertSuccess, toastError } from "../../utils/alerts";
 
@@ -58,7 +59,7 @@ export default function ForgotPasswordPage() {
       variant="recovery"
       heroBadge="بازیابی امن دسترسی"
       heroTitle="بازگشت کنترل‌شده به حساب کاربری"
-      heroDescription="فرایند بازیابی با همان ظاهر سازمانی صفحه ورود، تنظیمات تم سراسری و مسیر ساده و قابل فهم برای کاربر ."
+      heroVisual={<AiClock />}
       features={[
         {
           title: "ثبت درخواست",

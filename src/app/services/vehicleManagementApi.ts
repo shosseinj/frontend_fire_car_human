@@ -66,17 +66,11 @@ const nullableNumber = (value: unknown): number | null => {
 
 const normalizeCarPlate = (value: CarPlate): CarPlate => {
   const record = asRecord(value);
-  const createdAt = (record.created_at_utc ?? record.created_at ?? null) as string | null;
-  const updatedAt = (record.updated_at_utc ?? record.updated_at ?? null) as string | null;
-  const deletedAt = (record.deleted_at_utc ?? record.deleted_at ?? null) as string | null;
   return {
     ...value,
-    created_at_utc: createdAt,
-    updated_at_utc: updatedAt,
-    deleted_at_utc: deletedAt,
-    created_at: createdAt,
-    updated_at: updatedAt,
-    deleted_at: deletedAt,
+    created_at_jalali: String(record.created_at_jalali ?? ""),
+    updated_at_jalali: nullableString(record.updated_at_jalali),
+    deleted_at_jalali: nullableString(record.deleted_at_jalali),
   };
 };
 
@@ -114,7 +108,7 @@ const normalizeFireLog = (value: unknown): FireLog => {
     (fireConfidence === null && smokeConfidence === null
       ? null
       : Math.max(fireConfidence ?? 0, smokeConfidence ?? 0));
-  const detectionTime = String(record.detection_time ?? record.time ?? "");
+  const detectionTime = String(record.detection_time ?? "");
   return {
     ...(record as unknown as FireLog),
     id: Number(record.id),
@@ -127,8 +121,6 @@ const normalizeFireLog = (value: unknown): FireLog => {
     confidence,
     snapshot_url: nullableString(record.snapshot_url),
     video_url: nullableString(record.video_url),
-    created_at: String(record.created_at ?? detectionTime),
-    updated_at: String(record.updated_at ?? record.created_at ?? detectionTime),
   };
 };
 
@@ -142,6 +134,8 @@ const normalizePlateLog = (value: unknown): PlateLog => {
     plate_full_number: String(record.plate_full_number ?? ""),
     raw_plate_text: nullableString(record.raw_plate_text),
     detection_time: detectionTime,
+    detection_time_local: String(record.detection_time_local ?? ""),
+    detection_time_jalali: String(record.detection_time_jalali ?? ""),
     camera_id: String(record.camera_id ?? ""),
     confidence: nullableNumber(record.confidence),
     direction: String(record.direction ?? "unknown") as PlateLog["direction"],
@@ -153,9 +147,8 @@ const normalizePlateLog = (value: unknown): PlateLog => {
     is_verified: Boolean(record.is_verified),
     created_by_user_id: nullableNumber(record.created_by_user_id),
     verified_by_user_id: nullableNumber(record.verified_by_user_id),
-    verified_at: nullableString(record.verified_at),
-    created_at: String(record.created_at ?? detectionTime),
-    updated_at: String(record.updated_at ?? record.created_at ?? detectionTime),
+    created_at: String(record.created_at ?? ""),
+    updated_at: String(record.updated_at ?? ""),
   };
 };
 

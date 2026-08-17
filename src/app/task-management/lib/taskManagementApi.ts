@@ -226,8 +226,8 @@ const parseSource = (
     countsForAttendance: typeof value.counts_for_attendance === "boolean" ? value.counts_for_attendance : true,
     metadata,
     effectiveSettings: parseEffectiveSettings(value, metadata),
-    createdAt: asString(value.created_at_utc),
-    updatedAt: asString(value.updated_at_utc),
+    createdAt: asString(value.created_at_jalali),
+    updatedAt: asString(value.updated_at_jalali),
   };
 };
 

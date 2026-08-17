@@ -17,7 +17,6 @@ import { buildEditModalTitle } from "../utils/editModalTitle";
 import {
   formatJalaliDate,
   getCurrentJalaliDate,
-  gregorianToJalali,
   jalaliToGregorian,
   persianMonths,
 } from "../utils/dateUtils";
@@ -28,12 +27,13 @@ type Holiday = {
   id: number;
   name: string;
   date: string;
+  date_jalali: string;
   description?: string | null;
   holiday_type: HolidayType | string;
   every_year: boolean;
   is_active: boolean;
-  created_at?: string;
-  updated_at?: string;
+  created_at_jalali: string;
+  updated_at_jalali: string | null;
 };
 
 type HolidayFormState = {
@@ -120,11 +120,7 @@ const toGregorianDateString = (jalaliDate: string) => {
   return `${gy}-${pad(gm)}-${pad(gd)}`;
 };
 
-const toJalaliDateString = (gregorianDate: string) => {
-  const [gy, gm, gd] = gregorianDate.split("T")[0].split("-").map(Number);
-  const [jy, jm, jd] = gregorianToJalali(gy, gm, gd);
-  return formatJalaliDate(jy, jm, jd);
-};
+
 
 const parseJalaliDate = (jalaliDate: string) => {
   const [year, month, day] = jalaliDate.split("/").map(Number);
@@ -238,7 +234,7 @@ export default function HolidaysPage() {
     const byMonth = new Map<number, Holiday[]>();
 
     holidays.forEach((holiday) => {
-      const originalJalaliDate = toJalaliDateString(holiday.date);
+      const originalJalaliDate = holiday.date_jalali;
       const { year, month, day } = parseJalaliDate(originalJalaliDate);
       const displayYear = holiday.every_year ? viewYear : year;
       if (displayYear !== viewYear) return;
@@ -269,7 +265,7 @@ export default function HolidaysPage() {
   const managementHolidays = useMemo<HolidayGridRow[]>(() =>
     holidays
       .map((holiday) => {
-        const originalDate = toJalaliDateString(holiday.date);
+        const originalDate = holiday.date_jalali;
         const { year, month, day } = parseJalaliDate(originalDate);
         const appearsInYear = holiday.every_year || year === viewYear;
         const displayDate = holiday.every_year ? formatJalaliDate(viewYear, month, day) : originalDate;
@@ -302,7 +298,7 @@ export default function HolidaysPage() {
       managementHolidays
         .map(
           (row) =>
-            `${row.id}:${row.source.updated_at ?? row.source.created_at ?? row.displayDate}:${row.isActive ? 1 : 0}`,
+            `${row.id}:${row.source.updated_at_jalali ?? row.source.created_at_jalali ?? row.displayDate}:${row.isActive ? 1 : 0}`,
         )
         .join("|"),
     [managementHolidays],
@@ -348,7 +344,7 @@ export default function HolidaysPage() {
       return;
     }
 
-    const jalaliDate = toJalaliDateString(holiday.date);
+    const jalaliDate = holiday.date_jalali;
     const { month } = parseJalaliDate(jalaliDate);
     setSelectedMonth(month);
     setSelectedDate(occurrenceDate ?? jalaliDate);
@@ -880,7 +876,7 @@ export default function HolidaysPage() {
                               <span className={styles.typeBadge} data-type={holiday.holiday_type}>{holidayTypeLabels[holiday.holiday_type] ?? holiday.holiday_type}</span>
                               <h3 className={styles.detailItemTitle}>{holiday.name}</h3>
                             </div>
-                            <p className={styles.detailMeta}>تاریخ اصلی: <span dir="ltr">{toJalaliDateString(holiday.date)}</span></p>
+                            <p className={styles.detailMeta}>تاریخ اصلی: <span dir="ltr">{holiday.date_jalali}</span></p>
                           </div>
                           <div className={styles.detailTags}>
                             <span className={cx(styles.statusBadge, holiday.is_active ? styles.statusBadgeActive : styles.statusBadgeInactive)}>{holiday.is_active ? "فعال" : "غیرفعال"}</span>

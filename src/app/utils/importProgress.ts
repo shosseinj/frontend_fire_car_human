@@ -40,6 +40,8 @@ export type ImportProgressRecord = {
   isTerminal: boolean;
   error: string | null;
   result: Record<string, unknown> | null;
+  created_at: string;
+  updated_at: string;
 };
 
 const TERMINAL_STATUSES = new Set<ImportProgressStatus>([
@@ -179,6 +181,8 @@ export function normalizeImportProgress(
       firstDefined(value, ["error_message", "error"]),
     ),
     result,
+    created_at: asString(value.created_at),
+    updated_at: asString(value.updated_at),
   };
 }
 

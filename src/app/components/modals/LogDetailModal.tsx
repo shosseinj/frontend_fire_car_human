@@ -1404,7 +1404,7 @@ export default function LogDetailModal({
     { label: "نوع لاگ", value: logType },
     { label: "دسترسی مجاز", value: accessGranted },
     { label: "محاسبه در حضور و غیاب", value: countsForAttendance },
-    { label: "زمان تشخیص شمسی", value: record.detection_time_jalali, direction: "ltr" },
+    { label: "زمان تشخیص شمسی", value: detectionJalali, direction: "ltr" },
     {
       label: "زمان تشخیص محلی",
       value: formatPreferredLocalDateTime(record.detection_time_local, record.detection_time),
@@ -1495,7 +1495,6 @@ export default function LogDetailModal({
             items: [
               { label: "ایجادکننده", value: record.created_by_user_id, direction: "ltr" },
               { label: "تأییدکننده", value: record.verified_by_user_id, direction: "ltr" },
-              { label: "زمان تأیید", value: formatDateValue(record.verified_at), direction: "ltr" },
               { label: "زمان ایجاد", value: formatDateValue(record.created_at), direction: "ltr" },
               { label: "آخرین به‌روزرسانی", value: formatDateValue(record.updated_at), direction: "ltr" },
             ],

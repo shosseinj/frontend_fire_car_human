@@ -30,7 +30,7 @@ describe("buildDetectionPatchFromLogResponse", () => {
         face_image_url: "/api/v1/logs/9/face",
         face_thumbnail: "data:image/jpeg;base64,new-thumbnail",
         room_name: "New Room",
-        updated_at: "2026-07-29T10:00:00Z",
+        updated_at: "1405/05/07 13:30:00",
       },
       {
         fallback,
@@ -46,7 +46,7 @@ describe("buildDetectionPatchFromLogResponse", () => {
       ref_img_id: "42",
       area: "New Room",
       face_image_url: "/api/v1/logs/9/face",
-      updated_at: "2026-07-29T10:00:00Z",
+      updated_at: "1405/05/07 13:30:00",
     });
     expect(patch).not.toHaveProperty("face_image_base64");
   });

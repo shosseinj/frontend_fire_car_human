@@ -18,7 +18,7 @@ import { URLs, buildUrl } from "../../config/urls";
 import { authFetch, useAuth } from "@/app/providers/AuthProvider";
 import { useTheme } from "../../providers/ThemeProvider";
 import { alertSuccess, toastError, toastInfo } from "../../utils/alerts";
-import { formatBrowserLocalDateTime } from "../../utils/dateUtils";
+import { formatBrowserLocalDateTime, getDateTimeSortValue } from "../../utils/dateUtils";
 import { logFaceUrl } from "../../utils/logMedia";
 import { canCreatePersonnel, canManageApplication, canReadApplication } from "../../utils/permissions";
 import pageStyles from "./PersonDetailsPage.module.css";
@@ -71,7 +71,7 @@ type PersonnelInfo = {
   national_code: string;
   department: string | null;
   staff: boolean | null;
-  created_at: string;
+  created_at_jalali: string;
   person_type?: string;
 };
 
@@ -96,7 +96,7 @@ type PersonnelApiRecord = {
   fullname?: unknown;
   national_code?: unknown;
   department_name?: unknown;
-  created_at?: unknown;
+  created_at_jalali?: unknown;
   employee_type?: unknown;
 };
 
@@ -165,7 +165,7 @@ const toPersonnelInfo = (
         ? record.department_name
         : null,
     staff: employeeType ? employeeType === "employee" : null,
-    created_at: typeof record.created_at === "string" ? record.created_at : "",
+    created_at_jalali: typeof record.created_at_jalali === "string" ? record.created_at_jalali : "",
     person_type: employeeType,
   };
 };
@@ -430,10 +430,10 @@ function PersonDetailsContent() {
         ? (summaryPayload as DetectionLog[])
         : [];
       const orderedLogs = [...summaryLogs].sort((left, right) => {
-        const leftTime = Date.parse(left.detection_time || left.created_at || "");
-        const rightTime = Date.parse(right.detection_time || right.created_at || "");
-        const safeLeft = Number.isFinite(leftTime) ? leftTime : 0;
-        const safeRight = Number.isFinite(rightTime) ? rightTime : 0;
+        const leftTime = getDateTimeSortValue(left.detection_time || left.created_at || "");
+        const rightTime = getDateTimeSortValue(right.detection_time || right.created_at || "");
+        const safeLeft = leftTime ?? 0;
+        const safeRight = rightTime ?? 0;
         return safeLeft - safeRight;
       });
       const confidenceValues = summaryLogs
@@ -872,8 +872,8 @@ function PersonDetailsContent() {
         ? "مهمان"
         : "ثبت نشده";
 
-  const createdAtLabel = personnelInfo?.created_at
-    ? formatBrowserLocalDateTime(personnelInfo.created_at, {
+  const createdAtLabel = personnelInfo?.created_at_jalali
+    ? formatBrowserLocalDateTime(personnelInfo.created_at_jalali, {
         placeholder: "—",
         options: { year: "numeric", month: "long", day: "numeric" },
       })

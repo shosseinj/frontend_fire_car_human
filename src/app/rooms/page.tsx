@@ -256,13 +256,13 @@ export default function RoomsPage() {
         tooltipValueGetter: (params) => (typeof params.value === "string" ? params.value : "مختصاتی ثبت نشده است"),
       },
       {
-        field: "created_at_utc",
+        field: "created_at_jalali",
         headerName: "زمان ایجاد",
         minWidth: 165,
         valueFormatter: (params) => formatLocalDateTime(params.value),
       },
       {
-        field: "updated_at_utc",
+        field: "updated_at_jalali",
         headerName: "آخرین ویرایش",
         minWidth: 165,
         valueFormatter: (params) => formatLocalDateTime(params.value),

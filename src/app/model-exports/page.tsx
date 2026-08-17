@@ -15,6 +15,7 @@ import { useAuth } from "../providers/AuthProvider";
 import { useTheme } from "../providers/ThemeProvider";
 import { canAccessModelExports } from "../utils/permissions";
 import { toastApiError, toastError, toastSuccess } from "../utils/alerts";
+import { formatBrowserLocalDateTime } from "../utils/dateUtils";
 
 const ManagementModal = dynamic(() => import("../components/management/ManagementModal"), { ssr: false });
 
@@ -33,18 +34,8 @@ const stateLabels: Record<string, string> = {
 };
 
 
-const modelExportDateTimeFormatter = new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
-  dateStyle: "medium",
-  timeStyle: "short",
-  timeZone: "Asia/Tehran",
-});
-
-const formatDateTime = (value?: string | null) => {
-  if (!value) return "—";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "—";
-  return modelExportDateTimeFormatter.format(date);
-};
+const formatDateTime = (value?: string | null) =>
+  formatBrowserLocalDateTime(value, { placeholder: "—" });
 
 const badgeClass = (state: string) => {
   if (state === "completed" || state === "completed_with_fallback") return `${styles.badge} ${styles.badgeSuccess}`;
@@ -132,14 +123,14 @@ export default function ModelExportsPage() {
     { field: "options.imgsz", headerName: "ابعاد تصویر", minWidth: 115, valueGetter: ({ data }) => data?.options?.imgsz, fieldType: "number" },
     { field: "options.batch", headerName: "Batch", width: 95, valueGetter: ({ data }) => data?.options?.batch, fieldType: "number" },
     {
-      field: "created_at_utc",
+      field: "created_at_jalali",
       headerName: "زمان ایجاد",
       minWidth: 175,
       fieldType: "jalaliDate",
       valueFormatter: ({ value }) => formatDateTime(String(value ?? "")),
     },
     {
-      field: "updated_at_utc",
+      field: "updated_at_jalali",
       headerName: "آخرین تغییر",
       minWidth: 175,
       fieldType: "jalaliDate",
